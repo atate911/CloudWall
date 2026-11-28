@@ -15,9 +15,11 @@ import safekeeping from "./pages/safekeeping.js";
 import health from "./pages/health.js";
 import server from "./pages/server.js";
 import settings from "./pages/settings.js";
+import stations from "./pages/stations.js";
+import radio from "./pages/radio.js";
 
 // null: a gap in the rail
-const RAIL = [home, null, receiver, positions, places, routes, look, access, safekeeping, null, health, settings, server];
+const RAIL = [home, null, stations, receiver, radio, positions, places, routes, look, access, safekeeping, null, health, settings, server];
 const PAGES = RAIL.filter(Boolean);
 // the old pages' addresses, for bookmarks
 const MOVED = { overview: "home", maps: "look", screens: "look", storage: "safekeeping", system: "server", log: "server", problems: "health" };

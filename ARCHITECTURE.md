@@ -60,6 +60,10 @@ code to this; [ROADMAP.md](ROADMAP.md) says where it is going).
              health (findings and incidents) and troubles (every known problem, written once)
 ```
 
+The airband radio (`radio/`) is incubating: the board's Radio page and the stations use its plan and
+config writer, and the rest (listening, cutting calls, guessing an aircraft's channel) waits for the
+Radio tab. Its README has the plan.
+
 | Module | What it owns |
 |---|---|
 | `core/health.py`, `core/troubles.py`, `app/watch.py`, `memory/incidents.py` | CloudWall checking itself. `troubles` is the catalogue of every problem it knows: what it means, its usual causes, the steps to fix it, whether it is major (stops the main job: said loudly) or subtle (the screens look right but aren't), its repair and what the owner is asked to fix it. `health` turns checks into Findings and, through the Monitor, findings into incidents that start and end once each. `watch` runs in the server every 30 s: is each part working, and is what it shows true (a frozen feed, a deaf receiver, clocks and time zone, sample data, an old weather report, a house nothing comes near); it makes the safe repairs, keeps systemd's status and watchdog, and sends major problems to `[health] notify_url`. `incidents` keeps the history in `health.db`. |

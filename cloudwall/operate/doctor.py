@@ -268,14 +268,18 @@ for _part, _check in (("system", python), ("settings", settings), ("service", se
 def doctor(config_path=None, offline=False, ask=None, machine=None):
     """(findings, the worst state): every registered check, plus the survey of this machine."""
     from .survey import Machine, survey
+    m = machine or Machine(ask=ask)
+    if m.read("/etc/systemd/system/cloudwall-station.service") is not None and m.read("/etc/systemd/system/cloudwall.service") is None:
+        found = survey(m)               # a receiver, with no wall: its own checks, not a wall's settings and feeds
+        return found, health.worst(found)
     ctx = Context(config_path, offline, ask)
     found = health.run(ctx)
     # a problem both the running CloudWall and doctor's own checks found is said once
     own = {f.code for f in found if f.code and not f.part.startswith("running:")}
     found = [f for f in found if not (f.part.startswith("running:") and f.code in own)]
     mine = {(f.code, _file(f.summary)) for f in found if f.code}
-    # likewise the survey's findings about a file already reported
-    found += [f for f in survey(machine or Machine(ask=ask)) if not (f.code and (f.code, _file(f.summary)) in mine)]
+    # the survey looks at every install's files: one this check has already said is said once
+    found += [f for f in survey(m) if not (f.code and (f.code, _file(f.summary)) in mine)]
     return found, health.worst(found)
 
 

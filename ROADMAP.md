@@ -16,10 +16,18 @@ Stages 0 to 5b: the fixes in place, the seams, every module in its layer's folde
 the health watcher and problem catalogue, owner sign-in, the root helper, the settings schema and
 the control board at `/admin`.
 
-Removed from the tree since, to be rebuilt (or brought back from git history: commit 800894c is
-the last with them) when their stage comes: the unwired airband radio package
-(`cloudwall/radio`), the receiver-side helper scripts (`tools/adsb_check.sh`, `feeder_report.sh`,
-`coverage3d_facts.sh`, `sharing_guide.py`), and the one-time move from the old per-user setup.
+Stage 7, first parts: a receiver's own CloudWall (`install --role station`, `cloudwall station
+[--check]`, `sense/station.py`) reports its power, temperature, clock, SD card, sticks, decoder,
+feeders and tunnel; any number of stations join the wall with a code from the board (`cloudwall
+station join`) and report every minute over HTTPS with their own keys (`memory/stations.py`); the
+board's Stations page sets what each stick is for (ADS-B, VHF radio, spare). The VHF radio's
+hooks: `[radio]` settings, the Radio page (channels, parked or scan, the plan of what each stick
+hears), and each station writes RTLSDR-Airband's config for its radio sticks.
+
+Removed since, to be rebuilt if wanted (commit 800894c is the last with them): the receiver-side
+helper scripts (`tools/adsb_check.sh`, `feeder_report.sh`, `coverage3d_facts.sh`,
+`sharing_guide.py`; `sense/station.py` now does their checks) and the one-time move from the old
+per-user setup.
 
 ## To do
 
@@ -27,21 +35,22 @@ the last with them) when their stage comes: the unwired airband radio package
    secrets in a 0600 file of their own, guided set-ups with a live check at each step (first run,
    pair a receiver, share data, go public), a glossary, a handbook for routine administration
    (one source for a Help tab and `cloudwall help <topic>`).
-7. **Station** (`--role station`, on the Pi), in four parts:
-   - one raw readsb reader (URL or file) keeping `rssi`, `nac_p`, `seen_pos`, `alt_geom` and the
-     source type, exposed on one loopback, read-only HTTP port, with `/data/aircraft.json` at
-     tar1090's path; no recording until the Pi's clock is synchronised;
-   - the link managed from settings: units generated, a DNS name not a resolved IP, two-step
-     pairing (the Pi prints one line; the VPS accepts it);
-   - one receiver-facts module with one `mask()`; one `[station]` (position, ground elevation,
-     antenna height, SDR serials and their jobs), which `[home]` may point at;
-   - sharing set up as an on-demand owner tool with a one-time token, never a standing root web
-     server.
+7. **Station**, what is left: the station serving positions itself (one raw readsb reader keeping
+   `rssi`, `nac_p`, `seen_pos`, `alt_geom` and the source type; no recording until the Pi's clock is
+   synchronised), so the tunnel isn't needed for positions; one `[station]` (position, ground
+   elevation, antenna height), which `[home]` may point at; sharing set up as an on-demand owner
+   tool with a one-time token, never a standing root web server.
 8. **Coverage** folded in: sampling on the station, `coverage.db`, store-and-forward over the
    link; `coverage3d/` and its installer deleted.
-9. **Radio:** a hardware session first; a Sensor interface (start, stop, health, settings)
-   extracted from it, which UAT, ACARS/VDL2 and NOAA then follow; a calls store; a Radio tab;
-   transcription through a work queue that is a table (`WHERE transcript IS NULL`).
+9. **Radio** (`cloudwall/radio`, incubating: its README has the plan in order). Two goals: a
+   scanner (park a stick on the busiest slice of the airband and hear every channel in it, or scan
+   the channel list; `plan.py` and `airband.py` already write either), and following an aircraft
+   across frequencies (`predict.py` guesses its channel from where it is and what it's doing;
+   transcripts then teach the real sectors, and a heard handoff names the next channel). Next: run
+   rtl_airband on the stations from the config they already write, a calls store fed by
+   `listen.py`/`segment.py`, `/api/radio` and a Radio tab with tap-to-listen; then transcription
+   through a work queue that is a table (`WHERE transcript IS NULL`), callsign matching, and a
+   Sensor interface (start, stop, health, settings) that UAT, ACARS/VDL2 and NOAA then follow.
 10. **Docs** rewritten around the new shape, with an extension guide (adding a sensor, source,
     view or worker).
 

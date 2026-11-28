@@ -1,5 +1,7 @@
 """`sudo python3 -m cloudwall upgrade`: in order, the settings checked against the new code, a
 backup made, the code installed and the service restarted (install.py), the result checked (doctor).
+On a receiver with only the station (`install --role station`) it updates the station and nothing
+else; a machine with both has both updated.
 """
 import os
 from pathlib import Path
@@ -13,7 +15,14 @@ def upgrade(system, source=None, say=print):
     if system.real and os.geteuid() != 0 and not system.dry_run:
         raise SystemExit("cloudwall upgrade changes the system: run it with sudo")
     found = installs(Machine(system.root))
-    say("Found: " + ("the system service" if found else "nothing set up yet"))
+    station = system.exists(inst.STATION_UNIT)
+    if station and not found:                      # a receiver: its station, and no wall to set up
+        say("Found: this receiver's CloudWall station")
+        inst.install(inst.Options("station", source=source), system)
+        say("The station is up to date. `cloudwall station --check` says how this receiver is; "
+            "`sudo cloudwall rollback` goes back to the code before.")
+        return
+    say("Found: " + ("the system service" if found else "nothing set up yet") + ("; this receiver's CloudWall station" if station else ""))
     if found:
         inst.preflight(system, None, "the settings wouldn't start with this code, so nothing was changed")
     if found and not system.dry_run:               # a backup first
@@ -32,6 +41,8 @@ def upgrade(system, source=None, say=print):
             else:
                 os.environ["CLOUDWALL_DATA"] = saved
     inst.install(inst.Options("wall", source=source), system)
+    if station:                                    # a station here too: the same code for it
+        inst.install(inst.Options("station", source=source), system)
     if system.real and not system.dry_run:
         found, worst = doc.doctor(str(system.path(inst.CONFIG)), offline=True, ask=system.ask)
         bad = [f for f in found if f.state in (health.WARN, health.FAIL)]
