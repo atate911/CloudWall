@@ -19,7 +19,7 @@ the control board at `/admin`.
 Stage 7, first parts: a receiver's own CloudWall (`install --role station`, `cloudwall station
 [--check]`, `sense/station.py`) reports its power, temperature, clock, SD card, sticks, decoder,
 feeders and tunnel; any number of stations join the wall with a code from the board (`cloudwall
-station join`) and report every minute over HTTPS with their own keys (`memory/stations.py`); the
+station join`) and report every 20 seconds over HTTPS with their own keys (`memory/stations.py`); the
 board's Stations page sets what each stick is for (ADS-B, VHF radio, spare). The VHF radio's
 hooks: `[radio]` settings, the Radio page (channels, parked or scan, the plan of what each stick
 hears), and each station writes RTLSDR-Airband's config for its radio sticks.

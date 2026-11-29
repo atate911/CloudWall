@@ -1,6 +1,6 @@
 """A receiver's own state, as the machine it runs on knows it: the Raspberry Pi's power supply and
 temperature, its clock, its SD card, the USB stick, the decoder and the feeders, the tunnel. The
-checks tools/adsb_check.sh makes at a terminal, made here so a CloudWall station on the receiver
+checks a person would make at a terminal, made here so a CloudWall station on the receiver
 can report them (app/station.py serves them on 127.0.0.1:8095, through the tunnel to the wall at
 127.0.0.1:18095), and the wall can show and judge them (the control board's Receiver page, its
 health watcher, alerts), and `cloudwall station --check` and `cloudwall doctor` say them on the

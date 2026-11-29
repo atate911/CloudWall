@@ -274,7 +274,7 @@ usual causes, and the steps. That is what `doctor`, the screens and the log say.
 
 CloudWall's **station** puts each machine with antennas on the control board: the Pi with the ADS-B
 stick, a Pi with VHF sticks for the radio, or one with both. Joined to the server, it reports every
-minute how it is (power supply, temperature, clock, SD card, sticks, decoder, feeders, tunnel); its
+20 seconds how it is (power supply, temperature, clock, SD card, sticks, decoder, feeders, tunnel); its
 problems show on the board and reach your alerts like any other; and what each of its sticks is for
 (ADS-B, the VHF radio, or spare) is set on the board's **Stations** page. It reports over HTTPS to
 the server's address, the way a browser would: nothing new is opened at home or on the server, and
@@ -590,7 +590,7 @@ no requests (or, with `"log"`, only the slow position check).
 ## Notes
 
 - Routes are looked up by callsign and are sometimes stale. CloudWall checks each route
-  against where the aircraft actually is and greys it out as "route unverified" when
+  against where the aircraft actually is and dims it and says "Listed route doesn't match where it's flying" when
   they disagree.
 - `[source] urls` lists position feeds, tried in order with automatic failover. Any
   readsb-style JSON feed works, including your own ADS-B receiver's `aircraft.json`. With

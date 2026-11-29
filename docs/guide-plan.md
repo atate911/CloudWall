@@ -1,256 +1,282 @@
-# The CloudWall guide: a plan
+# The CloudWall guide: plan
 
-A wiki-style guide to CloudWall, served by CloudWall itself, linked from the screens, the control
-board and the terminal. This is the plan to build it from; it is meant to be edited as decisions
-are made and sections are finished.
+## Context
 
-## What we take from the screentime-manager guide, and what we don't
+CloudWall has no documentation inside the app. Nothing on the wall or the control board links to
+any; the README (about 8,800 words) holds feature descriptions found nowhere else, misses whole
+features (the Scanner tab, kiosk quiet hours, most of the control board), and in places disagrees
+with the code. The owner built a wiki for screentime-manager (60 pages, 55,000 words) that worked
+very well and wants the same for CloudWall: planned first, organized so nothing is missed, each
+page with the right scope and depth, and with real care over quality and tone of writing.
+Screentime is an example of scope, tone and what works, not a template.
 
-Screentime-manager's guide (60 pages, about 55,000 words, `app/screentime/wiki/`) is the example
-for scope, tone and what works. It is not a template: CloudWall has different readers, a different
-shape, and a rule the other app didn't have (standard library only).
+Decisions already made by the owner:
 
-**What worked there, and carries over:**
+- **Voice:** CloudWall's plain voice, plus worked examples and a short reasoning section where a
+  design choice matters.
+- **Quality gate:** a written style guide and three finished sample pages, reviewed by the owner,
+  before the bulk is written.
+- **Access:** owner only, behind the control board's sign-in.
+- **README:** slimmed once the guide covers it; the guide is the one home for each fact.
 
-- **Every page opens with a plain overview, then gets more specific.** A reader can stop after the
-  first section or read on for the detail and the reasoning. This is the single most important
-  habit.
-- **Each topic is told in full on exactly one page.** Other pages give it a sentence and a link.
-  This is what kept 60 pages from contradicting each other.
-- **Section index pages are short and connect the nouns.** "The pieces" ties child, budget,
-  device, session, bank and request together in one paragraph, then lists the pages. The reader
-  gets the conceptual picture before the detail.
-- **Worked examples use real numbers.** The time-bank page shows what 40 minutes saved at ×1.25
-  becomes on each night, rather than describing compounding in the abstract.
-- **Several ways in:** read inward for understanding, operator material for running and fixing,
-  plus a glossary and a "How do I…?" task index for looking things up.
-- **The app links into the guide at the moment someone needs it.** A logged problem maps to a
-  troubleshooting anchor; a settings shelf has "How it works"; the login shows a recovery link
-  after two wrong PINs.
-- **It is public.** A parent who is locked out can still reach the recovery page.
-- **Tests keep it whole:** the nav file matches the files on disk, and every internal link and
-  `#anchor` resolves.
-- **It was built in phases:** first the engine, the skeleton and the few pages that matter most,
-  then the content section by section.
+## What the research found
 
-**What went less well, and what we'll do instead:**
+**Why the screentime wiki reads well.** It was written to explicit rules (in its
+`docs/EXTENDING.md` and `docs/BRANDING.md`), edited in two passes, and guarded by tests. Its best
+page, `model/time-bank.md`, averages 19 words a sentence with no code identifiers. The habits worth
+keeping: one organizing idea per page stated in the first sentence; overview first, then detail;
+each fact has one home and everything else links to it; worked examples with real numbers; limits
+stated flatly; reasoning given as "the choice, and the failure it avoids"; exact on-screen labels;
+symptoms written the way the reader would say them.
 
-- **Drift.** Screentime needed a full accuracy pass across 53 pages (schema version, job count,
-  renamed panels, a wrong CSRF description) and a second editorial pass for UI labels that no longer
-  matched. CloudWall already keeps its facts as data: every problem in `core/troubles.py`, every
-  setting's words in `core/schema.py`, the commands in `operate/cli.py`. **The reference pages
-  should be generated from those at request time, not copied by hand,** so they can't drift. The
-  hand-written pages explain and link to them.
-- **Changelog narration** ("now does X", "no longer Y") crept in and had to be rewritten. The guide
-  describes how things are, never how they changed. History belongs in git and ROADMAP.
-- **Two audiences that blurred.** Screentime's "parent" and "sysadmin" badges were often the same
-  person. CloudWall's split is clearer (see below), so the badges should mean something.
+**Where it slipped, so we design against it:** facts that drifted (counts, versions, renamed
+pages); "now / no longer" narration; near-duplicate passages on sibling pages; a five-page
+template forced onto a thin topic; one word used for three things; internal design words ("hero
+card", "shelf") in reader copy; table cells grown into paragraphs; two see-also mechanisms; tic
+words ("deliberately", "by design", "simply").
 
-## Who reads it
+**What CloudWall gives us that screentime lacked:** its facts already live as data
+(`core/troubles.py`: 65 problems with causes and steps; `core/schema.py` + `core/config.py`: every
+setting's words, default and range; `operate/cli.py`: the commands). Reference pages can be
+generated, and numbers in prose can be pulled from the code.
 
-1. **Anyone looking at the screens.** Someone in the house, or a guest, who wants to know what a
-   colour, a number, a ring or a fading aircraft means. No terminal, no settings. Short pages,
-   lots of pictures.
-2. **The owner, at the control board.** Sets places, feeds, maps, the radio, the private link.
-   Wants to know what a setting does, what it costs, and what to do about a problem card.
-3. **The owner, at a terminal.** Installs, upgrades, restores, runs `cloudwall doctor`, sets up a
-   receiver Pi or the radio. Comfortable with `sudo`, not necessarily with Python.
+**Things in the existing docs that the code contradicts** (fix in step one; never write guide
+pages from the README): stations report every 20 s, not every minute; ARCHITECTURE says owner
+sign-in is "planned"; `storage.low` cites a `cloudwall help storage` command that doesn't exist;
+`receiver.no-decoder` cites a removed `tools/adsb_check.sh`; `receiver.moved` is never raised; the
+README says "route unverified" where the screen says "Listed route doesn't match where it's flying".
 
-Developers (and AI sessions) keep `ARCHITECTURE.md`, `API.md`, `ROADMAP.md` and `CLAUDE.md`. The
-guide links to them from one map page and does not repeat them.
+## The reader
 
-Each page carries two tags in the nav file: **who** (`screens`, `owner`, `terminal`) and **depth**
-(`overview`, `howto`, `deep`), shown as small badges.
+One reader in three situations. Each page is tagged with one, shown as a badge:
 
-## How the pieces fit: the guide's spine
+- **At the wall**: the owner learning what the screens say, and able to explain them to the house.
+- **At the control board**: choosing settings, reading a problem card.
+- **At a terminal**: installing, upgrading, setting up a Pi. Comfortable with `sudo`, not with Python.
 
-The sections follow how CloudWall actually works, so reading them in order builds the right
-picture:
+And a depth: **Overview**, **How-to**, or **In depth**. Developers keep ARCHITECTURE.md, API.md,
+ROADMAP.md and CLAUDE.md; one guide page maps to them.
 
-> The **sky** is reported by **feeds** (a public aggregator, or the owner's own **receivers**).
-> The **server** keeps a **board** for each watched **place**: it tracks every aircraft, works out
-> what each is doing, in which order they land, and the words for it. The **screens** only draw
-> what the server sends. The **owner** shapes all of it through the **control board** or the
-> **settings file**, and CloudWall **runs** as a service on a machine that checks itself, backs
-> itself up and says what's wrong in plain words.
+## The writing standard (becomes `docs/guide-style.md`)
 
-## The sections and their pages
+**Voice**
+- Plain present-tense sentences. "CloudWall" is the subject; "you" is the owner. No "we".
+- Aim for 20 words a sentence or fewer, 90 words a paragraph or fewer.
+- Say what happens and what it means for the house in the same paragraph. A mechanism with no
+  consequence is cut.
+- Describe how things are. Never "now", "no longer", "new", "currently", "so far".
+- No marketing words, no exclamation marks, no "Note:" or "Tip:" boxes, no "simply", "just",
+  "deliberately", "by design". A warning is an ordinary sentence with its reason attached.
+- Warmth comes from exact, concrete detail. No jokes for their own sake.
 
-About 55 pages. Numbers are a target length in words, to keep scope honest: overview pages
-300–700, how-to 500–1,200, deep dives 1,000–2,000. A page that wants to be longer is two pages.
+**Words**
+- One word per thing, from a fixed list kept in the style guide: wall, wall panel, control board,
+  place, feed, station, stick, flight card, overhead, flyover, worth a look, private link, owner.
+- Never the code's internal names in prose (hero, kiosk, scope, density, hush, coasting). The
+  reader's word is the one on the screen.
+- **Bold means "these exact words are on the screen"** and nothing else. Italics for emphasis.
+  Quotation marks for sentences the screen says. `Code` for things typed or found in the settings
+  file, and only on control-board and terminal pages.
+- A term a newcomer wouldn't know links to the glossary the first time it appears on each page.
 
-### 1. Start here (`index`)
-What CloudWall is, the ways in, and "something's wrong right now? go to *Fixing problems*". (300)
+**Page shape**
+1. `# Title`: a plain noun phrase, the same words as the nav.
+2. `## Overview`: first sentence states the page's one idea. Second paragraph says what the page
+   covers and which page owns each neighbouring topic. A reader can stop here.
+3. Body sections in the order the reader meets things (screen order, or cause then effect). Each
+   opens with a sentence that summarizes it.
+4. `## When it looks wrong`, where relevant: symptoms in the reader's words, each linking to its
+   entry in *Every problem* by code. Steps are never copied.
+5. `## Why it works this way`, only where a real choice was made: two to four short paragraphs,
+   each "the choice, and what would go wrong otherwise".
+6. Nothing after that: see-also comes from the nav file only.
 
-### 2. Reading the screens (who: screens)
-The page people will reach most from the wall itself.
+**Devices**
+- Every rule with numbers gets a worked example with real ones, in a blockquote starting
+  **Example.**
+- Tables only for short parallel facts; a cell over about 25 words becomes prose.
+- Limits get their own plain statement ("CloudWall can't see an aircraft that sends no position").
+- Procedures are numbered steps, one action each, ending with how to check it worked.
+- A fact has one home. Elsewhere it is one sentence and a link.
+- Numbers that come from the code are written as `{=name}` and filled in from the code (below).
 
-| Page | Covers |
-|---|---|
-| What the colours mean | Arriving, departing, local, passing; the magenta ring; landing numbers; why these four colours (day, night, colour-blind) |
-| The headline and the phrases | "12 aircraft within 15 nm", the group phrases, Simple's short form |
-| The next few minutes | The time line: over the house, landings, a medical flight reaching its hospital |
-| Simple or Detailed | What each draws, and who each is for |
-| The three layouts | Each layout, with a screenshot |
-| The radar | `scope.js`: range rings, runways, trails, the layers |
-| An aircraft's card | Route, type, side-view drawing, where to look in the sky |
-| Worth a look | Emergencies, military, rare types, balloons, jets heard with no position, flight restrictions |
-| Weather and runways | The airport's weather, runways in use |
-| The logbook | What is logged, flyovers, a type's sightings |
-| When it looks wrong | Fading (stale positions), cleared screen, "Position estimated", demo mode |
-| The wall panel | `/kiosk`: no buttons, reading from across the room |
+**Length:** section index 100–250 words; overview 300–700; how-to 400–1,000; in depth 900–1,800.
+A page that needs more is two pages. A page that can't reach 250 is a section of another.
 
-### 3. How it works (who: owner; mostly overview and deep)
-The conceptual section: what the server works out, in words an owner can follow.
+**Three calibration pages** set the bar and are named in the style guide as the examples to match:
+*What the colours and marks mean* (at the wall, overview), *Setting up a station* (terminal,
+how-to), *What each aircraft is doing* (in depth, with worked examples and a reasoning section).
 
-| Page | Covers |
-|---|---|
-| The big picture | One update, start to finish, at owner level (with a diagram) |
-| Places | A house, an airport, more than one place; what belongs to a place and what to the whole process |
-| Where positions come from | Feeds, the order they're tried, failing over, your own receiver vs. public |
-| How an aircraft is understood | Category, landing order, the words: how the server decides, and its limits |
-| Routes: free and paid | What free sources know, what Flightradar24/FlightAware add, the monthly allowance |
-| Only while someone is looking | What runs all the time, and what only while a screen is open |
-| What is kept | Logbook, caches, tiles, logos; where, how big, for how long |
+## The pages (about 75)
 
-### 4. Receivers, stations and the radio (who: owner/terminal)
+Section titles are plain phrases. Each section has a short index page that ties its ideas together
+in one paragraph, then lists its pages.
 
-| Page | Covers |
-|---|---|
-| Your own receiver | Why have one, what the board shows from it |
-| Stations | What a station is, joining one to the wall, the wall's register |
-| Setting up a station on a Pi | Step by step (howto) |
-| Keeping a receiver healthy | Undervoltage, throttling, heat, a deaf or lagging receiver |
-| Coverage3D | What it records, reading its page, installing it on the Pi |
-| The airband radio | What it does today, hardware (one dongle, two, an Airspy), setting it up, channels, what is planned |
+**Start here.** What CloudWall is and isn't, the ways in, where to go when something is wrong.
 
-### 5. The control board (who: owner; howto)
-One page per control-board page, in the order of its menu (Home, Places, Positions, Routes, Look,
-Receiver, Radio, Stations, Access, Safekeeping, Health, Server, Settings). Each says what the page
-is for, walks through it, and links each setting group to its entry in *Every setting*. Labels are
-the board's exact words.
+**1. Reading the wall** (at the wall)
+1. What the colours and marks mean
+2. The headline and the next ten minutes
+3. Simple and Detailed
+4. Desktop, phone and wall panel (incl. quiet hours)
+5. The radar: Chart style (layers, key, tracks, range, labels)
+6. The radar: ATC style
+7. The Map and Sky views (incl. the phone compass)
+8. The flight card (why this aircraft, route states, figures, photo and drawing, following a flight)
+9. About a type (the dialog)
+10. The side view along the runways
+11. Worth a look: emergencies, medical flights, military, rare types
+12. When the sky is quiet (the slides)
+13. The Board tab
+14. The Weather tab (incl. contrails, flight restrictions, sun and moon)
+15. The Logbook tab
+16. The Scanner tab
+17. Places on a screen (the menu, Set a location)
+18. When a screen looks wrong (faded, cleared, "Position estimated", the red banner, the chips)
 
-### 6. Running it (who: terminal)
+**2. How it works** (control board; mostly in depth) — owns the facts the other sections link to
+1. The big picture: one update, start to finish
+2. Places
+3. Where positions come from (feeds, the order, combining, the real timings)
+4. What each aircraft is doing (arriving, departing, local, passing; runways in use; landing order)
+5. Overhead, and what goes in the logbook (passes, badges, seats)
+6. Routes: free, checked, and paid (the distrust rule; the allowance arithmetic, worked)
+7. Only while someone is looking
+8. How CloudWall checks itself (every 30 s; "stopped" vs "looks right, isn't"; self-repairs; history)
+9. What is kept, and for how long
+10. Who can open what (screens, private link, owner, stations)
+11. Where the data comes from (sources and licences)
 
-| Page | Covers |
-|---|---|
-| Installing | What install does to the machine, step by step |
-| The settings file | Where it is, how it's read, `.good` and `.before`, editing safely |
-| Upgrading and rolling back | |
-| Backing up and restoring | |
-| Fixing problems | `cloudwall doctor`, `--fix`, problem cards, the symptom runbook, `cloudwall report` |
-| The root helper | What it may do and why it exists |
-| A private link, and watching from outside | The key in the address, the tunnel, Caddy |
-| Alerts | What is sent, when, and where |
-| Storage and caches | Disk use, the cache limit, moving storage |
-| Taking it off | Uninstall, and what's left behind |
+**3. Receivers and the radio** (terminal and control board)
+1. Your own receiver, and reading its reception
+2. Stations: what they are and what they report
+3. Setting up a station
+4. The tunnel from the receiver
+5. Keeping a receiver healthy
+6. Coverage3D
+7. The airband radio: what it hears and with what hardware
+8. Setting up the radio (sticks, channels, groups, parked or scan)
 
-### 7. Reference (generated where possible)
+**4. The control board** (control board; how-to) — tours that link to sections 2 and 3 for the why
+- Using the board (sign-in, search, how a setting is changed, the restart bar, problem cards)
+- One page for each menu entry, under its exact label: Overview, Stations, ADS-B, Radio, Feeds,
+  Location, Routes, Display, Access, Backups, Health, All settings, System
 
-| Page | Source |
-|---|---|
-| Every setting | **Generated** from `schema.SECTIONS` + `config.DEFAULTS`/`BETWEEN`/`CHOICES`: label, help, default, range, cost, `[section] key`, the control-board page |
-| Every problem | **Generated** from `troubles.CATALOGUE`: title, what it means, causes, steps, one anchor per code |
-| The command line | **Generated** from the argparse tree in `operate/cli.py`, plus hand-written examples |
-| Glossary | Hand-written: ADS-B, readsb, nm, squawk, TFR, METAR, MLAT, station, place, board, feed... |
-| How do I…? | Hand-written task index, grouped by goal |
-| For developers | A map to ARCHITECTURE, API, ROADMAP, CLAUDE and the tests |
+**5. Running it** (terminal)
+1. Installing
+2. A wall panel on its own screen
+3. The settings file
+4. Upgrading and going back
+5. Backing up and restoring
+6. Fixing problems (`cloudwall doctor`, `--fix`, the report, a symptom table)
+7. The root helper
+8. Watching from outside the house (private link, a domain name, Caddy)
+9. Alerts on your phone
+10. The owner's password
+11. Taking CloudWall off a machine
+12. Changing the built-in tables (seats, airlines, small fields, helipads, type write-ups, drawings)
 
-## The anatomy of a page
+**6. Reference**
+- Every setting (generated) · Every problem (generated) · The command line (generated, plus examples)
+- Addresses and what can be added to them (`/kiosk`, `?mode=`, `?view=`...)
+- Glossary in three tiers: CloudWall's own words; aviation; radio, receiver and machine
+- How do I…? (task index in the reader's words, deep-linked)
+- For developers (map to ARCHITECTURE, API, ROADMAP, CLAUDE)
 
-```
-# Title
+Each page's entry in the nav file records: title, who, depth, see-also, and **sources** (the code
+files it describes). Sources drive the fact-gathering and the later accuracy checks.
 
-## Overview
-Two to four paragraphs: what it is, why it exists, where you meet it. Enough to stop here.
+## The engine
 
-## (The body)
-More specific as it goes. Worked examples with real numbers. Screens' exact labels in bold.
-A screenshot where a picture is quicker than words.
+Owner-only means the guide is served through the control board's code, like the receiver relay.
 
-## When it goes wrong          (where relevant)
-Links to the problems in *Every problem* by code, never a copy of their steps.
+- **Content:** `cloudwall/guide/` holds `.md` pages, `_nav.json` and images (no Python, so the
+  layer test is untouched). Add `GUIDE` to `cloudwall/core/paths.py`; add the patterns to
+  `pyproject.toml` package-data (`PackagingTest` in `tests/test_server.py` enforces it).
+- **Renderer:** `cloudwall/serve/markdown.py`, standard library only (`html.escape`). A fixed
+  subset: headings with ids (and optional `{#id}`), paragraphs, bold, italic, code, links, images,
+  lists, tables, fenced code, blockquotes. Anything else fails a test.
+- **Pages and generated reference:** `cloudwall/app/guidebook.py` (app layer, so it may import
+  `core.troubles`, `core.schema`, `core.config` and `operate.cli`). It loads the nav, renders a
+  page into the chrome, builds the three generated pages, and fills `{=name}` values from a table
+  of named facts read from the code (setting defaults and ranges, and constants such as
+  `watch.DOWN_AFTER_S`). An unknown name fails a test.
+- **Route:** in `cloudwall/serve/server.py` `do_GET`, before the static-file block: `/guide`
+  redirects relatively to `guide/`; `/guide/...` goes to `srv.admin`, checked the way
+  `admin.relay` is (`cloudwall/app/admin.py`), answering "Sign in on the control board first" with
+  a link otherwise. All links are written relative to depth so they work under `/k/<key>/` and
+  behind Caddy.
+- **Chrome:** plain HTML and one stylesheet using the control board's colours and fonts, light and
+  dark. Sidebar from the nav, breadcrumbs, who/depth badges, "On this page", previous and next
+  within a section, see-also, "Back to the control board". Works without JavaScript.
+- **Later:** search (server-side; every word must match; titles rank first), and
+  `tools/guide_shots.py`, which starts `--demo` the way `tests/test_browser.py` does and takes
+  screenshots at the sizes in `tests/browser_smoke.js`, so pictures are regenerated, not hand-kept.
 
-## Related                     (only if the nav's see_also isn't enough)
-```
+## Links from the app
 
-Tone is CloudWall's existing one: plain present-tense sentences saying what happens and what to
-do. The guide is where the "why" goes. CLAUDE.md keeps comments short and code free of rationale,
-so the reasoning behind a choice (why four colours, why failover in that order) belongs here.
+All slugs the page scripts use live in one map, `cloudwall/web/js/admin/guide.js`, so a test can
+check every one.
 
-## The engine (CloudWall's constraints shape it)
+- Control board rail footer: **Guide** (`admin.html`).
+- Each board page's heading: a link to its guide page (`web/js/admin/parts.js` `head()`).
+- Each setting's help: "More in the guide" (`web/js/admin/controls.js` `fillHelp()`).
+- Each problem card, and Health's "Known problems": a link to that code in *Every problem*
+  (`parts.js` `trouble()`, `pages/health.js`).
+- The board's search: guide pages appear among the results (`finder.js`).
+- The wall's settings menu: a **Guide** row (`index.html`, `app.js`); it asks for sign-in.
+- The terminal: `cloudwall doctor` and `install` end with the guide's address.
+- Problem steps that name missing commands are corrected to point at the guide.
 
-- **No `markdown` package.** Standard library only, so a small renderer for a fixed subset:
-  headings with ids, paragraphs, bold/italic/code, links, lists, tables, fenced code, images.
-  A test fails if a page uses Markdown outside the subset. It sits in `serve/` (it only formats).
-- **Content** in `cloudwall/guide/` as `.md` files plus `_nav.json` (title, who, depth,
-  `see_also`). Generated pages are Python functions in the same tree, registered by slug.
-- **Route** `/guide/...`. It's served like the screens: no login, behind the private-link key
-  when one is set. It shows no settings values, keys or positions.
-- **Page chrome** in plain HTML/CSS/ES modules with the screens' fonts and colours, light and dark.
-  No build step.
-- **Search**, later: a small server-side index (all terms must match, title matches rank first).
-- **Screenshots** made by a tool from `--demo` with the Chromium the browser tests already use
-  (`tools/guide_shots.py`), so pictures are refreshed instead of left to go stale.
+## Tests (`tests/test_guide.py`)
 
-## Links from the app into the guide
+- Nav and files match; every page is in the nav; every nav source file exists.
+- Every internal link and anchor resolves, generated pages included.
+- Every problem code and settings section has an anchor; every slug in `guide.js` resolves.
+- Only the supported Markdown subset is used; every `{=name}` is known.
+- The guide answers only for the owner, refuses path traversal, and works under the private link.
+- Style checks a machine can do: banned words ("now", "no longer", "simply", "we "...), paragraphs
+  over 90 words, a page without `## Overview`, page length outside its depth's range.
+- On control-board pages, every bold phrase appears verbatim in the board's words
+  (`schema.py`, `web/js/admin/`, `admin.html`); on wall pages, in `index.html` or `web/js/`.
+- `tools/guide_check.py` (not a test): lists pages whose source files changed after the page did.
 
-This is where the guide becomes part of the product, not a side document:
+## How each section gets written
 
-- **Problem cards** on the control board and in `cloudwall doctor` output link to
-  `/guide/reference/problems#<code>`. Because the page is generated from the catalogue, every
-  code has an anchor (a test pins it).
-- **Each setting's ⓘ help** gets "More in the guide", linking to the control-board page's guide
-  entry and to *Every setting*.
-- **The wall**: the colour key and "About" link to *Reading the screens*. On the kiosk there is no
-  link; the board can show a QR code or the address.
-- **The terminal**: `cloudwall doctor`, `install` and `upgrade` end with the guide's address on this
-  machine.
-- **The control board's menu** gets a Guide entry.
+1. **Fact sheet** from the section's source files: behaviours, numbers, limits, exact labels,
+   problem codes. Written from the code, never from the README.
+2. **Outline for the owner:** each page's title, its one-sentence idea, its headings, and what it
+   leaves to other pages. Agreed before any prose.
+3. **Draft**, to the style guide and against the three calibration pages.
+4. **Accuracy review** by a fresh reader given only the page and the code.
+5. **Editorial review** against the style guide; read aloud for rhythm.
+6. **Check in the app** against `--demo`; tests; then link the app's surfaces to the new pages.
+7. **Owner reads the section.** Corrections that are really rules go back into the style guide.
 
-## Tests that keep it whole
+## Order of work
 
-- `_nav.json` and the files on disk match, and every page is in the nav.
-- Every internal link and `#anchor` resolves, generated pages included.
-- Every problem code and every settings section has an anchor, and every problem card's link
-  points at one.
-- Pages use only the supported Markdown subset.
-- The route is reachable without a login, refuses path traversal, and 404s inside the chrome.
-- (Possible) Bold UI labels in control-board pages exist in `schema.py` or the board's words, which
-  is the drift screentime's editorial pass found by hand.
+| Step | What | Gate |
+|---|---|---|
+| 0 | This plan into `docs/guide-plan.md`; `docs/guide-style.md`; fix the doc/code mismatches listed above | |
+| 1 | Engine, chrome, nav with all ~75 pages as titled stubs, the three generated pages, tests | Owner looks at the skeleton |
+| 2 | The three calibration pages | **Owner reviews; style guide revised** |
+| 3 | Links from the app | |
+| 4 | Section 2, How it works (owns the facts) | Owner reads each section |
+| 5 | Section 1, Reading the wall | " |
+| 6 | Section 5, Running it | " |
+| 7 | Section 3, Receivers and the radio | " |
+| 8 | Section 4, The control board | " |
+| 9 | Glossary (grown throughout) and How do I…? finished; search; screenshots | |
+| 10 | README slimmed; ARCHITECTURE and CLAUDE.md updated, with the rule "a change in behaviour updates its guide page in the same commit" | |
 
-## How we write each section
+Each step is its own commit or small run of commits on `claude/sleepy-bardeen-2gznnv`.
 
-Write from the code, not from the README. For each section:
+## Checking the work
 
-1. **Fact sheet.** Read the modules that section covers and list what is true: behaviours, numbers,
-   limits, labels, problem codes. This is where errors get caught before they're written up.
-2. **Outline** each page against the anatomy above; agree scope (what's on this page, what's a link).
-3. **Write.** Overview first, then the body.
-4. **Check** against `--demo` and screenshots, then run the tests.
-5. **Link** the app's matching surfaces to the new pages in the same change.
-
-Then a standing rule for CLAUDE.md: **a change in behaviour updates its guide page in the same
-commit**, the way `API.md` is kept in step today.
-
-## Phases
-
-1. **Engine and skeleton.** Renderer, route, chrome, nav, the tests above, *Start here*, and empty
-   section indexes. The two generated pages (*Every setting*, *Every problem*) and the command
-   line. One finished page per depth to set the bar: *What the colours mean* (overview),
-   *Setting up a station on a Pi* (howto), *The big picture* (deep).
-2. **Links from the app.** Problem cards, setting help, doctor output, the menu entry.
-3. **Content, in order of who needs it most:** Reading the screens, then Fixing problems and the
-   rest of Running it, then the control board, How it works, and Receivers/stations/radio.
-4. **Ways in:** glossary, How do I…?, search, screenshots tool.
-5. **Fold the README in.** The README's feature prose (about 600 lines) moves into the guide; the
-   README keeps what CloudWall is, a quick install and a link.
-6. **Accuracy pass** before each release, helped by the generated pages and tests.
-
-## Decisions to make
-
-- **Name and address:** "Guide" at `/guide` (proposed).
-- **Public:** served like the screens, with no login (proposed). It holds nothing private.
-- **README:** slim it once the guide covers it (proposed), or keep both.
-- **Coverage3D:** a section of this guide (proposed), or its own docs on its own page.
-- **Screenshots in the repo:** PNGs add weight; WebP at modest size, regenerated by the tool.
+- `python3 -m unittest discover -s tests` (includes `test_guide.py`, `test_layers.py`, packaging).
+- `CLOUDWALL_BROWSER_TESTS=1 python3 -m unittest discover -s tests` after touching `cloudwall/web/`.
+- `python3 -m pyflakes cloudwall tests tools` and `npx eslint cloudwall/web/js`.
+- `python3 -m cloudwall --demo --port 5050`, then open `/guide/` on the machine itself (local
+  counts as the owner when no password is set): walk the sidebar, follow links from a problem card
+  and a setting's help, try it under a private link, in light and dark, at phone width.
+- For each written page: the accuracy review's findings are resolved, and the owner has read it.

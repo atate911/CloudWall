@@ -72,7 +72,7 @@ are still to come; its README has the plan.
 | Module | What it owns |
 |---|---|
 | `core/health.py`, `core/troubles.py`, `app/watch.py`, `memory/incidents.py` | CloudWall checking itself. `troubles` is the catalogue of every problem it knows: what it means, its usual causes, the steps to fix it, whether it is major (stops the main job: said loudly) or subtle (the screens look right but aren't), its repair and what the owner is asked to fix it. `health` turns checks into Findings and, through the Monitor, findings into incidents that start and end once each. `watch` runs in the server every 30 s: is each part working, and is what it shows true (a frozen feed, a deaf receiver, clocks and time zone, sample data, an old weather report, a house nothing comes near); it makes the safe repairs, keeps systemd's status and watchdog, and sends major problems to `[health] notify_url`. `incidents` keeps the history in `health.db`. |
-| `operate/install.py`, `operate/system.py` | `cloudwall install --role wall|panel` and `uninstall`: the machine set up the same way every time, each change made only when it isn't so already, through a System that works on the real machine or a folder standing in for one (tests, `--root`, `--dry-run`). Releases side by side under `/opt/cloudwall`, a hardened `Type=notify` unit with a watchdog, a preflight that won't restart into settings that wouldn't start, Caddy through an imported site file. |
+| `operate/install.py`, `operate/system.py` | `cloudwall install --role wall|station|panel` and `uninstall`: the machine set up the same way every time, each change made only when it isn't so already, through a System that works on the real machine or a folder standing in for one (tests, `--root`, `--dry-run`). Releases side by side under `/opt/cloudwall`, a hardened `Type=notify` unit with a watchdog, a preflight that won't restart into settings that wouldn't start, Caddy through an imported site file. |
 | `operate/doctor.py`, `operate/survey.py`, `operate/repair.py`, `operate/guide.py` | `cloudwall doctor`: CloudWall's parts checked from outside, the running server's own findings, and a survey of the machine however it was set up (system or per-user services, linger, two CloudWalls at once, keys readable by all, the tunnel's two ends, Caddy, Coverage3D, the sharing page, backups). `--fix` makes the repairs (`repair`) or, at a terminal, goes through each problem with the owner (`guide`): repairs offered, what only the owner knows asked for and checked (`guide.answer`, which the control board will use too), steps walked through and checked again. |
 | `operate/backup.py`, `operate/cli.py` | Backups (settings and logbooks, SQLite's own backup) and restores; and the `cloudwall <command>` line. |
 | `app/main.py` | Start-up: reads the config (falling back on the copy that last started, `config.toml.good`, if it can't be used), builds the stores, the charts and logos, the paid provider, the `Shared` services, a `Place` for each place, and the HTTP server. |
@@ -193,12 +193,15 @@ In short:
 | `GET /tiles/<layer>/z/x/y`, `GET /logos/<IATA>` | Cached map/chart tile; cached airline logo. |
 | `GET /`, `/kiosk`, other paths | The page (`web/index.html`) and its files. |
 
-There are no user accounts yet: CloudWall is meant for a home network, and with `[server] key` set
+The screens have no logins: CloudWall is meant for a home network, and with `[server] key` set
 (`access.py`) it answers only under `/k/<key>/`, a password carried in the address. Anyone who can
-reach it, or holds the link, can do everything the page offers. (An owner sign-in for settings is
-planned: see [ROADMAP.md](ROADMAP.md).) The two requests that change anything (`POST` and
-`DELETE /api/places`) are refused when a browser says they come from another site's page
-(`Origin`, `Sec-Fetch-Site`), and a request body over 16 KB isn't read.
+reach it, or holds the link, can do everything the page offers except change anything. There is
+one account, the owner's (`auth.py`): a password set with `cloudwall owner`, kept as a hash beside
+the settings, carried in a cookie that lasts 30 days from last use. The control board and the
+screens' own changes (`POST` and `DELETE /api/places`, `POST /api/radio`) need the owner; until a
+password exists, the machine itself counts as the owner and the screens' changes are open to
+anyone who can reach them. Those changes are also refused when a browser says they come from
+another site's page (`Origin`, `Sec-Fetch-Site`), and a request body over 16 KB isn't read.
 
 ### What is stored where
 

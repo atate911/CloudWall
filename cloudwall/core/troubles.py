@@ -88,7 +88,7 @@ CATALOGUE = {
         "the disk is nearly full",
         "Nothing is lost yet; at this rate it soon will be.",
         ["old backups, logs or downloads"],
-        ["Free some space before it runs out (see `cloudwall help storage`)."], repair="trim-cache", auto=True),
+        ["Free some space before it runs out: the control board's Backups page shows what the disk holds and lets you lower the map cache limit."], repair="trim-cache", auto=True),
     "storage.failing": _t(
         "the logbook can't be saved",
         "The board carries on, but flyovers and the heatmap are lost while this lasts.",
@@ -224,11 +224,6 @@ CATALOGUE = {
          "Optionally clear old logs: `sudo journalctl --rotate --vacuum-time=1s`."],
         asks=[Ask("rotate", "Make a new private link now? Every screen will need the new link", "yes")]),
     # the receiver, the tunnel and what else was set up around CloudWall
-    "receiver.moved": _t(
-        "the receiver says it is somewhere else",
-        "Distances and directions from your receiver's data are worked out from the wrong place.",
-        ["the receiver's location was set wrongly (or [home] was)"],
-        ["Check the location in adsb.im's setup page against [home]."]),
     # -- the receiver's own machine (sense/station.py: a CloudWall station on the receiver) --------
     "receiver.undervoltage": _t(
         "the receiver's power supply is too weak",
@@ -338,7 +333,7 @@ CATALOGUE = {
         "no decoder's data on the receiver",
         "Nothing decodes what the stick hears: no positions come from your receiver.",
         ["the decoder (readsb, dump1090-fa, or adsb.im's ultrafeeder) isn't running", "adsb.im's set-up wasn't finished"],
-        ["On the receiver: `sudo bash tools/adsb_check.sh` names what is and isn't running.",
+        ["On the receiver: `cloudwall station --check` names what is and isn't running.",
          "adsb.im: open its setup page at home and finish or restart it."]),
     "receiver.decoder-stuck": _t(
         "the receiver's decoder has stopped updating",
