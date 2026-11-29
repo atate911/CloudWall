@@ -1,6 +1,6 @@
 // A station's machine, drawn the same wherever it appears (the ADS-B page, the Stations page): a
 // row for each part it reports, with its state's dot, and the commands to run on it.
-import { el, esc, num, ago, lasted, bytes } from "./core.js";
+import { el, esc, num, ago, lasted, bytes, S } from "./core.js";
 import { line, advanced } from "./controls.js";
 import { copyable } from "./parts.js";
 import { icon } from "./icons.js";
@@ -9,11 +9,16 @@ const dot = (st) => `<span class="dot ${st}"></span>`;
 export const JOBS = [["adsb", "ADS-B"], ["vhf", "VHF radio"], ["spare", "Spare"]];
 
 /** Rows for what a station's machine says about itself (sense/station.py's facts). */
-export function machineRows(f) {
+export function machineRows(f, wallCode) {
   const rows = [];
   const up = f.uptime_s != null ? lasted(f.uptime_s) : null;
   rows.push(line("Machine", `<span class="line-val">${esc(f.board || f.host || "Receiver")}</span>
-    <span class="dim small">${[f.host, f.os, f.image ? `${f.image} image` : "", up ? `up ${up}` : "", f.cloudwall ? `CloudWall ${f.cloudwall}` : ""].filter(Boolean).map(esc).join("; ")}</span>`));
+    <span class="dim small">${[f.host, f.os, f.image ? `${f.image} image` : "", up ? `up ${up}` : "", f.cloudwall && !f.code ? `CloudWall ${f.cloudwall}` : ""].filter(Boolean).map(esc).join("; ")}</span>`));
+  if (wallCode) {
+    const same = f.code === wallCode;
+    rows.push(line("Code", `<span class="line-val">${dot(same ? "ok" : "warn")} ${same ? "The same as the wall's" : f.code ? "Not the wall's" : "From before the code was reported"}</span>
+      <span class="dim small">${f.code ? `<code>${esc(f.code)}</code>` : ""}${same ? "" : `; the wall runs <code>${esc(wallCode)}</code>. On it: <code>cd ~/CloudWall &amp;&amp; git pull</code>, then <code>sudo cloudwall upgrade</code>.`}</span>`));
+  }
   if (f.throttled != null) {
     const now = f.throttled & 0x1, since = f.throttled & 0x10000, slow = f.throttled & 0x4;
     rows.push(line("Power", `<span class="line-val">${dot(now ? "fail" : since ? "warn" : "ok")} ${now ? "Under-voltage now" : since ? "Under-voltage has happened since it started" : "No under-voltage since it started"}</span>
@@ -70,14 +75,22 @@ export function machineGroupRows(f) {
   return [...machineRows(f), advanced(() => "commands to run on this machine", commandRows(f))];
 }
 
-/** The address a station joins this wall at: as this board is reached, with its private link if any. */
-export const wallAddress = () => `${location.origin}${location.pathname.replace(/\/admin\/?$/, "")}`;
+const thisMachine = (h) => h === "localhost" || /^127\./.test(h) || h === "[::1]";
+
+/** The address a station joins this wall at: as this board is reached, with its private link if any;
+ * opened on the wall's own machine (localhost), its name on the internet instead, where one is set. */
+export const wallAddress = () => {
+  const path = location.pathname.replace(/\/admin\/?$/, "");
+  if (thisMachine(location.hostname) && S.overview?.address) return `https://${S.overview.address}${path}`;
+  return `${location.origin}${path}`;
+};
 
 /** The steps that bring a machine onto this wall, with the code the board made. */
 export function joinSteps(code) {
   const box = el(`<ol class="steps big station-steps">
     <li><b>On the Pi</b>, update CloudWall and install the station (a new Pi: clone CloudWall into ~/CloudWall first, as on the others):<div data-copy="cd ~/CloudWall && git pull && sudo python3 -m cloudwall install --role station"></div></li>
-    <li><b>On the Pi</b>, join it to this wall${code ? "" : " (make a code first)"}:<div data-copy="sudo cloudwall station join ${esc(wallAddress())} ${esc(code || "<code>")}"></div></li>
+    <li><b>On the Pi</b>, join it to this wall${code ? "" : " (make a code first)"}:<div data-copy="sudo cloudwall station join ${esc(wallAddress())} ${esc(code || "<code>")}"></div>
+      ${thisMachine(new URL(wallAddress()).hostname) ? `<p class="dim small">This board is open on the wall's own machine, so the address above only works there. Put in the address the Pi reaches the wall at (its https:// name, or its address on the home network), or set it once under Access, <i>Name on the internet</i>.</p>` : ""}</li>
   </ol>`);
   box.querySelectorAll("[data-copy]").forEach((d) => d.replaceWith(copyable(d.dataset.copy)));
   return box;

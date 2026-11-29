@@ -178,6 +178,11 @@ class Calls(Database):
         except OSError:
             return None
 
+    def size(self):
+        """The calls' audio on disk, in bytes."""
+        with self.lock:
+            return self.db.execute("SELECT COALESCE(SUM(bytes), 0) FROM calls").fetchone()[0]
+
     def prune(self, keep_days=7, max_bytes=MAX_BYTES):
         """Forget calls older than keep_days, then the oldest until the audio fits max_bytes. Returns how many."""
         cut = self.clock() - keep_days * 86400

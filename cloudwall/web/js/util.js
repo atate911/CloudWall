@@ -13,7 +13,18 @@ export function phone() {
   return c.contains("phone") ? (c.contains("land") ? "side" : "stack") : null;
 }
 
-export const ident = (a) => a.flight_no || a.callsign || a.reg || a.hex.toUpperCase();
+// The house's time zone (its airport's, state.airport.tz): every time on the screens is the house's,
+// wherever the page is opened. Unset or unknown: the browser's own.
+let zone;
+export const setZone = (z) => { if (z && z !== zone) { try { new Intl.DateTimeFormat([], { timeZone: z }); zone = z; } catch { zone = undefined; } } };
+export const timeOf = (t, opts = { hour: "numeric", minute: "2-digit" }) => new Date(typeof t === "number" ? t * 1000 : t).toLocaleTimeString([], { ...opts, timeZone: zone });
+export const dateOf = (t, opts = { weekday: "short", month: "short", day: "numeric" }) => new Date(typeof t === "number" ? t * 1000 : t).toLocaleDateString([], { ...opts, timeZone: zone });
+/** Minutes into the house's day, for a Date. */
+export function minutesOf(d) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zone }).formatToParts(d).map((x) => [x.type, x.value]));
+  return +p.hour * 60 + +p.minute;
+}
+export const ident = (a) => a.ident || a.flight_no || (a.callsign || "").trim() || a.reg || a.hex.toUpperCase();
 // Seconds since the state's positions were reported (app.js stamps each state with _at).
 export const dataAge = (state) => (state && state._at ? Math.max(0, (Date.now() - state._at) / 1000) : 0);
 // The same for the countdowns, which stop once the data is 20 s old rather than run on with nothing new.

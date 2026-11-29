@@ -104,6 +104,14 @@ class Store(Database):
             kept = self._book = (day, edits, self._logbook(day))
         return copy.deepcopy(kept[2])          # (the caller adds to its rows)
 
+    def flyovers(self, before=None, limit=50):
+        """Flyovers older than `before` (all, without it), newest first: ([rows], are there older ones?)."""
+        rows = self.query("SELECT * FROM sightings WHERE ts < ? ORDER BY ts DESC LIMIT ?",
+                          (before if before is not None else float("inf"), limit + 1))
+        for r in rows:
+            r["badges"] = json.loads(r["badges"] or "[]")
+        return rows[:limit], len(rows) > limit
+
     def _logbook(self, day):
         def rec(col, order, where="1"):
             rows = self.query(

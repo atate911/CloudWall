@@ -43,7 +43,7 @@ is fetched only while something asks (see "Only while someone is looking" in the
 | `place` | always | The id of the place this answer is for. |
 | `places` | always | Every place being watched: `id`, `name`, `icao`, `iata`, `city`, `zip`, `lat` and `lon` (to three decimals, a few hundred feet, so a screen using its own location can find a place already there), and `added` (true if it was set up from a screen, and so can be removed). |
 | `home` | always | The place itself: `name`, `lat`, `lon`, `elevation_ft` (and `zip` if it was set by one). |
-| `airport` | always | Its airport: `icao`, `iata`, `name`, `city`, `lat`, `lon`, `elevation_ft`; `runways` (each `name`, `ends` as two `[lat, lon]`, `length_ft`); `others`, the small fields nearby (`code`, `icao`, `name`, `city`, `lat`, `lon`, `elevation_ft`, `runways`); `airspace` (Class B, C and its own D: `id`, `class`, `floor`, `ceiling`, `label`, `rings`); `navaids` (`ident`, `name`, `type`, `lat`, `lon`); `helipads`, the hospital helipads out past the radar's longest range (`code`, `name`, `short`, `city`, `lat`, `lon`, `elevation_ft`; the US only). |
+| `airport` | always | Its airport: `icao`, `iata`, `name`, `city`, `lat`, `lon`, `elevation_ft`, `tz` (its IANA time zone, "America/Los_Angeles": the house's, which the screens' clocks keep; or null); `runways` (each `name`, `ends` as two `[lat, lon]`, `length_ft`); `others`, the small fields nearby (`code`, `icao`, `name`, `city`, `lat`, `lon`, `elevation_ft`, `runways`); `airspace` (Class B, C and its own D: `id`, `class`, `floor`, `ceiling`, `label`, `rings`); `navaids` (`ident`, `name`, `type`, `lat`, `lon`); `helipads`, the hospital helipads out past the radar's longest range (`code`, `name`, `short`, `city`, `lat`, `lon`, `elevation_ft`; the US only). |
 | `tracking` | always | The `[tracking]` settings in force: `radius_nm`, `overhead_nm`, `max_overhead_alt_ft`, `poll_seconds`, `receiver_seconds`, `when_idle`, `idle_after_seconds`. |
 | `ranges` | always | The ranges a radar can ask for, in nm: the tracking radius, then the longer ones. |
 | `kiosk` | always | The `[kiosk]` settings: `place`, `view` (`card`, `radar`, `map` or `sky`), `radar`, `tracks`, `range_nm`, `density` (`simple` or `detailed`), `quiet` (the panel's quiet hours, "23:00-06:30", or ""). |
@@ -142,6 +142,7 @@ appears a few seconds after the aircraft does.
 | `airline_iata` | always | The code its airline's logo is served under (`/logos/AS`), or null. |
 | `seats` | always | Seats on board, estimated: `n`, `lo`, `hi` and `basis` ("airline", "type" or "cargo"); or null. |
 | `flight_no` | always | Its flight number as a departure board shows it ("AS512"), or null. |
+| `ident` | always | The name every view gives it: `flight_no` spaced as a board shows it ("AS 512"), else its callsign, registration or hex. |
 | `local` | always | "arriving" at or "departing" the place's airport or a small field nearby, "local" (low over a small field), or null. An aircraft that isn't looked up gets it too, from how it is flying near the airport. |
 | `local_inferred` | when `local` isn't from its route | True if `local` was made out from how it is flying; false if there was nothing to go on. |
 | `local_field` | at a small field | The field: `code`, `name`, `city`. |
@@ -283,6 +284,18 @@ again. Asking counts as a screen looking. Empty of weather until the first repor
 | `records_today` | always | Today's `highest`, `lowest`, `fastest`, `closest` and `furthest_origin`: each `value`, `callsign`, `flight`, `type`, `origin`, `dest`, `ts`; or null. |
 | `records_all` | always | The same, for all time. |
 | `recent` | always | The last 40 flyovers, newest first: [a flyover](#a-flyover). |
+
+## `GET /api/logbook/flyovers`
+
+The logbook's flyovers a page at a time, newest first, for going further back than `recent`:
+`before` (a time in seconds: only flyovers older than it; leave it out for the newest) and
+`limit` (1 to 200, 50 if not given).
+
+<!-- shape: flyovers -->
+| Key | Present | What it is |
+|---|---|---|
+| `flyovers` | always | Up to `limit` of them, newest first: [a flyover](#a-flyover). |
+| `more` | always | Whether there are older ones (ask again with `before` set to the last one's `ts`). |
 
 ### A flyover
 
@@ -436,7 +449,7 @@ board has an owner, unless the owner is signed in. `GET /api/radio/calls/<id>` i
 
 | Request | Answer |
 |---|---|
-| `GET /api/health` | CloudWall's check of itself in full, every 30 s (app/watch.py): what `health` in the state says, plus `open`, each problem now open as a finding with `since` and `seen` (how many checks running), and `findings`, everything the last check found. A finding: `part`, `state`, `summary`, `detail` (what it means), `fix`, `code` (the known problem, in core/troubles.py), `major`, `subtle` (looks right on the screens but isn't), `steps`, `causes`, `repair`, `auto`. |
+| `GET /api/health` | CloudWall's check of itself in full, every 30 s (app/watch.py): what `health` in the state says, plus `open`, each problem now open as a finding with `since` and `seen` (how many checks running), and `findings`, everything the last check found. A finding: `part`, `state`, `summary`, `detail` (what it means), `fix`, `code` (the known problem, in core/troubles.py), `major`, `subtle` (looks right on the screens but isn't), `steps`, `causes`, `repair`, `auto`, `alert` (sent to the alert address though not major: a receiver or the radio stopped) and `where` (which one, such as a station's id, or null). |
 | `GET /api/heat` | Today's traffic within the tracking radius, as lines: `radius_nm`, `aircraft` (how many flew within it today), `unit` (100: coordinates are in hundredths of a nm), and `paths`, each one flight's line as a flat list `[x0, y0, x1, y1, ...]`, east and north of home, simplified to the points it needs to stay within 0.02 nm of where it went. A gap in the feed of over 90 seconds or 3 nm ends one line and starts another. The page draws them at its screen's own resolution, each pixel coloured by how many flights crossed it. |
 | `GET /api/locate?q=` | Where a US ZIP code ("98683") or coordinates ("45.63, -122.66") are: `lat`, `lon`, `zip`; `auto`, the airport CloudWall would choose; and `airports`, the airline airports nearest (`icao`, `iata`, `name`, `city`, `size`, `dist_nm`). 400 with `error` when it is neither. |
 | `POST /api/places` | Set up a place: a JSON body with `q` (as for locate), and optionally `name` and `airport` (an ICAO code; "auto" when left out). Answers `place`, its summary as in `places`; 400 with `error` in words fit to show. Refused (403) from another site's page. |

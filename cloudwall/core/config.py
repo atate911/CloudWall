@@ -55,9 +55,10 @@ DEFAULTS = {
     # key: when set, CloudWall answers only under /k/<key>/ (access.py, keys.py);
     # address: its name on the internet, for the links it prints
     "server": {"host": "0.0.0.0", "port": 5050, "key": "", "address": ""},
-    # db_path empty: <data dir>/cloudwall.db; cache_dir empty: beside it
-    "storage": {"db_path": "", "cache_dir": ""},
-    # notify_url: a webhook told when a major problem starts and ends
+    # db_path empty: <data dir>/cloudwall.db; cache_dir empty: beside it; backup_days: a backup made by
+    # itself when the newest is this old (0: only by hand)
+    "storage": {"db_path": "", "cache_dir": "", "backup_days": 1},
+    # notify_url: an ntfy topic or a webhook told when a major problem (or a receiver stopping) starts and ends
     "health": {"notify_url": ""},
     # VHF airband radio (cloudwall/radio): each station with a stick given to it runs rtl_airband from these
     # (gain in dB; ppm the sticks' frequency error); the calls they send are kept keep_days
@@ -70,8 +71,18 @@ DEFAULTS = {
 }
 
 
-# sections read from the file as saved whenever they're used: a change to them needs no restart
-LIVE = {"receiver", "radio"}
+# sections (and single settings, "section.key") read from the file as saved whenever they're used:
+# a change to them needs no restart
+LIVE = {"receiver", "radio", "health", "storage.backup_days"}
+
+
+def is_live(section, key=None):
+    return section in LIVE or (key is not None and f"{section}.{key}" in LIVE)
+
+
+def without_live(cfg, section):
+    """A section's settings less the ones read as saved, to tell whether a restart is needed."""
+    return {k: v for k, v in (cfg.get(section) or {}).items() if f"{section}.{k}" not in LIVE}
 
 # settings with no default ([airport] isn't checked name by name)
 NUMBER = (int, float)
@@ -95,7 +106,7 @@ CHOICES = {
     ("map", "route"): ("satellite", "dark", "light", "streets", "osm", "off"),
     ("map", "atc"): ("off", "ifr-low", "ifr-high", "sectional", "terminal"),
 }
-BETWEEN = {("map", "opacity"): (0, 1), ("kiosk", "range_nm"): (0, 30), ("map", "cache_mb"): (0, 10 ** 6),
+BETWEEN = {("map", "opacity"): (0, 1), ("storage", "backup_days"): (0, 30), ("kiosk", "range_nm"): (0, 30), ("map", "cache_mb"): (0, 10 ** 6),
            ("flightradar24", "safety_margin"): (0, 0.9), ("flightaware", "safety_margin"): (0, 0.9),
            ("flightradar24", "billing_day"): (1, 28), ("flightaware", "billing_day"): (1, 28),
            ("home", "lat"): (-90, 90), ("home", "lon"): (-180, 180),

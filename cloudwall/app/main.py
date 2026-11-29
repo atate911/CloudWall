@@ -214,6 +214,7 @@ def main():
     # the radio's calls, as the stations send them (memory/calls.py)
     from ..memory.calls import Calls
     calls = Calls(":memory:" if db == ":memory:" else str(Path(db).with_name("calls.db")))
+    watch.calls = calls
     # the frequencies of the airports nearby, for choosing the radio's channels (gather/frequencies.py)
     from ..gather.frequencies import Frequencies
     frequencies = Frequencies(tiles_dir.parent / "frequencies")

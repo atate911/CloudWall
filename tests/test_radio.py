@@ -273,6 +273,10 @@ class Receiving(unittest.TestCase):
         self.now[0] += 6
         r.tick()
         self.assertEqual(len(self.procs), 3)
+        from cloudwall.radio.receive import HEALTHY_S
+        self.now[0] += HEALTHY_S                                 # a good long run: the earlier stop is forgotten
+        r.tick()
+        self.assertEqual((r.stops, r.state()["state"]), (0, "listening"))
         r.close()
         self.assertTrue(self.procs[2].signals)
         self.assertEqual(r.state()["state"], "off")
@@ -466,3 +470,34 @@ class Outlines(unittest.TestCase):
         self.assertEqual([c["id"] for c in calls.recent(freq=[118_700_000, 121_900_000])], [mp3, first])
         self.assertEqual(calls.last_heard()[121_900_000], 9_904.0)
         self.assertEqual(calls.count(9_800.0), 1)
+
+
+class StatsTest(unittest.TestCase):
+    """rtl_airband's own word on each channel: its levels, and a sign that it has hung."""
+
+    def test_its_stats_file_read_and_its_hang_said(self):
+        from cloudwall.radio import airband
+        from cloudwall.sense.station import STALLED_S, radio_findings
+        text = ('# HELP channel_activity_counter Loops of output_thread with frequency active.\n'
+                '# TYPE channel_activity_counter counter\n'
+                'channel_activity_counter{freq="118.700",label="Tower"} 412\n'
+                'channel_dbfs_noise_level{freq="118.700",label="Tower"}\t-38.214\n'
+                'channel_dbfs_signal_level{freq="118.700",label="Tower"} -21.5\n'
+                'channel_squelch_counter{freq="118.700",label="Tower"} 17\n'
+                'channel_dbfs_noise_level{freq="119.0",label="Approach"} -40\n'
+                'buffer_overflow_count{device="0"} 0\n')
+        got = airband.read_stats(text)
+        self.assertEqual(got["118.700"], {"active": 412, "noise": -38.2, "signal": -21.5, "opens": 17})
+        self.assertEqual(got["119.000"], {"noise": -40.0})
+        self.assertEqual(airband.read_stats(""), {})
+        r = {"state": "listening", "installed": True, "running": True, "levels_age": 5}
+        self.assertEqual([f.code for f in radio_findings(r) if f.code], [])
+        r["levels_age"] = STALLED_S + 1
+        self.assertEqual([f.code for f in radio_findings(r) if f.code], ["radio.stalled"])
+
+    def test_the_config_asks_for_the_stats_file(self):
+        from cloudwall.radio import airband, plan as rp
+        p = rp.make_plan([channels.Channel(118_700_000, "Tower", "tower")], [rp.Receiver("rtlsdr", 0, serial="VHF1")])
+        self.assertIn('stats_filepath = "/run/cloudwall-station/rtl_airband.stats";',
+                      airband.config(p, stats="/run/cloudwall-station/rtl_airband.stats"))
+        self.assertNotIn("stats_filepath", airband.config(p))

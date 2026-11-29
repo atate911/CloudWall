@@ -82,6 +82,17 @@ class ServerTest(unittest.TestCase):
                 urllib.request.urlopen(req, timeout=5)
             self.assertEqual(e.exception.code, 401, method)
         self.assertEqual(len(places.summaries()), 1)                                    # nothing was added or removed
+        # a station proves itself with its own key, so an old link (or none) still reaches the wall;
+        # joining still needs the link
+        for path in ("/api/stations/st-0a1b2c3d/report", "/k/old-link-gone/api/stations/st-0a1b2c3d/calls"):
+            req = urllib.request.Request(base + path, data=b"{}", method="POST", headers={"Content-Type": "application/json"})
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                urllib.request.urlopen(req, timeout=5)
+            self.assertEqual(e.exception.code, 404, path)                           # no board in this test, but past the lock
+        req = urllib.request.Request(base + "/api/stations/join", data=b"{}", method="POST")
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(req, timeout=5)
+        self.assertEqual(e.exception.code, 401)
 
     def test_a_key_worth_having(self):
         from cloudwall.core import keys

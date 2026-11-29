@@ -34,6 +34,8 @@ function rail() {
     return `<a href="#${p.id}" class="${current?.id === p.id ? "on" : ""} ${st}" ${current?.id === p.id ? 'aria-current="page"' : ""}>
       ${icon(p.icon)}<span class="nav-name">${esc(TITLES[p.id])}</span>${st ? `<i class="nav-mark ${st}" title="${st === "fail" ? "Something here has stopped working" : "Something here needs a look"}"></i>` : ""}</a>`;
   }).join("");
+  // on a phone the tabs are one scrolling row: keep the open one in view
+  if (nav.scrollWidth > nav.clientWidth) nav.querySelector("a.on")?.scrollIntoView({ block: "nearest", inline: "center" });
   $("#version").textContent = S.overview ? `CloudWall ${S.overview.version}` : "";
 }
 

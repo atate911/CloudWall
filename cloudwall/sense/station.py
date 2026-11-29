@@ -1,9 +1,8 @@
 """A receiver's own state, as the machine it runs on knows it: the Raspberry Pi's power supply and
-temperature, its clock, its SD card, the USB stick, the decoder and the feeders, the tunnel. The
-checks tools/adsb_check.sh makes at a terminal, made here so a CloudWall station on the receiver
-can report them (app/station.py serves them on 127.0.0.1:8095, through the tunnel to the wall at
-127.0.0.1:18095), and the wall can show and judge them (the control board's Receiver page, its
-health watcher, alerts), and `cloudwall station --check` and `cloudwall doctor` say them on the
+temperature, its clock, its SD card, the USB sticks, the decoder, the feeders and the tunnel, gathered
+so a CloudWall station on the receiver can report them (app/station.py: to the wall it joined, or
+served on 127.0.0.1:8095 for the tunnel), and the wall can show and judge them (the control board's
+Stations page, its health watcher, alerts), and `cloudwall station --check` and `cloudwall doctor` say them on the
 receiver itself.
 
 Two halves, so the wall judges with its own rules whatever version the receiver runs:
@@ -23,7 +22,7 @@ import time
 from pathlib import Path
 
 from .. import __version__
-from ..core import health
+from ..core import health, paths
 
 FORMAT = 1
 PORT = 8095                 # the station's port on the receiver
@@ -222,7 +221,8 @@ def sharing(read=_read, ls=_ls, now=time.time, resolve=None):
 def facts(run=_run, read=_read, get=_get, disk=shutil.disk_usage, exists=os.path.exists, now=time.time, ls=_ls,
           which=shutil.which):
     """Everything the receiver's machine says about itself, read-only, in plain values."""
-    f = {"format": FORMAT, "cloudwall": __version__, "host": socket.gethostname(), "checked": now(), "lan": lan_address()}
+    f = {"format": FORMAT, "cloudwall": __version__, "code": paths.code_id(), "host": socket.gethostname(), "checked": now(),
+         "lan": lan_address()}
     model = (read("/proc/device-tree/model") or "").replace("\0", "").strip()
     f["board"] = model or None
     osr = read("/etc/os-release") or ""
@@ -244,6 +244,13 @@ def facts(run=_run, read=_read, get=_get, disk=shutil.disk_usage, exists=os.path
         f["disk"] = {"total": u.total, "free": u.free}
     except OSError:
         f["disk"] = None
+    # an SD card wearing out: the kernel's count of filesystem errors, and / turned read-only to save it
+    roots = [line.split() for line in (read("/proc/mounts") or "").splitlines() if line.split()[1:2] == ["/"]]
+    root = roots[-1] if roots else None         # the last mounted on / is the one in use
+    f["root_readonly"] = "ro" in root[3].split(",") if root and len(root) > 3 else None
+    errors = [read(f"/sys/fs/ext4/{d}/errors_count") for d in (ls("/sys/fs/ext4") or []) if d != "features"]
+    counted = [int(e) for e in errors if e and e.strip().isdigit()]
+    f["fs_errors"] = sum(counted) if counted else None
 
     # power and heat: vcgencmd where it answers, else the firmware's and the kernel's own files
     thr = run(["vcgencmd", "get_throttled"]) or read("/sys/devices/platform/soc/soc:firmware/get_throttled")
@@ -345,11 +352,13 @@ def adsb(f, jobs=None):
                 or any(UNITS.get(n) == "decoder" for n in f.get("units") or {}))
 
 
-def findings(f, now=None, jobs=None, radio=None):
+def findings(f, now=None, jobs=None, radio=None, wall_code=None, skew=None):
     """Health findings from a receiver's facts (part "receiver"): a problem for each thing wrong,
     named from the catalogue, and a line for each thing checked and found well. `jobs`: what each
     of its sticks is for, where the wall says (a machine for the radio alone needs no decoder);
-    `radio`: what the station said of its radio (app/station.py's apply)."""
+    `radio`: what the station said of its radio (app/station.py's apply); `wall_code`: the code the
+    wall runs (core/paths.code_id), which a station's should match; `skew`: seconds its clock is ahead
+    of the wall's (behind: negative)."""
     if not f:
         return []
     now = now or f.get("checked") or time.time()
@@ -368,6 +377,9 @@ def findings(f, now=None, jobs=None, radio=None):
     t = f.get("temp_c")
     if t is not None:
         out.append(health.trouble("receiver.hot", f"{host} is at {t:.0f} °C") if t >= 80 else health.ok("receiver", f"temperature {t:.0f} °C"))
+    if skew is not None and abs(skew) > SKEW_S:
+        out.append(health.trouble("receiver.clock-off", f"{host}'s clock is {_span(abs(skew))} "
+                                  + ("ahead of" if skew > 0 else "behind") + " the wall's"))
     if f.get("clock_synced") is False:
         out.append(health.trouble("receiver.clock", f"{host}'s clock isn't synchronised"))
     elif f.get("clock_synced"):
@@ -380,6 +392,10 @@ def findings(f, now=None, jobs=None, radio=None):
                                       state=health.FAIL if used >= 97 else health.WARN))
         else:
             out.append(health.ok("receiver", f"SD card {used:.0f}% used"))
+    if f.get("root_readonly") or f.get("fs_errors"):
+        out.append(health.trouble("receiver.sd-failing", f"{host}: " + ("its SD card was turned read-only" if f.get("root_readonly")
+                                  else f"{f['fs_errors']} filesystem errors on its SD card"),
+                                  state=health.FAIL if f.get("root_readonly") else health.WARN))
     sdr = f.get("sdr")
     if sdr is not None:
         if not sdr:
@@ -387,6 +403,11 @@ def findings(f, now=None, jobs=None, radio=None):
         else:
             out.append(health.ok("receiver", "USB stick: " + ", ".join(str(s.get("name") or s.get("serial") or s.get("id") or "?") for s in sdr)))
         serials = [s.get("serial") for s in sdr if s.get("serial")]
+        here = {s.get("serial") or s.get("id") for s in sdr}
+        for key, job in (jobs or {}).items() if sdr else ():
+            if job in ("adsb", "vhf") and key not in here:
+                out.append(health.trouble("receiver.stick-missing", f"{host}: the stick given to "
+                                          + ("ADS-B" if job == "adsb" else "the VHF radio") + f" ({key}) isn't plugged in"))
         twice = sorted({x for x in serials if serials.count(x) > 1})
         if twice:
             out.append(health.trouble("receiver.same-serial", f"{host}: {len(serials)} sticks, serial {', '.join(twice)} more than once"))
@@ -415,9 +436,13 @@ def findings(f, now=None, jobs=None, radio=None):
     if tun and tun != "active":
         out.append(health.trouble("tunnel.down", f"adsb-tunnel.service on {host} is {tun}"))
     out += radio_findings(radio, host)
+    if wall_code and f.get("code") != wall_code:
+        out.append(health.trouble("receiver.other-code", f"{host} runs CloudWall {f.get('code') or 'from before this was reported'}; the wall runs {wall_code}"))
     return out
 
 
+SKEW_S = 90           # a station's clock this far off the wall's stamps its calls at the wrong time
+STALLED_S = 180      # rtl_airband writes its levels every few seconds: this long without, it has hung
 BUSY = ("usb_claim_interface", "resource busy", "failed to open rtlsdr", "device or resource busy", "unable to open")
 
 
@@ -439,8 +464,14 @@ def radio_findings(r, host="the station"):
         last = (r.get("log") or ["it said nothing"])[-1]
         return [health.trouble("radio.failing", f"{host}: stopped {r['stops']} times; last said: {last}")]
     out = []
+    if r.get("running") and (r.get("levels_age") or 0) > STALLED_S:
+        out.append(health.trouble("radio.stalled", f"{host}: rtl_airband runs, but last said how its channels are {r['levels_age'] // 60} min ago"))
     if (r.get("waiting") or 0) >= 20:
         out.append(health.trouble("radio.not-sending", f"{host}: {r['waiting']} calls waiting to be sent"))
     if r.get("running"):
         out.append(health.ok("receiver", f"radio listening: {r.get('calls') or 0} calls heard since it started"))
     return out
+
+
+def _span(s):
+    return f"{s:.0f} s" if s < 120 else f"{s / 60:.0f} min" if s < 7200 else f"{s / 3600:.1f} h" if s < 172800 else f"{s / 86400:.0f} days"

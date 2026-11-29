@@ -1,5 +1,5 @@
 """`cloudwall backup` and `cloudwall restore`: the settings, every logbook (via SQLite's own backup,
-so whole even while CloudWall writes), places.json and a manifest, in one file. Not tiles or logos.
+so whole even while CloudWall writes), places.json, stations.json and a manifest, in one file. Not tiles, logos or the radio's calls.
 Restore does nothing without --yes; on a system install it stops and restarts the service.
 """
 import copy
@@ -17,6 +17,7 @@ from .. import __version__
 from ..core import config
 
 KEEP = 7                       # backups kept in a folder; older ones are removed
+CALLS = "calls.db"             # left out: its audio is kept beside it, for days only, and can be gigabytes
 
 
 def _files(cfg, config_path):
@@ -37,10 +38,15 @@ def _files(cfg, config_path):
         out.append(("the panel's address", panel, "config/panel.conf"))
     if db.parent.exists():
         for f in sorted(db.parent.glob("*.db")):
+            if f.name == CALLS:
+                continue
             out.append((f"logbook {f.name}", f, f"data/{f.name}"))
         places = db.parent / "places.json"
         if places.exists():
             out.append(("places set up from a screen", places, "data/places.json"))
+        stations = db.parent / "stations.json"
+        if stations.exists():
+            out.append(("the stations joined, with their keys (hashed)", stations, "data/stations.json"))
     return db.parent, out
 
 

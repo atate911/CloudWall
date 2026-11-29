@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from .. import __version__
-from ..core import config, keys, logs, schema, troubles
+from ..core import config, keys, logs, paths, schema, troubles
 from ..operate import backup as backups, doctor as doc, guide, helper, repair
 from ..operate.survey import Machine, installs
 from ..operate.system import System
@@ -198,12 +198,12 @@ class Admin:
         return None
 
     def alert_test(self):
-        from ..core.http import post_json
+        from ..core import http
         url = (self.saved().get("health") or {}).get("notify_url")      # as saved: test it before restarting
         if not url:
             raise ValueError("No alert address is saved yet")
         try:
-            post_json(url, {"cloudwall": __version__, "event": "test", "major": False,
+            http.post_alert(url, {"cloudwall": __version__, "event": "test", "major": False,
                             "title": "A test alert from CloudWall's control board",
                             "means": "If this reached you, problems that stop CloudWall working will too."}, timeout=10)
         except Exception as e:
@@ -253,7 +253,7 @@ class Admin:
             except ValueError as e:
                 return h._send(400, {"error": str(e)})
             return h._send(200, {"id": cid})
-        desired = self.stations.report(m.group(1), body.get("facts"), body.get("applied"), addr)
+        desired = self.stations.report(m.group(1), body.get("facts"), body.get("applied"), addr, body.get("sent"))
         desired["radio"] = self.radio_desired()
         return h._send(200, {"desired": desired})
 
@@ -290,10 +290,11 @@ class Admin:
         out = []
         for st in self.stations.all():
             st["findings"] = [f.to_dict() for f in station.findings(st.get("facts"), now=time.time(), jobs=st["desired"].get("jobs"),
-                                                             radio=(st.get("applied") or {}).get("radio"))] \
+                                                             radio=(st.get("applied") or {}).get("radio"),
+                                                             wall_code=paths.code_id(), skew=st.get("skew"))] \
                 if st.get("facts") else []
             out.append(st)
-        return {"stations": out, "taken": True, "now": time.time()}
+        return {"stations": out, "taken": True, "now": time.time(), "code": paths.code_id()}
 
     # -- the radio (VHF): its settings, its plan, and the calls the stations send ----------------
     def radio_channels(self):
@@ -600,7 +601,8 @@ class Admin:
             r = (st.get("applied") or {}).get("radio")
             if r and "vhf" in (st["desired"].get("jobs") or {}).values():
                 on.append({"station": st["name"], "seen": st.get("seen"), **{k: r.get(k) for k in
-                           ("state", "running", "since", "calls", "last_call", "waiting", "log", "installed", "stops")}})
+                           ("state", "running", "since", "calls", "last_call", "waiting", "log", "installed", "stops",
+                            "levels", "levels_age")}})
         return {"kept": self.calls is not None, "now": now, "calls": calls, "stations": on,
                 "hour": [{"mhz": format_mhz(f), "freq": f, "calls": n, "seconds": round(sec), "last": last}
                          for f, (n, sec, last) in sorted(hour.items())]}
@@ -619,6 +621,8 @@ class Admin:
         p = rp.make_plan(chans, receivers, scanner) if chans else None
         where = {serial: st["name"] for st, serial in sticks}
         return {"channels": [{"mhz": c.mhz, "name": c.name, "kind": c.kind} for c in chans],
+                "listening": {"group": self.radio_group() or "", "picked": len(self.radio_picked()),
+                              "of": len(self.radio_channels()), "groups": [n for n, _ in self.radio_groups()]},
                 "sticks": [{"station": st["name"], "serial": serial} for st, serial in sticks], "mode": mode,
                 "slices": [{"station": where.get(s.receiver.serial), "serial": s.receiver.serial, "lo": s.lo, "hi": s.hi,
                             "center": s.center, "channels": [{"mhz": c.mhz, "name": c.name} for c in s.channels]}
@@ -783,20 +787,45 @@ class Admin:
             disk = {"free": u.free, "total": u.total}
         except OSError:
             pass
-        files = {f.name: f.stat().st_size for f in data.glob("*.db")} if data.is_dir() else {}
+        files = {f.name: f.stat().st_size for f in data.glob("*.db") if f.name != "calls.db"} if data.is_dir() else {}
         return {"version": __version__, "started": self.started, "now": now, "under_systemd": UNDER_SYSTEMD,
                 "demo": self.demo, "settings_file": path, "settings_problems": self.cfg.get("_problems", []),
                 "health": self.watch.report() if self.watch else None,
                 "incidents": self.incidents.recent(20) if self.incidents else [],
                 "places": places, "provider": self.provider.status() if self.provider and self.provider.enabled else None,
                 "storage": {"folder": str(data), "disk": disk, "files": files, "cache": self.cache_size(),
+                            "calls": self.calls.size() if self.calls else 0,
                             "last_backup": self.last_backup()}, "helper": helper.available(),
                 "installs": installs(Machine()), "private_link": bool(self.cfg["server"]["key"]),
                 "home": {k: self.cfg["home"].get(k) for k in ("name", "lat", "lon")},
                 "tracking": {k: self.cfg["tracking"][k] for k in ("radius_nm", "overhead_nm", "when_idle")},
                 "map": {"style": self.cfg["map"]["style"], "cache_mb": self.cfg["map"]["cache_mb"]},
                 "alerts": bool(self.cfg.get("health", {}).get("notify_url")),
-                "address": self.cfg["server"].get("address") or None}
+                "address": self.cfg["server"].get("address") or None, "checklist": self.checklist()}
+
+    def checklist(self):
+        """The few things every wall should have done once, each done or not, with the page that does it."""
+        saved = self.saved()
+        home = saved.get("home") or {}
+        placeholder = (home.get("lat"), home.get("lon")) == (config.DEFAULTS["home"]["lat"], config.DEFAULTS["home"]["lon"])
+        rec = saved.get("receiver") or {}
+        receiver = bool(self.stations and self.stations.all()) or bool(rec.get("url")) or any(
+            "18080" in u or "127.0.0.1" in u or "localhost" in u for u in (saved.get("source") or {}).get("urls") or [])
+        last = self.last_backup()
+        days = (saved.get("storage") or {}).get("backup_days", 1)
+        server = saved.get("server") or {}
+        return [
+            {"id": "home", "done": not placeholder, "page": "places", "title": "Put the house where it is",
+             "why": "The board, the overhead circle and the logbook are all worked out from it."},
+            {"id": "receiver", "done": receiver, "page": "stations", "title": "Add your own receiver",
+             "why": "Optional, but your own antenna sees aircraft every second, and the ones the public feeds miss."},
+            {"id": "alerts", "done": bool((saved.get("health") or {}).get("notify_url")), "page": "health", "title": "Get alerts on your phone",
+             "why": "So you hear when something stops working, not when you next look."},
+            {"id": "backup", "done": bool(days) and bool(last) and time.time() - last < (days + 2) * 86400, "page": "safekeeping",
+             "title": "Keep backups", "why": "The logbooks and keys can't be downloaded again if the disk fails."},
+            {"id": "access", "done": bool(server.get("key")) or server.get("host") in ("127.0.0.1", "localhost"), "page": "access",
+             "title": "Keep the wall private", "why": "A private link, or answering this machine only behind Caddy, keeps strangers out."},
+        ]
 
     def cache_size(self):
         """The map tiles' and logos' size on disk (cached ten minutes: it walks a folder)."""
@@ -824,8 +853,9 @@ class Admin:
         on_disk = config.load(path) if path else self.cfg
         running = {s["name"]: {st["key"]: st["value"] for st in s["settings"]} for s in schema.describe(self.cfg)}
         for s in schema.describe(on_disk):
-            if s["name"] in LIVE:          # used as saved: nothing waits for a restart
-                running[s["name"]] = {st["key"]: st["value"] for st in s["settings"]}
+            for st in s["settings"]:       # used as saved: nothing waits for a restart
+                if config.is_live(s["name"], st["key"]):
+                    running[s["name"]][st["key"]] = st["value"]
             for st in s["settings"]:       # given on the command line: not the file's to change
                 if f'{s["name"]}.{st["key"]}' in self.cfg.get("_cli", []):
                     running[s["name"]][st["key"]] = st["value"]
@@ -882,7 +912,7 @@ class Admin:
         if value is None:                  # back to not set at all
             config.remove_setting(path, section, key)
             self._saved = (0, None)
-            return {"ok": True, "said": f"{st.label} is no longer set"} if section in LIVE else \
+            return {"ok": True, "said": f"{st.label} is no longer set"} if config.is_live(section, key) else \
                 {"ok": True, "said": f"{st.label} is no longer set. Restart CloudWall for it to take effect.", "restart": True}
         kind = config.kind_of(section, key)
         if kind == "bool":
@@ -898,7 +928,7 @@ class Admin:
             raise ValueError(f"the key {keys.problem(value)}")
         config.write_setting(path, section, key, value)
         self._saved = (0, None)
-        if section in LIVE:
+        if config.is_live(section, key):
             return {"ok": True, "said": f"{st.label} saved"}
         return {"ok": True, "said": f"{st.label} saved. Restart CloudWall for it to take effect."
                 + (f" Note: {st.costs}." if st.costs else ""), "restart": True}

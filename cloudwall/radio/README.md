@@ -6,7 +6,7 @@ hears (plan.py); the Stations page gives sticks to it. Each station with a stick
 writes RTLSDR-Airband's config (airband.py) into /var/lib/cloudwall/station/ and, while the radio is
 set to listen, runs rtl_airband from it (receive.py), cuts its audio into calls (listen.py,
 segment.py) and sends each call to the wall, which keeps them (memory/calls.py) for the Radio page
-to list and play. The wall's own Radio tab, live audio and who's talking come next.
+to list and play, and for the wall's Scanner tab (/api/radio). Live audio and who's talking come next.
 
 ## Setting it up on a station
 
@@ -73,8 +73,8 @@ Two things hold whatever the receiver:
    keeping the dongle's DC spike off every channel. `airband.py` writes RTLSDR-Airband's config for
    it; each channel's audio arrives on a UDP port of its own, only while its squelch is open.
 2. **A log of calls.** `segment.py` cuts each channel's audio into calls at the gaps (start, end,
-   level, WAV); `listen.py` runs it on the UDP streams. This is the transmission log the Radio tab
-   will show, and what a screen will play. Cheap on a Pi, useful at once, and everything after
+   level, WAV); `listen.py` runs it on the UDP streams. This is the transmission log the Scanner tab
+   shows and plays. Cheap on a Pi, useful at once, and everything after
    builds on it.
 3. **Or scan instead.** For a home airport whose channels are spread over more than 2 MHz, the
    alternative mode: one dongle scanning the whole list, each call written to its own file named
@@ -149,7 +149,7 @@ own; worth doing only if the channel-at-a-time scan proves too slow.
  on the wall                                                                      ▼
                memory/calls.py (calls.db, calls/) ◀── POST /api/stations/<id>/calls
                  │──▶ the board's Radio page: the call log, played
-                 │──▶ (to come) /api/radio, the wall's Radio tab, live audio
+                 │──▶ /api/radio, the wall's Scanner tab; (to come) live audio
                  └──▶ (to come) transcription, predict.py, matching to the tracker's aircraft
 ```
 

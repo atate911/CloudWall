@@ -1,5 +1,5 @@
 // The left-hand panel: the flight card for the aircraft overhead, or a rotating idle display.
-import { $, esc, num, mmss, ident, offset, clamp, tidyName, projected, azEl, POINTS, seatWords, phone, since, dataAge, runwayList, store } from "./util.js";
+import { $, esc, num, mmss, ident, offset, clamp, tidyName, projected, azEl, POINTS, seatWords, phone, since, dataAge, runwayList, store, timeOf } from "./util.js";
 import { plate, kindPlate, renderLineup, drawn, typeInfo } from "./plate.js";
 import { drawing } from "./silhouette.js";
 import { flap, roll } from "./fx.js";
@@ -22,7 +22,7 @@ const SLIDE_SECONDS = 14;
 
 const SKELETON = `
   <div class="h-id">
-  <div class="h-kicker"><span class="label" id="h-why"></span><span class="heard" id="h-heard" hidden></span><span class="pin-chip" id="h-pin" hidden>Tap the card to go back to what's overhead</span><span class="est-chip" id="h-est" hidden></span>
+  <div class="h-kicker"><span class="label" id="h-why"></span><span class="heard-by" id="h-heard" hidden></span><span class="pin-chip" id="h-pin" hidden>Tap the card to go back to what's overhead</span><span class="est-chip" id="h-est" hidden></span>
     <div class="seg pic" id="h-pic" role="group" aria-label="The card's picture" hidden><button data-pic="map" title="The route on a map">Route</button><button data-pic="plate" title="The aircraft's drawing, and its photo">Aircraft</button></div></div>
   <div class="h-top">
     <div class="h-what">
@@ -60,14 +60,14 @@ function heardBy(span, who) {
   span.hidden = !HEARD[who];
   if (!HEARD[who] || span.dataset.who === who) return;
   span.dataset.who = who;
-  span.className = `heard ${who}`;
+  span.className = `heard-by ${who}`;
   span.title = HEARD[who];
   span.setAttribute("role", "img");
   span.setAttribute("aria-label", HEARD[who]);
   span.innerHTML = ico(who);
 }
 
-const clock = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const clock = (t) => timeOf(t);
 
 // The callsign is shown only when it says something the flight number doesn't: BAW21K under
 // BA 285, but not DAL178 under DL 178, nor QXE2162 under AS 2162 (the same number).
@@ -502,7 +502,7 @@ const NEXT_SKELETON = `
 
 let nextCpa0 = 0;
 function fillNext(state, n) {
-  flap($("nu-flight"), ident(n));
+  flap($("nu-flight"), boardFlight(ident(n)));
   const r = n.route && n.route.plausible ? n.route : null;
   // with a logo showing, the airline's name would only repeat it
   const logoShown = !$("nu-logo").hidden;
@@ -554,7 +554,7 @@ function quietSlide(el, state, dots, changed) {
   if (box._html !== html) box.innerHTML = box._html = html;
 }
 function lastSlide(s) {
-  const when = new Date(s.ts * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const when = timeOf(s.ts);
   return `<div class="dim">Last flyover, ${when}</div><h1>${esc(s.flight || s.callsign || s.reg || s.hex)}</h1>
     <div class="next">${esc([s.airline, s.type_name || s.type].filter(Boolean).join(", "))}</div>
     <div>${s.origin ? `${esc(s.origin)} to ${esc(s.dest)}, ` : ""}${num(s.alt_ft)} ft, ${s.min_dist_nm.toFixed(1)} nm from home</div>

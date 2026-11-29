@@ -90,12 +90,14 @@ class Stations:
         return bool(st and key and hmac.compare_digest(st["key"], _hash(str(key))))
 
     # -- reporting ------------------------------------------------------------------------------
-    def report(self, sid, facts, applied=None, address=None):
-        """A station's report: kept; returns the settings held here for it."""
+    def report(self, sid, facts, applied=None, address=None, sent=None):
+        """A station's report: kept; returns the settings held here for it. `sent`: the station's clock
+        as it sent it, so how far its clock is off this one's is known."""
         with self.lock:
             st = self.data["stations"][sid]
             st.update(seen=self.clock(), facts=facts if isinstance(facts, dict) else None,
-                      applied=applied if isinstance(applied, dict) else None, address=address)
+                      applied=applied if isinstance(applied, dict) else None, address=address,
+                      skew=round(sent - self.clock(), 1) if isinstance(sent, (int, float)) and not isinstance(sent, bool) else None)
             # a stick seen for the first time is given a job: ADS-B, for one stick on a machine that runs an
             # ADS-B decoder; spare otherwise, until the board gives it one
             jobs = st["desired"].setdefault("jobs", {})

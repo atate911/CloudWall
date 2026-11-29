@@ -34,6 +34,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .. import __version__
 from ..core import health
@@ -47,6 +48,7 @@ REPORT_S = 20           # a joined station reports this often: soon after the sc
 SEND_S = 2              # and sends the radio's calls this soon after they're heard
 CONF = Path(os.environ.get("CLOUDWALL_STATION", "/etc/cloudwall/station.toml"))
 STATE = Path(os.environ.get("CLOUDWALL_DATA", "/var/lib/cloudwall")) / "station"
+RUN = Path(os.environ.get("RUNTIME_DIRECTORY", "/run/cloudwall-station"))    # systemd's RAM disk for the service
 
 
 # -- joining a wall -----------------------------------------------------------------------------------
@@ -81,12 +83,27 @@ def write_conf(conf, path=None):
     os.replace(tmp, path)
 
 
+def at_home(url):
+    """Is this address on the home network (where plain http:// is no risk)?"""
+    import ipaddress
+    host = (urlsplit(url).hostname or "").lower()
+    if host == "localhost" or host.endswith((".local", ".lan", ".home", ".internal")) or "." not in host:
+        return True
+    try:
+        return ipaddress.ip_address(host).is_private
+    except ValueError:
+        return False
+
+
 def join(wall, code, name=None, post=post_json, conf_path=None):
     """Join `wall` (its address, with its private link's /k/<key> if it has one) with a code from its
     control board. Returns the station's name there."""
     wall = wall.rstrip("/")
     if not wall.startswith(("http://", "https://")):
         raise SystemExit("cloudwall station join: give the wall's address as the control board shows it (https://…)")
+    if wall.startswith("http://") and not at_home(wall):
+        print("Careful: this address is plain http://, so the station's key and reports cross the internet unencrypted. "
+              "Use the wall's https:// address if it has one.", file=sys.stderr)
     try:
         got = json.loads(post(f"{wall}/api/stations/join", {"code": code.strip(), "name": name or socket.gethostname(),
                                                              "host": socket.gethostname()}, timeout=20))
@@ -114,7 +131,9 @@ def apply(desired, facts, state=None, radio=None):
     applied = {"name": desired.get("name"), "jobs": {k: v for k, v in jobs.items() if k in sticks}}
     runner, radio = radio, desired.get("radio") or {}
     vhf = [(i, key) for i, key in enumerate(sticks) if key and jobs.get(key) == "vhf"]
-    if not vhf:
+    if not vhf and "vhf" in jobs.values():
+        applied["radio"] = {"state": "the stick given to the radio isn't plugged in"}
+    elif not vhf:
         applied["radio"] = {"state": "none of this station's sticks is given to the radio"}
     elif not radio.get("channels"):
         applied["radio"] = {"state": "the radio has no channels set"}
@@ -135,9 +154,10 @@ def apply(desired, facts, state=None, radio=None):
             return applied
         gain = radio.get("gain")
         squelch = float(radio.get("squelch") or 0)
+        stats = str(RUN / "rtl_airband.stats") if RUN.is_dir() else None       # a RAM disk: written every few seconds
         text = airband.config(p, gain=float(gain) if gain else None, correction=int(radio.get("ppm") or 0),
                               spool=str(state / "radio" / "spool"), pidfile=str(state / "rtl_airband.pid"),
-                              squelch_snr=squelch if squelch > 0 else None)
+                              squelch_snr=squelch if squelch > 0 else None, stats=stats)
         path = state / "rtl_airband.conf"
         try:
             state.mkdir(parents=True, exist_ok=True)
@@ -145,7 +165,7 @@ def apply(desired, facts, state=None, radio=None):
                 path.write_text(text)
             applied["radio"] = {"state": "ready, and off", "config": str(path), "heard": len(p.heard), "scanned": len(p.scan)}
             if radio.get("enabled") and runner is not None:
-                runner.set(path, airband.ports(p), chans, voice_filter=radio.get("voice_filter", True) is not False)
+                runner.set(path, airband.ports(p), chans, voice_filter=radio.get("voice_filter", True) is not False, stats=stats)
                 applied["radio"].update(runner.state())
             elif runner is not None:
                 runner.set(None)
@@ -166,16 +186,35 @@ class Reporter:
         self.applied, self.last_error = None, None
         self.stopped = threading.Event()
         self.send_error = None
+        self.saved = None           # desired.json as last written
+        self.beat = time.monotonic()    # the reporting loop's last turn: the watchdog's sign of life
+
+    def resume(self):
+        """Started with the wall out of reach (a power cut that took the internet too): the radio goes on
+        from the settings it last had, its calls kept in the outbox until they can be sent."""
+        try:
+            desired = json.loads((self.state / "desired.json").read_text())
+        except (OSError, ValueError):
+            return False
+        self.applied = apply(desired, self.station.facts(), self.state, self.radio)
+        log.info("the wall isn't answering: going on with the settings it last gave")
+        return True
 
     def report_once(self):
         facts = self.station.facts()
         got = json.loads(self.post(f"{self.conf['wall']}/api/stations/{self.conf['id']}/report",
-                                   {"facts": facts, "applied": self.applied}, timeout=20,
+                                   {"facts": facts, "applied": self.applied, "sent": time.time()}, timeout=20,
                                    headers={"Authorization": f"Bearer {self.conf['key']}"}, limit=1 << 20))
         desired = got.get("desired") or {}
+        text = json.dumps(desired, indent=1)
+        path = self.state / "desired.json"
         try:
-            self.state.mkdir(parents=True, exist_ok=True)
-            (self.state / "desired.json").write_text(json.dumps(desired, indent=1))
+            if self.saved is None and path.exists():
+                self.saved = path.read_text()
+            if text != self.saved:              # an SD card: written when it changes, not every report
+                self.state.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+                self.saved = text
         except OSError:
             pass
         self.applied = apply(desired, facts, self.state, self.radio)
@@ -186,6 +225,7 @@ class Reporter:
 
     def run(self):
         while True:
+            self.beat = time.monotonic()
             try:
                 self.report_once()
             except Exception as e:              # the wall away, or this station taken off it: said once, tried again
@@ -193,6 +233,11 @@ class Reporter:
                 if said != self.last_error:
                     log.warning("couldn't report to %s: %s", self.conf["wall"], e)
                 self.last_error = said
+                if self.applied is None:
+                    try:
+                        self.resume()
+                    except Exception:
+                        log.exception("going on with the last settings failed")
             if self.stopped.wait(REPORT_S):
                 return
 
@@ -229,6 +274,10 @@ class Reporter:
                 self.send_calls()
             except Exception:
                 log.exception("sending the radio's calls failed")
+
+    def alive(self):
+        """Is the reporting loop still turning? (A report can take its 20 s timeout, then the wait.)"""
+        return time.monotonic() - self.beat < 3 * REPORT_S + 60
 
     def start(self):
         threading.Thread(target=self.run, daemon=True, name="report").start()
@@ -339,13 +388,22 @@ def main(argv):
     srv = make_server(args.host, args.port, st)
     log.info("CloudWall station %s answering on http://%s:%d/station.json", __version__, args.host, args.port)
     conf = read_conf()
+    reporter = None
     if conf:
         log.info("reporting to %s as %s", conf["wall"], conf.get("name") or conf["id"])
         from ..radio.receive import Radio
-        Reporter(conf, st, radio=Radio(STATE)).start()
+        reporter = Reporter(conf, st, radio=Radio(STATE))
+        reporter.start()
     else:
         log.info("not joined to a wall: `sudo cloudwall station join <wall> <code>` (the wall's Stations page makes the code)")
     sd_notify("READY=1")
+
+    def watchdog():         # systemd restarts the station if these stop (WatchdogSec in its unit)
+        while True:
+            if reporter is None or reporter.alive():
+                sd_notify("WATCHDOG=1")
+            time.sleep(30)
+    threading.Thread(target=watchdog, daemon=True, name="watchdog").start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

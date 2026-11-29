@@ -181,6 +181,47 @@ class BackupTest(unittest.TestCase):
         backup.backup(self.cfg, say=lambda *a: None)
         self.assertEqual(len(list(folder.glob("cloudwall-*.tar.gz"))), backup.KEEP)
 
+    def test_stations_go_in_and_the_radios_calls_stay_out(self):
+        (self.db.parent / "stations.json").write_text('{"stations": {}}')
+        (self.db.parent / "calls.db").write_bytes(b"")
+        out = backup.backup(self.cfg, self.dir / "b.tar.gz", say=lambda *a: None)
+        names = {f["name"] for f in backup.read_manifest(out)["files"]}
+        self.assertIn("data/stations.json", names)
+        self.assertNotIn("data/calls.db", names)
+
+    def test_the_alert_address_and_the_backup_days_work_as_soon_as_saved(self):
+        from cloudwall.app.watch import Watch
+        w = Watch(config.load(self.cfg), [])
+        self.assertEqual(w.notify_url, "")
+        config.write_setting(self.cfg, "health", "notify_url", "https://ntfy.example/cw")
+        config.write_setting(self.cfg, "storage", "backup_days", 3)
+        self.assertEqual(w.notify_url, "https://ntfy.example/cw")
+        self.assertEqual(w.saved("storage")["backup_days"], 3)
+        self.assertNotIn("settings.changed", [f.code for f in w.settings()])     # no restart asked for
+
+    def test_the_watcher_makes_the_daily_backup_and_says_when_it_cant(self):
+        import time
+        from cloudwall.app.watch import Watch
+        cfg = config.load(self.cfg)
+        w = Watch(cfg, [], data_dir=self.db.parent)
+        self.assertEqual([f.code for f in w.backups()], [])                 # the first is being made
+        for _ in range(100):
+            if not w.backing_up:
+                break
+            time.sleep(0.05)
+        folder = backup.default_folder(cfg)
+        self.assertEqual(len(list(folder.glob("cloudwall-*.tar.gz"))), 1)
+        self.assertEqual(list(w.backups()), [])                              # made: nothing to say, nothing more made
+        self.assertEqual(len(list(folder.glob("cloudwall-*.tar.gz"))), 1)
+        w.backup_error = "No space left on device"
+        self.assertEqual([f.code for f in w.backups()], ["backup.none"])
+        cfg["storage"]["backup_days"] = 0                                    # by hand only: said once it is a month old
+        w.backup_error = None
+        old = time.time() - 40 * 86400
+        for p in folder.glob("*.tar.gz"):
+            os.utime(p, (old, old))
+        self.assertEqual([f.code for f in w.backups()], ["backup.none"])
+
 
 class FindTest(unittest.TestCase):
     def test_on_an_installed_machine_the_installed_settings_are_read_from_anywhere(self):

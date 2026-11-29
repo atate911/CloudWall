@@ -16,7 +16,7 @@ function alerts(page) {
   const set = value("health", "notify_url")?.set;
   const box = el(`<div class="alerts ${set ? "on" : ""}"></div>`);
   if (set) {
-    box.append(el(`<p class="alerts-state">${icon("bell")}<span><b>Alerts are on.</b> When something stops CloudWall working, and again when it's working, a message goes to your alert address.${setting("health", "notify_url").waiting ? " Saved just now: real alerts start once CloudWall restarts; a test works already." : ""}</span></p>`));
+    box.append(el(`<p class="alerts-state">${icon("bell")}<span><b>Alerts are on.</b> When something stops CloudWall working, or a receiver or the radio stops, a message goes to your alert address once it has lasted two minutes, and another when it's working again.${setting("health", "notify_url").waiting ? " Saved just now: real alerts start once CloudWall restarts; a test works already." : ""}</span></p>`));
     const acts = el(`<div class="alerts-acts"></div>`);
     acts.append(button(`${icon("bell")} Send a test alert`, async () => toast((await call("alert-test", {})).said)));
     box.append(acts, secret("health", "notify_url", { label: "Alert address", setLabel: "Saved", replace: "Use another address", removeAsk: "Stop sending alerts?", saved: () => page.redraw() }));

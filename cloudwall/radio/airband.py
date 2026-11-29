@@ -81,12 +81,13 @@ def scan_file(name):
 
 
 def config(plan, gain=None, correction=0, base_port=BASE_PORT, spool="/var/lib/cloudwall/radio",
-           squelch_snr=None, pidfile=None):
+           squelch_snr=None, pidfile=None, stats=None):
     """The whole config file for `plan`, as text.
 
     `gain`: a number (dB) or, for an Airspy, a SoapySDR gain string; None: DEFAULT_GAIN for an RTL-SDR
     (which must have one), the device's own for an Airspy.
-    `squelch_snr`: the signal-to-noise ratio (dB) that opens the squelch; None, RTLSDR-Airband's own."""
+    `squelch_snr`: the signal-to-noise ratio (dB) that opens the squelch; None, RTLSDR-Airband's own.
+    `stats`: where it writes each channel's levels and counts every few seconds (best in /run: a RAM disk)."""
     devices, port = [], base_port
     for s in plan.slices:
         d = _device(s.receiver, gain, correction)
@@ -115,4 +116,29 @@ def config(plan, gain=None, correction=0, base_port=BASE_PORT, spool="/var/lib/c
     head = ["# Written by CloudWall from its radio plan; changes here are lost when it is written again.",
             "# Run with: rtl_airband -F -e -c <this file>"]
     top = {"pidfile": pidfile} if pidfile else {}
+    if stats:
+        top["stats_filepath"] = stats
     return "\n".join(head + _group({**top, "devices": devices}, 0)) + "\n"
+
+
+STAT = re.compile(r'^channel_(\w+)\{([^}]*)\}\s+(\S+)', re.M)
+
+
+def read_stats(text):
+    """RTLSDR-Airband's stats file (Prometheus' text format) as each channel's figures, by its MHz:
+    {"118.700": {"noise": dBFS, "signal": dBFS, "opens": squelch opened since it started, ...}}."""
+    out = {}
+    names = {"dbfs_noise_level": "noise", "dbfs_signal_level": "signal", "squelch_counter": "opens",
+             "activity_counter": "active", "flappy_counter": "flappy"}
+    for name, labels, value in STAT.findall(text or ""):
+        key = names.get(name)
+        freq = re.search(r'freq="([\d.]+)"', labels)
+        if not key or not freq:
+            continue
+        try:
+            v = float(value)
+        except ValueError:
+            continue
+        mhz = f"{float(freq.group(1)):.3f}"
+        out.setdefault(mhz, {})[key] = round(v, 1) if key in ("noise", "signal") else int(v)
+    return out

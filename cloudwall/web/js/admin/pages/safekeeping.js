@@ -1,4 +1,4 @@
-// Safekeeping page: backups of what can't be downloaded again (logbooks, settings, keys), the
+// Safekeeping page: backups of what can't be downloaded again (logbooks, settings, keys, stations), made daily, the
 // disk as one bar, and where things are kept.
 import { el, esc, S, call, toast, value, button, bytes, ago, when, day, plural, loadOverview, TITLES } from "../core.js";
 import { icon } from "../icons.js";
@@ -37,7 +37,7 @@ export default {
       <div class="glass backup-now ${stale ? "stale" : ""}">
         <div class="bk-top"><div>${icon("safekeeping", "big-ico")}</div>
           <div><span class="fact-label">Last backed up</span><b class="fact-huge">${last ? ago(last.made) : "Never"}</b>
-          <span class="fact-sub">${last ? `${when(last.made)}, ${bytes(last.size)}: the settings, keys and every logbook` : "Nothing is copied yet: a full disk or a failed card would lose every logbook"}</span></div>
+          <span class="fact-sub">${last ? `${when(last.made)}, ${bytes(last.size)}: the settings, keys, stations and every logbook` : "Nothing is copied yet: a full disk or a failed card would lose every logbook"}</span></div>
           <div class="bk-act"></div></div>
         ${strip(b.backups)}
       </div>
@@ -48,11 +48,12 @@ export default {
       const got = await call("backups", {}); toast(got.said.replace(/^./, (c) => c.toUpperCase())); await loadOverview(); page.redraw();
     }, stale ? "" : "quiet"));
     if (st.disk) {
-      const logbooks = Object.values(st.files || {}).reduce((a, n) => a + n, 0), cache = st.cache || 0;
+      const logbooks = Object.values(st.files || {}).reduce((a, n) => a + n, 0), cache = st.cache || 0, calls = st.calls || 0;
       const used = st.disk.total - st.disk.free;
       hero.querySelector(".disk-slot").innerHTML = diskBar([
         { label: "logbooks", bytes: logbooks, cls: "s-log" }, { label: "map tiles and logos", bytes: cache, cls: "s-cache" },
-        { label: "everything else", bytes: Math.max(0, used - logbooks - cache), cls: "s-other" }, { label: "free", bytes: st.disk.free, cls: "s-free" },
+        ...(calls ? [{ label: "radio calls", bytes: calls, cls: "s-calls" }] : []),
+        { label: "everything else", bytes: Math.max(0, used - logbooks - cache - calls), cls: "s-other" }, { label: "free", bytes: st.disk.free, cls: "s-free" },
       ]);
     }
     page.append(hero);
@@ -63,6 +64,8 @@ export default {
         <span class="copy-size">${bytes(x.size)}</span>
         <a class="icon-btn" href="api/admin/backups/${encodeURIComponent(x.name)}" download title="Download ${esc(x.name)}">${icon("download")}<span class="sr">Download</span></a></li>`).join("")}</ol>` : `<p class="dim">None yet. Back up now makes the first, or at the machine: <code>sudo cloudwall backup</code>.</p>`}</div>`);
     page.append(group("Backups", "The last seven are kept; keep a downloaded copy off this disk", [
+      stepper("storage", "backup_days", { label: "Back up by itself every", min: 0, max: 30, step: 1, unitLabel: "days", presets: [[0, "Never"], [1], [7]],
+        says: (v) => v ? `A backup is made by itself when the newest is ${plural(v, "day")} old. Download one now and then: a copy on this disk is lost with it.` : "Only when you make one: Back up now, or <code>sudo cloudwall backup</code>." }),
       line("Kept in", `<code>${esc(b.folder)}</code>`),
       line("Copies", copies),
       line("Restore", copyable(`sudo cloudwall restore ${b.folder}/${last?.name || "<file>"} --yes`)),

@@ -25,6 +25,7 @@ class Trouble:
     repair: str = None          # a repair's name in operate/repair.py
     auto: bool = False          # the repair is made without asking; else by `cloudwall doctor --fix`
     subtle: bool = False        # the screens look right while showing something false
+    alert: bool = False         # not major, but sent to [health] notify_url: a receiver or the radio stopped
     asks: tuple = ()            # Ask
 
 
@@ -56,7 +57,7 @@ CATALOGUE = {
         "the house's position is still the example's",
         "The board shows the sky over Vancouver, WA, not over your house.",
         ["the settings file was started from the example and [home] never set"],
-        ["Set lat and lon (or zip) under [home] in the settings file.", "Restart CloudWall."],
+        ["On the control board's Location page, put in the house's ZIP code or its latitude and longitude."],
         asks=[Ask("home", "Where is the house? A US ZIP code, or its latitude and longitude", "place", "98683, or 45.59, -122.47")]),
     "settings.readable": _t(
         "the settings file holds keys and anyone on this machine can read it",
@@ -134,7 +135,7 @@ CATALOGUE = {
         "a public feed isn't answering",
         "CloudWall moves on to the next feed in [source] urls.",
         ["the community feed is down or has changed its address"],
-        ["Usually passes within the hour.", "If it lasts a day, take it out of [source] urls."]),
+        ["Usually passes within the hour.", "If it lasts a day, take it out on the control board's Feeds page."]),
     "weather.old": _t(
         "the airport's weather isn't arriving",
         "The screens mark the last report as old, and the flight category and wind on them say how it was, not how it is.",
@@ -155,13 +156,13 @@ CATALOGUE = {
         "Routes come from the free database meanwhile, which is sometimes wrong.",
         ["the key was changed or revoked", "the subscription ended"],
         ["Check the key in your Flightradar24 / FlightAware account.",
-         "Put the new key in the settings, and restart CloudWall."],
+         "Put the new key in on the control board's Routes page (it says if CloudWall needs a restart)."],
         asks=[Ask("key", "The new key, from your account (typed unseen; Enter leaves it as it is)", "secret")]),
     "routes.budget-low": _t(
         "the paid lookups will run out before the plan renews",
         "When they do, routes come from the free database until the plan renews.",
         ["more traffic than the budget was set for", "a smaller plan"],
-        ["Raise [flightradar24] safety_margin to spread them thinner, or set mode = \"fallback\"."]),
+        ["On the control board's Routes page, hold back more of the allowance, or choose \"Only when the free route looks wrong\"."]),
 
     # the clock
     "clock.unsynced": _t(
@@ -215,7 +216,8 @@ CATALOGUE = {
         "CloudWall is on the internet with nothing to keep strangers out",
         "Anyone who finds the address can watch, add places and spend paid lookups.",
         ["it listens on every address with no private link, on a machine reachable from the internet"],
-        ["`sudo cloudwall --private-link`, or firewall the port so only Caddy reaches it."]),
+        ["On the control board's Access page, make a private link (or `sudo cloudwall --private-link`).",
+         "Or, on the same page, have it answer this machine only, so only Caddy reaches it."]),
     "access.key-in-log": _t(
         "the private link's key is in the service's old log",
         "Older CloudWall wrote it at every start; anyone who can read the log has the link.",
@@ -254,6 +256,21 @@ CATALOGUE = {
         ["no network time service running", "the network blocks NTP (UDP port 123)"],
         ["On the receiver: `timedatectl` (it should say \"System clock synchronized: yes\").",
          "`sudo timedatectl set-ntp true`, then wait a few minutes."], subtle=True),
+    "receiver.sd-failing": _t(
+        "a station's SD card is failing",
+        "Linux found errors on the card (or turned it read-only to protect it): the station can stop working at any "
+        "time, and the card may not start again.",
+        ["SD cards wear out with writing", "a weak power supply or pulling the power while it was writing"],
+        ["Back up what you want from it now, and get a new, good card (a known brand, \"high endurance\" if you can).",
+         "Install the receiver's image on it, then CloudWall and the station again, and join it to the wall.",
+         "Use the Pi's own power supply, and shut it down (`sudo poweroff`) before pulling the power."], alert=True),
+    "receiver.clock-off": _t(
+        "a station's clock is wrong",
+        "The radio's calls are stamped with the station's clock, so they are filed at the wrong time (or kept too long, "
+        "or deleted too soon), and MLAT can be wrong.",
+        ["no network time service running (a Pi has no clock of its own when off)", "the network blocks NTP (UDP port 123)"],
+        ["On the station: `timedatectl` (it should say \"System clock synchronized: yes\").",
+         "`sudo timedatectl set-ntp true`, then wait a few minutes; it is said here when it is right again."]),
     "receiver.disk": _t(
         "the receiver's SD card is nearly full",
         "When it fills, the decoder and the feeders can stop, and the card can be corrupted.",
@@ -265,7 +282,22 @@ CATALOGUE = {
         "Without the USB stick there's nothing to hear: no positions come from your receiver.",
         ["the stick came loose or failed", "a weak power supply made it drop out"],
         ["Check the stick is firmly in, and that the Pi's power supply is the right one.",
-         "Unplug it and plug it back in, then restart the decoder (or the receiver)."]),
+         "Unplug it and plug it back in, then restart the decoder (or the receiver)."], alert=True),
+    "receiver.stick-missing": _t(
+        "a stick given a job isn't plugged in",
+        "The station doesn't see the stick the Stations page gave that job, so what it was for (ADS-B or the radio) has stopped.",
+        ["it came loose, or its cable was knocked", "it lost power: two sticks on one Pi can be more than its USB gives",
+         "it was swapped for another stick, which has a different serial number"],
+        ["Check the stick is firmly in; the station picks it up again within a minute.",
+         "If you swapped sticks, give the new one its job on the board's Stations page.",
+         "If it drops out with nobody touching it, give the sticks a powered USB hub."], alert=True),
+    "receiver.other-code": _t(
+        "a station runs other code than the wall",
+        "A station on older code may not do what the board asks of it (a setting it doesn't know is left undone), "
+        "and its problems may be said wrongly.",
+        ["the wall was upgraded and the station wasn't (each machine is upgraded on its own)"],
+        ["On the station: `cd ~/CloudWall && git pull`, then `sudo cloudwall upgrade`.",
+         "It reports the new code within a minute; `sudo cloudwall rollback` goes back if it misbehaves."]),
     "receiver.dvb-driver": _t(
         "the TV-tuner driver can take the receiver stick",
         "Linux's own TV driver may grab the stick before the decoder does; then the decoder hears nothing.",
@@ -296,7 +328,7 @@ CATALOGUE = {
         ["it was unplugged, or its cable knocked", "it lost power: two sticks on one Pi can be more than its USB gives"],
         ["Check the stick is in. On the station, `rtl_test -t` should list it by its serial; the station starts the "
          "radio again by itself once it is back.",
-         "If it drops out again with nobody touching it, give the sticks a powered USB hub."]),
+         "If it drops out again with nobody touching it, give the sticks a powered USB hub."], alert=True),
     "radio.stick-not-found": _t(
         "rtl_airband can't find the radio's stick",
         "The station's rtl_airband doesn't see the stick given to the radio, so nothing is heard.",
@@ -307,7 +339,7 @@ CATALOGUE = {
          "Give it the stick: `sudo cp ~/rtl-sdr-blog/rtl-sdr.rules /etc/udev/rules.d/ && sudo udevadm control --reload && "
          "sudo udevadm trigger`, then `sudo cloudwall upgrade` (so its service has the plugdev group) and "
          "`sudo systemctl restart cloudwall-station`.",
-         "If the serial number changed, give the stick its job again on the board's Stations page."]),
+         "If the serial number changed, give the stick its job again on the board's Stations page."], alert=True),
     "radio.stick-busy": _t(
         "another program has the radio's stick",
         "rtl_airband couldn't open the stick given to the radio, so nothing is heard.",
@@ -315,37 +347,45 @@ CATALOGUE = {
          "rtl_airband's own service, or another SDR program, is running", "Linux's TV-tuner driver took it"],
         ["Make sure the decoder is set to its own stick's serial (on adsb.im: Setup, SDR), and that the two serials differ.",
          "On the station: `systemctl status rtl_airband` (stop and disable it if it runs), and check nothing else uses the stick.",
-         "If the TV driver took it: `echo blacklist dvb_usb_rtl28xxu | sudo tee /etc/modprobe.d/rtl-sdr-blacklist.conf`, then reboot."]),
+         "If the TV driver took it: `echo blacklist dvb_usb_rtl28xxu | sudo tee /etc/modprobe.d/rtl-sdr-blacklist.conf`, then reboot."], alert=True),
     "radio.failing": _t(
         "rtl_airband keeps stopping",
         "The radio starts and stops again, so few or no calls are heard.",
         ["the stick given to it is missing or failing", "its config has something this version of rtl_airband doesn't take",
          "the station can't reach the USB stick (its service lacks the plugdev group)"],
         ["The last lines it said are on the Radio page; `journalctl -u cloudwall-station -n 50` on the station has more.",
-         "Upgrade the station (`sudo cloudwall upgrade`) so its service has the plugdev group, and check the stick is in."]),
+         "Upgrade the station (`sudo cloudwall upgrade`) so its service has the plugdev group, and check the stick is in."], alert=True),
+    "radio.stalled": _t(
+        "rtl_airband has hung",
+        "It is still running, so nothing looks wrong, but it has stopped working through what the stick hears: nothing is heard.",
+        ["the stick stopped delivering samples (a USB glitch, or a weak power supply)", "rtl_airband itself hung"],
+        ["Restart the station: `sudo systemctl restart cloudwall-station` (it starts rtl_airband again).",
+         "If it happens again, give the sticks a powered USB hub, and check the Pi's power on the Stations page."],
+        subtle=True, alert=True),
     "radio.not-sending": _t(
         "the station's calls aren't reaching the wall",
         "Calls are being heard but kept on the station: they appear here when it can send them again.",
         ["the station can't reach the wall", "the wall refuses them (it runs without a logbook folder)"],
-        ["On the station: `journalctl -u cloudwall-station -n 30` says why."]),
+        ["On the station: `journalctl -u cloudwall-station -n 30` says why."], alert=True),
     "receiver.service-failed": _t(
         "a service on the receiver has stopped",
         "The decoder or a feeder isn't running: your receiver's positions, or its data sharing, stop with it.",
         ["it crashed and gave up restarting", "the stick it needs is missing"],
         ["On the receiver: `systemctl status <the service>` and `journalctl -u <the service> -n 50`.",
-         "Restart it: `sudo systemctl restart <the service>` (adsb.im: its setup page restarts its containers)."]),
+         "Restart it: `sudo systemctl restart <the service>` (adsb.im: its setup page restarts its containers)."], alert=True),
     "receiver.no-decoder": _t(
         "no decoder's data on the receiver",
         "Nothing decodes what the stick hears: no positions come from your receiver.",
         ["the decoder (readsb, dump1090-fa, or adsb.im's ultrafeeder) isn't running", "adsb.im's set-up wasn't finished"],
-        ["On the receiver: `sudo bash tools/adsb_check.sh` names what is and isn't running.",
-         "adsb.im: open its setup page at home and finish or restart it."]),
+        ["The control board's Stations page shows which of the receiver's services are running.",
+         "On the receiver: `systemctl status readsb` (or dump1090-fa); adsb.im: `sudo docker ps` should list ultrafeeder.",
+         "adsb.im: open its setup page at home and finish or restart it."], alert=True),
     "receiver.decoder-stuck": _t(
         "the receiver's decoder has stopped updating",
         "Its web server still answers, so it looks alive, but the aircraft in its data are old.",
         ["the decoder hung", "the stick stopped delivering samples"],
         ["Restart the decoder: `sudo systemctl restart readsb` (or dump1090-fa; adsb.im: `sudo docker restart ultrafeeder`)."],
-        subtle=True),
+        subtle=True, alert=True),
     "receiver.feeder-down": _t(
         "a feeder on the receiver isn't connected",
         "Your receiver's data isn't reaching that site: its statistics stop, and so may the free account it gives you.",
@@ -355,9 +395,13 @@ CATALOGUE = {
     "receiver.station-down": _t(
         "the receiver's CloudWall station isn't answering",
         "This page can't see the receiver's power, temperature, clock, SD card, stick or feeders any more.",
-        ["the station's service stopped", "the tunnel no longer carries its port"],
-        ["On the receiver: `systemctl status cloudwall-station`.",
-         "Is the tunnel up? On the receiver: `sudo bash deploy/feed-tunnel/pi-tunnel.sh status`."]),
+        ["the receiver is off, or its internet is down", "the station's service stopped",
+         "the wall refuses its reports (its key was changed, or a proxy's password covers its address)",
+         "the tunnel no longer carries its port (a station read through the tunnel)"],
+        ["On the receiver: `systemctl status cloudwall-station` and `journalctl -u cloudwall-station -n 30` say why.",
+         "If it says 401: join it again (`sudo cloudwall station join <wall> <code>`, the code from the Stations page); "
+         "behind Caddy, keep its password off /api/stations/*.",
+         "Read through the tunnel? On the receiver: `sudo bash deploy/feed-tunnel/pi-tunnel.sh status`."], alert=True),
     "tunnel.down": _t(
         "the tunnel from the receiver is down",
         "CloudWall here gets only the public feeds.",
@@ -403,9 +447,9 @@ CATALOGUE = {
         "It is up and answering, so nothing looks wrong, but the aircraft on the screens come from the public feeds alone.",
         ["the antenna or its cable is disconnected or damaged", "the SDR failed or its gain is set far too low",
          "the receiver is set to a frequency other than 1090 MHz"],
-        ["The control board's Receiver page shows its message rate and signal.",
+        ["The control board's ADS-B page shows its message rate and signal.",
          "Check the antenna's cable at both ends.", "Unplug the SDR and plug it back in, then restart the receiver."],
-        subtle=True),
+        subtle=True, alert=True),
     "receiver.lagging": _t(
         "your receiver's positions are old by the time they arrive",
         "Aircraft from your receiver are drawn where they were seconds ago.",
@@ -423,7 +467,7 @@ CATALOGUE = {
         "the paid routes are sample data",
         "Origins and destinations on the flight card look real but are Flightradar24's fixed examples.",
         ["[flightradar24] sandbox = true was left on after trying it out"],
-        ["Set sandbox = false (with your real key) and restart CloudWall."], subtle=True),
+        ["On the control board's Routes page, open the advanced settings and turn Sandbox off (with your real key in)."], subtle=True),
     "display.demo": _t(
         "the screens show simulated traffic",
         "Every aircraft on the screens is made up.",
@@ -438,15 +482,17 @@ CATALOGUE = {
         "no aircraft ever comes close to the house",
         "Hours of traffic, and none passed near: the house's position is probably wrong, so nothing is ever overhead or logged.",
         ["[home] lat/lon swapped, mistyped, or left as the example's"],
-        ["Check [home] against a map (lat is about 45 for Portland, lon about -122).", "Restart CloudWall after fixing it."],
+        ["Check the house on the control board's Location page against a map: in North America the latitude is "
+         "positive and the longitude negative.", "Put it right there."],
         subtle=True),
 
     # anticipating
     "backup.none": _t(
         "there is no recent backup",
         "If this machine's disk failed, the logbooks and settings would be gone.",
-        ["backups have to be made (nothing makes them on a schedule yet)"],
-        ["`sudo cloudwall backup`, and copy the file somewhere else."],
+        ["the daily backup is turned off ([storage] backup_days = 0)", "the daily backup is failing (the disk is full, or its folder isn't writable)"],
+        ["On the control board's Backups page, Back up now (and turn the daily backup on if it is off).",
+         "Download one now and then, to keep a copy off this machine."],
         asks=[Ask("backup", "Make a backup now?", "yes")]),
     "cache.over": _t(
         "the map cache is over its limit",

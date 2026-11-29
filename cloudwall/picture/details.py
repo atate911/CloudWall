@@ -3,12 +3,21 @@ whether it is arriving or leaving. The free route database is often stale, so ea
 checked against the aircraft's position; a paid route replaces it; with neither, how it flies
 near the airport decides.
 """
+import re
 import time
 
 from ..core import geo
 from ..reference import aircraft, airlines
 from ..reference.seats import seats as seat_estimate
 
+
+
+def shown_ident(a):
+    """The one name every view gives the aircraft: its flight number as a departure board spaces it
+    ("AS 512"), else its callsign, registration or hex."""
+    f = a.get("flight_no") or (a.get("callsign") or "").strip() or a.get("reg") or a["hex"].upper()
+    m = re.fullmatch(r"([A-Z0-9]{2})(\d{1,4}[A-Z]?)", f)
+    return f"{m[1]} {m[2]}" if m and re.search("[A-Z]", m[1]) else f
 
 class Details:
     def __init__(self, cfg, enricher):
@@ -75,6 +84,7 @@ class Details:
         r = a.get("route")
         a["flight_no"] = (r["flight"] if r and r.get("plausible") and r.get("source") else None) \
             or airlines.flight_number(a.get("callsign")) or (r["flight"] if r and r.get("plausible") else None)
+        a["ident"] = shown_ident(a)
 
     def _airline_from_route(self, a, route):
         """A regional partner flying for a bigger airline: show the airline you'd book, and who operates it."""

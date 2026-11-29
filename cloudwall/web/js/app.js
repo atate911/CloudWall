@@ -1,5 +1,5 @@
 "use strict";
-import { $, esc, store, phone, api, runwayList, degF, since, dataAge, COUNT_STOP_S, logoFailed } from "./util.js";
+import { $, esc, store, phone, api, runwayList, degF, since, dataAge, COUNT_STOP_S, logoFailed, setZone, timeOf, minutesOf } from "./util.js";
 import { updateSky } from "./sky.js";
 import { drawScope, mapReach, flashCraft } from "./scope.js";
 import { compass, startCompass, stopCompass, facing } from "./compass.js";
@@ -16,13 +16,14 @@ import { startScanner, loadScanner, setScannerHero, talkingNow } from "./scanner
 import { openAbout, aboutContext } from "./about.js";
 import { renderPlace, placeMenu } from "./places.js";
 import { refresh, latest } from "./fresh.js";
-import { stripHtml, sideHtml, notesHtml, renderInto, tickCounts, picture, notables, keepFocus } from "./situation.js";
+import { stripHtml, sideHtml, notesHtml, renderInto, tickCounts, picture, notables, keepFocus, flightName } from "./situation.js";
 import { lineHtml, axisHtml, tickTimeline } from "./timeline.js";
 
 // Kiosk mode (/kiosk, or ?mode=kiosk): the across-the-room display. Otherwise the desktop view.
 const KIOSK = /\/kiosk\/?$/.test(location.pathname) || new URLSearchParams(location.search).get("mode") === "kiosk";
 document.documentElement.classList.add(KIOSK ? "kiosk" : "desk");
 document.body.classList.add(KIOSK ? "kiosk" : "desk");
+if (KIOSK) document.querySelector('meta[name="viewport"]')?.setAttribute("content", "width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover");
 
 let state = null, stateAt = 0, stateAtPerf = 0, lastTouch = 0, lastOverhead = null, view = "now", mapFor = null;
 
@@ -36,7 +37,22 @@ try { myPin = sessionStorage.getItem("cloudwall.pin"); } catch (e) { /* no stora
 function pin(hex) {
   myPin = hex || null;
   try { if (myPin) sessionStorage.setItem("cloudwall.pin", myPin); else sessionStorage.removeItem("cloudwall.pin"); } catch (e) { /* as above */ }
+  address();
   return poll();
+}
+
+// The address says what's shown, to bookmark or send: #board, #wx, #log, #scan, or #flight=<hex>
+// for a flight followed on the card. Opened with one, the screen starts there.
+const VIEWS = ["now", "board", "wx", "log", "scan"];
+function address() {
+  if (KIOSK) return;
+  const h = view === "now" ? (myPin ? `#flight=${myPin}` : "") : `#${view}`;
+  if (location.hash !== h) history.replaceState(null, "", h || location.pathname + location.search);
+}
+function fromAddress() {
+  const h = decodeURIComponent(location.hash.slice(1)), m = /^flight=(~?[0-9a-f]{6})$/i.exec(h);
+  lastTouch = Date.now();          // chosen: not taken back by the next aircraft overhead
+  if (m) { setView("now"); pin(m[1].toLowerCase()); } else if (VIEWS.includes(h)) setView(h);
 }
 
 // Phone layout, taken on by any screen that small. ?mode=phone forces it; ?mode=desktop keeps it off.
@@ -228,11 +244,15 @@ setInterval(() => { if (!document.hidden) loadWeather(view === "wx"); }, 60000);
 function setView(v) {
   view = v;
   document.querySelectorAll(".view").forEach((e) => e.classList.toggle("active", e.id === "view-" + v));
-  document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === v));
+  document.querySelectorAll("nav button").forEach((b) => {
+    b.classList.toggle("active", b.dataset.view === v);
+    if (b.dataset.view === v) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  });
   if (v === "log") loadLog(state).catch(() => {});
   if (v === "wx") loadWeather(true);
   if (v === "scan") loadScanner();
   if (phone() === "stack") scrollTo(0, 0);        // each tab starts at its top
+  address();
   render();
 }
 // /api/health: a major problem is a banner on every screen; a subtle one (what's shown looks right
@@ -269,6 +289,10 @@ function renderPicture(dens) {
   if (KIOSK) {
     // the wall panel: what's next after the aircraft on its card, and the caption over the radar
     renderInto($("next-line"), lineHtml(state, 2, { skip: state.hero && state.hero.hex, short: true }));
+    // a small panel: the wordmark gives way before the next flight is cut short
+    const first = $("next-line").querySelector(".tl-k + .tl-e");
+    document.body.classList.remove("tight");
+    if (first && first.scrollWidth > first.clientWidth + 1) document.body.classList.add("tight");
     renderInto($("k-cap"), kioskCaption(state));
     return;
   }
@@ -365,7 +389,7 @@ let wokeAt = 0;
 function quietNow(d = new Date()) {
   const m = /^\s*(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s*$/.exec(qs.get("quiet") || (state && state.kiosk && state.kiosk.quiet) || "");
   if (!m) return false;
-  const a = +m[1] * 60 + +m[2], b = +m[3] * 60 + +m[4], t = d.getHours() * 60 + d.getMinutes();
+  const a = +m[1] * 60 + +m[2], b = +m[3] * 60 + +m[4], t = minutesOf(d);
   return a <= b ? t >= a && t < b : t >= a || t < b;
 }
 function hush() {
@@ -467,6 +491,7 @@ async function poll() {
     else if (s.started && s.started !== serverStarted && (KIOSK || Date.now() - lastTouch > 120000)) { location.reload(); return; }
     shownSeq = seq;
     state = s;
+    setZone(s.airport?.tz);
     lastAnswer = Date.now();
     pollFailed = false;
     // Positions are as old as the server's last feed update, not as new as this answer: time is counted
@@ -481,6 +506,8 @@ async function poll() {
     if (over && over !== lastOverhead) {
       const a = state.aircraft.find((x) => x.hex === over);
       chime(/RARE|MILITARY|EMERGENCY|HIJACK|RADIO/.test(((a && a.badges) || []).join(" ")) ? "rare" : "arrival");
+      // said to a screen reader too, as the chime is heard
+      if (a && !KIOSK) $("said").textContent = `Overhead now: ${flightName(a)}${a.type_name ? `, ${a.type_name}` : ""}${a.route && a.route.plausible ? ` from ${a.route.origin.city || a.route.origin.iata} to ${a.route.dest.city || a.route.dest.iata}` : ""}.`;
       // A new aircraft overhead takes the screen back, unless someone is using it.
       if (view !== "now" && Date.now() - lastTouch > 45000) setView("now");
     }
@@ -514,6 +541,10 @@ $("show-all").addEventListener("click", () => { allOpen = !allOpen; render(); })
 document.addEventListener("pointerdown", () => { lastTouch = Date.now(); });
 document.querySelector("nav").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setView(b.dataset.view); });
 $("board").addEventListener("click", (e) => { const r = e.target.closest("[data-hex]"); if (r) { pin(r.dataset.hex); setView("now"); } });
+$("board").addEventListener("keydown", (e) => {          // a row is a button to the keyboard too
+  const r = (e.key === "Enter" || e.key === " ") && e.target.closest("tr[data-hex]");
+  if (r) { e.preventDefault(); pin(r.dataset.hex); setView("now"); }
+});
 // a target past the tracking radius (on a longer-range radar) has no flight card to show
 $("radar").addEventListener("click", (e) => {
   const g = e.target.closest("g[data-hex]");
@@ -579,10 +610,11 @@ setInterval(() => { if (view === "log" && !document.hidden) loadLog(state).catch
 // Local time, with UTC beside it ("0324Z").
 setInterval(() => {
   const d = new Date(), z = String(d.getUTCHours()).padStart(2, "0") + String(d.getUTCMinutes()).padStart(2, "0") + "Z";
-  $("clock").innerHTML = `${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}<small>${z}</small>`;
+  $("clock").innerHTML = `${timeOf(d, { hour: "2-digit", minute: "2-digit" })}<small>${z}</small>`;
 }, 1000);
 applyPhone();
 resumeCompass();
+if (!KIOSK) { if (location.hash) fromAddress(); addEventListener("hashchange", fromAddress); }
 poll().then(() => loadWeather(false));
 if (!KIOSK) startScanner();
 $("em-chip").addEventListener("click", () => { hidden.clear(); emShown = ""; setView("now"); render(); });

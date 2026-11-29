@@ -51,8 +51,9 @@ per-user setup.
    the channel list; `plan.py` and `airband.py` already write either), and following an aircraft
    across frequencies (`predict.py` guesses its channel from where it is and what it's doing;
    transcripts then teach the real sectors, and a heard handoff names the next channel). Done: the
-   stations run rtl_airband and send their calls, kept on the wall and played on the board. Next:
-   `/api/radio` and a Radio tab on the wall with tap-to-listen and live audio; then transcription
+   stations run rtl_airband and send their calls, kept on the wall; `/api/radio` and the wall's
+   Scanner tab (groups, picked channels, the call timeline, the likely aircraft marked on the radar).
+   Next: live audio (an Icecast stream from rtl_airband); then transcription
    through a work queue that is a table (`WHERE transcript IS NULL`), callsign matching, and a
    Sensor interface (start, stop, health, settings) that UAT, ACARS/VDL2 and NOAA then follow.
 10. **Docs** rewritten around the new shape, with an extension guide (adding a sensor, source,

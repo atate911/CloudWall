@@ -17,6 +17,7 @@ CODE = paths.PACKAGE
 WEB = paths.WEB
 CODE_CHECK_S = 60
 MAX_BODY = 16 * 1024        # bytes: a place to set up is a few dozen
+STATION_OWN = re.compile(r"^(?:/k/[^/?#]*)?(/api/stations/st-[0-9a-f]{8}/(?:report|calls))$")
 # API version (API.md): raised when a key is removed or changes meaning; adding a key doesn't.
 API = 1
 log = logging.getLogger("cloudwall")
@@ -145,6 +146,10 @@ def make_server(cfg, places, charts=None, logos=None):
             must come through here first."""
             if not key:
                 return True
+            own = STATION_OWN.match(self.path)
+            if own and self.command == "POST":
+                self.path = own.group(1)        # its own key admits it, so a new link doesn't cut off every station
+                return True
             how, to = access.admit(self.path, key)
             if how == "in":
                 self.path = to
@@ -220,6 +225,13 @@ def make_server(cfg, places, charts=None, logos=None):
                 return self._send(200, place.heatmap())
             if path == "/api/logbook":
                 return self._send(200, place.logbook())
+            if path == "/api/logbook/flyovers":
+                try:
+                    before = float(q["before"][0]) if q.get("before") else None
+                    limit = min(200, max(1, int((q.get("limit") or ["50"])[0])))
+                except ValueError:
+                    return self._send(400, {"error": "before is a time (seconds), limit a number"})
+                return self._send(200, place.flyovers(before, limit))
             if path == "/api/type":
                 code = (q.get("type") or [""])[0].strip().upper()
                 hexid = (q.get("hex") or [""])[0].strip().lower()

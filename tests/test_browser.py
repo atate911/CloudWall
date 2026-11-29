@@ -152,7 +152,7 @@ class BrowserTest(unittest.TestCase):
         self.assertTrue(any(line.endswith(" ft") for line in m["lines"]))
         self.assertNotEqual(m["box"], "-112 -112 224 224")                   # the shape of its panel, not the radar's square
         self.assertEqual(m["home"], 1)
-        self.assertRegex(m["note"], r"within \d+ miles of home")
+        self.assertRegex(m["note"], r"within [\d.]+ nm of home")
         self.assertTrue(c["backToRadar"])
         self.assertTrue(c["nightChanges"])
         self.assertEqual(sorted(c["nightPressed"]), ["auto", "sound-off"])      # one choice pressed in each setting

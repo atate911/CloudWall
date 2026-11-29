@@ -5,7 +5,7 @@
 import { el, esc, call, save, value, plural, ago, problems, TITLES } from "../core.js";
 import { icon } from "../icons.js";
 import { head, trouble } from "../parts.js";
-import { toggle, cards, stepper, group, line, shade, advanced } from "../controls.js";
+import { toggle, cards, stepper, group, line, advanced } from "../controls.js";
 
 const LO = 118.0, HI = 137.0;
 
@@ -149,8 +149,21 @@ function stationRows(list) {
     const said = r.state === "listening" ? `Listening${r.since ? ` for ${ago(r.since).replace(/ ago$/, "")}` : ""}` : r.state ? r.state[0].toUpperCase() + r.state.slice(1) : "Not reported";
     const tail = [r.calls != null ? plural(r.calls, "call") + " heard since it started" : "", r.last_call ? `last ${ago(r.last_call)}` : "", r.waiting ? `${r.waiting} waiting to be sent` : ""].filter(Boolean).join(" · ");
     const log = !good && r.log?.length ? `<pre class="radio-said">${esc(r.log.slice(-4).join("\n"))}</pre>` : "";
-    return line(esc(r.station), `<span class="line-val"><span class="dot ${good ? "ok" : r.state === "off" ? "" : "warn"}"></span> ${esc(said)}</span><span class="dim small">${esc(tail)}</span>${log}`);
+    return line(esc(r.station), `<span class="line-val"><span class="dot ${good ? "ok" : r.state === "off" ? "" : "warn"}"></span> ${esc(said)}</span><span class="dim small">${esc(tail)}</span>${log}${good ? levels(r) : ""}`);
   });
+}
+
+/** What rtl_airband says of each channel: its noise floor, the strongest signal now, and how often the squelch opened. */
+function levels(r) {
+  const rows = Object.entries(r.levels || {}).sort(([a], [b]) => a.localeCompare(b));
+  if (!rows.length) return "";
+  // dBFS: 0 is the loudest the stick can take; the bar runs from -60 (quiet) to 0
+  const at = (v) => Math.max(0, Math.min(100, (v + 60) / 60 * 100));
+  return `<ul class="chan-levels" aria-label="Each channel's levels">${rows.map(([mhz, c]) => `<li><b>${esc(mhz)}</b>
+    <span class="lv" title="Noise floor ${c.noise ?? "?"} dBFS; signal ${c.signal ?? "?"} dBFS"><i class="lv-noise" style="width:${at(c.noise ?? -60)}%"></i><i class="lv-sig" style="left:${at(c.signal ?? -60)}%"></i></span>
+    <span class="dim small">noise ${c.noise ?? "?"} dBFS · squelch opened ${plural(c.opens || 0, "time")}</span></li>`).join("")}</ul>
+    <p class="dim small">The bar is the noise floor, the mark the signal. A noise floor near the right means the gain is too high (every channel hisses);
+    a squelch that opens often with few calls heard is set too low.${r.levels_age > 60 ? ` Said ${r.levels_age} s ago.` : ""}</p>`;
 }
 
 /** Each channel's last hour, as a bar of how much of it was talk. */
@@ -210,8 +223,12 @@ export default {
     if (!plan.sticks.length) rows.push(line("Sticks", `<span class="line-val"><span class="dot"></span> None given to the radio</span><a class="btn small" href="#stations">Give one on the Stations page</a>`));
     page.append(group("Sticks", "Which channels each hears", rows));
 
-    page.append(shade("What's next", () => "the wall's Radio tab, who's talking", [
-      line("Next", `<span class="dim">A Radio tab on the wall with the calls and live listening, then who's talking: the callsign matched to an aircraft on the radar. <code>cloudwall/radio/README.md</code> sets it out.</span>`),
+    const L = plan.listening;
+    const which = L.group ? `the group <b>${esc(L.group)}</b>: ${plural(plan.channels.length, "channel")}`
+      : L.picked ? `${L.picked} of the ${plural(L.of, "channel")}, picked one by one` : `every channel (${L.of})`;
+    page.append(group("On the wall's Scanner", "What the screens have chosen to hear", [
+      line("Listening to", `<span class="line-val">${which}</span><span class="dim small">${L.groups.length ? `Groups: ${L.groups.map(esc).join(", ")}. ` : ""}Groups and picks are made on the wall's Scanner tab; the channels below are the list they choose from.</span>`,
+        [el(`<a class="btn small" href="${esc(location.pathname.replace(/\/admin\/?$/, ""))}/" target="_blank" rel="noopener">Open the wall</a>`)]),
     ]));
 
     await log.load();

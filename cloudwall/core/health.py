@@ -29,11 +29,13 @@ class Finding:
     repair: str = None  # a repair's name (operate/repair.py)
     auto: bool = False  # the repair is made without asking
     subtle: bool = False    # looks right on the screens, but isn't
+    alert: bool = False     # sent to the phone though not major
+    where: str = None       # which one (a station's id): two stations down are two problems
 
     @property
     def key(self):
         """What makes two findings the same problem, from one check to the next."""
-        return self.code or f"{self.part}:{self.summary}"
+        return (self.code or f"{self.part}:{self.summary}") + (f"@{self.where}" if self.where else "")
 
     def to_dict(self):
         return asdict(self)
@@ -44,7 +46,7 @@ def trouble(code, summary=None, state=None, part=None):
     t = CATALOGUE[code]
     return Finding(part or code.split(".")[0], state or (FAIL if t.major else WARN), summary or t.title,
                    t.means, t.steps[0] if t.steps else "", code, t.major, list(t.steps), list(t.causes),
-                   t.repair, t.auto, t.subtle)
+                   t.repair, t.auto, t.subtle, t.alert)
 
 
 def ok(part, summary):

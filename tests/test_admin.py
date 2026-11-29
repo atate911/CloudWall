@@ -293,6 +293,11 @@ class BoardPagesTest(Served):
         self.assertIn("cache", o["storage"])
         self.assertIsNone(o["storage"]["last_backup"])
         self.assertFalse(o["alerts"])
+        steps = {c["id"]: c["done"] for c in o["checklist"]}
+        self.assertEqual(steps, {"home": True, "receiver": False, "alerts": False, "backup": False, "access": False})
+        self.call("/api/admin/settings", {"section": "health", "key": "notify_url", "value": "https://ntfy.example/cw"})
+        o = self.call("/api/admin/overview")[1]
+        self.assertTrue(next(c for c in o["checklist"] if c["id"] == "alerts")["done"])     # ticked as soon as it's saved
 
     def test_the_receivers_settings_take_effect_as_saved(self):
         self.serve()
@@ -320,7 +325,7 @@ class BoardPagesTest(Served):
         self.call("/api/admin/settings", {"section": "health", "key": "notify_url", "value": "https://ntfy.example/cw-test"})
         sent = []
         from unittest import mock
-        with mock.patch("cloudwall.core.http.post_json", lambda url, body, timeout=10: sent.append((url, body))):
+        with mock.patch("cloudwall.core.http.post_alert", lambda url, body, timeout=10: sent.append((url, body))):
             code, got = self.call("/api/admin/alert-test", {})
         self.assertEqual(code, 200)
         self.assertEqual(sent[0][0], "https://ntfy.example/cw-test")

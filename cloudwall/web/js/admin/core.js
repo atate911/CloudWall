@@ -67,8 +67,9 @@ export function setting(section, key) {
   const s = sec?.settings.find((x) => x.key === key);
   if (!s) return null;
   const running = S.settings.running?.[section]?.[key];
-  const waiting = s.secret ? S.secretsSaved.has(`${section}.${key}`) : JSON.stringify(running) !== JSON.stringify(s.value);
-  return { ...s, section, sectionLabel: sec.label, page: sec.page, running, waiting, live: (S.settings.live || []).includes(section) };
+  const live = (S.settings.live || []).some((l) => l === section || l === `${section}.${key}`);
+  const waiting = !live && (s.secret ? S.secretsSaved.has(`${section}.${key}`) : JSON.stringify(running) !== JSON.stringify(s.value));
+  return { ...s, section, sectionLabel: sec.label, page: sec.page, running, waiting, live };
 }
 export const value = (section, key) => setting(section, key)?.value;
 

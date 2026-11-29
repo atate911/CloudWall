@@ -374,6 +374,7 @@ html.phone.land .sit > .tl { display: none; }
 .kiosk .next-line .tl-k + .tl-e { display: block; min-width: 0; max-width: calc(100% - 4em); overflow: hidden; text-overflow: ellipsis; }
 .kiosk .next-line .tl-k + .tl-e > :is(.ci, .seq) { display: inline-grid; vertical-align: -.1em; margin-right: .3em; }
 .kiosk .next-line .tl-k { font-size: 4.2vh; }
+body.kiosk.tight .brand-name { display: none; }
 .kiosk .next-line .ci { width: 4.4vh; height: 4.4vh; }
 .kiosk .next-line .seq { width: 5.2vh; height: 5.2vh; font-size: 3.4vh; border-width: 2px; }
 

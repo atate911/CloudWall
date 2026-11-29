@@ -64,13 +64,13 @@ function coverageSetup() {
       <li><b>On the receiver</b>, install it:<div data-copy="sudo apt install -y python3-venv && cd ~/CloudWall/coverage3d && sudo ./install.sh"></div></li>
       <li><b>On the receiver</b>, let the tunnel carry it (the key line it prints goes to the next step):<div data-copy="sudo bash ~/CloudWall/deploy/feed-tunnel/pi-tunnel.sh keygen"></div></li>
       <li><b>On this server</b>, allow the second port, with the key line from the receiver:<div data-copy='sudo bash deploy/feed-tunnel/vps-tunnel.sh setup "ssh-ed25519 …" --coverage'></div></li>
-      <li><b>On the receiver</b>, start the tunnel again with Coverage3D:<div data-copy="sudo bash ~/CloudWall/deploy/feed-tunnel/pi-tunnel.sh install YOUR-SERVER --coverage"></div></li>
+      <li><b>On the receiver</b>, start the tunnel again with Coverage3D (the one running is paused for its test):<div data-copy="sudo bash ~/CloudWall/deploy/feed-tunnel/pi-tunnel.sh install YOUR-SERVER --coverage"></div></li>
     </ol>
     <p class="dim">Then this tab shows it. It answers here at <code>${esc(S.receiver?.coverage_url || "the port after the receiver's")}</code>.</p>
   </div>`);
 }
 
-function connectGuide(page) {
+function connectGuide(page, r) {
   const box = el(`<div class="setup-steps connect">
     <section class="glass path-hero">
       <div class="path">
@@ -80,7 +80,12 @@ function connectGuide(page) {
       </div>
     </section>
     <h2>Connect your receiver</h2>
-    <p>CloudWall can use an ADS-B receiver of your own (a Raspberry Pi running adsb.im, readsb or tar1090) alongside the public feeds: fresher positions, and aircraft the public feeds miss. The receiver dials out to this server, so nothing is opened on your home network.</p>
+    <p>CloudWall can use an ADS-B receiver of your own (a Raspberry Pi running adsb.im, readsb or tar1090) alongside the public feeds: fresher positions, and aircraft the public feeds miss. Adding one is two parts, in this order:</p>
+    <ol class="two-parts">
+      <li class="${r?.station_id ? "done" : ""}">${icon(r?.station_id ? "check" : "stations")}<div><b>Its station</b><span>${r?.station_id ? `Done: ${esc(r.station_name || "it")} reports to this board.` : "CloudWall's station on the Pi: its health, its sticks and the radio, on the board."}</span></div>
+        ${r?.station_id ? "" : `<a class="btn small" href="#stations">Add it on the Stations page</a>`}</li>
+      <li>${icon("receiver")}<div><b>Its positions</b><span>Through a tunnel the receiver dials out on, so nothing is opened on your home network: the steps below.</span></div></li>
+    </ol>
     <ol class="steps big">
       <li><b>On the receiver</b>, make its key:<div data-copy="sudo bash ~/CloudWall/deploy/feed-tunnel/pi-tunnel.sh keygen"></div></li>
       <li><b>On this server</b>, authorise that key (paste the line the receiver printed):<div data-copy='sudo bash deploy/feed-tunnel/vps-tunnel.sh setup "ssh-ed25519 …"'></div></li>
@@ -151,7 +156,7 @@ export default {
     const known = new Set(problems().map((f) => `${f.code}|${f.summary}`));
     const fresh = (r.station_findings || []).filter((f) => (f.state === "warn" || f.state === "fail") && !known.has(`${f.code}|${f.summary}`));
     if (fresh.length) { const box = el(`<section class="troubles"></section>`); fresh.forEach((f) => box.append(trouble(f))); page.append(box); }
-    if (!r.url) { const g = connectGuide(page); copies(g); page.append(g); return; }
+    if (!r.url) { const g = connectGuide(page, r); copies(g); page.append(g); return; }
 
     const tabs = el(`<div class="tabs" role="tablist">
       <button role="tab" data-tab="hearing">${icon("receiver")} Reception</button>

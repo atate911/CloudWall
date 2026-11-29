@@ -1,7 +1,7 @@
 // Kiosk mode: the wall panel, a 7–13" screen read from across the room. One aircraft at a time,
 // very large; when the sky is quiet, a slow rotation of large slides.
 // Sizes are in vh, nothing under 4vh but the map's credit, so 1024×600 and 1920×1080 read the same.
-import { $, esc, num, mmss, ident, since, degF } from "./util.js";
+import { $, esc, num, mmss, ident, since, degF, timeOf } from "./util.js";
 import { boardFlight, showLogo, localWords, heardGroups, shortType } from "./parts.js";
 import { latest, refresh } from "./fresh.js";
 import { flap } from "./fx.js";
@@ -29,7 +29,7 @@ function whereWords(a, state) {
   return s ? s[0].toUpperCase() + s.slice(1) : "";
 }
 // Under the route: the arrival is the provider's time, or CloudWall's estimate, which says "about"
-const clockAt = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const clockAt = (t) => timeOf(t);
 function routeFoot(r) {
   const arrives = r.landed || r.eta || r.eta_est;
   const dist = r.flown_nm != null && r.left_nm != null ? `${num(r.flown_nm)} nm flown, ${num(r.left_nm)} to go`

@@ -1,8 +1,8 @@
 // Stations: the machines with antennas (a Pi with the ADS-B stick, another with the VHF sticks, or one
-// with both), each joined to this wall and reporting every minute. For each, how its machine is,
+// with both), each joined to this wall and reporting every 20 s. For each, how its machine is,
 // what each of its sticks is for (a choice the station takes at its next report), its name; and
 // how to bring another one on.
-import { el, esc, call, toast, ago, when, plural, TITLES } from "../core.js";
+import { el, esc, call, toast, ago, when, plural, ownFeed, TITLES } from "../core.js";
 import { icon } from "../icons.js";
 import { head, pageTroubles, trouble } from "../parts.js";
 import { group, line, advanced } from "../controls.js";
@@ -43,15 +43,21 @@ function nameRow(st, page) {
   return line("Name", form);
 }
 
-function stationGroup(st, now, page) {
+function stationGroup(st, now, page, wallCode) {
   const silent = !st.seen || now - st.seen > SILENT_S;
   const f = st.facts;
   const rows = [];
   for (const fd of (st.findings || []).filter((x) => x.state === "warn" || x.state === "fail")) rows.push(trouble(fd));
   if (silent) rows.push(line("Reporting", `<span class="line-val"><span class="dot fail"></span> ${st.seen ? `Silent for ${Math.round((now - st.seen) / 60)} min` : "Hasn't reported yet"}</span>
     <span class="dim small">On it: <code>systemctl status cloudwall-station</code>, and <code>cloudwall station --check</code>.</span>`));
-  if (f) rows.push(...machineRows(f));
+  if (f) rows.push(...machineRows(f, wallCode));
   rows.push(sticks(st, page));
+  // a stick on ADS-B, but no positions from it here yet: the second half of adding a receiver
+  if (Object.values(st.desired?.jobs || {}).includes("adsb") && !ownFeed()) {
+    rows.push(line("Positions", `<span class="line-val"><span class="dot warn"></span> Not reaching the wall yet</span>
+      <span class="dim small">This station says how the receiver is; its aircraft come through a tunnel of their own.</span>`,
+      [el(`<a class="btn small" href="#receiver">Connect its positions on the ADS-B page</a>`)]));
+  }
   const radio = st.applied?.radio;
   if (radio) rows.push(line("Radio", `<span class="line-val">${esc(radio.state)}</span>${radio.heard != null ? `<span class="dim small">${plural(radio.heard, "channel")} heard at once, ${radio.scanned} scanned; its receiver's config: <code>${esc(radio.config)}</code></span>` : ""}`));
   const rm = el(`<button class="btn small quiet danger" type="button">Take it off this wall</button>`);
@@ -100,9 +106,9 @@ export default {
     }
     if (!got.stations.length) {
       page.append(el(`<section class="glass choose-hero"><div class="choose-now">${icon("stations", "big-ico")}<div><b>No stations yet</b>
-        <p>A station is CloudWall on a machine with antennas: a Raspberry Pi with the ADS-B stick, another with VHF sticks for the radio, or one with both. Joined to this wall, it reports how it is every minute (power, temperature, clock, SD card, sticks, decoder, feeders), its problems reach Overview and your alerts, and what each of its sticks is for is set here.</p></div></div></section>`));
+        <p>A station is CloudWall on a machine with antennas: a Raspberry Pi with the ADS-B stick, another with VHF sticks for the radio, or one with both. Joined to this wall, it reports how it is every 20 seconds (power, temperature, clock, SD card, sticks, decoder, feeders), its problems reach Overview and your alerts, and what each of its sticks is for is set here.</p></div></div></section>`));
     }
-    for (const st of got.stations) page.append(stationGroup(st, got.now, page));
+    for (const st of got.stations) page.append(stationGroup(st, got.now, page, got.code));
     page.append(addGroup());
     // the reports keep coming: the page keeps up while it's open
     const timer = setInterval(() => { if (!page.isConnected) return clearInterval(timer); if (!document.hidden && !page.querySelector(":focus")) page.redraw(); }, 60000);
