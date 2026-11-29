@@ -12,9 +12,12 @@ let tab = "hearing";
 
 /** What the numbers mean, in words: [[state, title, words]] */
 function readings(r) {
-  const m = r.last15min || r.last1min || {}, out = [];
-  if (m.strong_pct != null) {
-    if (m.strong_pct > 10) out.push(["warn", "Too much gain", `${m.strong_pct}% of messages are near the receiver's limit (above −3 dBFS): nearby aircraft drown out far ones. Turn the gain down a step in the receiver's setup page${r.gain_db != null ? ` (it's at ${r.gain_db} dB now)` : ""}, until fewer than 5% are.`]);
+  const m = r.last15min || r.last1min || {}, out = [], g = r.station?.gain_control;
+  if (g?.auto) {
+    // the decoder sets its own gain: what it's doing, without advice to second-guess it
+    out.push(["ok", "The gain is automatic", `Set by ${g.how}${r.gain_db != null ? `, at ${r.gain_db} dB now` : ""}. ${m.strong_pct != null ? `${m.strong_pct}% of messages are strong (the aim is under 5%); ` : ""}it rises and falls with the traffic by itself.`]);
+  } else if (m.strong_pct != null) {
+    if (m.strong_pct > 10) out.push(["warn", "Too much gain", `${m.strong_pct}% of messages are near the receiver's limit (above −3 dBFS): nearby aircraft drown out far ones. Turn the gain down a step in the receiver's setup page${r.gain_db != null ? ` (it's at ${r.gain_db} dB now)` : ""}, until fewer than 5% are, or set it to automatic there (adsb.im: Setup, SDR) and let it follow the traffic.`]);
     else if (m.strong_pct < 0.5 && m.noise != null && m.noise < -35) out.push(["tip", "Room for more gain", `Only ${m.strong_pct}% of messages are strong and the noise floor is low (${m.noise.toFixed(1)} dBFS): a step more gain may reach further.`]);
     else out.push(["ok", "The gain looks right", `${m.strong_pct}% of messages are strong (the aim is under 5%)${r.gain_db != null ? `, at ${r.gain_db} dB` : ""}.`]);
   }

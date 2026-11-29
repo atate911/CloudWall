@@ -218,6 +218,37 @@ def sharing(read=_read, ls=_ls, now=time.time, resolve=None):
     return sorted(conns.values(), key=lambda s: (s["kind"] != "feed", s["name"].lower()))
 
 
+AUTOGAIN_DIRS = ("/opt/adsb/ultrafeeder/globe_history/autogain", "/opt/adsb/ultrafeeder/autogain")
+ENV_FILES = ("/opt/adsb/config/.env", "/opt/adsb/.env")
+
+
+def gain_control(read=_read, ls=_ls):
+    """Whether the ADS-B gain is set by the decoder itself: {"auto": True, False or None (can't be seen),
+    "how": its words, "set": the setting as given}. From readsb's own command line (--gain auto, or its
+    adaptive options), adsb.im's settings file (READSB_GAIN=autogain), or ultrafeeder's autogain state."""
+    for pid in ls("/proc") or []:
+        if not pid.isdigit():
+            continue
+        cmd = (read(f"/proc/{pid}/cmdline") or "").split("\0")
+        if not cmd or os.path.basename(cmd[0]) not in ("readsb", "dump1090-fa", "dump1090"):
+            continue
+        gain = next((cmd[i + 1] if a == "--gain" and i + 1 < len(cmd) else a[7:] for i, a in enumerate(cmd)
+                     if a == "--gain" or a.startswith("--gain=")), None)
+        if any(a.startswith("--adaptive") for a in cmd) or (gain or "").lower().startswith("auto"):
+            return {"auto": True, "how": "the decoder's adaptive gain", "set": gain}
+        if gain in ("-10", "agc"):
+            return {"auto": True, "how": "the stick's own AGC", "set": gain}
+        break
+    for path in ENV_FILES:
+        m = re.search(r"^\s*(?:FEEDER_)?READSB_GAIN\s*=\s*['\"]?([^'\"\s#]+)", read(path) or "", re.M)
+        if m:
+            auto = m.group(1).lower().startswith("auto")
+            return {"auto": auto, "how": "adsb.im's autogain" if auto else "a fixed gain in adsb.im", "set": m.group(1)}
+    if any(ls(d) for d in AUTOGAIN_DIRS):
+        return {"auto": True, "how": "adsb.im's autogain", "set": "autogain"}
+    return {"auto": None, "how": None, "set": None}
+
+
 def facts(run=_run, read=_read, get=_get, disk=shutil.disk_usage, exists=os.path.exists, now=time.time, ls=_ls,
           which=shutil.which):
     """Everything the receiver's machine says about itself, read-only, in plain values."""
@@ -326,6 +357,7 @@ def facts(run=_run, read=_read, get=_get, disk=shutil.disk_usage, exists=os.path
                                     "detail": " ".join(str(x) for x in (fr.get("feed_status"), fr.get("feed_alias")) if x)}
     f["feeders"] = feeders
     f["sharing"] = sharing(read, ls)
+    f["gain_control"] = gain_control(read, ls)
     return f
 
 

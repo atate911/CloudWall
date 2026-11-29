@@ -117,6 +117,21 @@ class FactsTest(unittest.TestCase):
         well.files["/proc/mounts"] = "/dev/root / ext4 rw,noatime 0 0\n"
         self.assertEqual((well.facts()["root_readonly"], well.facts()["fs_errors"]), (False, None))
 
+    def test_whether_the_gain_is_automatic(self):
+        from cloudwall.sense.station import gain_control
+        def pi(files, dirs=None):
+            d = {"/proc": ["1", "812"], **(dirs or {})}
+            return gain_control(read=files.get, ls=d.get)
+        readsb = lambda *args: "\0".join(["/usr/local/bin/readsb", "--device-type", "rtlsdr", *args]) + "\0"
+        self.assertTrue(pi({"/proc/812/cmdline": readsb("--gain=auto")})["auto"])
+        self.assertTrue(pi({"/proc/812/cmdline": readsb("--gain", "49.6", "--adaptive-range")})["auto"])
+        self.assertEqual(pi({"/proc/812/cmdline": readsb("--gain", "-10")})["how"], "the stick's own AGC")
+        fixed = {"/proc/812/cmdline": readsb("--gain", "40.2")}
+        self.assertEqual(pi(fixed)["auto"], None)                                       # a number: maybe ultrafeeder's autogain set it
+        self.assertTrue(pi(fixed, {"/opt/adsb/ultrafeeder/globe_history/autogain": ["gain"]})["auto"])
+        self.assertTrue(pi({**fixed, "/opt/adsb/config/.env": "FEEDER_READSB_GAIN=autogain\n"})["auto"])
+        self.assertEqual(pi({**fixed, "/opt/adsb/config/.env": 'FEEDER_READSB_GAIN="40.2"\n'}), {"auto": False, "how": "a fixed gain in adsb.im", "set": "40.2"})
+
     def test_under_voltage_since_it_started_is_worth_a_look_not_a_failure(self):
         pi = Pi()
         pi.cmds[("vcgencmd", "get_throttled")] = None
