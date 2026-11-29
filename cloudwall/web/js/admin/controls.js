@@ -1,6 +1,6 @@
 // The controls settings are changed with (switch, pictures, cards, stepper, slider...). Each saves
 // itself the moment it's changed; a setting saved but not yet in use is marked until restart.
-import { $, el, esc, setting, save, num, on, toast } from "./core.js";
+import { $, el, esc, setting, save, num, on, toast, ask } from "./core.js";
 import { icon } from "./icons.js";
 import { say } from "./words.js";
 
@@ -46,7 +46,7 @@ function frame(section, key, opt, body) {
     const err = $(".set-error", node), before = setting(section, key);
     err.hidden = true;
     if (/screen|bookmark|link/.test(before.costs || "") && JSON.stringify(v) !== JSON.stringify(before.value)
-        && !confirm(`${before.label}: changing it means ${before.costs}. Change it?`)) { body.render?.(); return; }
+        && !await ask(`${before.label}: changing it means ${before.costs}. Change it?`, "Change it")) { body.render?.(); return; }
     node.classList.add("saving");
     try {
       await save(section, key, v);
@@ -285,7 +285,7 @@ export function secret(section, key, opt = {}) {
     acts.append(add);
     if (set && opt.removable !== false) {
       const rm = el(`<button type="button" class="btn small quiet">Remove</button>`);
-      rm.onclick = () => { if (confirm(opt.removeAsk || "Remove it?")) wrap.node.commit(""); };
+      rm.onclick = async () => { if (await ask(opt.removeAsk || "Remove it?", "Remove", true)) wrap.node.commit(""); };
       acts.append(rm);
     }
   };

@@ -1,6 +1,6 @@
 // Access page: who can see the wall (anyone, or only with its private link), the board's password,
 // and how CloudWall is reached.
-import { el, S, call, toast, value, button, loadSettings, emit, title } from "../core.js";
+import { el, S, call, toast, value, button, loadSettings, emit, title, ask } from "../core.js";
 import { head, pageTroubles, copyable } from "../parts.js";
 import { text, cards, stepper, group, line, advanced } from "../controls.js";
 
@@ -18,14 +18,14 @@ function privateLink() {
     show.replaceChildren(got.key ? copyable(viewerLink(got.key), { said: "The private link is copied", cls: "ticket" }) : el(`<p class="dim">No link is set</p>`));
   }, "small quiet"));
   acts.push(button(on ? "Make a new link" : "Make a private link", async () => {
-    if (on && !confirm("Every screen will need the new link: the old one stops working after the restart. Make it?")) return;
+    if (on && !await ask("Every screen will need the new link: the old one stops working after the restart. Make it?")) return;
     const got = await call("private-link", { action: "new" });
     toast(got.said);
     await changed();
     if (got.key) show.replaceChildren(copyable(viewerLink(got.key), { said: "The new link is copied: give it to each screen after the restart", cls: "ticket" }));
   }, on ? "small quiet" : "small"));
   if (on) acts.push(button("Turn it off", async () => {
-    if (!confirm("Anyone who can reach this server will see the wall. Turn the private link off?")) return;
+    if (!await ask("Anyone who can reach this server will see the wall. Turn the private link off?")) return;
     toast((await call("private-link", { action: "off" })).said);
     await changed();
     emit("page");

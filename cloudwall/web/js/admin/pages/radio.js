@@ -2,7 +2,7 @@
 // and the plan of which channels each stick hears at once; every station with a stick given to the radio runs rtl_airband from them and
 // sends each call it hears, listed here to play. The picture is the whole airband with the channels
 // on it and the slice each stick hears.
-import { el, esc, call, save, value, plural, ago, title, redrawer } from "../core.js";
+import { el, esc, call, save, saveSaid, value, plural, ago, title, redrawer } from "../core.js";
 import { icon } from "../icons.js";
 import { head, pageTroubles, views } from "../parts.js";
 import { toggle, cards, stepper, group, line } from "../controls.js";
@@ -78,7 +78,7 @@ function channelEditor(page) {
   };
   const write = async (list) => {
     const err = box.querySelector(".set-error");
-    try { await save("radio", "channels", list); page.redraw(); }
+    try { await saveSaid("radio", "channels", list); page.redraw(); }
     catch (e) { if (e.message !== "signed out") { err.textContent = e.message; err.hidden = false; } }
   };
   box.onclick = (e) => { const b = e.target.closest("[data-rm]"); if (b) { const list = [...(value("radio", "channels") || [])]; list.splice(+b.dataset.rm, 1); write(list); } };

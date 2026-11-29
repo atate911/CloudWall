@@ -2,10 +2,10 @@
 // with both), each joined to this wall and reporting every 20 s. For each, how its machine is,
 // what each of its sticks is for (a choice the station takes at its next report), its name; and
 // how to bring another one on.
-import { el, esc, call, toast, ago, when, plural, ownFeed, title, redrawer } from "../core.js";
+import { el, esc, call, toast, ago, when, plural, ownFeed, title, redrawer, ask } from "../core.js";
 import { icon } from "../icons.js";
 import { head, pageTroubles, trouble } from "../parts.js";
-import { group, line, advanced } from "../controls.js";
+import { group, line, shade } from "../controls.js";
 import { machineRows, commandRows, joinSteps, JOBS } from "../stationview.js";
 
 const SILENT_S = 300;
@@ -50,7 +50,6 @@ function stationGroup(st, now, page, wallCode) {
   for (const fd of (st.findings || []).filter((x) => x.state === "warn" || x.state === "fail")) rows.push(trouble(fd));
   if (silent) rows.push(line("Reporting", `<span class="line-val"><span class="dot fail"></span> ${st.seen ? `Silent for ${Math.round((now - st.seen) / 60)} min` : "Hasn't reported yet"}</span>
     <span class="dim small">On it: <code>systemctl status cloudwall-station</code>, and <code>cloudwall station --check</code>.</span>`));
-  if (f) rows.push(...machineRows(f, wallCode));
   rows.push(sticks(st, page));
   // a stick on ADS-B, but no positions from it here yet: the second half of adding a receiver
   if (Object.values(st.desired?.jobs || {}).includes("adsb") && !ownFeed()) {
@@ -62,11 +61,14 @@ function stationGroup(st, now, page, wallCode) {
   if (radio) rows.push(line("Radio", `<span class="line-val">${esc(radio.state)}</span>${radio.heard != null ? `<span class="dim small">${plural(radio.heard, "channel")} heard at once, ${radio.scanned} scanned; its receiver's config: <code>${esc(radio.config)}</code></span>` : ""}`));
   const rm = el(`<button class="btn small quiet danger" type="button">Take it off this wall</button>`);
   rm.onclick = async () => {
-    if (!confirm(`Take ${st.name} off this wall? It stops being shown and its reports are refused. (On it, \`sudo cloudwall station leave\` stops it reporting.)`)) return;
+    if (!await ask(`Take ${st.name} off this wall? It stops being shown and its reports are refused. (On it, \`sudo cloudwall station leave\` stops it reporting.)`)) return;
     try { toast((await call(`stations/${st.id}`, {}, "DELETE")).said); page.redraw(); }
     catch (err) { if (err.message !== "signed out") toast(err.message, true); }
   };
-  rows.push(advanced(() => `commands, its name; joined ${when(st.joined)}`, [
+  // what the machine says of itself, folded: its problems are above, and the line says the rest
+  if (f) rows.push(shade("Its machine", () => [f.board || f.host, f.temp_c != null ? `${Math.round(f.temp_c)} °C` : "", f.disk?.total ? `SD card ${Math.round(100 * (1 - f.disk.free / f.disk.total))}% used` : "",
+    f.decoder ? `${plural(f.decoder.aircraft, "aircraft")} decoded` : "", f.adsbim?.update ? "an adsb.im update is out" : ""].filter(Boolean).join("; "), machineRows(f, wallCode)));
+  rows.push(shade("Commands, its name, removing it", () => `joined ${when(st.joined)}`, [
     ...commandRows(f),
     nameRow(st, page),
     line("Joined", `${when(st.joined)}${st.address ? `; reports from ${esc(st.address)}` : ""}`),

@@ -314,7 +314,7 @@ class BrowserTest(unittest.TestCase):
 
     def test_the_control_board(self):
         a = self.scenario("admin")
-        self.assertEqual(a["nodes"], 8)                                     # the sky and every part, as one picture
+        self.assertEqual(a["nodes"], 9)                                     # the sky and every part, as one picture
         self.assertEqual(a["rail"], ["home", "stations", "receiver", "radio", "places", "positions", "routes", "panel", "maps", "access",
                                      "health", "safekeeping", "server", "settings"])
         self.assertIn("positions", a["railMarked"])                              # the demo's simulated traffic, said where it shows

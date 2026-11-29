@@ -26,13 +26,13 @@ function alerts(page) {
   box.append(el(`<ol class="steps big">
     <li><b>Get the ntfy app</b> on your phone (free, for iPhone and Android), and in it subscribe to this topic. It's a private name: anyone who knows it could read your alerts, so keep it to yourself.<div class="slot-topic"></div></li>
     <li><b>Tell CloudWall to use it.</b><div class="slot-use"></div></li>
-    <li><b>Send a test</b> to see it arrive. Real alerts start once CloudWall restarts.</li>
+    <li><b>Send a test</b> to see it arrive.${setting("health", "notify_url").live ? "" : " Real alerts start once CloudWall restarts."}</li>
   </ol>`));
   box.querySelector(".slot-topic").append(copyable(t, { said: "The topic is copied: paste it into ntfy" }));
   box.querySelector(".slot-use").append(button(`Use ntfy.sh/${esc(t)}`, async () => {
     await call("settings", { section: "health", key: "notify_url", value: `https://ntfy.sh/${t}` });
     await loadSettings();
-    toast("Saved. Send a test now; real alerts start after a restart.");
+    toast(`Saved. Send a test now${setting("health", "notify_url").live ? "" : "; real alerts start after a restart"}.`);
     page.redraw();
   }));
   box.append(el(`<p class="dim small">Or any web address that takes a JSON message (a webhook of your own):</p>`), secret("health", "notify_url", { add: "Use an address", saved: () => page.redraw() }));

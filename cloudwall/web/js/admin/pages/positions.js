@@ -1,6 +1,6 @@
 // Feeds page: where aircraft positions come from. The feeds in the order they're tried, which one
 // is answering now, and an editor that adds from a short list of free feeds (not typed).
-import { el, esc, S, house, ownFeed, value, save, ago, plural, num, toast, title } from "../core.js";
+import { el, esc, S, house, ownFeed, value, saveSaid, ago, plural, num, title } from "../core.js";
 import { icon } from "../icons.js";
 import { head, pageTroubles } from "../parts.js";
 import { toggle, cards, stepper, group, advanced } from "../controls.js";
@@ -60,7 +60,7 @@ function editor(page) {
   };
   const write = async (urls) => {
     const err = box.querySelector(".set-error");
-    try { await save("source", "urls", urls); err.hidden = true; toast("Feeds saved. They're used once CloudWall restarts."); page.repaint(); }
+    try { await saveSaid("source", "urls", urls); err.hidden = true; page.repaint(); }
     catch (e) { if (e.message !== "signed out") { err.textContent = e.message; err.hidden = false; } }
   };
   box.onclick = (e) => {

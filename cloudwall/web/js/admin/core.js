@@ -102,16 +102,40 @@ export function redrawer(page, mod) {
   };
 }
 
-/** `action`: {label, fn}, a button on the toast (Undo). */
+/** `action`: {label, fn}, a button on the toast (Undo). Toasts stack, so a second doesn't take the first's Undo away. */
 export function toast(text, bad, action) {
-  const t = $("#toast");
-  t.textContent = text; t.className = "toast" + (bad ? " bad" : ""); t.hidden = false;
+  const box = $("#toast");
+  const t = el(`<div class="toast-one${bad ? " bad" : ""}"></div>`);
+  t.textContent = text;
   if (action) {
     const b = el(`<button type="button" class="toast-act">${esc(action.label)}</button>`);
-    b.onclick = async () => { t.hidden = true; try { await action.fn(); } catch (e) { if (e.message !== "signed out") toast(e.message, true); } };
+    b.onclick = async () => { t.remove(); box.hidden = !box.children.length; try { await action.fn(); } catch (e) { if (e.message !== "signed out") toast(e.message, true); } };
     t.append(b);
   }
-  clearTimeout(toast.timer); toast.timer = setTimeout(() => { t.hidden = true; }, bad ? 9000 : action ? 8000 : 4500);
+  while (box.children.length >= 3) box.firstElementChild.remove();
+  box.append(t); box.hidden = false;
+  setTimeout(() => { t.remove(); box.hidden = !box.children.length; }, bad ? 9000 : action ? 8000 : 4500);
+}
+
+/** A question asked in the board's own words before something that can't be taken back with Undo. */
+export function ask(text, yes = "Yes", danger = false) {
+  return new Promise((done) => {
+    const d = el(`<dialog class="ask-box" role="alertdialog"><p></p><div class="ask-acts"><button type="button" class="btn quiet" value="no">Cancel</button><button type="button" class="btn ${danger ? "danger" : ""}" value="yes"></button></div></dialog>`);
+    d.querySelector("p").textContent = text;
+    d.querySelector('[value="yes"]').textContent = yes;
+    d.onclick = (e) => { if (e.target.value) d.close(e.target.value); };
+    d.onclose = () => { d.remove(); done(d.returnValue === "yes"); };
+    document.body.append(d);
+    d.showModal();
+    d.querySelector('[value="no"]').focus();
+  });
+}
+
+/** Save a setting from an editor of the page's own, said as the controls say it: with Undo, and when it takes effect. */
+export async function saveSaid(section, key, v, what) {
+  const before = setting(section, key);
+  await save(section, key, v);
+  toast(`${what || before.label} saved${before.live ? "" : ". In use once CloudWall restarts"}`, false, { label: "Undo", fn: async () => { await save(section, key, before.value); emit("page"); } });
 }
 
 /** A button that runs `fn`, disabled while it does, toasting its error. */
@@ -126,7 +150,7 @@ export function button(label, fn, cls = "") {
 
 export async function restart() {
   if (!S.overview?.under_systemd) return toast("CloudWall is running by hand here: stop it and start it again for the new settings.", true);
-  if (!confirm("Restart CloudWall now? The screens reconnect by themselves in a few seconds.")) return;
+  if (!await ask("Restart CloudWall now? The screens reconnect by themselves in a few seconds.", "Restart")) return;
   try { await call("restart", {}); } catch (e) { return toast(e.message, true); }
   toast("Restarting…");
   for (let i = 0; i < 40; i++) {

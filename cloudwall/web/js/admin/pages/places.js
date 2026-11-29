@@ -1,6 +1,6 @@
 // Location page: the house on a map (drag a ring to set a distance, click to set its position),
 // its airport, the rarely-touched values under a shade, and the other places watched.
-import { el, esc, S, sky, value, save, call, toast, num, plural, loadOverview, title } from "../core.js";
+import { el, esc, S, sky, value, setting, save, call, toast, num, plural, loadOverview, title, ask } from "../core.js";
 import { icon } from "../icons.js";
 import { houseMap } from "../map.js";
 import { distBrg } from "../draw.js";
@@ -11,9 +11,11 @@ const dark = () => matchMedia("(prefers-color-scheme: dark)").matches;
 const coord = (lat, lon) => `${Math.abs(lat).toFixed(4)}° ${lat >= 0 ? "N" : "S"}, ${Math.abs(lon).toFixed(4)}° ${lon >= 0 ? "E" : "W"}`;
 
 async function moveHouse(lat, lon) {
+  const was = [value("home", "lat"), value("home", "lon")];
   await save("home", "lat", lat);
   await save("home", "lon", lon);
-  toast("The house's new position is saved: CloudWall uses it once it restarts.");
+  toast(`The house's new position is saved${setting("home", "lat").live ? "" : ": CloudWall uses it once it restarts"}`, false,
+        { label: "Undo", fn: async () => { await save("home", "lat", was[0]); await save("home", "lon", was[1]); } });
 }
 
 function placesList() {
@@ -49,7 +51,7 @@ function placesList() {
       toast(`Watching ${got.place.name} now`); await loadOverview(); paint();
     };
     box.querySelectorAll("[data-rm]").forEach((b) => b.onclick = async () => {
-      if (!confirm("Stop watching this place? Its logbook stays on disk.")) return;
+      if (!await ask("Stop watching this place? Its logbook stays on disk.")) return;
       const r = await fetch(`api/places?id=${encodeURIComponent(b.dataset.rm)}`, { method: "DELETE" });
       if (!r.ok) return toast((await r.json()).error, true);
       toast("Place removed"); await loadOverview(); paint();
@@ -107,7 +109,7 @@ export default {
         S.receiver = r;
         if (r.receiver?.lat == null) return toast("The receiver doesn't report its position, or isn't connected", true);
         const lat = +r.receiver.lat.toFixed(4), lon = +r.receiver.lon.toFixed(4);
-        if (!confirm(`Use the receiver's position, ${coord(lat, lon)} (${num(distBrg(home, { lat, lon })[0], 2)} nm from the house's now)?`)) return;
+        if (!await ask(`Use the receiver's position, ${coord(lat, lon)} (${num(distBrg(home, { lat, lon })[0], 2)} nm from the house's now)?`)) return;
         await moveHouse(lat, lon);
       } catch (e) { if (e.message !== "signed out") toast(e.message, true); }
     };
