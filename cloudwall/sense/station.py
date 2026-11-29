@@ -315,8 +315,7 @@ def findings(f, now=None, jobs=None, radio=None):
     return out
 
 
-BUSY = ("usb_claim_interface", "resource busy", "failed to open rtlsdr", "no supported devices found",
-        "device or resource busy", "unable to open")
+BUSY = ("usb_claim_interface", "resource busy", "failed to open rtlsdr", "device or resource busy", "unable to open")
 
 
 def radio_findings(r, host="the station"):
@@ -326,6 +325,9 @@ def radio_findings(r, host="the station"):
     said = " ".join(r.get("log") or []).lower()
     if not r.get("installed"):
         return [health.trouble("radio.not-installed", f"{host}: rtl_airband not found")]
+    if not r.get("running") and re.search(r"serial number \S+ not found|no supported devices", said):
+        line = next(l for l in reversed(r["log"]) if re.search(r"not found|no supported devices", l.lower()))
+        return [health.trouble("radio.stick-not-found", f"{host}: {line}")]
     if not r.get("running") and any(b in said for b in BUSY):
         return [health.trouble("radio.stick-busy", f"{host}: {next(l for l in reversed(r['log']) if any(b in l.lower() for b in BUSY))}")]
     if not r.get("running") and r.get("stops"):

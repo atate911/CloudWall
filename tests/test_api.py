@@ -323,7 +323,15 @@ class ShapeTest(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as no:
             ask({"group": "Nothing like it"})
         self.assertEqual(no.exception.code, 400)
+        one = ask({"picked": ["121.900"]})                                      # stay on one channel
+        self.assertEqual((one["group"], one["picked"]), ("", ["121.900"]))
+        self.assertEqual(srv.admin.radio_desired()["channels"], [[121900000, "PDX Ground", "ground"]])
+        two = ask({"picked": ["121.900", "118.7"]})                             # or scan a few chosen by hand
+        self.assertEqual([c["mhz"] for c in two["channels"] if c["listening"]], ["118.700", "121.900"])
+        self.assertEqual(ask({"group": "Towers"})["picked"], [])               # a group takes their place
+        self.assertEqual(ask({"picked": ["121.900"]})["group"], "")             # and they a group's
         everything = ask({"group": ""})
+        self.assertEqual((everything["group"], everything["picked"]), ("", []))
         self.assertEqual(len(srv.admin.radio_desired()["channels"]), 4)          # all three, and guard
         self.assertTrue(everything["on"])
 

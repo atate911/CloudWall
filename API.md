@@ -370,8 +370,9 @@ to draw it, and what this place's logbook knows of it.
 The VHF radio's scanner, for the Scanner tab and the scanner button: on or off, the group of
 channels it listens to, its channels with the last hour's calls, and the latest calls heard.
 `POST /api/radio` changes it, with a JSON body of any of `on` (true or false), `group` (a group's
-name, or "" for every channel) and `groups` (all of them, each `{"name", "channels": ["118.700",
-...]}`); it answers as GET does. Refused (403) from another site's page, and, once the control
+name, or "" for every channel; it clears `picked`), `picked` (channels chosen by hand, by frequency:
+one to stay on it, several to scan them; it clears `group`) and `groups` (all of them, each
+`{"name", "channels": ["118.700", ...]}`); it answers as GET does. Refused (403) from another site's page, and, once the control
 board has an owner, unless the owner is signed in. `GET /api/radio/calls/<id>` is a call's audio
 (a WAV, or an MP3 from the scan).
 
@@ -381,7 +382,8 @@ board has an owner, unless the owner is signed in. `GET /api/radio/calls/<id>` i
 | `set_up` | always | Whether the radio has any channels (on the control board's Radio page). |
 | `on` | always | Whether the stations are set to listen. |
 | `mode` | always | "parked" (each stick hears a slice of the band at once) or "scan". |
-| `group` | always | The group listened to, or "" for every channel. |
+| `group` | always | The group listened to, or "" for none. |
+| `picked` | always | With no group, the channels chosen by hand by frequency ("118.700"): one is stayed on, several are scanned. Empty with a group, and for every channel. |
 | `groups` | always | Each group: `name`, and `channels`, their frequencies ("118.700"). |
 | `channels` | always | Every channel: [a channel](#a-channel). |
 | `stations` | always | Each station with a stick given to the radio: `station` (its name), `state` (its words for its radio), `running`. |
