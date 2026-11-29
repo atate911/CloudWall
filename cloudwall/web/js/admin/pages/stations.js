@@ -2,7 +2,7 @@
 // with both), each joined to this wall and reporting every 20 s. For each, how its machine is,
 // what each of its sticks is for (a choice the station takes at its next report), its name; and
 // how to bring another one on.
-import { el, esc, call, toast, ago, when, plural, TITLES } from "../core.js";
+import { el, esc, call, toast, ago, when, plural, ownFeed, TITLES } from "../core.js";
 import { icon } from "../icons.js";
 import { head, pageTroubles, trouble } from "../parts.js";
 import { group, line, advanced } from "../controls.js";
@@ -52,6 +52,12 @@ function stationGroup(st, now, page, wallCode) {
     <span class="dim small">On it: <code>systemctl status cloudwall-station</code>, and <code>cloudwall station --check</code>.</span>`));
   if (f) rows.push(...machineRows(f, wallCode));
   rows.push(sticks(st, page));
+  // a stick on ADS-B, but no positions from it here yet: the second half of adding a receiver
+  if (Object.values(st.desired?.jobs || {}).includes("adsb") && !ownFeed()) {
+    rows.push(line("Positions", `<span class="line-val"><span class="dot warn"></span> Not reaching the wall yet</span>
+      <span class="dim small">This station says how the receiver is; its aircraft come through a tunnel of their own.</span>`,
+      [el(`<a class="btn small" href="#receiver">Connect its positions on the ADS-B page</a>`)]));
+  }
   const radio = st.applied?.radio;
   if (radio) rows.push(line("Radio", `<span class="line-val">${esc(radio.state)}</span>${radio.heard != null ? `<span class="dim small">${plural(radio.heard, "channel")} heard at once, ${radio.scanned} scanned; its receiver's config: <code>${esc(radio.config)}</code></span>` : ""}`));
   const rm = el(`<button class="btn small quiet danger" type="button">Take it off this wall</button>`);

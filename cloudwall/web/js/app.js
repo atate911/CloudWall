@@ -37,7 +37,22 @@ try { myPin = sessionStorage.getItem("cloudwall.pin"); } catch (e) { /* no stora
 function pin(hex) {
   myPin = hex || null;
   try { if (myPin) sessionStorage.setItem("cloudwall.pin", myPin); else sessionStorage.removeItem("cloudwall.pin"); } catch (e) { /* as above */ }
+  address();
   return poll();
+}
+
+// The address says what's shown, to bookmark or send: #board, #wx, #log, #scan, or #flight=<hex>
+// for a flight followed on the card. Opened with one, the screen starts there.
+const VIEWS = ["now", "board", "wx", "log", "scan"];
+function address() {
+  if (KIOSK) return;
+  const h = view === "now" ? (myPin ? `#flight=${myPin}` : "") : `#${view}`;
+  if (location.hash !== h) history.replaceState(null, "", h || location.pathname + location.search);
+}
+function fromAddress() {
+  const h = decodeURIComponent(location.hash.slice(1)), m = /^flight=(~?[0-9a-f]{6})$/i.exec(h);
+  lastTouch = Date.now();          // chosen: not taken back by the next aircraft overhead
+  if (m) { setView("now"); pin(m[1].toLowerCase()); } else if (VIEWS.includes(h)) setView(h);
 }
 
 // Phone layout, taken on by any screen that small. ?mode=phone forces it; ?mode=desktop keeps it off.
@@ -237,6 +252,7 @@ function setView(v) {
   if (v === "wx") loadWeather(true);
   if (v === "scan") loadScanner();
   if (phone() === "stack") scrollTo(0, 0);        // each tab starts at its top
+  address();
   render();
 }
 // /api/health: a major problem is a banner on every screen; a subtle one (what's shown looks right
@@ -598,6 +614,7 @@ setInterval(() => {
 }, 1000);
 applyPhone();
 resumeCompass();
+if (!KIOSK) { if (location.hash) fromAddress(); addEventListener("hashchange", fromAddress); }
 poll().then(() => loadWeather(false));
 if (!KIOSK) startScanner();
 $("em-chip").addEventListener("click", () => { hidden.clear(); emShown = ""; setView("now"); render(); });

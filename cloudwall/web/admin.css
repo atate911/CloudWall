@@ -462,6 +462,12 @@ body.explain .set-info { opacity: 1; color: var(--mine); }
 .links a:hover { box-shadow: inset 0 0 0 1px var(--mine); } .links small { color: var(--muted); font-size: .8rem; } .link-off { color: var(--muted); }
 .setup-steps { display: flex; flex-direction: column; gap: 1rem; max-width: 52rem; }
 .setup-steps h2 { font-size: 1.25rem; } .setup-steps > p { margin: 0; color: var(--ink-2); }
+.two-parts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
+.two-parts li { display: grid; grid-template-columns: 2rem 1fr; gap: .2rem .7rem; align-items: start; padding: .9rem 1rem; border-radius: var(--r3); background: var(--sheet); box-shadow: inset 0 0 0 1px var(--hair-2); }
+.two-parts li > .ico { width: 1.4rem; height: 1.4rem; color: var(--mine); margin-top: .1rem; } .two-parts li.done > .ico { color: var(--ok); }
+.two-parts b { display: block; } .two-parts span { display: block; color: var(--muted); font-size: .9rem; margin-top: .15rem; }
+.two-parts li > .btn { grid-column: 2; justify-self: start; margin-top: .5rem; }
+@media (max-width: 700px) { .two-parts { grid-template-columns: 1fr; } }
 .path-hero { padding: 2rem 1.5rem; }
 .path { display: flex; align-items: center; gap: 1rem; }
 .path-end { display: flex; flex-direction: column; align-items: center; text-align: center; gap: .2rem; flex: none; width: 10rem; }

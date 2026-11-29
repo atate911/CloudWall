@@ -1,6 +1,6 @@
 // The Logbook tab: the totals, the day by hour, the type collection, records and recent flyovers,
 // and what the paid route provider has been used for.
-import { $, esc, num, timeOf } from "./util.js";
+import { $, esc, num, timeOf, dateOf, api } from "./util.js";
 import { badges, recordsHtml, shortType } from "./parts.js";
 import { plate, drawn, typeInfo } from "./plate.js";
 import { refresh } from "./fresh.js";
@@ -42,11 +42,46 @@ export async function loadLog(state) {
     <h2>Today by hour</h2><div class="hours">${bars}</div><div class="hours-axis">${axis}</div>
     <h2>Type collection</h2><div id="log-coll"></div>
     <div class="cols"><div>${recordsHtml("Records today", L.records_today)}</div><div>${recordsHtml("Records all time", L.records_all)}</div></div>
-    <h2 style="margin-top:.9rem">Recent flyovers</h2>
-    ${L.recent.map((s) => `<div class="rec"><span><b>${esc(s.flight || s.callsign || s.reg || s.hex)}</b> <span class="dim">${esc(s.type || "")} ${s.origin ? esc(s.origin) + " → " + esc(s.dest) : ""}</span> ${badges(s.badges)}</span>
-      <span class="dim">${timeOf(s.ts)}, ${num(s.alt_ft)} ft, ${s.min_dist_nm.toFixed(1)} nm from home</span></div>`).join("")}
+    <h2 style="margin-top:.9rem">Flyovers</h2>
+    <div id="log-flyovers"></div>
     ${fa && fa.enabled ? `<h2 style="margin-top:1.4rem">Flight data usage</h2><div class="usage">${budgetLine(fa)}</div>` : ""}`;
   $("log-coll").replaceWith(collection(L.types));
+  recent = L.recent;
+  if (!earlier.length) more = L.recent.length >= RECENT;
+  drawFlyovers();
+}
+
+// The flyovers: the newest from the logbook's answer, then those asked for with "Show earlier", by day.
+const RECENT = 40, PAGE = 50;
+let recent = [], earlier = [], more = false, asking = false;
+function dayWords(ts) {
+  const d = dateOf(ts), today = dateOf(Date.now() / 1000), yesterday = dateOf(Date.now() / 1000 - 86400);
+  return d === today ? "Today" : d === yesterday ? "Yesterday" : dateOf(ts, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+}
+function drawFlyovers() {
+  const box = $("log-flyovers");
+  if (!box) return;
+  const seen = new Set(recent.map((s) => s.id)), list = [...recent, ...earlier.filter((s) => !seen.has(s.id))];
+  let out = "", day = null;
+  for (const s of list) {
+    const d = dayWords(s.ts);
+    if (d !== day) { out += `<h3 class="rec-day">${esc(d)}</h3>`; day = d; }
+    out += `<div class="rec"><span><b>${esc(s.flight || s.callsign || s.reg || s.hex)}</b> <span class="dim">${esc(s.type || "")} ${s.origin ? esc(s.origin) + " → " + esc(s.dest) : ""}</span> ${badges(s.badges)}</span>
+      <span class="dim">${timeOf(s.ts)}, ${num(s.alt_ft)} ft, ${s.min_dist_nm.toFixed(1)} nm from home</span></div>`;
+  }
+  box.innerHTML = (out || '<p class="dim">No flyovers yet.</p>') +
+    (more ? `<button type="button" class="more-btn" id="log-earlier"${asking ? " disabled" : ""}>${asking ? "Looking…" : "Show earlier flyovers"}</button>` : "");
+}
+async function showEarlier() {
+  const last = earlier.at(-1) || recent.at(-1);
+  if (!last || asking) return;
+  asking = true; drawFlyovers();
+  try {
+    const got = await (await api(`api/logbook/flyovers?before=${last.ts}&limit=${PAGE}`)).json();
+    earlier.push(...got.flyovers);
+    more = got.more;
+  } catch { /* the button stays, to try again */ }
+  asking = false; drawFlyovers();
 }
 
 // The type collection: its drawings are kept between refreshes and rebuilt only when the list changes.
@@ -76,5 +111,5 @@ function aboutFrom(e) {
   if (f) openAbout(f.dataset.about, { name: f.dataset.name || null, model: f.dataset.model || null });
   return !!f;
 }
-$("log").addEventListener("click", aboutFrom);
+$("log").addEventListener("click", (e) => { if (e.target.closest("#log-earlier")) showEarlier(); else aboutFrom(e); });
 $("log").addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && aboutFrom(e)) e.preventDefault(); });

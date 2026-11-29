@@ -225,6 +225,13 @@ def make_server(cfg, places, charts=None, logos=None):
                 return self._send(200, place.heatmap())
             if path == "/api/logbook":
                 return self._send(200, place.logbook())
+            if path == "/api/logbook/flyovers":
+                try:
+                    before = float(q["before"][0]) if q.get("before") else None
+                    limit = min(200, max(1, int((q.get("limit") or ["50"])[0])))
+                except ValueError:
+                    return self._send(400, {"error": "before is a time (seconds), limit a number"})
+                return self._send(200, place.flyovers(before, limit))
             if path == "/api/type":
                 code = (q.get("type") or [""])[0].strip().upper()
                 hexid = (q.get("hex") or [""])[0].strip().lower()

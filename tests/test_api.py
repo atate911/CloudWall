@@ -263,6 +263,13 @@ class ShapeTest(unittest.TestCase):
         self.assertGreaterEqual(len(book["recent"]), 1)         # the one that came overhead above
         self.held("flyover", book["recent"])
         self.assertEqual(book["recent"][0]["track"], 280)       # logged where it was closest, and which way it flew
+        page = get("/api/logbook/flyovers?limit=1")
+        self.held("flyovers", [page])
+        self.held("flyover", page["flyovers"])
+        self.assertEqual(page["flyovers"][0]["id"], book["recent"][0]["id"])
+        older = get(f"/api/logbook/flyovers?before={page['flyovers'][0]['ts']}")
+        self.assertFalse(older["more"])
+        self.assertTrue(all(f["ts"] < page["flyovers"][0]["ts"] for f in older["flyovers"]))
 
     def test_a_type(self):
         get = self.serve()

@@ -82,6 +82,13 @@ class Place:
             row.update(aircraft.shape(row.get("type")))
         return book
 
+    def flyovers(self, before=None, limit=50):
+        """The logbook's flyovers before `before`, a page at a time (the Logbook tab's "Earlier")."""
+        rows, more = self.store.flyovers(before, limit)
+        for row in rows:
+            row.update(aircraft.shape(row.get("type")))
+        return {"flyovers": rows, "more": more}
+
     def about_type(self, type_code, hexid=None):
         """The panel a tap on a type opens; with hexid, what the logbook knows of that airframe too."""
         e = about.entry(type_code) or {}

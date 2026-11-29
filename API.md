@@ -285,6 +285,18 @@ again. Asking counts as a screen looking. Empty of weather until the first repor
 | `records_all` | always | The same, for all time. |
 | `recent` | always | The last 40 flyovers, newest first: [a flyover](#a-flyover). |
 
+## `GET /api/logbook/flyovers`
+
+The logbook's flyovers a page at a time, newest first, for going further back than `recent`:
+`before` (a time in seconds: only flyovers older than it; leave it out for the newest) and
+`limit` (1 to 200, 50 if not given).
+
+<!-- shape: flyovers -->
+| Key | Present | What it is |
+|---|---|---|
+| `flyovers` | always | Up to `limit` of them, newest first: [a flyover](#a-flyover). |
+| `more` | always | Whether there are older ones (ask again with `before` set to the last one's `ts`). |
+
 ### A flyover
 
 One for each pass overhead, however long it took.
