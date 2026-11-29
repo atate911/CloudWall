@@ -125,7 +125,9 @@ export default {
       list.querySelectorAll(".row-edit:not([hidden])").forEach((x) => { x.hidden = true; x.previousElementSibling.setAttribute("aria-expanded", "false"); x.closest(".row").classList.remove("open"); });
       if (!open) return;
       const [section, key] = row.dataset.row.split(".");
-      if (!edit.firstChild) {
+      if (!edit.firstChild && setting(section, key).by === "scanner") {
+        edit.append(el(`<p class="row-by">${esc(setting(section, key).help)} <a href="./" target="_blank" rel="noopener">Open the wall's Scanner</a></p>`));
+      } else if (!edit.firstChild) {
         const c = any(section, key, { cls: "in-row" });
         c.classList.add("helping");
         const p = setting(section, key).page;

@@ -86,7 +86,7 @@ function quietDial() {
     clearTimeout(wrap.kb); wrap.kb = setTimeout(() => wrap.node.commit(`${fmt(range[0])}-${fmt(range[1])}`), 700);
   });
   wrap.render = () => { range = parse(setting("kiosk", "quiet").value); if (range) last = range; paint(); };
-  return custom("kiosk", "quiet", { label: "Quiet hours", cls: "is-dial", says: (v) => v ? "Only a dim clock and what's next, waking for anything coming over, an emergency or a tap." : "" }, wrap);
+  return custom("kiosk", "quiet", { cls: "is-dial", says: (v) => v ? "Only a dim clock and what's next, waking for anything coming over, an emergency or a tap." : "" }, wrap);
 }
 
 export default {
@@ -99,50 +99,50 @@ export default {
     const pv = preview();
     const places = (S.overview.places || []).map((p, i) => [i ? p.name : "", i ? p.name : `${p.name} (the house)`]);
     page.append(group("Wall panel", "The kiosk screen at /kiosk", [
-      pictures("kiosk", "view", { label: "Layout", options: Object.entries(VIEWS).map(([v, o]) => ({ value: v, label: o.label, art: o.art })), cls: "views", preview: (v) => pv.show({ view: v }),
+      pictures("kiosk", "view", { options: Object.entries(VIEWS).map(([v, o]) => ({ value: v, label: o.label, art: o.art })), cls: "views", preview: (v) => pv.show({ view: v }),
         says: (v) => v === "card" ? "The aircraft overhead fills the screen; between aircraft, what's next." : "The flight card, with " + { radar: "the radar", map: "the map", sky: "the sky" }[v] + " beside it." }),
-      segmented("kiosk", "radar", { label: "Radar style", options: [["chart", "Chart"], ["atc", "ATC screen"]], preview: (v) => pv.show({ radar: v }) }),
-      segmented("kiosk", "range_nm", { label: "Radar range", options: [[0, `${num(value("tracking", "radius_nm"), 1)} nm`], [20, "20 nm"], [30, "30 nm"]], preview: (v) => pv.show({ range_nm: v }), says: (v) => +v ? "" : "The tracking radius, set on Location." }),
-      segmented("kiosk", "density", { label: "Labels", options: [["simple", "What matters"], ["detailed", "Every aircraft"]], preview: (v) => pv.show({ density: v }) }),
-      toggle("kiosk", "tracks", { label: "Tracks", on: "The selected aircraft's track, and where each will be in a minute.", off: "Aircraft only, no lines.", preview: (v) => pv.show({ tracks: v }) }),
-      places.length > 1 ? select("kiosk", "place", { label: "Place", options: places }) : null,
+      segmented("kiosk", "radar", { options: [["chart", "Chart"], ["atc", "ATC screen"]], preview: (v) => pv.show({ radar: v }) }),
+      segmented("kiosk", "range_nm", { options: [[0, `${num(value("tracking", "radius_nm"), 1)} nm`], [20, "20 nm"], [30, "30 nm"]], preview: (v) => pv.show({ range_nm: v }), says: (v) => +v ? "" : "The tracking radius, set on Location." }),
+      segmented("kiosk", "density", { options: [["simple", "What matters"], ["detailed", "Every aircraft"]], preview: (v) => pv.show({ density: v }) }),
+      toggle("kiosk", "tracks", { on: "The selected aircraft's track, and where each will be in a minute.", off: "Aircraft only, no lines.", preview: (v) => pv.show({ tracks: v }) }),
+      places.length > 1 ? select("kiosk", "place", { options: places }) : null,
       quietDial(),
     ], { aside: pv, cls: "panel-group" }));
     pv.show();
 
     const opacityShow = (v) => page.querySelector(".styles")?.style.setProperty("--map-strength", v);
     page.append(group("Radar map", "Under the chart-style radar on every screen", [
-      pictures("map", "style", { label: "Map", cls: "styles", options: STYLES.map(([v, label, layer, z]) => ({ value: v, label, art: art(layer, z, home) })),
+      pictures("map", "style", { cls: "styles", options: STYLES.map(([v, label, layer, z]) => ({ value: v, label, art: art(layer, z, home) })),
         says: (v) => ["sectional", "terminal", "ifr-low", "ifr-high"].includes(v) ? "An FAA chart: airspace, airways and airports." : v === "off" ? "The radar alone: rings and aircraft." : "" }),
-      slider("map", "opacity", { label: "Strength", min: 10, max: 100, step: 5, scale: 100, format: (v) => `${v}%`, preview: opacityShow, says: (v) => v < 0.35 ? "Faint: the aircraft stand out." : v > 0.7 ? "Strong: the map competes with the aircraft." : "" }),
+      slider("map", "opacity", { min: 10, max: 100, step: 5, scale: 100, format: (v) => `${v}%`, preview: opacityShow, says: (v) => v < 0.35 ? "Faint: the aircraft stand out." : v > 0.7 ? "Strong: the map competes with the aircraft." : "" }),
       advanced(() => value("map", "url")?.set ? "a tile service of your own" : "the maps above", [
-        secret("map", "url", { label: "Other tile service", unsetLabel: "None: the maps above", add: "Use one", placeholder: "https://…/{z}/{x}/{y}.png" }),
-        text("map", "attribution", { label: "Its credit", empty: "None" }),
+        secret("map", "url", { unsetLabel: "None: the maps above", add: "Use one", placeholder: "https://…/{z}/{x}/{y}.png" }),
+        text("map", "attribution", { empty: "None" }),
       ]),
     ]));
     opacityShow(value("map", "opacity"));
 
     page.append(group("Radar layers", "Free data, fetched only while a screen is open", [
-      toggle("extras", "military", { label: "Military aircraft", on: "Military jets that send their altitude but no position, listed beside the radar.", off: "Not shown." }),
-      toggle("extras", "tfr", { label: "Flight restrictions", on: "The FAA's temporary flight restrictions, on the radar and the weather.", off: "Not shown." }),
-      toggle("extras", "contrails", { label: "Contrail forecast", on: "Whether aircraft overhead will leave contrails, from upper-air temperature and humidity.", off: "Not shown." }),
+      toggle("extras", "military", { on: "Military jets that send their altitude but no position, listed beside the radar.", off: "Not shown." }),
+      toggle("extras", "tfr", { on: "The FAA's temporary flight restrictions, on the radar and the weather.", off: "Not shown." }),
+      toggle("extras", "contrails", { on: "Whether aircraft overhead will leave contrails, from upper-air temperature and humidity.", off: "Not shown." }),
       advanced(() => `military within ${value("extras", "military_radius_nm")} nm; restrictions within ${value("extras", "tfr_radius_nm")} nm`, [
-        stepper("extras", "military_radius_nm", { label: "Military within", step: 5, min: 5, max: 250 }),
-        stepper("extras", "tfr_radius_nm", { label: "Restrictions within", step: 5, min: 5, max: 250 }),
-        text("extras", "military_url", { label: "Military feed", mono: true }),
+        stepper("extras", "military_radius_nm", { step: 5, min: 5, max: 250 }),
+        stepper("extras", "tfr_radius_nm", { step: 5, min: 5, max: 250 }),
+        text("extras", "military_url", { mono: true }),
       ]),
     ]));
 
     page.append(group("Other maps", "", [
-      pictures("map", "route", { label: "Route map", cls: "styles small", options: STYLES.filter(([v]) => ["satellite", "light", "dark", "streets", "osm", "off"].includes(v)).map(([v, label, layer]) => ({ value: v, label, art: art(layer, 6, home) })),
+      pictures("map", "route", { cls: "styles small", options: STYLES.filter(([v]) => ["satellite", "light", "dark", "streets", "osm", "off"].includes(v)).map(([v, label, layer]) => ({ value: v, label, art: art(layer, 6, home) })),
         says: () => "Behind the route on the flight card." }),
-      pictures("map", "atc", { label: "ATC radar chart", cls: "styles small", options: STYLES.filter(([v]) => ["off", "ifr-low", "ifr-high", "sectional", "terminal"].includes(v)).map(([v, label, layer, z]) => ({ value: v, label: v === "off" ? "None" : label, art: art(layer, z, home) })),
+      pictures("map", "atc", { cls: "styles small", options: STYLES.filter(([v]) => ["off", "ifr-low", "ifr-high", "sectional", "terminal"].includes(v)).map(([v, label, layer, z]) => ({ value: v, label: v === "off" ? "None" : label, art: art(layer, z, home) })),
         says: () => "Under the ATC-style radar; none is how a controller's screen looks." }),
     ]));
 
     page.append(group("Flight card", "", [
-      toggle("logos", "enabled", { label: "Airline logos", on: "Shown on the flight card, downloaded once per airline.", off: "Not shown." }),
-      advanced(() => "logo source", [text("logos", "url", { label: "Logo source", mono: true })]),
+      toggle("logos", "enabled", { on: "Shown on the flight card, downloaded once per airline.", off: "Not shown." }),
+      advanced(() => "logo source", [text("logos", "url", { mono: true })]),
     ]));
   },
 };

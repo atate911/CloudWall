@@ -97,8 +97,8 @@ function connectGuide(page, r) {
     </ol>
     <p class="dim">The whole story, and what to do when a step fails: <code>deploy/feed-tunnel/README.md</code>.</p>
   </div>`);
-  box.querySelector(".slot-url").append(text("receiver", "url", { label: "Its web server, from this machine", mono: true, empty: "Not set: worked out from the feeds", saved: () => setTimeout(() => page.redraw(), 300) }));
-  box.querySelector(".slot-merge").append(toggle("source", "merge", { label: "Combine it with the public feeds", on: "Your receiver is asked every update alongside the public feeds, and the two combined.", off: "Only the first feed that answers is used." }));
+  box.querySelector(".slot-url").append(text("receiver", "url", { mono: true, empty: "Not set: worked out from the feeds", saved: () => setTimeout(() => page.redraw(), 300) }));
+  box.querySelector(".slot-merge").append(toggle("source", "merge", { on: "Your receiver is asked every update alongside the public feeds, and the two combined.", off: "Only the first feed that answers is used." }));
   return box;
 }
 
@@ -137,10 +137,11 @@ function machine(r) {
 
 function reaches(r, page) {
   return group("Connection", r.reachable ? `Answering${r.receiver?.version ? `: ${esc(r.receiver.version)}` : ""}` : `Not answering: ${esc(r.error || "no answer")}`, [
-    text("receiver", "url", { label: "Web server", mono: true, empty: "Worked out from the first feed", saved: () => page.redraw(), says: () => r.url ? `In use: <code>${esc(r.url)}</code>${r.reachable ? "" : ". Is the tunnel up? On the receiver: <code>sudo bash pi-tunnel.sh status</code>"}` : "" }),
-    text("receiver", "home_url", { label: "Address at home", mono: true, empty: "Not set", saved: () => page.redraw() }),
+    text("receiver", "url", { mono: true, empty: "Worked out from the first feed", saved: () => page.redraw(), says: () => r.url ? `In use: <code>${esc(r.url)}</code>${r.reachable ? "" : ". Is the tunnel up? On the receiver: <code>sudo bash pi-tunnel.sh status</code>"}` : "" }),
+    text("receiver", "home_url", { mono: true, empty: "Not set", saved: () => page.redraw() }),
     advanced(() => r.coverage ? "Coverage3D answering" : "Coverage3D beside the receiver's address", [
-      text("receiver", "coverage_url", { label: "Coverage3D", mono: true, empty: "Beside the receiver's", saved: () => page.redraw(), says: () => r.coverage_url ? `In use: <code>${esc(r.coverage_url)}</code>` : "" }),
+      text("receiver", "coverage_url", { mono: true, empty: "Beside the receiver's", saved: () => page.redraw(), says: () => r.coverage_url ? `In use: <code>${esc(r.coverage_url)}</code>` : "" }),
+      text("receiver", "station_url", { mono: true, empty: "Beside the receiver's", saved: () => page.redraw() }),
     ]),
   ]);
 }

@@ -325,6 +325,8 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(float(a["radiusAfter"]), float(a["radiusBefore"]) + 1)   # two steps of half a mile on the ring
         self.assertIn("tracking radius", a["dock"])                         # saved, and waiting for a restart
         self.assertEqual(a["found"], "#look/kiosk.quiet")                   # the finder went straight to it
+        self.assertEqual(a["lost"], [])                                     # every setting can be found from its address
+        self.assertEqual(a["renamed"], [])                                  # and is called there what the schema calls it
         r = a["review"]
         self.assertGreaterEqual(r["rows"], 60)                              # every setting, one line each
         self.assertIn(f"{float(a['radiusAfter']):g} nm around it", r["said"])  # the setup in words, as just set on the map

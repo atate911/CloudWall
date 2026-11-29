@@ -67,13 +67,13 @@ export default {
     page.append(group("Control board", "Who can change CloudWall", [password()]));
 
     page.append(group("Network", "", [
-      text("server", "address", { label: "Domain name", empty: "None: reached by its address", help: "The name Caddy serves it at (cloudwall.example.com). Only used for the links CloudWall prints." }),
+      text("server", "address", { empty: "None: reached by its address", help: "The name Caddy serves it at (cloudwall.example.com). Only used for the links CloudWall prints." }),
       advanced(() => `${value("server", "host") === "127.0.0.1" ? "this machine only" : "every network"}, port ${value("server", "port")}`, [
-        cards("server", "host", { label: "Listen on", options: [
+        cards("server", "host", { options: [
           { value: "127.0.0.1", title: "This machine only", body: "Behind Caddy or a tunnel. The safe choice for a server on the internet.", icon: "lock" },
           { value: "0.0.0.0", title: "Every network", body: "Any device that can reach this machine on its port. For a server at home.", icon: "screens" },
         ] }),
-        stepper("server", "port", { label: "Port", min: 1, max: 65535, step: 1, says: (v) => `Screens on the network open it at port ${v}.` }),
+        stepper("server", "port", { min: 1, max: 65535, step: 1, says: (v) => `Screens on the network open it at port ${v}.` }),
       ]),
     ]));
   },

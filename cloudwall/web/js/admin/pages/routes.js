@@ -19,7 +19,7 @@ function billingDay(section) {
   grid.render = () => { const v = +setting(section, "billing_day").value; grid.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(+b.dataset.d === v))); };
   grid.onclick = (e) => { const b = e.target.closest("button"); if (b) { grid.querySelectorAll("button").forEach((x) => x.setAttribute("aria-checked", String(x === b))); grid.node.commit(+b.dataset.d); } };
   const ord = (n) => n + (n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th");
-  return custom(section, "billing_day", { label: "Plan renews on day", cls: "is-days", says: (v) => `The allowance starts again on the ${ord(+v)} of each month.` }, grid);
+  return custom(section, "billing_day", { cls: "is-days", says: (v) => `The allowance starts again on the ${ord(+v)} of each month.` }, grid);
 }
 
 function gaugeHero(pr) {
@@ -47,7 +47,7 @@ function chooseHero(page) {
     <div class="choose-two"></div></section>`);
   for (const [name, p] of Object.entries(PROVIDERS)) {
     const card = el(`<div class="choose-card"><b>${esc(p.label)}</b><p>${esc(p.about)}</p></div>`);
-    card.append(secret(name, "api_key", { label: "Its key", setLabel: "Connected", unsetLabel: "Not connected", add: "Connect", saved: () => page.redraw() }));
+    card.append(secret(name, "api_key", { setLabel: "Connected", unsetLabel: "Not connected", add: "Connect", saved: () => page.redraw() }));
     hero.querySelector(".choose-two").append(card);
   }
   return hero;
@@ -71,7 +71,7 @@ export default {
       tabs.querySelectorAll("button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.p === shown)));
       const p = PROVIDERS[shown];
       keyRow.replaceChildren(el(`<p class="prov-about">${esc(p.about)}</p>`),
-        secret(shown, "api_key", { label: "API key", setLabel: "Connected", unsetLabel: "Not connected", add: "Connect", replace: "Replace the key", removeAsk: `Disconnect ${p.label}? Routes go back to the free database.`, saved: () => page.redraw() }));
+        secret(shown, "api_key", { setLabel: "Connected", unsetLabel: "Not connected", add: "Connect", replace: "Replace the key", removeAsk: `Disconnect ${p.label}? Routes go back to the free database.`, saved: () => page.redraw() }));
     };
     tabs.onclick = (e) => { const b = e.target.closest("[data-p]"); if (b) { shown = b.dataset.p; showKey(); } };
     showKey();
@@ -79,22 +79,22 @@ export default {
 
     const p = PROVIDERS[act];
     page.append(group("Allowance", "", [
-      stepper(act, p.allowance, { label: "Monthly allowance", step: 1000, min: 0, unitLabel: p.unit, presets: p.plan.length ? p.plan : null, says: (v) => v ? `${num(v)} ${p.unit} a month.` : `No monthly figure: at most ${act === "flightaware" ? 30 : 300} a day.` }),
+      stepper(act, p.allowance, { step: 1000, min: 0, unitLabel: p.unit, presets: p.plan.length ? p.plan : null, says: (v) => v ? `${num(v)} ${p.unit} a month.` : `No monthly figure: at most ${act === "flightaware" ? 30 : 300} a day.` }),
       billingDay(act),
-      slider(act, "safety_margin", { label: "Held back", min: 0, max: 50, step: 5, scale: 100, format: (v) => `${v}%`, says: (v) => `${Math.round(v * 100)}% of the allowance is never spent, so a busy month can't run it out.` }),
+      slider(act, "safety_margin", { min: 0, max: 50, step: 5, scale: 100, format: (v) => `${v}%`, says: (v) => `${Math.round(v * 100)}% of the allowance is never spent, so a busy month can't run it out.` }),
       advanced(() => value(act, "daily_limit") ? `at most ${num(value(act, "daily_limit"))} a day` : "no daily cap", [
-        stepper(act, "daily_limit", { label: "Daily cap", step: 10, min: 0, says: (v) => v ? `Never more than ${num(v)} in a day.` : "No cap beyond each day's even share of what's left." }),
+        stepper(act, "daily_limit", { step: 10, min: 0, says: (v) => v ? `Never more than ${num(v)} in a day.` : "No cap beyond each day's even share of what's left." }),
       ]),
     ]));
 
     page.append(group("Lookups", "Spent only while a screen is open, on aircraft heading for the house", [
-      cards(act, "mode", { label: "Which flights", options: [
+      cards(act, "mode", { options: [
         { value: "always", title: "Every airliner coming over", body: "The exact route for each. Recommended: the free database is often stale.", icon: "routes" },
         { value: "fallback", title: "Only when the free route looks wrong", body: "Spends far less; a stale route that looks plausible goes unchecked.", icon: "check" },
       ] }),
-      toggle(act, "general_aviation", { label: "Private aircraft too", on: "Private aircraft are looked up as well; most have no route on file.", off: "Only airline flights are looked up." }),
+      toggle(act, "general_aviation", { on: "Private aircraft are looked up as well; most have no route on file.", off: "Only airline flights are looked up." }),
       act === "flightradar24" ? advanced(() => value(act, "sandbox") ? "SANDBOX ON: every route is sample data" : "sandbox off", [
-        toggle(act, "sandbox", { label: "Sandbox", on: "Every route is Flightradar24's sample data, free. Only with a sandbox key; never with a real one.", off: "Real lookups." }),
+        toggle(act, "sandbox", { on: "Every route is Flightradar24's sample data, free. Only with a sandbox key; never with a real one.", off: "Real lookups." }),
       ]) : null,
     ]));
   },

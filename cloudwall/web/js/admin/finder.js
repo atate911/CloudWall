@@ -91,10 +91,11 @@ export function finder() {
 export function reveal(target) {
   if (!target) return;
   let node = document.querySelector(`[data-setting="${CSS.escape(target)}"]`);
-  if (!node) return;
+  if (!node) return false;
   for (let d = node.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
   node.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   node.classList.add("found");
   setTimeout(() => node.classList.remove("found"), 2600);
   node.querySelector("input, button[role=switch], button[role=radio], button.txt-show, .set-body button")?.focus({ preventScroll: true });
+  return true;
 }

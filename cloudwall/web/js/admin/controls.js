@@ -14,9 +14,9 @@ function frame(section, key, opt, body) {
   const id = `set-${section}-${key}-${++serial}`;
   const node = el(`<div class="set ${opt.cls || ""}" data-setting="${esc(section)}.${esc(key)}">
     <div class="set-head">
-      <span class="set-label" id="${id}">${opt.labelHtml || esc(opt.label || s.label)}</span>
+      <span class="set-label" id="${id}">${esc(s.label)}</span>
       <span class="set-mine" hidden></span>
-      <button class="set-info" type="button" aria-expanded="false" aria-controls="${id}-help" title="What this is, and its default">${icon("info")}<span class="sr">About ${esc(opt.label || s.label)}</span></button>
+      <button class="set-info" type="button" aria-expanded="false" aria-controls="${id}-help" title="What this is, and its default">${icon("info")}<span class="sr">About ${esc(s.label)}</span></button>
       <span class="set-wait" title="Saved. CloudWall uses it once it restarts.">after a restart</span>
     </div>
     <div class="set-body"></div>
@@ -345,8 +345,27 @@ export function shade(title, summary, children, opt = {}) {
   return d;
 }
 
+/** What the schema calls advanced goes under the group's Advanced shade, whatever the page passed where. */
+function sorted(children) {
+  const isAdvanced = (n) => n.classList?.contains("set") && n.dataset.setting && setting(...n.dataset.setting.split("."))?.advanced;
+  const rows = [], rare = [];
+  let shade = null;
+  for (const c of children.filter(Boolean)) {
+    if (c.matches?.("details.shade.advanced")) {
+      shade = c;
+      for (const n of [...c.querySelector(".shade-body").children]) if (n.classList.contains("set") && !isAdvanced(n)) rows.push(n);
+    } else if (isAdvanced(c)) rare.push(c);
+    else rows.push(c);
+  }
+  if (!rare.length) return shade && !shade.querySelector(".shade-body").children.length ? rows : [...rows, shade].filter(Boolean);
+  if (!shade) shade = advanced(() => rare.map((n) => { const st = setting(...n.dataset.setting.split(".")); return `${st.label.toLowerCase()}: ${say(st).toLowerCase()}`; }).join("; "), []);
+  shade.querySelector(".shade-body").append(...rare);
+  return [...rows, shade];
+}
+
 /** A titled panel of rows. `about`: words in its header. `aside`: an element beside the rows. */
 export function group(title, about, children, opt = {}) {
+  children = sorted(children);
   const g = el(`<section class="group ${opt.aside ? "with-aside" : ""} ${opt.cls || ""}">${title ? `<header><h2>${esc(title)}</h2>${about ? `<p>${about}</p>` : ""}</header>` : ""}<div class="group-body"></div></section>`);
   const body = g.querySelector(".group-body");
   if (opt.aside) {
@@ -366,7 +385,7 @@ export function line(name, content, actions = []) {
   return r;
 }
 
-export const advanced = (summary, children) => shade("Advanced", summary, children);
+export const advanced = (summary, children) => shade("Advanced", summary, children, { cls: "advanced" });
 
 // Re-render every control when settings are re-read, so two controls of one setting never disagree.
 on("settings", () => {

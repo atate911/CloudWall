@@ -660,6 +660,18 @@ const SCENARIOS = {
     await page.keyboard.press("Enter");
     await page.waitForSelector('.page-look [data-setting="kiosk.quiet"].found', { timeout: 8000 });
     out.found = await page.evaluate(() => location.hash);
+    // every setting has an address that ends at its control: on its page, or (one its page isn't showing) on All settings
+    const all = await page.evaluate(async () => (await (await fetch("api/admin/settings")).json()).sections.flatMap((s) => s.settings.map((t) => ({ id: `${s.name}.${t.key}`, page: t.page, label: t.label }))));
+    out.lost = [];
+    out.renamed = [];
+    for (const st of all) {
+      await page.evaluate((h) => { location.hash = h; }, `${st.page}/${st.id}`);
+      try {
+        await page.waitForFunction((id) => document.querySelector(`[data-setting="${id}"].found, .page-settings [data-row="${id}"].open`), st.id, { timeout: 8000 });
+      } catch { out.lost.push(st.id); continue; }
+      const shown = await page.evaluate((id) => document.querySelector(`[data-setting="${id}"].found .set-label`)?.textContent, st.id);
+      if (shown != null && shown !== st.label) out.renamed.push(`${st.id}: ${shown}`);
+    }
     // all settings: every line, the setup in words, the stray line moved, the dock's list and Undo
     const r = out.review = {};
     await page.evaluate(() => { location.hash = "settings"; });

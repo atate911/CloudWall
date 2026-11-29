@@ -92,17 +92,18 @@ export default {
     const urls = value("source", "urls") || [];
     page.append(group("Sources", "Tried in order; the next takes over when one stops answering", [
       ed,
-      urls.some(isOwn) ? toggle("source", "merge", { label: "Combine your receiver with the public feeds", on: "Your receiver and the first public feed that answers are both asked every update and combined; your receiver's position wins where both see an aircraft.", off: "Only the first feed that answers is used.", saved: () => page.repaint() }) : null,
+      urls.some(isOwn) ? toggle("source", "merge", { on: "Your receiver and the first public feed that answers are both asked every update and combined; your receiver's position wins where both see an aircraft.", off: "Only the first feed that answers is used.", saved: () => page.repaint() }) : null,
     ]));
 
     page.append(group("Polling", "", [
-      stepper("tracking", "poll_seconds", { label: "Ask the feeds every", min: 1, max: 60, presets: [[3], [5], [10]], says: (v) => `About ${num(86400 / v)} requests a day to each feed while a screen is open.` }),
-      cards("tracking", "when_idle", { label: "With no screen open", options: [
+      stepper("tracking", "poll_seconds", { min: 1, max: 60, presets: [[3], [5], [10]], says: (v) => `About ${num(86400 / v)} requests a day to each feed while a screen is open.` }),
+      cards("tracking", "when_idle", { options: [
         { value: "log", title: "Keep the logbook", body: "Asks the free feed every 15 s, so every flyover is still logged. No paid lookups or weather.", icon: "logbook" },
         { value: "pause", title: "Pause", body: "Asks nothing until a screen opens. Flyovers meanwhile aren't logged.", icon: "moon" },
       ] }),
-      advanced(() => `a screen counts as closed after ${value("tracking", "idle_after_seconds")} s`, [
-        stepper("tracking", "idle_after_seconds", { label: "No screen open after", min: 15, max: 3600, step: 15, says: (v) => `A screen that hasn't asked for ${v} s counts as closed.` }),
+      stepper("tracking", "receiver_seconds", { min: 1, max: 60, says: (v) => `Your receiver's aircraft move on the screens every ${v} s.` }),
+      advanced(() => `the feeds every ${value("tracking", "poll_seconds")} s; a screen counts as closed after ${value("tracking", "idle_after_seconds")} s`, [
+        stepper("tracking", "idle_after_seconds", { min: 15, max: 3600, step: 15, says: (v) => `A screen that hasn't asked for ${v} s counts as closed.` }),
       ]),
     ]));
   },

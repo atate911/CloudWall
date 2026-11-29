@@ -1,6 +1,6 @@
 // The control board (/admin): the rail with each part's state, page routing, sign-in, and the dock
 // of saved settings waiting for a restart.
-import { $, el, esc, S, call, on, leavePage, toast, waiting, restart, loadOverview, loadSettings, whenSignedOut, plural, pageState, save, title, board } from "./core.js";
+import { $, el, esc, S, call, on, leavePage, toast, waiting, restart, loadOverview, loadSettings, setting, whenSignedOut, plural, pageState, save, title, board } from "./core.js";
 import { say } from "./words.js";
 import { icon } from "./icons.js";
 import { finder, reveal } from "./finder.js";
@@ -61,15 +61,24 @@ function dock() {
 
 async function go() {
   const [want, target] = (location.hash || "#home").slice(1).split("/");
-  if (MOVED[want]) { location.replace(`#${MOVED[want]}`); return; }
-  const page = PAGES.find((p) => p.id === want) || home;
-  const changed = current !== page;
-  current = page;
-  rail();
   const main = $("#main");
+  let page = home;
   try {
     if (!S.overview) await loadOverview();
     if (!S.settings) await loadSettings();
+    // an address naming a setting goes to that setting's page, whatever page it names (old addresses do)
+    const [sec, key] = (target || "").split("."), at = key && setting(sec, key);
+    if (at && want !== at.page && want !== "settings" && PAGES.some((p) => p.id === at.page)) { location.replace(`#${at.page}/${target}`); return; }
+    if (MOVED[want]) { location.replace(`#${MOVED[want]}`); return; }
+    page = PAGES.find((p) => p.id === want) || home;
+  } catch (e) {
+    if (e.message !== "signed out") main.replaceChildren(el(`<div class="page"><div class="empty bad"><h1>The board couldn't load this page</h1><p>${esc(e.message)}</p><p><button class="btn" onclick="location.reload()">Try again</button></p></div></div>`));
+    return;
+  }
+  const changed = current !== page;
+  current = page;
+  rail();
+  try {
     const fresh = el(`<div class="page page-${page.id}"></div>`);
     leavePage();
     await page.draw(fresh);
@@ -77,7 +86,8 @@ async function go() {
     document.title = `${title(page.id)}: CloudWall control board`;
     if (changed && !target) { main.focus({ preventScroll: true }); scrollTo({ top: 0 }); }
     rail(); dock();
-    if (target) requestAnimationFrame(() => reveal(target));
+    // a setting its page isn't showing just now (a provider's before it has a key) opens on All settings
+    if (target) requestAnimationFrame(() => { if (!reveal(target) && page.id !== "settings" && target.includes(".")) location.replace(`#settings/${target}`); });
   } catch (e) {
     if (e.message === "signed out") return;
     console.warn(e);
