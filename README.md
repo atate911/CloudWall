@@ -297,10 +297,10 @@ sudo cloudwall station join https://<the server> <code>
 It shows on the Stations page within a minute. Updating a Pi is `git pull` and
 `sudo python3 -m cloudwall upgrade`, as on the server; on a Pi it updates the station and nothing else.
 
-The VHF radio isn't active yet: its channels and how its sticks listen are set on the board's
-**Radio** page, and a station with a stick given to the radio writes RTLSDR-Airband's config for it
-(`/var/lib/cloudwall/station/rtl_airband.conf`), ready for when it is. `cloudwall/radio/README.md`
-says what the radio is planned to do.
+**The VHF radio**: give a stick the job VHF radio on the Stations page, set its channels on the
+**Radio** page and turn on Listen. The station then runs RTLSDR-Airband for it and sends each call it
+hears to the server, where the Radio page lists them to play. RTLSDR-Airband is built on the Pi once,
+and two sticks on one Pi need different serial numbers: `cloudwall/radio/README.md` has the steps.
 
 ## Locations
 
