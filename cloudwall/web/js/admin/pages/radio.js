@@ -174,7 +174,8 @@ function activity(hour) {
 }
 
 export default {
-  id: "radio", async draw(page) {
+  id: "radio", views: [["heard", "Heard"], ["channels", "Channels"], ["listening", "Listening"]],      // for search; drawn below
+  async draw(page) {
     page.leave = () => log.stop();
     page.redraw = redrawer(page, this);
     const [plan, heard] = await Promise.all([call("radio/plan"), call("radio/calls?limit=1")]);

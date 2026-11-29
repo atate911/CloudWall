@@ -660,7 +660,14 @@ const SCENARIOS = {
     out.radiusAfter = await page.$eval('[data-setting="tracking.radius_nm"] input', (i) => i.value);
     out.dock = await page.$eval("#dock-text", (d) => d.textContent);
     // the finder: a word, Enter, and the setting is shown on its page
-    await page.fill(".finder input", "quiet hours");
+    await page.keyboard.press("/");
+    await page.waitForSelector(".palette[open] input");
+    out.firsts = {};
+    for (const q of ["radar & maps", "radio: channels", "back up now", "domain name"]) {
+      await page.fill(".palette input", q);
+      out.firsts[q] = await page.$eval('.palette [aria-selected="true"] b', (b) => b.textContent);
+    }
+    await page.fill(".palette input", "quiet hours");
     await page.keyboard.press("Enter");
     await page.waitForSelector('.page-panel [data-setting="kiosk.quiet"].found', { timeout: 8000 });
     out.found = await page.evaluate(() => location.hash);

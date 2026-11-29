@@ -148,7 +148,8 @@ function reaches(r, page) {
 }
 
 export default {
-  id: "receiver", async draw(page) {
+  id: "receiver", views: [["reception", "Reception"], ["map", "Live map"], ["coverage", "Coverage3D"], ["connection", "Connection"]],      // for search; drawn below
+  async draw(page) {
     const r = S.receiver = await call("receiver");
     page.redraw = redrawer(page, this);
     const rx = ownFeed(house());

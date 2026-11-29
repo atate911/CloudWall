@@ -71,7 +71,8 @@ function known() {
 }
 
 export default {
-  id: "health", async draw(page) {
+  id: "health", views: [["problems", "Problems"], ["alerts", "Alerts"], ["history", "History"], ["known", "Known problems"]],      // for search; drawn below
+  async draw(page) {
     page.redraw = redrawer(page, this);
     const inc = (await call("incidents")).incidents;
     const open = problems();

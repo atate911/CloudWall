@@ -148,7 +148,7 @@ on("settings", () => { dock(); rail(); });
 on("overview", () => rail());
 on("page", () => go(true));
 on("redrawn", () => { const p = $("#main > .page"); if (p) jumps(p); });
-document.querySelector(".rail nav").before(finder());
+document.querySelector(".rail nav").before(finder(PAGES));
 $("#signout").onclick = async () => { await call("signout", {}); location.reload(); };
 $("#dock-restart").onclick = restart;
 $("#dock-text").onclick = () => {

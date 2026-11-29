@@ -325,6 +325,8 @@ class BrowserTest(unittest.TestCase):
         self.assertIn("No calls heard yet", a["callLog"])                  # the radio's calls, kept and listed
         self.assertEqual(float(a["radiusAfter"]), float(a["radiusBefore"]) + 1)   # two steps of half a mile on the ring
         self.assertIn("tracking radius", a["dock"])                         # saved, and waiting for a restart
+        self.assertEqual(a["firsts"], {"radar & maps": "Radar & maps", "radio: channels": "Radio: Channels", "back up now": "Back up now",
+                                       "domain name": "Domain name"})      # search: a page, a part of one, a button, a setting
         self.assertEqual(a["found"], "#panel/kiosk.quiet")                   # the finder went straight to it
         self.assertEqual(a["lost"], [])                                     # every setting can be found from its address
         self.assertEqual(a["renamed"], [])                                  # and is called there what the schema calls it
