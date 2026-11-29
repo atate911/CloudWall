@@ -419,6 +419,9 @@ class JoiningTest(unittest.TestCase):
                 "log": ["Found 2 device(s)", "usb_claim_interface error -6", "Failed to open rtlsdr device #0"]}
         self.assertEqual([f.code for f in rf(busy)], ["radio.stick-busy"])
         self.assertEqual([f.code for f in rf({**busy, "log": ["config: syntax error"]})], ["radio.failing"])
+        lost = {**busy, "log": ["udp_stream: sending Mono 32-bit float at 8000 Hz to 127.0.0.1:6001",
+                                "RTLSDR device with serial number 00000001 not found"]}
+        self.assertEqual([f.code for f in rf(lost)], ["radio.stick-not-found"])
         self.assertEqual([f.code for f in rf({"state": "listening", "running": True, "installed": True, "waiting": 40})],
                          ["radio.not-sending", None])
         same = station.findings({"sdr": [{"id": "0bda:2838", "serial": "00000001"}, {"id": "0bda:2838", "serial": "00000001"}]})

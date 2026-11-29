@@ -290,6 +290,17 @@ CATALOGUE = {
          "&& cmake -DPLATFORM=native -DSOAPYSDR=OFF -DPULSEAUDIO=OFF ../ && make -j4 && sudo make install`.",
          "Don't enable its own rtl_airband.service: the station runs it from the config the board makes. It is found "
          "within a minute."]),
+    "radio.stick-not-found": _t(
+        "rtl_airband can't find the radio's stick",
+        "The station's rtl_airband doesn't see the stick given to the radio, so nothing is heard.",
+        ["the station's service isn't allowed to open USB sticks (it reads a stick's serial number by opening it)",
+         "the stick's serial number changed, or it came loose"],
+        ["On the station, see what the service's user can see: `sudo -u cloudwall rtl_test -t`. If it finds no "
+         "stick, or none with this serial, it isn't allowed to open them.",
+         "Give it the stick: `sudo cp ~/rtl-sdr-blog/rtl-sdr.rules /etc/udev/rules.d/ && sudo udevadm control --reload && "
+         "sudo udevadm trigger`, then `sudo cloudwall upgrade` (so its service has the plugdev group) and "
+         "`sudo systemctl restart cloudwall-station`.",
+         "If the serial number changed, give the stick its job again on the board's Stations page."]),
     "radio.stick-busy": _t(
         "another program has the radio's stick",
         "rtl_airband couldn't open the stick given to the radio, so nothing is heard.",
