@@ -245,6 +245,15 @@ class WatchTest(unittest.TestCase):
         self.assertIn("clock.skew", codes)
         self.assertIn("receiver.lagging", codes)
 
+    def test_only_the_aircraft_near_say_whether_positions_arrive_late(self):
+        place, m = self.merged_place()
+        near = [{"hex": f"b{i}", "lat": 45.6, "lon": -122.6, "seen_pos": 0.4} for i in range(4)]
+        far = [{"hex": f"c{i}", "lat": 47.6, "lon": -120.0, "seen_pos": 40} for i in range(9)]   # heard now and then, far off
+        data = {"now": self.clock(), "aircraft": near + far}
+        m.receiver.vitals.answered(data, feeds.placed_with_times(data, self.clock()), self.clock(), "host", near=(45.6, -122.6, 30))
+        self.assertEqual(m.receiver.vitals.lag_s, 0.4)
+        self.assertNotIn("receiver.lagging", self.codes(watch([place], clock=self.clock)))
+
     def test_a_house_no_aircraft_comes_near(self):
         place = FakePlace(self.clock)
         place.tracker.vitals.update(aircraft=5000, closest_nm=22.0)
@@ -270,9 +279,13 @@ class WatchTest(unittest.TestCase):
     def test_a_settings_file_changed_under_it(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d, "config.toml")
-            p.write_text("[tracking]\nradius_nm = 15\n")
+            home = "[home]\nlat = 45.6\nlon = -122.6\n"                                    # as watch() sets it
+            p.write_text(home + "[tracking]\nradius_nm = 15\n")
             cfg = config.load(p)
             w = watch([], cfg=cfg, clock=self.clock)
+            self.assertNotIn("settings.changed", self.codes(w))
+            p.write_text(home + "[tracking]\nradius_nm = 15\n[radio]\nenabled = true\n")    # the radio: no restart needed
+            os.utime(p, (time.time() + 3, time.time() + 3))
             self.assertNotIn("settings.changed", self.codes(w))
             p.write_text("[tracking]\nradius_nm = 20\n")
             os.utime(p, (time.time() + 5, time.time() + 5))

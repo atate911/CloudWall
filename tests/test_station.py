@@ -126,6 +126,25 @@ class FactsTest(unittest.TestCase):
         self.assertEqual(station.urls(cfg)[2], "http://10.0.0.9:9000")
 
 
+class SharingTest(unittest.TestCase):
+    def test_every_service_the_decoder_sends_to(self):
+        files = {
+            "/proc/101/cmdline": "/usr/local/bin/readsb\0--net\0--net-connector=feed.adsb.fi,30004,beast_reduce_plus_out,uuid=x\0"
+                                 "--net-connector=feed1.adsbexchange.com,30004,beast_reduce_plus_out\0"
+                                 "--net-connector=127.0.0.1,30005,beast_in\0--net-connector=new.example.net,1234,beast_out\0",
+            # readsb's connections: adsb.fi's (10.0.0.1:30004) up; ADSBexchange's not
+            "/proc/101/net/tcp": "  sl  local_address rem_address   st\n   0: 0100007F:0001 0100000A:7534 01 0\n",
+            "/proc/202/cmdline": "python3\0/usr/bin/mlat-client\0--input-type\0beast\0--server\0feed.adsb.fi:31090\0",
+            "/proc/303/cmdline": "/usr/sbin/sshd\0",
+        }
+        addresses = {"feed.adsb.fi": {"10.0.0.1"}, "feed1.adsbexchange.com": {"10.0.0.2"}}
+        got = station.sharing(read=files.get, ls=lambda path: ["101", "202", "303", "self"], resolve=lambda h: addresses.get(h, set()))
+        self.assertEqual([(g["kind"], g["name"], g["connected"]) for g in got], [
+            ("feed", "adsb.fi", True), ("feed", "ADSBexchange", False), ("feed", "new.example.net", False),
+            ("mlat", "adsb.fi", None)])                    # mlat-client's connections can't be seen here: not guessed
+        self.assertIsNone(station.sharing(read=lambda p: None, ls=lambda p: ["1"], resolve=lambda h: set()))
+
+
 class ServerTest(unittest.TestCase):
     def test_it_answers_what_it_knows_and_only_reads(self):
         from cloudwall.app.station import Station, make_server

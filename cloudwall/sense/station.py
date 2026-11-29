@@ -117,10 +117,112 @@ def sticks(read=_read, ls=_ls):
     return out
 
 
+# The services a decoder sends its data to, by the host it connects to: the names they go by.
+SHARED = {"feed1.adsbexchange.com": "ADSBexchange", "feed.adsbexchange.com": "ADSBexchange", "feed.adsb.fi": "adsb.fi",
+          "feed.adsb.lol": "adsb.lol", "feed.airplanes.live": "airplanes.live", "feed.adsb.one": "adsb.one",
+          "feed.planespotters.net": "Planespotters", "feed.theairtraffic.com": "TheAirTraffic", "feed.adsb.win": "adsb.win",
+          "feed.mlat.uk": "MLAT UK", "feed.map.flights": "map.flights", "data.avdelphi.com": "AvDelphi",
+          "feed.skydex.online": "Skydex", "feed.flyoverhead.com": "Fly Overhead", "feed.flyrealtraffic.com": "RealTraffic",
+          "feed.adsbiq.com": "ADSBiq", "feed.planetrack.ai": "PlaneTrack", "feed.tryflightdeck.com": "FlightDeck",
+          "feed.avioadsb.org": "AvioADSB", "skyfeed.hpradar.com": "HPRadar", "adsb.dataero.eu": "Dataero",
+          "adsbitalia.it": "ADSB Italia", "dati.flyitalyadsb.com": "Fly Italy ADSB", "in.adsb.lol": "adsb.lol",
+          "feed.radarplane.com": "RadarPlane", "feed.hpradar.com": "HPRadar"}
+_resolved = {}                  # host -> (when, {addresses})
+
+
+def _addresses(host, now):
+    got = _resolved.get(host)
+    if got and now - got[0] < 600:
+        return got[1]
+    try:
+        ips = {ai[4][0] for ai in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)}
+    except OSError:
+        ips = got[1] if got else set()
+    _resolved[host] = (now, ips)
+    return ips
+
+
+def _connections(text):
+    """The remote (address, port) of each established connection in /proc/<pid>/net/tcp or tcp6."""
+    import ipaddress
+    out = set()
+    for line in (text or "").splitlines()[1:]:
+        parts = line.split()
+        if len(parts) < 4 or parts[3] != "01":
+            continue
+        addr, _, port = parts[2].partition(":")
+        try:
+            raw = bytes.fromhex(addr)
+            if len(raw) == 4:
+                ip = ipaddress.IPv4Address(raw[::-1])
+            else:
+                ip = ipaddress.IPv6Address(b"".join(raw[i:i + 4][::-1] for i in range(0, 16, 4)))
+                ip = ip.ipv4_mapped or ip
+            out.add((str(ip), int(port, 16)))
+        except ValueError:
+            continue
+    return out
+
+
+def lan_address():
+    """This machine's address on the home network ("192.168.1.23"), or None. Nothing is sent: a UDP
+    socket "connected" to an outside address only says which of its addresses it would use."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.0.2.1", 9))
+            ip = s.getsockname()[0]
+        return ip if ip and not ip.startswith("127.") else None
+    except OSError:
+        return None
+
+
+def sharing(read=_read, ls=_ls, now=time.time, resolve=None):
+    """Every service the decoder sends its data to, and each MLAT server: [{"name", "host", "kind" ("feed"
+    or "mlat"), "connected" (True, False, or None where its connections can't be seen)}], from the
+    processes' own command lines (readsb's --net-connector, mlat-client's --server). None when no
+    decoder is found. FlightAware and Flightradar24, which run their own clients, are the feeders'."""
+    resolve = resolve or (lambda h: _addresses(h, now()))
+    conns = {}
+    for pid in ls("/proc") or []:
+        if not pid.isdigit():
+            continue
+        cmd = (read(f"/proc/{pid}/cmdline") or "").split("\0")
+        prog = os.path.basename(cmd[0]) if cmd and cmd[0] else ""
+        targets = []
+        if prog in ("readsb", "dump1090-fa", "dump1090"):
+            for arg in cmd:
+                if arg.startswith("--net-connector="):
+                    host, _, rest = arg.split("=", 1)[1].partition(",")
+                    port = rest.split(",")[0]
+                    if host not in ("127.0.0.1", "localhost") and port.isdigit():
+                        targets.append(("feed", host, int(port)))
+        elif "mlat-client" in prog or (prog.startswith("python") and any("mlat-client" in a for a in cmd[:3])):
+            for i, arg in enumerate(cmd):
+                server = cmd[i + 1] if arg == "--server" and i + 1 < len(cmd) else arg[9:] if arg.startswith("--server=") else ""
+                host, _, port = server.partition(":")
+                if port.isdigit():
+                    targets.append(("mlat", host, int(port)))
+        if not targets:
+            continue
+        net = None
+        for name in ("tcp", "tcp6"):
+            text = read(f"/proc/{pid}/net/{name}")
+            if text is not None:
+                net = (net or set()) | _connections(text)
+        for kind, host, port in targets:
+            connected = None if net is None else any(p == port and ip in resolve(host) for ip, p in net)
+            key = (kind, host)
+            if key not in conns or connected:
+                conns[key] = {"name": SHARED.get(host, host), "host": host, "kind": kind, "connected": connected}
+    if not conns:
+        return None
+    return sorted(conns.values(), key=lambda s: (s["kind"] != "feed", s["name"].lower()))
+
+
 def facts(run=_run, read=_read, get=_get, disk=shutil.disk_usage, exists=os.path.exists, now=time.time, ls=_ls,
           which=shutil.which):
     """Everything the receiver's machine says about itself, read-only, in plain values."""
-    f = {"format": FORMAT, "cloudwall": __version__, "host": socket.gethostname(), "checked": now()}
+    f = {"format": FORMAT, "cloudwall": __version__, "host": socket.gethostname(), "checked": now(), "lan": lan_address()}
     model = (read("/proc/device-tree/model") or "").replace("\0", "").strip()
     f["board"] = model or None
     osr = read("/etc/os-release") or ""
@@ -216,6 +318,7 @@ def facts(run=_run, read=_read, get=_get, disk=shutil.disk_usage, exists=os.path
         feeders["flightradar24"] = {"connected": str(fr.get("feed_status", "")).lower() == "connected",
                                     "detail": " ".join(str(x) for x in (fr.get("feed_status"), fr.get("feed_alias")) if x)}
     f["feeders"] = feeders
+    f["sharing"] = sharing(read, ls)
     return f
 
 

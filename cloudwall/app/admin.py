@@ -24,12 +24,13 @@ from ..serve import auth
 log = logging.getLogger("cloudwall.admin")
 
 # Sections only the control board uses: read from the file as saved, so they need no restart.
-LIVE = {"receiver", "radio"}
+LIVE = config.LIVE
 JOIN_TRIES = 5              # wrong join codes from one address in JOIN_WINDOW_S before it waits
 JOIN_WINDOW_S = 300
 REPORT_BODY = 256 * 1024    # a station's report: its facts, a few kB
 CALL_BODY = 4 * 1024 ** 2   # a radio call: a minute of 8 kHz audio, in base64, is about 1.3 MB
 PRUNE_S = 3600              # old calls are forgotten at most this often
+BROADCAST_KEEP_S = 600      # ATIS and the weather, which never stop: only their last ten minutes are kept
 
 log = logging.getLogger("cloudwall")
 UNDER_SYSTEMD = bool(os.environ.get("INVOCATION_ID"))
@@ -136,6 +137,9 @@ class Admin:
             return self.run_doctor(fresh=q.get("fresh") == ["1"])
         if get and name == "log":
             return {"lines": logs.RECENT.since(int((q.get("after") or ["0"])[0] or 0), (q.get("level") or [None])[0])}
+        if get and name == "report":
+            from . import report
+            return {"text": report.text(self)}
         if get and name == "catalogue":
             return {"troubles": {code: {"title": t.title, "means": t.means, "causes": list(t.causes), "steps": list(t.steps),
                                         "major": t.major, "subtle": t.subtle, "repair": t.repair, "auto": t.auto,
@@ -273,6 +277,8 @@ class Admin:
         st = self.stations.public(sid)
         cid = self.calls.add(st["name"] if st else sid, freq, body.get("channel") or "", body.get("kind") or "other",
                              start, max(start, end), level, audio, kind)
+        if str(body.get("kind")) in ("atis", "weather"):     # a broadcast: its last ten minutes are enough
+            self.calls.forget(freq, time.time() - BROADCAST_KEEP_S)
         if time.time() - self.pruned > PRUNE_S:
             self.pruned = time.time()
             self.calls.prune(int((self.saved().get("radio") or {}).get("keep_days") or 7))
@@ -502,7 +508,9 @@ class Admin:
             first = c.name.split()[0].upper() if c.name.split() else ""
             rec = ap.lookup(first) if 2 < len(first) <= 4 and first.isalnum() else None
             code = (rec.get("iata") or rec.get("code") or first) if rec else main
-            if rec:
+            if c.kind in ("approach", "departure", "center"):
+                code = main                    # they serve the area, whichever field's name they carry
+            elif rec:
                 add(code, rec)
             of[format_mhz(c.freq)] = code if code in found else None
         return {"home": {"lat": home.get("lat"), "lon": home.get("lon")}, "main": main, "airports": found, "of": of}
@@ -639,11 +647,20 @@ class Admin:
         url, cov, _ = station.urls(cfg or self.saved())
         return url, cov
 
+    def station_home(self):
+        """The ADS-B receiver's address on the home network, as its station says (its own `lan` fact): the
+        address its adsb.im pages answer at from home, when [receiver] home_url isn't set. Or None."""
+        for st in (self.stations.all() if self.stations else []):
+            f = st.get("facts") or {}
+            if f.get("lan") and ("adsb" in (st["desired"].get("jobs") or {}).values() or f.get("decoder") or f.get("image")):
+                return f"http://{f['lan']}"
+        return None
+
     def receiver(self):
         """How the receiver is doing, from its own receiver.json, stats.json and outline.json."""
         from ..core.http import get_json
         url, cov = self.receiver_urls()
-        out = {"url": url, "coverage_url": cov, "home_url": (self.saved().get("receiver") or {}).get("home_url") or None,
+        out = {"url": url, "coverage_url": cov, "home_url": (self.saved().get("receiver") or {}).get("home_url") or self.station_home(),
                "reachable": False, "coverage": False}
         if not url:
             return out

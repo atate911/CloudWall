@@ -120,7 +120,7 @@ class Feeds:
             self.current, self.name = i, self._host(url)
             received = clock()
             placed = placed_with_times(data, received)
-            self.vitals.answered(data, placed, received, self.name)
+            self.vitals.answered(data, placed, received, self.name, near=(lat, lon, radius_nm))
             return placed
         self.vitals.failed(last, clock())
         raise last
@@ -143,7 +143,10 @@ class Vitals:
         self.host = None
         self._signature = None
 
-    def answered(self, data, placed, received, host):
+    def answered(self, data, placed, received, host, near=None):
+        """A feed's answer, for its vitals. `near` (lat, lon, radius_nm): its positions' age on arrival
+        is judged by the aircraft within it only, as readsb lists a distant aircraft heard now and then
+        for up to a minute after its last position: those say how far it hears, not how late."""
         self.ok_at, self.down_since, self.error, self.host = received, None, None, host
         self.count = len(placed)
         self.moving = sum(1 for a, _ in placed if (a.get("gs") or 0) > 50)
@@ -161,9 +164,13 @@ class Vitals:
         self._signature = signature
         if isinstance(now, (int, float)) and not isinstance(now, bool):
             self.skew_s = round((now / 1000 if now > 1e11 else now) - received, 1)
-        ages = sorted(_num(a.get("seen_pos")) for a in (data or {}).get("ac") or (data or {}).get("aircraft") or []
-                      if _num(a.get("seen_pos")) is not None and a.get("lat") is not None)
-        self.lag_s = ages[len(ages) // 2] if ages else None
+        listed = [a for a in (data or {}).get("ac") or (data or {}).get("aircraft") or []
+                  if _num(a.get("seen_pos")) is not None and _num(a.get("lat")) is not None and _num(a.get("lon")) is not None]
+        if near:
+            lat, lon, radius = near
+            listed = [a for a in listed if haversine_nm(lat, lon, _num(a["lat"]), _num(a["lon"])) <= radius]
+        ages = sorted(_num(a["seen_pos"]) for a in listed)
+        self.lag_s = ages[len(ages) // 2] if len(ages) >= (3 if near else 1) else None
 
     def failed(self, error, at):
         self.failed_at, self.error = at, str(error)

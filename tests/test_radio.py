@@ -307,6 +307,18 @@ class Receiving(unittest.TestCase):
         r.outbox.done(got[0])
         self.assertEqual(len(r.outbox.pending()), 1)
 
+    def test_a_broadcast_is_kept_only_when_it_is_all_that_is_heard(self):
+        from cloudwall.radio.segment import Transmission
+        r = self.radio()
+        atis, tower = channels.Channel(120_625_000, "PDX ATIS", "atis"), channels.Channel(118_700_000, "PDX Tower", "tower")
+        r.labels = {c.freq: c for c in (atis, tower)}
+        r.on_call(Transmission(atis, 2000.0, samples=tone(8000)))
+        r.on_call(Transmission(tower, 2001.0, samples=tone(8000)))
+        self.assertEqual([m["channel"] for m, _, _ in r.outbox.pending()], ["PDX Tower"])   # ATIS with the tower: left out
+        r.labels = {atis.freq: atis}
+        r.on_call(Transmission(atis, 2010.0, samples=tone(8000)))
+        self.assertEqual(len(r.outbox.pending()), 2)                                         # ATIS alone: kept
+
     def test_the_outbox_keeps_to_its_size(self):
         from cloudwall.radio.receive import Outbox
         box = Outbox(self.dir / "out", max_bytes=2500)
@@ -340,6 +352,9 @@ class KeptCalls(unittest.TestCase):
         self.assertEqual([x["id"] for x in calls.recent()], [c])
         with self.assertRaises(ValueError):
             calls.add("Radio Pi", 1, "", "", 0, 0, None, b"", "ogg")
+        atis = [calls.add("Radio Pi", 120_625_000, "ATIS", "atis", now[0] - t, now[0] - t + 8, None, b"RIFF") for t in (900, 300)]
+        self.assertEqual(calls.forget(120_625_000, now[0] - 600), 1)            # a broadcast's last ten minutes kept
+        self.assertEqual([x["id"] for x in calls.recent(freq=120_625_000)], [atis[1]])
 
 
 # Made-up airports in OurAirports' layout, near (45.0, -122.0): not real ones.

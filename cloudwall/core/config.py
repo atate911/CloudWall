@@ -70,6 +70,9 @@ DEFAULTS = {
 }
 
 
+# sections read from the file as saved whenever they're used: a change to them needs no restart
+LIVE = {"receiver", "radio"}
+
 # settings with no default ([airport] isn't checked name by name)
 NUMBER = (int, float)
 OPTIONAL = {

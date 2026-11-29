@@ -98,8 +98,12 @@ class Watch:
         stamp = self._stamp()
         if stamp and stamp != self.config_stamp:
             try:
-                config.load(self.config_path)
-                yield health.trouble("settings.changed", f"{self.config_path} changed since CloudWall started")
+                saved = config.load(self.config_path)
+                # a change only to what is read as saved (the radio, the receiver's addresses) needs no restart
+                if all(saved.get(s) == self.cfg.get(s) for s in config.DEFAULTS if s not in config.LIVE):
+                    self.config_stamp = stamp
+                else:
+                    yield health.trouble("settings.changed", f"{self.config_path} changed since CloudWall started")
             except Exception as e:
                 yield health.trouble("settings.changed-broken", f"{self.config_path} was changed and can't be used: {e}")
         if self.demo:
