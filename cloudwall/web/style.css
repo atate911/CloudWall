@@ -77,6 +77,14 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 /* ---------- header: a status line, like the strip across the top of a display ---------- */
 header { display: flex; align-items: center; gap: 1.4rem; padding: .7rem 1.4rem .5rem; }
 .brand { font: 700 .95rem var(--sans); display: flex; align-items: baseline; position: relative; }
+/* the maker's mark: the drawing sheet's corner marks round an aircraft and its track (brand/ has
+   the artwork), and the name set like a chart's label. Sized in em, so the phone's and the wall
+   panel's sizes for the brand carry it, down to nothing where the place takes its room. */
+.brand-mark { flex: none; align-self: center; width: 1.6em; height: 1.6em; margin-right: .55em; }
+.brand-mark .bm-frame { fill: none; stroke: currentColor; stroke-width: 4; }
+.brand-mark .bm-craft { fill: var(--magenta); }
+.brand-mark .bm-track { opacity: .8; }
+.brand-name { font: 700 .9em var(--mono); letter-spacing: .16em; margin-right: -.16em; text-transform: uppercase; }
 .brand .station { font: 400 .82rem var(--mono); color: var(--slate);
   margin-left: .6rem; padding: 0 0 0 .6rem; border-left: 1px solid var(--rule); cursor: default; }
 .brand .station:empty { display: none; }
@@ -949,6 +957,7 @@ body.hush::after { display: none; }
 /* across the top: the maker's mark and the place, what's next, the clock */
 .kiosk header { padding: 4.6vh 6.4vh 0; gap: 4vh; }
 .kiosk .brand { flex: none; font-size: 4vh; color: var(--ink-2); }
+.kiosk .brand-name { font-size: 1em; }   /* nothing on the wall smaller than 4% of its height */
 .kiosk .brand .station { font-size: 4vh; margin-left: 1.4vh; padding-left: 1.4vh; }
 .kiosk .clock { font-size: 7.2vh; }
 .kiosk .clock small { display: none; }

@@ -8,12 +8,15 @@
 <link rel="preload" href="fonts/b612.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/b612-mono-bold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/b612-mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div class="trouble" id="trouble" role="alert" hidden></div>
 <header>
-  <div class="brand">CloudWall<button class="station" id="station" aria-haspopup="menu" aria-expanded="false" disabled></button>
+  <div class="brand"><svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true"><path class="bm-frame" d="M15 5.5H5.5V15M33 5.5h9.5V15M15 42.5H5.5V33M33 42.5h9.5V33"/><circle class="bm-craft bm-track" cx="20.7" cy="27.3" r="1.6"/><path class="bm-craft" d="M33.5,14.5L33.59,15.53L33,16.8L29.02,20.91L31.01,30.37L30.39,31.14L27.67,25.93L26.06,23.86L23.16,26.56L22.44,26.93L23.08,30.68L22.5,31.35L20.51,28.42L19.53,28.84L19.19,28.81L19.16,28.47L19.58,27.49L16.65,25.5L17.32,24.92L21.07,25.56L21.44,24.84L24.14,21.94L22.07,20.33L16.86,17.61L17.63,16.99L27.09,18.98L31.2,15L32.47,14.41Z"/></svg><span class="brand-name">CloudWall</span><button class="station" id="station" aria-haspopup="menu" aria-expanded="false" disabled></button>
     <div class="place-menu" id="place-menu" role="menu" aria-label="Places" hidden></div></div>
   <div class="chips">
     <span class="chip" id="flow" hidden></span>

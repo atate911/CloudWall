@@ -8,6 +8,7 @@
 @font-face { font-family: "B612"; src: url("fonts/b612.woff2") format("woff2"); font-weight: 400; font-display: swap; }
 @font-face { font-family: "B612"; src: url("fonts/b612-bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 @font-face { font-family: "B612 Mono"; src: url("fonts/b612-mono.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "B612 Mono"; src: url("fonts/b612-mono-bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 
 :root {
   color-scheme: light;
@@ -61,9 +62,13 @@ h1, h2, h3 { margin: 0; line-height: 1.2; letter-spacing: -.005em; }
 .rail { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: .9rem; padding: 1.1rem .8rem .9rem;
         background: var(--glass); color: var(--g-ink); overflow: auto; scrollbar-width: thin; }
 .brand { display: flex; align-items: center; gap: .65rem; padding: .2rem .55rem .3rem; color: var(--g-ink); text-decoration: none; }
-.brand svg { width: 2.1rem; height: 2.1rem; fill: none; stroke: var(--phosphor); stroke-width: 1.2; }
-.brand svg .brand-plane { fill: var(--g-ink); stroke: none; }
-.brand b { display: block; font-size: 1.08rem; letter-spacing: .01em; }
+/* the maker's mark, as on the wall: the corner marks round the aircraft overhead, and the name set
+   like a chart's label */
+.brand svg { flex: none; width: 2.1rem; height: 2.1rem; }
+.brand svg .bm-frame { fill: none; stroke: var(--g-ink); stroke-width: 4; }
+.brand svg .bm-craft { fill: var(--g-over); }
+.brand svg .bm-track { opacity: .8; }
+.brand b { display: block; font: 700 .98rem "B612 Mono", var(--mono); letter-spacing: .16em; text-transform: uppercase; }
 .brand small { display: block; color: var(--g-muted); font-size: .78rem; margin-top: -.1rem; }
 #nav { display: flex; flex-direction: column; gap: .12rem; }
 #nav a { position: relative; display: grid; grid-template-columns: 1.6rem 1fr; column-gap: .55rem; align-items: center; padding: .55rem .6rem;
