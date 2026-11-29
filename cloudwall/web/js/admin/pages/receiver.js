@@ -105,7 +105,7 @@ function onPort(address, port) {
 function shares(r) {
   const home = r.home_url;
   return group("Links", "", [el(`<div class="links">
-      ${home ? out(home, "Setup page <small>adsb.im, on your home network</small>") : `<span class="link-off">Setup page <small>set its address at home, above</small></span>`}
+      ${home ? out(home, "adsb.im: setup and data sharing <small>on your home network; the services it feeds are under Setup</small>") : `<span class="link-off">adsb.im's setup page <small>set its address at home, above, or join its station</small></span>`}
       ${home ? out(onPort(home, 8080), "SkyAware / tar1090 <small>on your home network</small>") : ""}
       ${out("https://flightaware.com/adsb/stats/user/", "FlightAware statistics")}
       ${out("https://flightaware.com/adsb/piaware/claim", "Claim on FlightAware <small>if it feeds as a guest</small>")}

@@ -81,6 +81,22 @@ export default {
     page.append(head(TITLES.health, "Open problems, the last week, alerts, and a check of the whole machine.",
       `<span class="status ${open.some((f) => f.state === "fail") ? "fail" : open.length ? "warn" : "ok"}">${open.length ? plural(open.length, "open problem") : "Nothing open"}</span>`));
 
+    // everything in one place, to paste into a message or an AI and ask for help
+    const rep = el(`<section class="glass report"><div class="report-top"><div><h2>Copy a report</h2>
+      <p class="dim small">Every problem with what it means and what to do, recent incidents, the feeds, each station and the radio, the settings that do nothing, and the log's recent warnings, as plain text. Nothing secret goes in.</p></div></div>
+      <textarea readonly hidden aria-label="The report"></textarea></section>`);
+    const area = rep.querySelector("textarea");
+    rep.querySelector(".report-top").append(button(`${icon("copy")} Copy a report`, async () => {
+      area.value = (await call("report")).text;
+      area.hidden = false;
+      area.style.height = "18rem";
+      let copied = false;
+      try { await navigator.clipboard.writeText(area.value); copied = true; } catch { /* plain http: copied by hand below */ }
+      if (!copied) { area.focus(); area.select(); try { copied = document.execCommand("copy"); } catch { copied = false; } }
+      toast(copied ? "Copied: paste it into a message or an AI chat" : "Select the report below and copy it");
+    }));
+    page.append(rep);
+
     const week = inc.filter((i) => Date.now() / 1000 - (i.ended || Date.now() / 1000) < 7 * 86400);
     page.append(el(`<section class="glass week-hero"><h2>Last 7 days</h2>${timeline(inc, 7)}
       <p class="dim small">${week.length ? `${plural(week.length, "problem")}; ${plural(week.filter((i) => i.major).length, "major one")}. Each bar runs from when it started to when it ended; an open one reaches the right-hand edge.` : "Nothing went wrong this week."}</p></section>`));

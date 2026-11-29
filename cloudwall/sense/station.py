@@ -164,6 +164,18 @@ def _connections(text):
     return out
 
 
+def lan_address():
+    """This machine's address on the home network ("192.168.1.23"), or None. Nothing is sent: a UDP
+    socket "connected" to an outside address only says which of its addresses it would use."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.0.2.1", 9))
+            ip = s.getsockname()[0]
+        return ip if ip and not ip.startswith("127.") else None
+    except OSError:
+        return None
+
+
 def sharing(read=_read, ls=_ls, now=time.time, resolve=None):
     """Every service the decoder sends its data to, and each MLAT server: [{"name", "host", "kind" ("feed"
     or "mlat"), "connected" (True, False, or None where its connections can't be seen)}], from the
@@ -210,7 +222,7 @@ def sharing(read=_read, ls=_ls, now=time.time, resolve=None):
 def facts(run=_run, read=_read, get=_get, disk=shutil.disk_usage, exists=os.path.exists, now=time.time, ls=_ls,
           which=shutil.which):
     """Everything the receiver's machine says about itself, read-only, in plain values."""
-    f = {"format": FORMAT, "cloudwall": __version__, "host": socket.gethostname(), "checked": now()}
+    f = {"format": FORMAT, "cloudwall": __version__, "host": socket.gethostname(), "checked": now(), "lan": lan_address()}
     model = (read("/proc/device-tree/model") or "").replace("\0", "").strip()
     f["board"] = model or None
     osr = read("/etc/os-release") or ""

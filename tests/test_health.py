@@ -279,9 +279,13 @@ class WatchTest(unittest.TestCase):
     def test_a_settings_file_changed_under_it(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d, "config.toml")
-            p.write_text("[tracking]\nradius_nm = 15\n")
+            home = "[home]\nlat = 45.6\nlon = -122.6\n"                                    # as watch() sets it
+            p.write_text(home + "[tracking]\nradius_nm = 15\n")
             cfg = config.load(p)
             w = watch([], cfg=cfg, clock=self.clock)
+            self.assertNotIn("settings.changed", self.codes(w))
+            p.write_text(home + "[tracking]\nradius_nm = 15\n[radio]\nenabled = true\n")    # the radio: no restart needed
+            os.utime(p, (time.time() + 3, time.time() + 3))
             self.assertNotIn("settings.changed", self.codes(w))
             p.write_text("[tracking]\nradius_nm = 20\n")
             os.utime(p, (time.time() + 5, time.time() + 5))

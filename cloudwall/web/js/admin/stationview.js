@@ -45,7 +45,8 @@ export function machineRows(f) {
     const up = shared.filter((s) => s.connected === true).length, known = shared.filter((s) => s.connected != null).length;
     const more = shared.length ? `<details class="sharing"><summary>${icon("down", "chev")} Also shared with ${shared.length} other${shared.length === 1 ? "" : "s"}${known ? `: ${up} of ${known} connected` : ""}</summary>
       <ul>${shared.map((s) => `<li>${dot(s.connected === true ? "ok" : s.connected === false ? "warn" : "idle")} <b>${esc(s.name)}</b>${s.kind === "mlat" ? " <span class=\"dim\">MLAT</span>" : ""} <span class="dim small">${say(s.connected)}</span></li>`).join("")}</ul></details>` : "";
-    rows.push(line("Sharing", fd.map(([n, x]) => `<span class="line-val">${dot(x.connected ? "ok" : "warn")} ${{ flightaware: "FlightAware", flightradar24: "Flightradar24" }[n] || esc(n)}: ${say(x.connected)}</span>`).join("") + more));
+    const change = f.lan ? `<a class="out small" href="http://${esc(f.lan)}/" target="_blank" rel="noopener">Turn them on or off in adsb.im ${icon("open")}</a><span class="dim small">on your home network; under its Setup menu</span>` : "";
+    rows.push(line("Sharing", change + fd.map(([n, x]) => `<span class="line-val">${dot(x.connected ? "ok" : "warn")} ${{ flightaware: "FlightAware", flightradar24: "Flightradar24" }[n] || esc(n)}: ${say(x.connected)}</span>`).join("") + more));
   }
   if (f.units?.["adsb-tunnel"]) rows.push(line("Tunnel", `<span class="line-val">${dot(f.units["adsb-tunnel"] === "active" ? "ok" : "fail")} adsb-tunnel ${esc(f.units["adsb-tunnel"])}</span>`));
   const progs = Object.entries(f.radio || {}).filter(([, v]) => v);

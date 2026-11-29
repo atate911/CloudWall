@@ -861,3 +861,9 @@ body.explain .row-key { display: block; }
 .sharing[open] > summary .chev { transform: rotate(180deg); }
 .sharing ul { list-style: none; padding: .4rem 0 0 1.3rem; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: .25rem .9rem; }
 .sharing li { display: flex; align-items: center; gap: .45rem; font-size: .85rem; }
+
+/* the report, copied to ask for help */
+.report-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.report-top > div { flex: 1 1 20rem; }
+.report textarea { width: 100%; margin-top: .8rem; padding: .7rem .8rem; border: 1px solid var(--hair); border-radius: var(--r2);
+  background: var(--sheet-hi); color: var(--ink); font: .78rem/1.45 ui-monospace, Menlo, monospace; resize: vertical; }

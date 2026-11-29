@@ -24,7 +24,7 @@ from ..serve import auth
 log = logging.getLogger("cloudwall.admin")
 
 # Sections only the control board uses: read from the file as saved, so they need no restart.
-LIVE = {"receiver", "radio"}
+LIVE = config.LIVE
 JOIN_TRIES = 5              # wrong join codes from one address in JOIN_WINDOW_S before it waits
 JOIN_WINDOW_S = 300
 REPORT_BODY = 256 * 1024    # a station's report: its facts, a few kB
@@ -137,6 +137,9 @@ class Admin:
             return self.run_doctor(fresh=q.get("fresh") == ["1"])
         if get and name == "log":
             return {"lines": logs.RECENT.since(int((q.get("after") or ["0"])[0] or 0), (q.get("level") or [None])[0])}
+        if get and name == "report":
+            from . import report
+            return {"text": report.text(self)}
         if get and name == "catalogue":
             return {"troubles": {code: {"title": t.title, "means": t.means, "causes": list(t.causes), "steps": list(t.steps),
                                         "major": t.major, "subtle": t.subtle, "repair": t.repair, "auto": t.auto,
@@ -644,11 +647,20 @@ class Admin:
         url, cov, _ = station.urls(cfg or self.saved())
         return url, cov
 
+    def station_home(self):
+        """The ADS-B receiver's address on the home network, as its station says (its own `lan` fact): the
+        address its adsb.im pages answer at from home, when [receiver] home_url isn't set. Or None."""
+        for st in (self.stations.all() if self.stations else []):
+            f = st.get("facts") or {}
+            if f.get("lan") and ("adsb" in (st["desired"].get("jobs") or {}).values() or f.get("decoder") or f.get("image")):
+                return f"http://{f['lan']}"
+        return None
+
     def receiver(self):
         """How the receiver is doing, from its own receiver.json, stats.json and outline.json."""
         from ..core.http import get_json
         url, cov = self.receiver_urls()
-        out = {"url": url, "coverage_url": cov, "home_url": (self.saved().get("receiver") or {}).get("home_url") or None,
+        out = {"url": url, "coverage_url": cov, "home_url": (self.saved().get("receiver") or {}).get("home_url") or self.station_home(),
                "reachable": False, "coverage": False}
         if not url:
             return out
