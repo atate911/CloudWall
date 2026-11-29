@@ -12,6 +12,7 @@ from pathlib import Path
 
 from ..gather import contrails, demo, feeds, tfr, weather
 from ..reference import about, aircraft, airports, placing, seats
+from ..core import config
 from ..core.activity import Activity
 from ..gather.enrich import Enricher
 from ..gather.shared import Shared
@@ -222,6 +223,7 @@ class Places:
     def __init__(self, cfg, make, saved_path=None, elsewhere=None):
         self.cfg, self.make, self.saved_path = cfg, make, Path(saved_path) if saved_path else None
         self.elsewhere = elsewhere or (lambda pid, home: False)
+        self.saved = config.Saved(cfg)      # the wall panel's settings are used as saved
         self.lock = threading.Lock()
         self.places = {}            # id -> Place, in order
         self.added = {}             # id -> the entry it was set up from, as saved
@@ -244,7 +246,7 @@ class Places:
         return self.places.get(pid)
 
     def kiosk(self):
-        return self.places[placing.kiosk_place(self.cfg, [p.cfg for p in self])]
+        return self.places[placing.kiosk_place({"kiosk": self.saved.section("kiosk")}, [p.cfg for p in self])]
 
     def summaries(self):
         return [p.summary() for p in self]

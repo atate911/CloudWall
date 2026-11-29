@@ -333,6 +333,14 @@ class BoardPagesTest(Served):
         self.assertEqual(pages, [p.id for p in schema.PAGES])
         self.assertEqual(found(self.call("/api/admin/settings")[1], "tracking", "poll_seconds")["page"], "positions")
 
+    def test_the_wall_panels_settings_take_effect_as_saved(self):
+        self.serve()
+        code, got = self.call("/api/admin/settings", {"section": "kiosk", "key": "view", "value": "radar"})
+        self.assertNotIn("restart", got)
+        view = found(self.call("/api/admin/settings")[1], "kiosk", "view")
+        self.assertEqual((view["live"], view["waiting"], view["running"]), (True, False, "radar"))
+        self.assertEqual(self.call("/api/state")[1]["kiosk"]["view"], "radar")       # the panel's next poll has it
+
     def test_what_the_command_line_gave_isnt_a_change_waiting(self):
         srv = self.serve()
         srv.admin.cfg["_cli"] = ["server.port"]                       # as --port leaves it (app/main.py)

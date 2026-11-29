@@ -73,11 +73,39 @@ DEFAULTS = {
 
 # sections (and single settings, "section.key") read from the file as saved whenever they're used:
 # a change to them needs no restart
-LIVE = {"receiver", "radio", "health", "storage.backup_days"}
+LIVE = {"receiver", "radio", "health", "kiosk", "storage.backup_days"}
 
 
 def is_live(section, key=None):
     return section in LIVE or (key is not None and f"{section}.{key}" in LIVE)
+
+
+class Saved:
+    """The settings as the file has them now, for what is used as saved: read again when the file changes
+    (its time, size or the file itself). A file that can't be read leaves the last one that could."""
+
+    def __init__(self, running):
+        self.running, self.stamp, self.read = running, None, None
+
+    def cfg(self):
+        path = self.running.get("_path")
+        if not path:
+            return self.running
+        try:
+            st = os.stat(path)
+        except OSError:
+            return self.read or self.running
+        stamp = (st.st_mtime_ns, st.st_size, st.st_ino)
+        if stamp != self.stamp:
+            self.stamp = stamp
+            try:
+                self.read = load(path)
+            except Exception:
+                self.read = self.read or self.running
+        return self.read
+
+    def section(self, name):
+        return self.cfg().get(name) or {}
 
 
 def without_live(cfg, section):

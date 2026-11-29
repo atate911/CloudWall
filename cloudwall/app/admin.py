@@ -44,6 +44,7 @@ class Admin:
         self.join_tries = {}          # address -> [times of wrong join codes]
         self.provider, self.demo = provider, demo
         self.owner = auth.Owner(cfg, store)
+        self.reader = config.Saved(cfg)
         self.started = time.time()
         self.doctor_cache = (0, None)
         self.lock = threading.Lock()
@@ -634,18 +635,8 @@ class Admin:
 
     # -- your receiver ---------------------------------------------------------------------------
     def saved(self):
-        """The settings as saved (not as running), for the LIVE sections; re-read at most every 3 s."""
-        at, cfg = getattr(self, "_saved", (0, None))
-        path = self.cfg.get("_path")
-        if not path:
-            return self.cfg
-        if time.time() - at > 3 or cfg is None:
-            try:
-                cfg = config.load(path)
-            except Exception:
-                cfg = self.cfg
-            self._saved = (time.time(), cfg)
-        return cfg
+        """The settings as saved (not as running), for what is used as saved (config.LIVE)."""
+        return self.reader.cfg()
 
     def receiver_urls(self, cfg=None):
         """(the receiver's web server, Coverage3D's), as reached from this machine, or None each."""
@@ -892,11 +883,9 @@ class Admin:
                         "restart": True}
             config.write_setting(path, home, key, stray["value"])
             config.remove_setting(path, section, key)
-            self._saved = (0, None)
             return {"ok": True, "said": f"{key} moved from [{section}] to [{home}]. Restart CloudWall for it to take effect.", "restart": True}
         if action == "remove":
             config.remove_setting(path, section, key)
-            self._saved = (0, None)
             return {"ok": True, "said": f"[{section}] {key} taken out of the settings file (it did nothing)"}
         raise ValueError("action must be move or remove")
 
@@ -917,7 +906,6 @@ class Admin:
         value = body.get("value")
         if value is None:                  # back to not set at all
             config.remove_setting(path, section, key)
-            self._saved = (0, None)
             return {"ok": True, "said": f"{st.label} is no longer set"} if config.is_live(section, key) else \
                 {"ok": True, "said": f"{st.label} is no longer set. Restart CloudWall for it to take effect.", "restart": True}
         kind = config.kind_of(section, key)
@@ -933,7 +921,6 @@ class Admin:
         if key == "key" and section == "server" and value and keys.problem(value):
             raise ValueError(f"the key {keys.problem(value)}")
         config.write_setting(path, section, key, value)
-        self._saved = (0, None)
         if config.is_live(section, key):
             return {"ok": True, "said": f"{st.label} saved"}
         return {"ok": True, "said": f"{st.label} saved. Restart CloudWall for it to take effect."
