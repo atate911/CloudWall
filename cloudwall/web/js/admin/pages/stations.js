@@ -2,7 +2,7 @@
 // with both), each joined to this wall and reporting every minute. For each, how its machine is,
 // what each of its sticks is for (a choice the station takes at its next report), its name; and
 // how to bring another one on.
-import { el, esc, S, call, toast, ago, when, plural, TITLES } from "../core.js";
+import { el, esc, call, toast, ago, when, plural, TITLES } from "../core.js";
 import { icon } from "../icons.js";
 import { head, pageTroubles, trouble } from "../parts.js";
 import { group, line, advanced } from "../controls.js";

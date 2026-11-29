@@ -217,11 +217,6 @@ new code in place beside the old and restarts into it, but only once it has chec
 start with the new code; if they wouldn't, it says what to change and leaves the running CloudWall
 alone. `sudo cloudwall rollback` goes back to the release before.
 
-**Coming from `make service`** (the old per-user setup): the same `sudo python3 -m cloudwall upgrade`
-moves your settings and logbooks over and turns the old service off; [MIGRATION.md](MIGRATION.md)
-walks through it, server and receiver. Your old files stay where they were until you delete them.
-Until you move, `git pull` and `make restart` keep working the old way.
-
 **The control board:** set the owner's password (`sudo cloudwall owner`), then open
 `http://<this machine>:5050/admin`. Every part of CloudWall at a glance, every setting with what it
 does, and every problem it finds with what to do, fixable from the page.
@@ -230,7 +225,7 @@ does, and every problem it finds with what to do, fixable from the page.
 
 | Command | What it does |
 |---|---|
-| `sudo cloudwall upgrade` | From whatever runs here now to this code, in place: backs up, updates, moves an old setup over, checks (`rollback` goes back) |
+| `sudo cloudwall upgrade` | From whatever runs here now to this code, in place: backs up, updates, checks (`rollback` goes back) |
 | `sudo cloudwall owner` | Sets the owner's password for the control board (`/admin`) |
 | `sudo cloudwall install` | Sets the machine up, or brings it up to date (`--role panel` for a wall panel, `--public NAME` for the internet through Caddy; `--dry-run` says what it would change) |
 | `cloudwall doctor` | Checks every part (settings, storage, the service, the feeds, the receiver, the tunnel, Caddy, backups) and, for anything wrong, says what it means, why it usually happens and what to do |
@@ -274,6 +269,38 @@ and end are kept in the incident log.
 
 Every problem CloudWall knows is written up once (`cloudwall/core/troubles.py`): what it means, its
 usual causes, and the steps. That is what `doctor`, the screens and the log say.
+
+## Your receivers: stations
+
+CloudWall's **station** puts each machine with antennas on the control board: the Pi with the ADS-B
+stick, a Pi with VHF sticks for the radio, or one with both. Joined to the server, it reports every
+minute how it is (power supply, temperature, clock, SD card, sticks, decoder, feeders, tunnel); its
+problems show on the board and reach your alerts like any other; and what each of its sticks is for
+(ADS-B, the VHF radio, or spare) is set on the board's **Stations** page. It reports over HTTPS to
+the server's address, the way a browser would: nothing new is opened at home or on the server, and
+any number of stations work the same way.
+
+On the Pi, with CloudWall cloned into `~/CloudWall`:
+
+```bash
+sudo python3 -m cloudwall install --role station
+cloudwall station --check
+```
+
+The second says how the Pi stands. Then on the board's **Stations** page press **Make a join code**,
+and on the Pi join with it (the page shows the command with the server's address and code filled in):
+
+```bash
+sudo cloudwall station join https://<the server> <code>
+```
+
+It shows on the Stations page within a minute. Updating a Pi is `git pull` and
+`sudo python3 -m cloudwall upgrade`, as on the server; on a Pi it updates the station and nothing else.
+
+The VHF radio isn't active yet: its channels and how its sticks listen are set on the board's
+**Radio** page, and a station with a stick given to the radio writes RTLSDR-Airband's config for it
+(`/var/lib/cloudwall/station/rtl_airband.conf`), ready for when it is. `cloudwall/radio/README.md`
+says what the radio is planned to do.
 
 ## Locations
 
