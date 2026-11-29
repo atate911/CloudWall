@@ -18,13 +18,15 @@ every screen (desktop, phone, wall panel) is the same page with a different layo
 
                             a Place for each place watched
  adsb.fi / adsb.lol ─5 s──▶ poll thread ──▶ Tracker.update() ──┐
- open-meteo (GFS) ───1 h──▶ extras thread ─▶ contrails         │ state()
+ open-meteo (GFS) ───1 h──▶ extras thread ─▶ contrails, aloft  │ state()
                             weather thread, extras thread      ▼
                               │ ask                         HTTP server ◀──2 s── /api/state
                               ▼                             (a thread a          /api/weather
                             Shared: fetched once for          request)           /api/logbook
                             every place                          │               /api/heat
- aviationweather.gov ─────▶   an airport's weather               ├── /tiles/…  ◀── radar map
+ aviationweather.gov ─────▶   an airport's weather, the          ├── /tiles/…  ◀── radar map
+                              advisories, pilot reports, the     │
+                              airports around                    │
  tfr.faa.gov ─────────────▶   the country's restrictions         ├── /logos/…  ◀── flight card
  adsb.fi /mil ────────────▶   military heard, no position        └── web/ (the page itself)
  adsbdb.com, planespotters ◀─ Enricher: routes, airframes,
@@ -77,8 +79,8 @@ are still to come; its README has the plan.
 | `operate/backup.py`, `operate/cli.py` | Backups (settings and logbooks, SQLite's own backup) and restores; and the `cloudwall <command>` line. |
 | `app/main.py` | Start-up: reads the config (falling back on the copy that last started, `config.toml.good`, if it can't be used), builds the stores, the charts and logos, the paid provider, the `Shared` services, a `Place` for each place, and the HTTP server. |
 | `serve/server.py` | `ThreadingHTTPServer`: the JSON API, the tile and logo proxies, and the static page. All it asks of a place is `state()`, `weather_report()`, `heatmap()` and `logbook()`; it adds what is the same for every place (the map, the chart layers, logos). |
-| `app/place.py` | `Place`: one watched place. Its three threads (positions, weather, extras), restarted if one trips on an error nobody foresaw; what they fetch (weather, restrictions, military heard, contrail forecast); and the four things a screen asks for. `Places`: the set of them, including those added from a screen (`places.json`). `AnyActivity`: "is any screen open at all". |
-| `gather/shared.py` | `Shared`: what is the same wherever it is asked from, fetched once for every place: the `Enricher`, an airport's weather, the FAA's list of restrictions, the military feed. `once(key, max_age, fetch)` is the whole mechanism. |
+| `app/place.py` | `Place`: one watched place. Its three threads (positions, weather, extras), restarted if one trips on an error nobody foresaw; what they fetch (weather, restrictions, military heard, contrail forecast, the hazards and airports around, winds aloft); and the four things a screen asks for. `Places`: the set of them, including those added from a screen (`places.json`). `AnyActivity`: "is any screen open at all". |
+| `gather/shared.py` | `Shared`: what is the same wherever it is asked from, fetched once for every place: the `Enricher`, an airport's weather, the FAA's list of restrictions, the military feed, the country's advisories, pilot reports and the reports around an airport. `once(key, max_age, fetch)` is the whole mechanism. |
 | `picture/tracker.py` | The feed's positions into the board: distance, bearing, elevation angle and closest approach from here, the aircraft overhead, the flights screens follow (and carrying one over a gap in the feed), runway flow, radar range, emergencies. `update()` takes an answer from the feed; `snapshot()` is the board as it stands. |
 | `picture/details.py` | What is known of an aircraft beyond its position: airframe, photo, airline, seats, its route checked against where it actually is, the paid route when there is one, and whether it is arriving at or leaving the airport. |
 | `memory/logbook.py` | Which flyovers are logged: one entry a pass, its badges, back-filling what is learned later. (The rows and the Logbook tab's totals are `memory/store.py`'s.) |
@@ -89,6 +91,9 @@ are still to come; its README has the plan.
 | `gather/live.py`, `gather/flightradar24.py`, `gather/flightaware.py` | The optional paid route providers. `LiveProvider` holds the key, the credit budget (monthly allowance spread over the days left) and the back-off; the two subclasses know each API. |
 | `gather/feeds.py`, `gather/demo.py` | Position feeds: `Feeds` (readsb-style JSON with failover), `Merged` (your receiver and the public feeds together), `normalise()` into CloudWall's aircraft shape, and the military "heard, no position" feed; `Demo`, the simulated traffic. |
 | `gather/weather.py`, `gather/tfr.py`, `gather/contrails.py` | Fetch and decode METAR/TAF, FAA flight restrictions, and the contrail forecast into plain values and words. |
+| `gather/weather_words.py` | The Weather tab's words, worked out once on the server: each report and forecast period in a sentence, the headline (now, the first change ahead, a turn of the runways, gusts), the notes along the 48 hours (categories changing, cloud lowering, rain beginning and ending, the wind turning), and the head- and crosswind on each runway. |
+| `gather/hazards.py` | SIGMETs, G-AIRMETs, center weather advisories and pilot reports from the Aviation Weather Center: which are over the airport or within `[extras] hazards_radius_nm`, in plain words (the G-AIRMET's snapshot nearest now; lightning, turbulence, icing and cloud tops out of a pilot report), and what was checked and found clear. |
+| `gather/area.py`, `gather/aloft.py` | The airports around (`[extras] airports_radius_nm`): each one's report and forecast, nearest first. The winds and temperatures aloft over the house, and the freezing level through the next hours, from the GFS model. |
 | `reference/airlines.py`, `reference/aircraft.py` | The two reference tables everything asks: airlines (`data/airlines.csv`: code, name, freight-only, colours) and aircraft types (`data/types.csv`: shape, length, rarity, radar icon; `data/cwt.csv`: wake category). `aircraft.icon()` also decides which kind of traffic an aircraft is drawn as on the radar. |
 | `serve/access.py`, `core/keys.py`, `operate/privatelink.py` | The private link: with `[server] key` set, the server answers only under `/k/<key>/` and goes on as if the prefix weren't there (the page's addresses are all relative, so each carries the key; no cookie). `keys` makes keys that are easy to type and hard to guess and refuses a weak one in the config; `privatelink` sets one up from the command line. |
 | `reference/about.py` | What's worth knowing about a type, for the panel a tap on one opens: a write-up, facts chosen for it and the years it was delivered, written by hand one file per family in `data/types/` (its README sets out the format and how they're written). Read once, at the start; a file with a problem is left out with a warning, and the tests list every problem. `tools/type_notes.py` says which types still want one, the most seen first. |
@@ -107,7 +112,7 @@ however many places there are:
 |---|---|
 | The position feed's answer, the tracker and its board | Lookups of routes, airframes and photos, and their cache |
 | The logbook, the heatmap, trails and paths | The paid route provider and its budget |
-| The contrail forecast (it is for a point) | An airport's weather (two places may share an airport) |
+| The contrail forecast and winds aloft (each is for a point) | An airport's weather and the airports around it (two places may share an airport); the advisories and pilot reports |
 | Which flights its screens follow, and how far their radars look | The FAA's list of restrictions and the military feed (each place takes its share) |
 | Whether a screen is looking (`Activity`) | Map tiles, chart layers, logos, the reference tables |
 
@@ -186,7 +191,7 @@ In short:
 | Request | Returns |
 |---|---|
 | `GET /api/state?place=&range=&square=1&pin=` (`kiosk=1` instead of `place` for the wall panel) | Everything a screen shows for one place. `range`/`square` say how far its radar looks; `pin` is the flight it follows. |
-| `GET /api/weather` | Decoded METAR, 24 h of history, TAF, contrail levels, restrictions. |
+| `GET /api/weather` | Decoded METAR, 24 h of history, TAF, each in words; the headline and the day's notes; the wind on each runway; hazards, restrictions, the airports around, winds aloft and contrail levels. |
 | `GET /api/logbook`, `GET /api/heat` | Logbook totals, records and recent flyovers; today's heatmap grid. |
 | `GET /api/locate?q=` | Where a ZIP code or coordinates are, and the airline airports nearby. |
 | `POST /api/places`, `DELETE /api/places?id=` | Add a place from a screen; remove one added that way. |
@@ -238,7 +243,9 @@ sentence case; the rule is stated at the top of `css/base.css`. The modules are 
 | `logbook.js` | The Logbook tab. |
 | `about.js` | About a type: the panel opened from the button on the card's drawing and from each type in the Logbook's collection, laid out from `/api/type`, with what is worked out from it in words (where this airframe's build year falls in the type's deliveries, how often the type and the airframe have come over). |
 | `places.js` | The place in the header and the desktop's menu of places. |
-| `weather.js` | The Weather tab and the weather slide. |
+| `weather.js` | The Weather tab (two views, each fitting a desktop's screen: the weather now, and Around and aloft) and the weather slide. |
+| `wxtime.js` | The Weather tab's charts on one clock: the last 24 hours and the forecast row by row, with a cursor that reads either out, and the sky over the airport through them (cloud, icing advised, the freezing level, pilot reports). |
+| `wxaround.js` | Around and aloft's map of the airports and advisories, its table of the airports with their next 24 hours, and the column of winds and temperatures aloft. |
 | `timeline.js` | The next few minutes: who comes over the house, who lands, a medical helicopter reaching its hospital, as Simple's line of the next three and Detailed's ten-minute axis (`tickTimeline` moves it every second and keeps its labels apart). |
 | `scope.js` | The radar (chart and ATC styles), the Map view (the flights on a satellite or street map, in words) and the Sky view (a dome of the sky above home): a static layer rebuilt on each update and one persistent SVG group per aircraft, moved every frame. Labels are placed on each update (`placeLabels`); every frame, the map's fixed names fade where traffic covers them (`giveWay`). |
 | `compass.js` | The phone's compass for the Sky view: the heading from iOS's or Android's orientation events, smoothed, flat or held up. |

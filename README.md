@@ -172,13 +172,20 @@ in the address, and `[kiosk] density` sets the wall panel's.
   for a few seconds, as it does with low aircraft, CloudWall carries it on along its track for
   up to half a minute rather than letting go. The chime still sounds for a new aircraft overhead
   while you're following another.
-- **Weather** – aviation weather for the airport from aviationweather.gov: flight category,
-  a plain-English summary, temperature and dew point, humidity, altimeter, density
-  altitude and sunset; a windsock seen from above at the middle of a compass of the
-  runways (fully out at 15 kt, swinging in gusts) with headwind and crosswind for the
-  best runway; cloud layers drawn by coverage with the ceiling marked; the last 24 hours
-  of reports as charts (touch one to read that report); and the TAF forecast as a
-  timeline. A compact version joins the quiet-sky rotation.
+- **Weather** – a local aviation weather report from aviationweather.gov, in two views that
+  each fit a desktop's screen. *Weather*: a headline in words (the flight category now, the
+  first change the forecast brings, whether the airport is likely to turn round, gusts),
+  temperature and dew point, humidity, altimeter and density altitude; a windsock seen from
+  above at the middle of a compass of the runways (fully out at 15 kt, swinging in gusts) with
+  the head- and crosswind on each; the ceiling and visibility on one ladder of the flight
+  categories; the last 24 hours and the forecast on one clock (category, temperature and dew
+  point, wind and gusts, ceiling, visibility, altimeter), with what changed and when written
+  along it (move across it to read any hour); the hazards near the airport (advisories, pilot
+  reports, restrictions); the forecast in words; sun, moon and contrails. *Around and aloft*:
+  the airports within 100 nm on a map and in a table with each one's next 24 hours, the
+  advisories' areas and pilot reports, the sky over the airport through the 48 hours (cloud,
+  icing, the freezing level), and the winds and temperatures aloft from the GFS model. A
+  compact version joins the quiet-sky rotation.
 - **Logbook** – every flyover is logged: a drawn type collection (each type with its count
   and first sighting; a new one is marked on the flight card; tap one for its page), airlines, daily and all-time
   records (highest, lowest, fastest, closest, furthest origin), flyovers by hour.
@@ -393,9 +400,14 @@ airline's layout; rows for a specific airline win over the typical ones.
   moon's phase, rise and set, and a contrail forecast by altitude from the GFS weather model's
   upper-air temperature and humidity, and a flight card
   says when the aircraft is likely leaving a contrail.
+- **Hazards, the airports around, winds aloft.** The Weather tab lists the SIGMETs, G-AIRMETs,
+  center weather advisories and pilot reports within `hazards_radius_nm` (50 nm), saying which are
+  over the airport; shows the airports within `airports_radius_nm` (100 nm) with their reports and
+  forecasts; and the wind and temperature at each level aloft over the house, with the freezing
+  level, from the GFS model.
 
-These use free services (adsb.fi, tfr.faa.gov, api.open-meteo.com) and pause when no screen is open.
-Turn any of them off in `[extras]`.
+These use free services (adsb.fi, tfr.faa.gov, aviationweather.gov, api.open-meteo.com) and pause
+when no screen is open. Turn any of them off in `[extras]`.
 
 ## A wall panel
 
