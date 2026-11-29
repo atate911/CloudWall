@@ -64,7 +64,7 @@ function coverageSetup() {
       <li><b>On the receiver</b>, install it:<div data-copy="sudo apt install -y python3-venv && cd ~/CloudWall/coverage3d && sudo ./install.sh"></div></li>
       <li><b>On the receiver</b>, let the tunnel carry it (the key line it prints goes to the next step):<div data-copy="sudo bash ~/CloudWall/deploy/feed-tunnel/pi-tunnel.sh keygen"></div></li>
       <li><b>On this server</b>, allow the second port, with the key line from the receiver:<div data-copy='sudo bash deploy/feed-tunnel/vps-tunnel.sh setup "ssh-ed25519 …" --coverage'></div></li>
-      <li><b>On the receiver</b>, start the tunnel again with Coverage3D:<div data-copy="sudo bash ~/CloudWall/deploy/feed-tunnel/pi-tunnel.sh install YOUR-SERVER --coverage"></div></li>
+      <li><b>On the receiver</b>, start the tunnel again with Coverage3D (the one running is paused for its test):<div data-copy="sudo bash ~/CloudWall/deploy/feed-tunnel/pi-tunnel.sh install YOUR-SERVER --coverage"></div></li>
     </ol>
     <p class="dim">Then this tab shows it. It answers here at <code>${esc(S.receiver?.coverage_url || "the port after the receiver's")}</code>.</p>
   </div>`);

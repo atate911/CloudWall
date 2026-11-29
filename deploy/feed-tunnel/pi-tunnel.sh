@@ -166,14 +166,28 @@ cmd_install() {
 
   say "3. Test connection (8 seconds)"
   mapfile -t args < <(ssh_args "$host" "$port" "$ruser" "$rport" "$lport" "$cport" "$sport")
+  # a tunnel already running holds the VPS's port, so the test would be refused: paused for it
+  local was_up=0
+  if [ -z "${NO_SYSTEMD:-}" ] && systemctl is-active --quiet "$SVC" 2>/dev/null; then
+    was_up=1
+    say "  The tunnel is running already: stopping it for the test (it starts again below)."
+    systemctl stop "$SVC"
+    sleep 3                         # the VPS lets go of the port once the session closes
+  fi
   local err; err=$(mktemp); local rc=0
   timeout 8 runuser -u "$LUSER" -- ssh "${args[@]}" 2>"$err" || rc=$?
+  if [ "$rc" -ne 124 ] && [ "$was_up" -eq 1 ] && grep -q "remote port forwarding failed" "$err"; then
+    say "  The VPS hasn't let go of the port yet: trying once more in 20 seconds."
+    sleep 20; rc=0
+    timeout 8 runuser -u "$LUSER" -- ssh "${args[@]}" 2>"$err" || rc=$?
+  fi
   if [ "$rc" -eq 124 ]; then
     ok "connected, and the VPS accepted the port forward"
   else
     sed 's/^/    /' "$err"
-    explain_failure "$(cat "$err")" "$host" "$port"
+    explain_failure "$(cat "$err")" "$host" "$port" "$cport" "$sport"
     rm -f "$err"
+    if [ "$was_up" -eq 1 ]; then systemctl start "$SVC"; say "  The tunnel as it was is running again."; fi
     die "the test connection failed (see above; README.md has a troubleshooting table)"
   fi
   rm -f "$err"
@@ -225,7 +239,7 @@ EOF
 }
 
 # What a failed test connection's error means, and what to do about it.
-explain_failure() {   # error-text host port
+explain_failure() {   # error-text host port [coverage port] [station port]
   local e="$1"
   case "$e" in
     *"Permission denied"*)
@@ -233,8 +247,12 @@ explain_failure() {   # error-text host port
       say  "         sudo bash deploy/feed-tunnel/vps-tunnel.sh setup \"$(cat "$KEY.pub")\""
       warn "and read setup's warnings (AllowUsers, AllowTcpForwarding).";;
     *"remote port forwarding failed"*)
-      warn "The VPS refused the port. Either the --remote-port here differs from the one used with"
-      warn "'vps-tunnel.sh setup', or an earlier tunnel still holds it: wait 2 minutes and retry.";;
+      local which; which=$(grep -o 'listen port [0-9]*' <<<"$e" | head -1)
+      warn "The VPS refused a port (${which:-see above}). Most likely, in order:"
+      [ -n "${4:-}${5:-}" ] && warn " - the VPS wasn't told about the extra port: on the VPS, run 'vps-tunnel.sh setup' again with the same key and${4:+ --coverage}${5:+ --station}"
+      warn " - the --remote-port here differs from the one used with 'vps-tunnel.sh setup'"
+      warn " - an old tunnel session still holds it on the VPS: wait 2 minutes and retry, or on the VPS"
+      warn "   see who has it: sudo ss -tlnp | grep 180";;
     *"Host key verification failed"*|*"REMOTE HOST IDENTIFICATION HAS CHANGED"*)
       warn "The VPS's identity doesn't match what was saved. Confirm its fingerprint on the VPS"
       warn "(ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub) and rerun install with --fingerprint.";;
