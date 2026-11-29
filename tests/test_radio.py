@@ -386,8 +386,22 @@ class Finding(unittest.TestCase):
         self.assertNotIn("113.000", [f["mhz"] for f in aaa])                     # a VOR isn't airband voice
         self.assertIn("AAA Approach", [f["name"] for f in aaa])
         bbb = [f["mhz"] for f in got["airports"][1]["frequencies"]]
-        self.assertNotIn("124.350", bbb)                                         # shown once, at the nearer airport
+        self.assertIn("124.350", bbb)                                            # shared: shown under each field that lists it
+        self.assertEqual(next(f["name"] for f in got["airports"][1]["frequencies"] if f["mhz"] == "133.000"), "AAA Approach/Departure")
         self.assertIn("122.800", bbb)
+
+    def test_names_from_ourairports_descriptions(self):
+        name = lambda code, t, d: channels.name_for(code, channels.kind_of(t), d)   # noqa: E731
+        self.assertEqual(name("VUO", "APP", "PORTLAND APP"), "Portland Approach")
+        self.assertEqual(name("VUO", "RDO", "SEATTLE RDO"), "Seattle Radio")
+        self.assertEqual(name("VUO", "AAS", "VFR ADVSY SVC"), "VUO VFR Advisory Service")
+        self.assertEqual(name("VUO", "CLD", "CLNC DEL"), "VUO Clearance Delivery")
+        self.assertEqual(name("VUO", "AWOS", "ASOS"), "VUO ASOS")
+        self.assertEqual(name("PDX", "TWR", "TWR"), "PDX Tower")
+        self.assertEqual(name("PDX", "TWR", ""), "PDX Tower")
+        self.assertEqual(name("PDX", "OPS", "ANG BASE OPS"), "PDX ANG Base Ops")
+        self.assertEqual(name("BBB", "APP", "SEA APP"), "SEA Approach")
+        self.assertEqual((channels.kind_of("AAS"), channels.kind_of("RDO")), ("approach", "fss"))
 
     def test_kind_from_a_channels_name(self):
         self.assertEqual(channels.kind_of_name("PDX Tower"), "tower")

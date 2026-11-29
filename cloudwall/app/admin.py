@@ -461,20 +461,20 @@ class Admin:
         except Exception as e:
             raise ValueError(f"Couldn't get the list of frequencies from OurAirports: {e}") from None
         chosen = {c.freq for c in self.radio_channels()}
-        seen, out = set(), []
+        out = []
         for a in airports:
-            rows = []
+            rows, here = [], set()
             for f in a["frequencies"]:
                 try:
                     hz = ch.parse_mhz(f["mhz"])
                 except (ValueError, TypeError):
                     continue                     # not airband voice: a VOR, a military UHF channel
-                if hz in seen:
-                    continue                     # an approach listed under every field it serves: shown at the nearest
-                seen.add(hz)
+                if hz in here:
+                    continue
+                here.add(hz)
+                # an approach shared by several fields is shown under each: it is theirs, named for its facility
                 kind = ch.kind_of(f["type"])
-                said = ch.WORDS.get(kind) or (f["type"] or f["description"] or "Radio").title()
-                rows.append({"mhz": ch.format_mhz(hz), "name": f"{a['code']} {said}", "kind": kind,
+                rows.append({"mhz": ch.format_mhz(hz), "name": ch.name_for(a["code"], kind, f["description"]), "kind": kind,
                              "about": f["description"] or f["type"], "chosen": hz in chosen})
             if rows:
                 rows.sort(key=lambda r: (-ch.WEIGHTS.get(r["kind"], 1), r["mhz"]))
