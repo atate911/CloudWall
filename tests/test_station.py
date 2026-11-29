@@ -104,7 +104,7 @@ class FactsTest(unittest.TestCase):
 
     def test_a_failing_sd_card_and_a_clock_off_the_walls(self):
         pi = Pi()
-        pi.files["/proc/mounts"] = "rootfs / rootfs rw 0 0\n/dev/root / ext4 ro,noatime 0 0\n/dev/mmcblk0p1 /boot vfat rw 0 0\n"
+        pi.files["/proc/1/mounts"] = "rootfs / rootfs rw 0 0\n/dev/root / ext4 ro,noatime 0 0\n/dev/mmcblk0p1 /boot vfat rw 0 0\n"
         pi.dirs["/sys/fs/ext4"] = ["features", "mmcblk0p2"]
         pi.files["/sys/fs/ext4/mmcblk0p2/errors_count"] = "3\n"
         f = pi.facts()
@@ -114,7 +114,8 @@ class FactsTest(unittest.TestCase):
         self.assertIn("10 min behind", found["receiver.clock-off"].summary)
         self.assertNotIn("receiver.clock-off", {x.code for x in station.findings(f, now=NOW, skew=20)})
         well = Pi()
-        well.files["/proc/mounts"] = "/dev/root / ext4 rw,noatime 0 0\n"
+        well.files["/proc/mounts"] = "/dev/root / ext4 ro,noatime 0 0\n"     # its own sandbox's view: not judged
+        well.files["/proc/1/mounts"] = "/dev/root / ext4 rw,noatime 0 0\n"
         self.assertEqual((well.facts()["root_readonly"], well.facts()["fs_errors"]), (False, None))
 
     def test_whether_the_gain_is_automatic(self):
