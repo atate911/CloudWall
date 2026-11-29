@@ -340,6 +340,13 @@ CATALOGUE = {
          "the station can't reach the USB stick (its service lacks the plugdev group)"],
         ["The last lines it said are on the Radio page; `journalctl -u cloudwall-station -n 50` on the station has more.",
          "Upgrade the station (`sudo cloudwall upgrade`) so its service has the plugdev group, and check the stick is in."], alert=True),
+    "radio.stalled": _t(
+        "rtl_airband has hung",
+        "It is still running, so nothing looks wrong, but it has stopped working through what the stick hears: nothing is heard.",
+        ["the stick stopped delivering samples (a USB glitch, or a weak power supply)", "rtl_airband itself hung"],
+        ["Restart the station: `sudo systemctl restart cloudwall-station` (it starts rtl_airband again).",
+         "If it happens again, give the sticks a powered USB hub, and check the Pi's power on the Stations page."],
+        subtle=True, alert=True),
     "radio.not-sending": _t(
         "the station's calls aren't reaching the wall",
         "Calls are being heard but kept on the station: they appear here when it can send them again.",

@@ -47,6 +47,7 @@ REPORT_S = 20           # a joined station reports this often: soon after the sc
 SEND_S = 2              # and sends the radio's calls this soon after they're heard
 CONF = Path(os.environ.get("CLOUDWALL_STATION", "/etc/cloudwall/station.toml"))
 STATE = Path(os.environ.get("CLOUDWALL_DATA", "/var/lib/cloudwall")) / "station"
+RUN = Path(os.environ.get("RUNTIME_DIRECTORY", "/run/cloudwall-station"))    # systemd's RAM disk for the service
 
 
 # -- joining a wall -----------------------------------------------------------------------------------
@@ -137,9 +138,10 @@ def apply(desired, facts, state=None, radio=None):
             return applied
         gain = radio.get("gain")
         squelch = float(radio.get("squelch") or 0)
+        stats = str(RUN / "rtl_airband.stats") if RUN.is_dir() else None       # a RAM disk: written every few seconds
         text = airband.config(p, gain=float(gain) if gain else None, correction=int(radio.get("ppm") or 0),
                               spool=str(state / "radio" / "spool"), pidfile=str(state / "rtl_airband.pid"),
-                              squelch_snr=squelch if squelch > 0 else None)
+                              squelch_snr=squelch if squelch > 0 else None, stats=stats)
         path = state / "rtl_airband.conf"
         try:
             state.mkdir(parents=True, exist_ok=True)
@@ -147,7 +149,7 @@ def apply(desired, facts, state=None, radio=None):
                 path.write_text(text)
             applied["radio"] = {"state": "ready, and off", "config": str(path), "heard": len(p.heard), "scanned": len(p.scan)}
             if radio.get("enabled") and runner is not None:
-                runner.set(path, airband.ports(p), chans, voice_filter=radio.get("voice_filter", True) is not False)
+                runner.set(path, airband.ports(p), chans, voice_filter=radio.get("voice_filter", True) is not False, stats=stats)
                 applied["radio"].update(runner.state())
             elif runner is not None:
                 runner.set(None)

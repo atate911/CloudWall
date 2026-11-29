@@ -601,7 +601,8 @@ class Admin:
             r = (st.get("applied") or {}).get("radio")
             if r and "vhf" in (st["desired"].get("jobs") or {}).values():
                 on.append({"station": st["name"], "seen": st.get("seen"), **{k: r.get(k) for k in
-                           ("state", "running", "since", "calls", "last_call", "waiting", "log", "installed", "stops")}})
+                           ("state", "running", "since", "calls", "last_call", "waiting", "log", "installed", "stops",
+                            "levels", "levels_age")}})
         return {"kept": self.calls is not None, "now": now, "calls": calls, "stations": on,
                 "hour": [{"mhz": format_mhz(f), "freq": f, "calls": n, "seconds": round(sec), "last": last}
                          for f, (n, sec, last) in sorted(hour.items())]}

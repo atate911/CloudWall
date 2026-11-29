@@ -123,6 +123,8 @@ RestartSec=10
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths={VAR}
+# /run/cloudwall-station: rtl_airband's levels, written every few seconds, kept off the SD card
+RuntimeDirectory=cloudwall-station
 ProtectHome=yes
 PrivateTmp=yes
 ProtectKernelTunables=yes

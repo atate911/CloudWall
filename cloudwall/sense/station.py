@@ -426,6 +426,7 @@ def findings(f, now=None, jobs=None, radio=None, wall_code=None):
     return out
 
 
+STALLED_S = 180      # rtl_airband writes its levels every few seconds: this long without, it has hung
 BUSY = ("usb_claim_interface", "resource busy", "failed to open rtlsdr", "device or resource busy", "unable to open")
 
 
@@ -447,6 +448,8 @@ def radio_findings(r, host="the station"):
         last = (r.get("log") or ["it said nothing"])[-1]
         return [health.trouble("radio.failing", f"{host}: stopped {r['stops']} times; last said: {last}")]
     out = []
+    if r.get("running") and (r.get("levels_age") or 0) > STALLED_S:
+        out.append(health.trouble("radio.stalled", f"{host}: rtl_airband runs, but last said how its channels are {r['levels_age'] // 60} min ago"))
     if (r.get("waiting") or 0) >= 20:
         out.append(health.trouble("radio.not-sending", f"{host}: {r['waiting']} calls waiting to be sent"))
     if r.get("running"):

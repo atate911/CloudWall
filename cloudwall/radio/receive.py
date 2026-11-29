@@ -114,6 +114,7 @@ class Radio:
         self.voice_filter = True
         self.proc = None
         self.started = None
+        self.stats = None                # rtl_airband's stats file (set)
         self.stops = 0                   # times it stopped by itself since it was last set going
         self.next_try = 0
         self.lines = collections.deque(maxlen=20)
@@ -124,10 +125,12 @@ class Radio:
         self.thread = None
 
     # -- the settings ---------------------------------------------------------------------------------
-    def set(self, conf=None, ports=None, channels=(), voice_filter=True):
+    def set(self, conf=None, ports=None, channels=(), voice_filter=True, stats=None):
         """Run from `conf` (its path) with these UDP `ports` ({port: Channel}); None to stop. `channels`:
-        all of them, for naming the scan's calls. `voice_filter`: each call cut to the voice band."""
+        all of them, for naming the scan's calls. `voice_filter`: each call cut to the voice band.
+        `stats`: the file its config has it write each channel's levels to."""
         self.voice_filter = voice_filter
+        self.stats = Path(stats) if stats else None
         with self.lock:
             self.labels = {c.freq: c for c in channels}
             if conf is None:
@@ -285,7 +288,15 @@ class Radio:
                 said = "listening"
             else:
                 said = "rtl_airband keeps stopping" if self.stops else "starting"
-            return {"state": said, "installed": installed, "running": running,
-                    "since": self.started if running else None, "stops": self.stops,
-                    "calls": self.calls, "last_call": self.last_call,
-                    "waiting": len(self.outbox.pending()), "log": list(self.lines)[-8:]}
+            out = {"state": said, "installed": installed, "running": running,
+                   "since": self.started if running else None, "stops": self.stops,
+                   "calls": self.calls, "last_call": self.last_call,
+                   "waiting": len(self.outbox.pending()), "log": list(self.lines)[-8:]}
+        stats = self.stats
+        if running and stats is not None:
+            try:
+                out["levels_age"] = round(time.time() - stats.stat().st_mtime)
+                out["levels"] = airband.read_stats(stats.read_text())
+            except OSError:
+                pass                # not written yet, or no RAM disk for it on an older install
+        return out

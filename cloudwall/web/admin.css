@@ -836,6 +836,13 @@ body.explain .row-key { display: block; }
 .chan-busy b { font-weight: 400; color: var(--mine); font-variant-numeric: tabular-nums; }
 .chan-busy .bar { height: .45rem; border-radius: 99px; background: var(--hair-2); overflow: hidden; } .chan-busy .bar i { display: block; height: 100%; background: var(--mine); }
 .radio-said { margin: .4rem 0 0; padding: .5rem .7rem; border-radius: var(--r2); background: var(--sheet-hi); font-size: .78rem; white-space: pre-wrap; word-break: break-word; }
+.chan-levels { list-style: none; margin: .5rem 0 .3rem; padding: 0; display: flex; flex-direction: column; gap: .3rem; }
+.chan-levels li { display: grid; grid-template-columns: 5.2rem 1fr 15rem; gap: .8rem; align-items: center; }
+.chan-levels b { font-weight: 400; color: var(--mine); font-variant-numeric: tabular-nums; }
+.chan-levels .lv { position: relative; height: .45rem; border-radius: 99px; background: var(--hair-2); overflow: hidden; }
+.chan-levels .lv-noise { position: absolute; inset: 0 auto 0 0; background: var(--muted); opacity: .45; }
+.chan-levels .lv-sig { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--mine); }
+@media (max-width: 560px) { .chan-levels li { grid-template-columns: 4.6rem 1fr; } .chan-levels li > span.small { grid-column: 2; } }
 @media (max-width: 560px) { .call-list li { grid-template-columns: auto 4.6rem 1fr auto; } .call-list .call-t { display: none; } .call-list .call-st { grid-column: 2 / -1; } .chan-busy li { grid-template-columns: 4.6rem 1fr; } .chan-busy li > span.small { grid-column: 2; } }
 .near { display: flex; flex-direction: column; gap: .9rem; }
 .near-top { display: flex; gap: .7rem; align-items: center; flex-wrap: wrap; }
