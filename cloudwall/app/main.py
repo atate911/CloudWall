@@ -212,7 +212,11 @@ def main():
     # the radio's calls, as the stations send them (memory/calls.py)
     from ..memory.calls import Calls
     calls = Calls(":memory:" if db == ":memory:" else str(Path(db).with_name("calls.db")))
-    server.admin = Admin(cfg, places, watch, store0, incidents, fa, demo=args.demo, stations=stations, calls=calls)
+    # the frequencies of the airports nearby, for choosing the radio's channels (gather/frequencies.py)
+    from ..gather.frequencies import Frequencies
+    frequencies = Frequencies(tiles_dir.parent / "frequencies")
+    server.admin = Admin(cfg, places, watch, store0, incidents, fa, demo=args.demo, stations=stations, calls=calls,
+                         frequencies=frequencies)
     watch.start()
     sd_notify("READY=1")                   # systemd Type=notify
     try:

@@ -78,8 +78,24 @@ def format_mhz(hz):
     return f"{(block * 25 + step) / 1000:.3f}"
 
 
+# how a kind is said in a channel's name ("PDX Tower")
+WORDS = {"tower": "Tower", "ground": "Ground", "clearance": "Clearance", "atis": "ATIS", "approach": "Approach",
+         "departure": "Departure", "center": "Center", "ctaf": "CTAF", "unicom": "Unicom", "weather": "Weather",
+         "fss": "Radio", "guard": "Guard"}
+
+
 def kind_of(code):
     return KINDS.get((code or "").strip().upper(), "other")
+
+
+def kind_of_name(name):
+    """The kind a channel's name says it is ("PDX Tower", "Portland App"), or "other"."""
+    words = (name or "").lower().split()
+    by_word = {w.lower(): k for k, w in WORDS.items()}
+    for w in words:
+        if w in by_word:
+            return by_word[w]
+    return next((KINDS[w.upper()] for w in words if w.upper() in KINDS), "other")
 
 
 def from_ourairports(text, idents):

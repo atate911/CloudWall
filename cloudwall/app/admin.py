@@ -36,9 +36,9 @@ UNDER_SYSTEMD = bool(os.environ.get("INVOCATION_ID"))
 
 
 class Admin:
-    def __init__(self, cfg, places, watch=None, store=None, incidents=None, provider=None, demo=False, stations=None, calls=None):
+    def __init__(self, cfg, places, watch=None, store=None, incidents=None, provider=None, demo=False, stations=None, calls=None, frequencies=None):
         self.cfg, self.places, self.watch, self.incidents = cfg, places, watch, incidents
-        self.stations, self.calls = stations, calls
+        self.stations, self.calls, self.frequencies = stations, calls, frequencies
         self.pruned = 0
         self.join_tries = {}          # address -> [times of wrong join codes]
         self.provider, self.demo = provider, demo
@@ -183,6 +183,8 @@ class Admin:
             return self.radio_plan()
         if get and name == "radio/calls":
             return self.radio_calls(q)
+        if get and name == "radio/nearby":
+            return self.radio_nearby(q)
         m = re.fullmatch(r"radio/calls/(\d+)", name)
         if get and m:
             got = self.calls.audio(int(m.group(1))) if self.calls else None
@@ -298,8 +300,7 @@ class Admin:
             except ValueError:
                 continue
             words = name.strip() or f"{mhz} MHz"
-            kind = next((k for code, k in ch.KINDS.items() if code.lower() in words.lower().split()), "other")
-            out.append(ch.Channel(hz, words, kind))
+            out.append(ch.Channel(hz, words, ch.kind_of_name(words)))
         return ch.with_guard(out) if out else []
 
     def radio_desired(self):
@@ -307,6 +308,45 @@ class Admin:
         r = self.saved().get("radio") or {}
         return {"enabled": bool(r.get("enabled")), "mode": r.get("mode", "parked"), "gain": r.get("gain"),
                 "ppm": r.get("ppm", 0), "channels": [[c.freq, c.name, c.kind] for c in self.radio_channels()]}
+
+    def radio_nearby(self, q):
+        """The airband frequencies of the airports near home (gather/frequencies.py), each with the name
+        it would be given and whether it is among the radio's channels already."""
+        from ..radio import channels as ch
+        if self.frequencies is None:
+            raise ValueError("finding frequencies isn't available in this CloudWall")
+        try:
+            radius = min(100.0, max(5.0, float((q.get("nm") or [30])[0])))
+        except ValueError:
+            radius = 30.0
+        home = self.saved().get("home") or self.cfg["home"]
+        lat, lon = home.get("lat"), home.get("lon")
+        if lat is None or lon is None:
+            lat, lon = self.cfg["home"]["lat"], self.cfg["home"]["lon"]
+        try:
+            airports, when = self.frequencies.near(float(lat), float(lon), radius)
+        except Exception as e:
+            raise ValueError(f"Couldn't get the list of frequencies from OurAirports: {e}") from None
+        chosen = {c.freq for c in self.radio_channels()}
+        seen, out = set(), []
+        for a in airports:
+            rows = []
+            for f in a["frequencies"]:
+                try:
+                    hz = ch.parse_mhz(f["mhz"])
+                except (ValueError, TypeError):
+                    continue                     # not airband voice: a VOR, a military UHF channel
+                if hz in seen:
+                    continue                     # an approach listed under every field it serves: shown at the nearest
+                seen.add(hz)
+                kind = ch.kind_of(f["type"])
+                said = ch.WORDS.get(kind) or (f["type"] or f["description"] or "Radio").title()
+                rows.append({"mhz": ch.format_mhz(hz), "name": f"{a['code']} {said}", "kind": kind,
+                             "about": f["description"] or f["type"], "chosen": hz in chosen})
+            if rows:
+                rows.sort(key=lambda r: (-ch.WEIGHTS.get(r["kind"], 1), r["mhz"]))
+                out.append({"code": a["code"], "name": a["name"], "nm": a["nm"], "type": a["type"], "frequencies": rows})
+        return {"nm": radius, "home": {"lat": lat, "lon": lon}, "fetched": when, "airports": out}
 
     def radio_calls(self, q):
         """The latest calls (after id `after`), the last hour's activity on each channel, and how the

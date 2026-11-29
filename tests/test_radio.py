@@ -321,3 +321,76 @@ class KeptCalls(unittest.TestCase):
         self.assertEqual([x["id"] for x in calls.recent()], [c])
         with self.assertRaises(ValueError):
             calls.add("Radio Pi", 1, "", "", 0, 0, None, b"", "ogg")
+
+
+# Made-up airports in OurAirports' layout, near (45.0, -122.0): not real ones.
+AIRPORTS = """\
+"id","ident","type","name","latitude_deg","longitude_deg","elevation_ft","continent","iso_country","iso_region","municipality","scheduled_service","gps_code","iata_code","local_code"
+1,"KAAA","large_airport","Alpha International",45.05,-122.0,30,"NA","US","US-OR","Alpha","yes","KAAA","AAA","AAA"
+2,"KBBB","small_airport","Bravo Field",45.2,-122.1,200,"NA","US","US-OR","Bravo","no","KBBB","","BBB"
+3,"KZZZ","medium_airport","Zulu Regional",47.0,-122.0,100,"NA","US","US-WA","Zulu","yes","KZZZ","ZZZ","ZZZ"
+4,"KCCC","closed","Charlie (closed)",45.01,-122.01,10,"NA","US","US-OR","Charlie","no","","",""
+"""
+
+
+class Finding(unittest.TestCase):
+    def setUp(self):
+        import shutil
+        import tempfile
+        from pathlib import Path
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.asked = []
+
+    def fetch(self, url, timeout=12):
+        self.asked.append(url)
+        if self.offline:
+            raise OSError("no network")
+        return AIRPORTS if url.endswith("/airports.csv") else TABLE
+
+    offline = False
+
+    def test_near_home_kept_and_refreshed(self):
+        from cloudwall.gather.frequencies import Frequencies, KEEP_S
+        now = [1e9]
+        f = Frequencies(self.dir, fetch=self.fetch, clock=lambda: now[0])
+        got, _ = f.near(45.0, -122.0, 30)
+        self.assertEqual([a["ident"] for a in got], ["KAAA", "KBBB"])            # Zulu is too far; Charlie closed
+        self.assertEqual(got[0]["code"], "AAA")
+        self.assertIn({"mhz": "118.7", "type": "TWR", "description": "TWR"}, got[0]["frequencies"])
+        f.near(45.0, -122.0, 30)
+        self.assertEqual(len(self.asked), 2)                                     # kept: asked once each
+        f2 = Frequencies(self.dir, fetch=self.fetch, clock=lambda: now[0])
+        f2.near(45.0, -122.0, 30)
+        self.assertEqual(len(self.asked), 2)                                     # and on disk, across restarts
+        import os
+        for p in self.dir.iterdir():
+            os.utime(p, (now[0] - KEEP_S - 1, now[0] - KEEP_S - 1))
+        self.offline = True                                                      # too old, and none to be had
+        self.assertEqual(len(f2.near(45.0, -122.0, 30)[0]), 2)                  # the old copy stands in
+        with self.assertRaises(OSError):
+            Frequencies(self.dir / "empty", fetch=self.fetch).near(45.0, -122.0, 30)
+
+    def test_the_board_lists_them_to_tick(self):
+        from cloudwall.app.admin import Admin
+        from cloudwall.core import config
+        from cloudwall.gather.frequencies import Frequencies
+        cfg = config.load(None)
+        cfg["home"].update(lat=45.0, lon=-122.0)
+        cfg["radio"]["channels"] = ["118.700 AAA Tower"]
+        admin = Admin(cfg, [], frequencies=Frequencies(fetch=self.fetch))
+        got = admin.route("GET", "radio/nearby", {"nm": ["30"]}, {})
+        self.assertEqual([a["code"] for a in got["airports"]], ["AAA", "BBB"])
+        aaa = got["airports"][0]["frequencies"]
+        self.assertEqual(aaa[0], {"mhz": "118.700", "name": "AAA Tower", "kind": "tower", "about": "TWR", "chosen": True})
+        self.assertNotIn("113.000", [f["mhz"] for f in aaa])                     # a VOR isn't airband voice
+        self.assertIn("AAA Approach", [f["name"] for f in aaa])
+        bbb = [f["mhz"] for f in got["airports"][1]["frequencies"]]
+        self.assertNotIn("124.350", bbb)                                         # shown once, at the nearer airport
+        self.assertIn("122.800", bbb)
+
+    def test_kind_from_a_channels_name(self):
+        self.assertEqual(channels.kind_of_name("PDX Tower"), "tower")
+        self.assertEqual(channels.kind_of_name("Portland Approach"), "approach")
+        self.assertEqual(channels.kind_of_name("AAA APP"), "approach")
+        self.assertEqual(channels.kind_of_name("Something"), "other")

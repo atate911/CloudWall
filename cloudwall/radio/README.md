@@ -29,8 +29,10 @@ to list and play. The wall's own Radio tab, live audio and who's talking come ne
    factory as 00000001), or either program may open the other's. Stop the decoder, unplug the
    ADS-B stick, run `rtl_eeprom -s 00000118` on the radio's, replug both and start the decoder
    again; make sure the decoder is set to its own stick's serial (on adsb.im: Setup, SDR).
-4. On the board: Stations, give the radio's stick the job VHF radio; Radio, add the channels and
-   turn Listen on. Within a minute the station starts rtl_airband, and calls appear on the Radio
+4. On the board: Stations, give the radio's stick the job VHF radio; Radio, **Find channels near
+   home** lists every airport within 15, 30 or 60 nm with its frequencies (OurAirports' tables,
+   fetched by the server and kept a month): tick the ones to hear, or type others in. Then turn
+   Listen on. Within a minute the station starts rtl_airband, and calls appear on the Radio
    page a few seconds after each ends. Problems (not installed, the stick taken by another program,
    it keeps stopping) are said there with what to do.
 
