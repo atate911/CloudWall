@@ -53,7 +53,7 @@ const ICON_UNIT_PX = 2.5, ICON_BOOST_MAX = 1.5;
 let placeBoxes = [];        // where the place names sit, so aircraft labels can avoid them
 const MOVE_ON_S = 30;       // how long aircraft are moved on from their last reports
 // The chart style's fixed names give way to traffic: while an aircraft or its label is over one, it fades out.
-const YIELDING = ".ring-label, .apt-label, .field-label, .place, .tfr-label, .final-label, .helipad-label, .helipad:not(.dest)";
+const YIELDING = ".ring-label, .apt-label, .field-label, .place, .tfr-label, .final-label, .helipad-label, .helipad:not(.dest), .map-label";
 let yielders = [];
 
 // The selected aircraft's track fades with height: the bands' lower edges in feet.
@@ -488,8 +488,9 @@ function mapStatic(state) {
     const o = offset(home, h), hx = o.x * k, hy = -o.y * k;
     if (!inView(hx, hy)) continue;
     s += `<g class="map-hosp" transform="translate(${hx.toFixed(1)},${hy.toFixed(1)})"><rect x="-2.6" y="-2.6" width="5.2" height="5.2" rx="1.1"/><path d="${H_MARK}"/></g>` +
-      `<text class="map-label" x="${(hx + 4).toFixed(1)}" y="${(hy + 1.7).toFixed(1)}">${esc(h.name)}</text>`;
-    placeBoxes.push({ x0: hx - 3, x1: hx + 5 + h.name.length * 3, y0: hy - 4, y1: hy + 4 });
+      `<text class="map-label" x="${(hx + 4).toFixed(1)}" y="${(hy + 1.7).toFixed(1)}">${esc(h.short || h.name)}<title>${esc(h.name)}</title></text>`;
+    // its short name: a hospital near the airport is under the arrivals, and its full name ran across them
+    placeBoxes.push({ x0: hx - 3, x1: hx + 5 + (h.short || h.name).length * 3, y0: hy - 4, y1: hy + 4 });
   }
   // the note sits just above the buttons along the foot of the panel
   const note = `Live flights within ${opt.range} nm of home`, foot = UI.reduce((y, b) => (b.y1 >= MY - 0.5 ? Math.min(y, b.y0) : y), MY);
@@ -926,7 +927,7 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
     staticKey = key;
     svg.querySelector("#s-static").innerHTML = opt.map ? mapStatic(state) : opt.sky ? domeStatic(state, dt) : radarStatic(state);
     if (opt.map) fitMapNote(svg);
-    else if (!opt.atc) measureYielders(svg);
+    if (!opt.atc) measureYielders(svg);         // the Map's names too: an aircraft over one fades it
     layoutPathKey(svg);
     if (!opt.map && !opt.atc) clearKey(svg);
   }
@@ -1067,7 +1068,7 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
   }
   for (const hex of [...live.keys()]) if (!seen.has(hex)) dropCraft(hex);
   if (fresh) { placeLabels(heroHex); for (const c of live.values()) applyLabel(c); }
-  if (!opt.atc && !opt.map) giveWay();
+  if (!opt.atc) giveWay();
 }
 
 // Each fixed name's box as drawn, added to the boxes aircraft labels keep clear of. The layer is
