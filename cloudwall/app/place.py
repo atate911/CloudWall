@@ -30,7 +30,7 @@ class Place:
         self.shared = shared or Shared(Enricher(store, demo=source if demo else None))
         self.tracker = Tracker(cfg, store, self.shared.enricher)
         trk = cfg["tracking"]
-        # with no screen: "pause" stops all requests; "log" keeps polling the free position feed slowly
+        # with no screen: "pause" asks only your receiver (free); "log" keeps polling the public feed slowly too
         # for the logbook, but makes no paid lookups and fetches no weather
         self.when_idle = str(trk.get("when_idle", "pause")).lower()
         self.activity = Activity(int(trk.get("idle_after_seconds", 90)))
@@ -152,17 +152,21 @@ class Place:
         while not self.stopped.is_set():
             self.beat = time.monotonic()        # the watcher's sign that this loop still turns
             idle = activity.idle()
-            if idle and self.when_idle == "pause":
+            # nobody watching, "pause": your own receiver is still asked (it costs nothing), the public feeds aren't
+            own_only = idle and self.when_idle == "pause"
+            if own_only and not hasattr(self.source, "receiver"):
                 if not paused:
                     log.info("%sno screen open: pausing data requests until one asks again", self.tag)
                     paused = True
                 activity.sleep(60)
                 continue
-            if paused:
-                log.info("%sscreen open: resuming data requests", self.tag)
-                paused = False
+            if own_only != paused:
+                log.info("%s%s", self.tag, "no screen open: asking only your receiver until one asks again" if own_only
+                         else "screen open: asking the public feeds again")
+                paused = own_only
             try:
-                raw = self.source.fetch(home["lat"], home["lon"], tracker.fetch_radius())
+                raw = self.source.fetch(home["lat"], home["lon"], tracker.fetch_radius(), public=False) if own_only \
+                    else self.source.fetch(home["lat"], home["lon"], tracker.fetch_radius())
             except Exception as e:
                 log.warning("%sno position feed is answering (last error: %s)", self.tag, e)
                 tracker.failed(self.source.name, e)
@@ -175,7 +179,7 @@ class Place:
                     tracker.failed(self.source.name, e)
             every = getattr(self.source, "every", None) or trk["poll_seconds"]
             tracker.every = every
-            activity.sleep(1 if self.demo else max(trk["poll_seconds"], 15) if idle else every)
+            activity.sleep(1 if self.demo else trk["poll_seconds"] if own_only else max(trk["poll_seconds"], 15) if idle else every)
 
     def _weather(self):
         fetched = 0.0

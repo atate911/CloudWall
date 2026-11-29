@@ -73,6 +73,8 @@ export default {
     const files = Object.entries(st.files || {}).sort((a, z) => z[1] - a[1]), biggest = Math.max(1, ...files.map((f) => f[1]));
     page.append(group("Storage", "", [
       files.length ? line("Logbooks", el(`<ul class="kept">${files.map(([n, size]) => `<li><span><b>${esc(fileName(n))}</b><code>${esc(n)}</code></span><span class="kept-bar"><i style="width:${Math.max(2, size / biggest * 100)}%"></i></span><span>${bytes(size)}</span></li>`).join("")}</ul>`)) : null,
+      stepper("storage", "keep_days", { min: 0, max: 3650, step: 30, unitLabel: "days", presets: [[0, "For ever"], [90], [365]],
+        says: (v) => v ? `Flyovers older than ${plural(v, "day")} are deleted from the logbook a few times a day, and the space given back to the disk.` : "Every flyover is kept for ever: the logbook grows with each one." }),
       stepper("map", "cache_mb", { step: 250, min: 100, unitLabel: "MB", presets: [[500], [2000], [5000]], says: (v) => `${bytes(st.cache)} used. Past ${v} MB, the oldest tiles are removed once a day.` }),
       advanced(() => value("storage", "db_path") || value("storage", "cache_dir") ? "folders of your own" : "the install's own folders", [
         text("storage", "db_path", { mono: true, empty: `The install's own: ${st.folder}` }),

@@ -14,6 +14,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from .. import __version__
+from .feedboard import FeedBoard
 from ..core import config, keys, logs, paths, schema, troubles
 from ..operate import backup as backups, doctor as doc, guide, helper, repair
 from ..operate.survey import Machine, installs
@@ -29,6 +30,7 @@ JOIN_TRIES = 5              # wrong join codes from one address in JOIN_WINDOW_S
 JOIN_WINDOW_S = 300
 REPORT_BODY = 256 * 1024    # a station's report: its facts, a few kB
 CALL_BODY = 4 * 1024 ** 2   # a radio call: a minute of 8 kHz audio, in base64, is about 1.3 MB
+FEEDS_BODY = 8 * 1024 ** 2  # the feeds a station fetched for the wall: a few hundred aircraft each
 PRUNE_S = 3600              # old calls are forgotten at most this often
 BROADCAST_KEEP_S = 600      # ATIS and the weather, which never stop: only their last ten minutes are kept
 
@@ -37,8 +39,10 @@ UNDER_SYSTEMD = bool(os.environ.get("INVOCATION_ID"))
 
 
 class Admin:
-    def __init__(self, cfg, places, watch=None, store=None, incidents=None, provider=None, demo=False, stations=None, calls=None, frequencies=None):
+    def __init__(self, cfg, places, watch=None, store=None, incidents=None, provider=None, demo=False, stations=None, calls=None,
+                 frequencies=None, relay=None):
         self.cfg, self.places, self.watch, self.incidents = cfg, places, watch, incidents
+        self.feeds = FeedBoard(self, relay)
         self.stations, self.calls, self.frequencies = stations, calls, frequencies
         self.pruned = 0
         self.join_tries = {}          # address -> [times of wrong join codes]
@@ -197,6 +201,12 @@ class Admin:
             return ("audio", *got) if got else None
         if method == "POST" and name == "alert-test":
             return self.alert_test()
+        if get and name == "feeds":
+            return self.feeds.page()
+        if method == "POST" and name == "feeds/check":
+            return self.feeds.start()
+        if method == "POST" and name == "feeds/use":
+            return self.feeds.use()
         return None
 
     def alert_test(self):
@@ -218,7 +228,7 @@ class Admin:
         (with its own key), each report answered with the settings held here for it."""
         if self.stations is None:
             return h._send(404, {"error": "stations aren't taken here"})
-        body = h._body(CALL_BODY if path.endswith("/calls") else REPORT_BODY)
+        body = h._body(CALL_BODY if path.endswith("/calls") else FEEDS_BODY if path.endswith("/feeds") else REPORT_BODY)
         if body is None:
             return h._send(400, {"error": "bad json"})
         # who asked: behind Caddy (on this machine), the address it passes on; anyone else's own address,
@@ -241,7 +251,7 @@ class Admin:
             st = self.stations.public(sid)
             log.info("station %s (%s) joined from %s", st["name"], sid, addr)
             return h._send(200, {"id": sid, "key": key, "name": st["name"]})
-        m = re.fullmatch(r"(st-[0-9a-f]{8})/(report|calls)", rest)
+        m = re.fullmatch(r"(st-[0-9a-f]{8})/(report|calls|feeds)", rest)
         if not m:
             return h._send(404, {"error": "not found"})
         auth_head = h.headers.get("Authorization") or ""
@@ -255,8 +265,15 @@ class Admin:
             except ValueError as e:
                 return h._send(400, {"error": str(e)})
             return h._send(200, {"id": cid})
+        if m.group(2) == "feeds":
+            try:
+                return h._send(200, self.feeds.answers(m.group(1), body))
+            except ValueError as e:
+                return h._send(409, {"error": str(e)})
         desired = self.stations.report(m.group(1), body.get("facts"), body.get("applied"), addr, body.get("sent"))
         desired["radio"] = self.radio_desired()
+        self.feeds.took(m.group(1), body.get("applied"))
+        desired["feeds"] = self.feeds.desired(m.group(1))
         return h._send(200, {"desired": desired})
 
     def take_call(self, sid, body):

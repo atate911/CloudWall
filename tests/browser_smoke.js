@@ -642,6 +642,16 @@ const SCENARIOS = {
       await page.waitForSelector(`.page-${p} h1`, { timeout: 8000 });
       out.pages[p] = await page.$$eval(`.page-${p} [data-setting], .page-${p} [data-row]`, (r) => r.length);
     }
+    // the Feeds page: how it works, the check, and every network on its own card
+    await page.evaluate(() => { location.hash = "feeds"; });
+    await page.waitForSelector(".page-feeds .network");
+    out.feeds = await page.evaluate(() => ({
+      networks: document.querySelectorAll(".page-feeds .network").length,
+      readable: document.querySelectorAll(".page-feeds .network:not(.unreadable)").length,
+      explained: !!document.querySelector(".page-feeds .explain"),
+      check: document.querySelector(".page-feeds .feed-check .btn")?.textContent.trim(),
+      keys: document.querySelectorAll('.page-feeds .network [data-setting^="source."]').length,
+    }));
     // a page in views: each has its address, and the one asked for is the one showing
     await page.evaluate(() => { location.hash = "health/alerts"; });
     await page.waitForSelector('.page-health [data-view="alerts"]:not([hidden]) .alerts', { timeout: 8000 });

@@ -477,6 +477,7 @@ release.
 | `GET health`, `incidents`, `doctor`, `catalogue`, `log` | CloudWall's check of itself; the incident log; doctor's checks of the whole machine (`?fresh=1` runs them again); every known problem; the last lines of the log (`?level=warning`). |
 | `POST fix`, `POST repair` | `{"code", "name", "value"}` answers a problem's question (as `doctor --fix` asks it); `{"name"}` makes a repair. One that needs root is filed with the root helper and answers `request`, whose result is at `GET requests/<id>`. |
 | `GET backups`, `POST backups`, `GET backups/<name>` | The backups kept; make one; download one. |
+| `GET feeds`, `POST feeds/check`, `POST feeds/use` | The Feeds page (app/feedboard.py): every network a receiver can share with (`rows`: who may read it and how, its limits and terms in words, whether your receiver feeds it, its place in `[source] urls` and what it is doing now), your receiver's `station`, and the feed `check`; start the check (your station asks every network from your home address while this server asks from its own, about a minute); put its recommended order in `[source] urls`. |
 | `POST private-link`, `POST password`, `POST restart` | `{"action": "new" / "off" / "show"}`; the owner's new password; restart (under systemd). |
 
 An admin call without the owner's session answers 401, with `whoami`'s fields beside the `error`. The

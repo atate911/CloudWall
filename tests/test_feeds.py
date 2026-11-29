@@ -61,7 +61,7 @@ class FeedsTest(unittest.TestCase):
                 raise OSError("handshake timed out")
             return {"ac": [{"hex": "abc123", "lat": 45.0, "lon": -122.0, "flight": "ASA1 "}]}
 
-        real, feeds.get_json = feeds.get_json, fake
+        real, feeds.ask = feeds.ask, support.answering(fake)
         try:
             f = feeds.Feeds(["https://bad.example/{lat}/{lon}/{radius}", "https://good.example/{lat}/{lon}/{radius}"])
             self.assertEqual(f.fetch(45, -122, 15)[0]["callsign"], "ASA1")
@@ -71,21 +71,21 @@ class FeedsTest(unittest.TestCase):
             f2 = feeds.Feeds(["https://bad.example/{lat}", "https://bad.example/b/{lat}"])
             self.assertRaises(OSError, f2.fetch, 45, -122, 15)
         finally:
-            feeds.get_json = real
+            feeds.ask = real
 
     def test_an_answer_that_is_no_feed_fails_over(self):
         # a 404 (get_json gives None) or JSON of some other shape is no answer: the next feed is asked
         for junk in (None, ["maintenance"]):
             def fake(url, timeout=0, junk=junk):
                 return junk if "bad" in url else {"ac": [{"hex": "abc123", "lat": 45.0, "lon": -122.0, "flight": "ASA1 "}]}
-            real, feeds.get_json = feeds.get_json, fake
+            real, feeds.ask = feeds.ask, support.answering(fake)
             try:
                 f = feeds.Feeds(["https://bad.example/{lat}", "https://good.example/{lat}"], quiet=True)
                 self.assertEqual(f.fetch(45, -122, 15)[0]["callsign"], "ASA1")
                 self.assertEqual(f.name, "good.example")
                 self.assertRaises(ValueError, feeds.Feeds(["https://bad.example/{lat}"], quiet=True).fetch, 45, -122, 15)
             finally:
-                feeds.get_json = real
+                feeds.ask = real
 
     def test_legacy_single_url_config(self):
         import tempfile
@@ -114,11 +114,11 @@ class MergedTest(unittest.TestCase):
             made = self.t if self.now[key] is None else self.now[key]
             return {"now": made, "aircraft": got} if key == "rx" else {"now": made * 1000, "ac": got}
 
-        self.real, feeds.get_json = feeds.get_json, fake
+        self.real, feeds.ask = feeds.ask, support.answering(fake)
         self.m = feeds.Merged([RX, PUB], clock=lambda: self.t)
 
     def tearDown(self):
-        feeds.get_json = self.real
+        feeds.ask = self.real
         self.m.pool.shutdown()
 
     @staticmethod
@@ -128,6 +128,19 @@ class MergedTest(unittest.TestCase):
 
     def fetch(self):
         return {a["hex"]: a for a in self.m.fetch(45.6, -122.7, 15)}
+
+    def test_nobody_watching_only_your_receiver_is_asked(self):
+        asked = []
+        real = feeds.ask
+
+        def counting(url, headers=None):
+            asked.append("rx" if url == RX else "pub")
+            return real(url, headers)
+        feeds.ask = counting
+        self.answers = {"rx": [self.rec("aaa111", 45.6, -122.7)], "pub": [self.rec("bbb222", 46.0, -122.0)]}
+        got = {a["hex"] for a in self.m.fetch(45.6, -122.7, 15, public=False)}
+        self.assertEqual((got, asked), ({"aaa111"}, ["rx"]))
+        self.assertEqual(self.m.name, "receiver.local")
 
     def test_union_of_both_feeds(self):
         self.answers = {"rx": [self.rec("aaa111", 45.6, -122.7)],
@@ -175,12 +188,12 @@ class MergedTest(unittest.TestCase):
 
     def test_receiver_asked_often_the_public_feed_only_every_few_seconds(self):
         asked = []
-        real = feeds.get_json
+        real = feeds.ask
 
-        def counting(url, timeout=0):
+        def counting(url, headers=None):
             asked.append("rx" if url == RX else "pub")
-            return real(url, timeout)
-        feeds.get_json = counting
+            return real(url, headers)
+        feeds.ask = counting
         self.m.every, self.m.public_every = 1, 5
         self.answers = {"rx": [self.rec("aaa111", 45.6, -122.7)], "pub": [self.rec("bbb222", 46.0, -122.0)]}
         lon0 = self.fetch()["bbb222"]["lon"]
@@ -280,6 +293,224 @@ class MilitaryTest(unittest.TestCase):
         finally:
             feeds.get_json = real
         self.assertEqual([(a["hex"], a["alt"], a["military"]) for a in out], [("ae0001", 15000, True)])
+
+
+AIRPLANES = "https://api.airplanes.live/v2/point/{lat}/{lon}/{radius}"
+ADSBFI = "https://opendata.adsb.fi/api/v3/lat/{lat}/lon/{lon}/dist/{radius}"
+ADSBLOL = "https://api.adsb.lol/v2/point/{lat}/{lon}/{radius}"
+
+
+def refused(code, headers=None):
+    import email.message
+    import urllib.error
+    h = email.message.Message()
+    for k, v in (headers or {}).items():
+        h[k] = v
+    return urllib.error.HTTPError("https://x", code, "refused", h, None)
+
+
+class CatalogueTest(unittest.TestCase):
+    """The networks a receiver can share with (reference/aggregators.py)."""
+
+    def test_every_network_the_station_names_is_in_it_and_the_readable_ones_say_how(self):
+        from cloudwall.reference import aggregators as ag
+        from cloudwall.sense import station
+        self.assertIs(station.SHARED, ag.SHARED)
+        self.assertEqual(ag.SHARED["feed.adsb.fi"], "adsb.fi")
+        for a in ag.CATALOGUE:
+            if a.access in ag.READABLE:
+                self.assertTrue(all(f"{{{k}}}" in a.url for k in ("lat", "lon", "radius")), a.id)
+                self.assertTrue(a.url.startswith("https://"), a.id)
+            if a.key_setting:
+                self.assertIn(a.key_setting, config.DEFAULTS["source"], a.id)
+            self.assertTrue(a.about or a.access == ag.NONE, a.id)
+
+    def test_a_station_fetches_only_the_networks_own_read_addresses(self):
+        from cloudwall.reference import aggregators as ag
+        ok = feeds.formatted(AIRPLANES, 45.59, -122.47, 15)
+        self.assertTrue(ag.asked_by_station(ok))
+        self.assertTrue(ag.asked_by_station("https://api.adsb.lol/0/me"))
+        for bad in ("http://api.airplanes.live/v2/point/1/2/3", "https://192.168.1.1/admin", "https://evil.example/x",
+                    "https://user@api.airplanes.live/v2/point/1/2/3", "https://api.airplanes.live:8443/v2/point/1/2/3",
+                    "https://api.adsb.lol/0/other", "file:///etc/passwd", None):
+            self.assertFalse(ag.asked_by_station(bad), bad)
+
+
+class AllowanceTest(unittest.TestCase):
+    def test_adsb_lol_headers_and_the_gap_that_makes_them_last(self):
+        a = feeds.allowance({"X-RateLimit-Limit": "500, 500;w=86400", "x-ratelimit-remaining": "319", "x-ratelimit-reset": "38859"})
+        self.assertEqual(a, {"limit": 500, "remaining": 319, "reset_s": 38859})
+        self.assertAlmostEqual(feeds.gap_for(a), 38859 / (319 - 25), places=3)
+        self.assertEqual(feeds.gap_for(dict(a, remaining=20)), 38859)       # the last 5% kept: rest until it renews
+        self.assertIsNone(feeds.allowance({"content-type": "application/json"}))
+        self.assertEqual(feeds.gap_for(None), 0)
+
+
+class PacedFeedsTest(unittest.TestCase):
+    """Feeds that refuse, count requests, or are read through your receiver's station."""
+
+    def setUp(self):
+        self.t = 1_000_000.0
+        self.asked = []
+        self.replies = {}           # host part -> a function giving (doc, allowance) or raising
+
+        def fake(url, headers=None):
+            self.asked.append((url, headers))
+            for k, reply in self.replies.items():
+                if k in url:
+                    return reply()
+            raise OSError("no such feed")
+        self.real, feeds.ask = feeds.ask, fake
+        self.addCleanup(setattr, feeds, "ask", self.real)
+
+    def doc(self, *hexes):
+        return {"now": self.t * 1000, "ac": [{"hex": h, "lat": 45.6, "lon": -122.5, "seen_pos": 1} for h in hexes]}
+
+    def fetch(self, f):
+        return sorted(a["hex"] for a, _ in f.fetch_timed(45.59, -122.47, 15, clock=lambda: self.t))
+
+    def test_a_counted_allowance_spaces_its_feed_out_and_the_next_stands_in(self):
+        allow = {"limit": 500, "remaining": 319, "reset_s": 38859}
+        self.replies = {"adsb.lol": lambda: (self.doc("aaa111"), allow), "adsb.fi": lambda: (self.doc("bbb222"), None)}
+        f = feeds.Feeds([ADSBLOL, ADSBFI], quiet=True)
+        self.assertEqual(self.fetch(f), ["aaa111"])
+        self.t += 5
+        self.assertEqual(self.fetch(f), ["bbb222"])                     # adsb.lol resting: adsb.fi stands in
+        st = f.state[ADSBLOL]
+        self.assertIn("so its 500 requests a day last", st["why"])
+        self.assertEqual(sum("adsb.lol" in u for u, _ in self.asked), 1)
+        self.t += feeds.MAIN_RETRY_S + 140                              # past its gap and the retry: back to the main feed
+        self.assertEqual(self.fetch(f), ["aaa111"])
+
+    def test_a_feeders_only_network_that_refuses_is_left_alone(self):
+        def no():
+            raise refused(403)
+        self.replies = {"airplanes.live": no, "adsb.fi": lambda: (self.doc("bbb222"), None)}
+        f = feeds.Feeds([AIRPLANES, ADSBFI], quiet=True)
+        self.assertEqual(self.fetch(f), ["bbb222"])
+        self.assertEqual(f.state[AIRPLANES]["why"], "it answers only the addresses that feed it")
+        for _ in range(2):
+            self.t += feeds.MAIN_RETRY_S
+            self.fetch(f)
+        self.assertEqual(sum("airplanes" in u for u, _ in self.asked), 1)     # refusals count against a limit: not asked again yet
+        self.t += feeds.REFUSED_REST_S - 2 * feeds.MAIN_RETRY_S
+        self.fetch(f)
+        self.assertEqual(sum("airplanes" in u for u, _ in self.asked), 2)
+
+    def test_too_many_requests_waits_as_long_as_it_says(self):
+        def no():
+            raise refused(429, {"Retry-After": "120"})
+        self.replies = {"adsb.fi": no, "adsb.lol": lambda: (self.doc("aaa111"), None)}
+        f = feeds.Feeds([ADSBFI, ADSBLOL], quiet=True)
+        self.fetch(f)
+        self.assertEqual(f.state[ADSBFI]["rest_until"], self.t + 120)
+
+    def test_one_feed_spacing_itself_out_holds_its_last_answer(self):
+        self.replies = {"airplanes.live": lambda: (self.doc("ccc333"), None)}
+        f = feeds.Feeds([AIRPLANES], quiet=True, pace_s=5)
+        self.assertEqual(self.fetch(f), ["ccc333"])
+        self.t += 5                                                     # its 10 s gap isn't up: the last answer stands
+        self.assertEqual(self.fetch(f), ["ccc333"])
+        self.assertEqual(len(self.asked), 1)
+
+    def test_a_key_goes_with_its_own_network_only(self):
+        self.replies = {"adsb.lol": lambda: (self.doc("aaa111"), None)}
+        f = feeds.Feeds([ADSBLOL], quiet=True, keys={"api.adsb.lol": {"x-api-key": "k"}})
+        self.fetch(f)
+        self.assertEqual(self.asked[0][1], {"x-api-key": "k"})
+
+    def test_read_through_the_station_when_it_has_an_answer(self):
+        relay = feeds.Relay("auto", clock=lambda: self.t)
+        self.assertTrue(relay.through("api.airplanes.live"))
+        self.assertFalse(relay.through("opendata.adsb.fi"))
+        self.assertTrue(feeds.Relay("all").through("opendata.adsb.fi"))
+        self.assertFalse(feeds.Relay("all").through("127.0.0.1"))
+        self.assertFalse(feeds.Relay("off").through("api.airplanes.live"))
+
+        def no():
+            raise refused(403)
+        self.replies = {"airplanes.live": no, "adsb.fi": lambda: (self.doc("bbb222"), None)}
+        f = feeds.Feeds([AIRPLANES, ADSBFI], quiet=True, relay=relay)
+        self.assertEqual(self.fetch(f), ["bbb222"])                     # no answer from the station yet: asked here, refused
+        url = feeds.formatted(AIRPLANES, 45.59, -122.47, 15)
+        self.assertEqual(relay.wanted_now(), [url])
+        relay.put("st-00000001", {url: {"at": self.t, "status": 200, "allowance": None, "doc": self.doc("ccc333")},
+                                  "https://unwanted.example/": {"at": self.t, "status": 200, "doc": {}}})
+        self.assertEqual(list(relay.answers), [url])
+        self.t += feeds.MAIN_RETRY_S                                    # the main feed tried again: the station's answer
+        self.relay_answer_time = self.t
+        relay.answers[url] = (self.t, 200, None, self.doc("ccc333"))
+        self.assertEqual(self.fetch(f), ["ccc333"])
+        self.assertEqual((f.vitals.via, f.current), ("station", 0))
+        self.t += feeds.RELAY_FRESH_S + 1                               # the station stopped sending: no answer, and resting here
+        self.assertEqual(self.fetch(f), ["bbb222"])
+        relay.answers[url] = (self.t, 403, None, None)                  # refused at home too: said so
+        self.t += feeds.MAIN_RETRY_S
+        relay.answers[url] = (self.t, 403, None, None)
+        self.fetch(f)
+        self.assertIn("doesn't know your home address", f.state[AIRPLANES]["error"])
+
+
+class FeedCheckTest(unittest.TestCase):
+    """The feed check (gather/feedcheck.py): measured beside your receiver, then judged."""
+
+    def test_measured_beside_the_receiver(self):
+        from cloudwall.gather import feedcheck
+        t = [1_000_000.0]
+        here = {"now": t[0], "aircraft": [{"hex": "aaa111", "lat": 45.60, "lon": -122.50, "seen_pos": 0.5, "gs": 360, "track": 90}]}
+        asked = []
+
+        def asker(url, headers=None):
+            asked.append(url)
+            if "airplanes" in url:
+                return 403, {}, None, 0.2
+            if "/0/me" in url:
+                return 200, {}, {"clients": {"beast": [{"x": 1}], "mlat": []}}, 0.1
+            if "adsb.fi" in url:
+                return 200, {}, {"now": t[0] * 1000, "ac": [
+                    {"hex": "aaa111", "lat": 45.60, "lon": -122.5036, "seen_pos": 2.0, "gs": 360, "track": 90},
+                    {"hex": "bbb222", "lat": 45.62, "lon": -122.45, "seen_pos": 3.0},
+                    {"hex": "far999", "lat": 47.6, "lon": -122.3, "seen_pos": 1.0}]}, 0.3
+            return "timed out", {}, None, 8
+        job = {"id": "fc-1", "lat": 45.59, "lon": -122.47, "radius": 15, "rounds": 3, "gap": 10,
+               "feeds": [{"id": "adsb.fi", "url": ADSBFI}, {"id": "airplanes.live", "url": AIRPLANES},
+                         {"id": "nowhere", "url": "https://nowhere.example/{lat}/{lon}/{radius}"}],
+               "me": [{"id": "adsb.lol", "url": "https://api.adsb.lol/0/me"}]}
+        from cloudwall.reference import aggregators
+        got = feedcheck.run(job, local=lambda: here, asker=asker, sleep=lambda s: None, clock=lambda: t[0],
+                            allowed=aggregators.asked_by_station)
+        fi, al = got["feeds"]["adsb.fi"], got["feeds"]["airplanes.live"]
+        self.assertNotIn("nowhere", got["feeds"])                       # not a network's own address: never asked
+        self.assertEqual((fi["answered"], fi["aircraft"], fi["adds"]), (3, 2, 1))
+        self.assertEqual(fi["age_s"], 2.5)
+        self.assertLess(fi["apart_m"], 30)                              # carried along its track to the receiver's moment
+        self.assertEqual((al["asked"], al["refused"]), (2, {"403": 2}))   # stopped after its second refusal
+        self.assertEqual(got["receiver"]["aircraft"], 1)
+        self.assertEqual(got["me"], {"adsb.lol": {"beast": 1, "mlat": 0}})
+
+    def test_judged_into_an_order(self):
+        from cloudwall.gather import feedcheck
+
+        def m(answered=6, aircraft=30, adds=3, age=2.0, apart=50, refused=None, allowance=None):
+            return {"asked": 6, "answered": answered, "refused": refused or {}, "error": None if answered else "HTTP 403",
+                    "reply_s": 0.3, "aircraft": aircraft, "adds": adds, "age_s": age, "apart_m": apart, "allowance": allowance}
+        home = {"feeds": {"adsb.fi": m(adds=3), "airplanes.live": m(adds=5), "adsb.lol": m(adds=6, allowance={"limit": 500, "remaining": 400, "reset_s": 80000}),
+                          "flyitalyadsb": m(answered=0, refused={"401": 2})},
+                "around": 40, "receiver": {"aircraft": 25}, "me": {"adsb.lol": {"beast": 1, "mlat": 1}}}
+        here = {"feeds": {"adsb.fi": m(adds=2), "airplanes.live": m(answered=0, refused={"403": 2}), "adsb.lol": m(adds=5),
+                          "flyitalyadsb": m(answered=0, refused={"401": 2})}}
+        j = feedcheck.judge(home, here, fed={"adsb.fi": True, "airplanes.live": True}, station=True, listed=[ADSBFI, ADSBLOL])
+        rows = {r["id"]: r for r in j["rows"]}
+        self.assertEqual(rows["airplanes.live"]["how"], "station")
+        self.assertEqual(rows["adsb.fi"]["how"], "here")
+        self.assertEqual(rows["adsb.lol"]["verdict"], "standby")        # 500 a day: one every few minutes, so never the main feed
+        self.assertEqual(rows["flyitalyadsb"]["verdict"], "no")
+        self.assertIn("needs a key", rows["flyitalyadsb"]["say"])
+        self.assertEqual(j["order"], [AIRPLANES, ADSBFI, ADSBLOL])
+        self.assertEqual(j["via_station"], "auto")
+        self.assertTrue(j["said"].startswith("Use airplanes.live (through your station) as the main feed"))
+        none = feedcheck.judge(None, {"feeds": {"adsb.fi": m(answered=0)}}, station=False)
+        self.assertEqual(none["order"], [])
 
 
 class DemoTest(unittest.TestCase):

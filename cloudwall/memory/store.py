@@ -5,6 +5,8 @@ import json
 
 from ..core.db import Database
 
+COMPACT_AFTER = 1000        # flyovers deleted at once before the file is compacted
+
 
 def _sightings_v1(db):
     """The table as pre-migration CloudWalls left it, adding the columns an older file lacks."""
@@ -68,6 +70,18 @@ class Store(Database):
         with self.lock, self.db:
             self.db.execute(f"UPDATE sightings SET {sets} WHERE id=?", (*f.values(), sid))
             self.edits += 1
+
+    def forget_before(self, ts):
+        """Delete the flyovers before ts (unix time). Returns how many; after many, the file is
+        compacted so the space goes back to the disk, not only to the file."""
+        with self.lock, self.db:
+            gone = self.db.execute("DELETE FROM sightings WHERE ts < ?", (ts,)).rowcount
+            if gone:
+                self.edits += 1
+        if gone >= COMPACT_AFTER:
+            with self.lock:
+                self.db.execute("VACUUM")
+        return gone
 
     def query(self, sql, args=()):
         with self.lock:
