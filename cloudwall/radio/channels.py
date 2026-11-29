@@ -29,7 +29,8 @@ KINDS = {
     "CTAF": "ctaf", "MULTICOM": "ctaf",
     "UNIC": "unicom", "UNICOM": "unicom",
     "AWOS": "weather", "ASOS": "weather", "AWIB": "weather",
-    "FSS": "fss", "RCO": "fss",
+    "FSS": "fss", "RCO": "fss", "RDO": "fss", "RADIO": "fss",
+    "AAS": "approach",            # VFR advisory service, given by approach
 }
 
 # How much hearing each kind is worth, when not every channel fits in a receiver: what an
@@ -86,6 +87,43 @@ WORDS = {"tower": "Tower", "ground": "Ground", "clearance": "Clearance", "atis":
 
 def kind_of(code):
     return KINDS.get((code or "").strip().upper(), "other")
+
+
+# OurAirports' descriptions are written in abbreviations ("PORTLAND APP", "CLNC DEL"): said in full
+SPELT = {"APP": "Approach", "DEP": "Departure", "TWR": "Tower", "GND": "Ground", "CLNC": "Clearance", "DEL": "Delivery",
+         "RDO": "Radio", "CTR": "Center", "CNTR": "Center", "ARR": "Arrival", "ADVSY": "Advisory", "SVC": "Service",
+         "OPS": "Ops", "UNIC": "Unicom", "UNICOM": "Unicom", "APCH": "Approach", "INFO": "Info", "SOUTH": "South",
+         "NORTH": "North", "EAST": "East", "WEST": "West", "MIL": "Military", "FLT": "Flight", "SVCS": "Services"}
+KEPT = {"ATIS", "ASOS", "AWOS", "CTAF", "VFR", "IFR", "ANG", "FBO", "UAS", "AFB", "NAS", "USCG"}
+
+
+def spoken(description):
+    """An OurAirports description in plain words: "PORTLAND APP" -> "Portland Approach"."""
+    def word(w):
+        parts = w.split("/")
+        return "/".join(p if p.upper() in KEPT else SPELT.get(p.upper(), p.capitalize()) for p in parts)
+    return " ".join(word(w) for w in (description or "").split())
+
+
+def name_for(code, kind, description):
+    """What a screen calls a channel found in OurAirports' table: the facility its description names
+    ("Portland Approach", "Seattle Radio"), else the field's code and what it is ("PDX Tower")."""
+    words = (description or "").split()
+    if not words:
+        return f"{code} {WORDS.get(kind, 'Radio')}"
+    first = words[0].split("/")[0].upper()
+    if first == str(code).upper():               # "PDX APP": the field's own code, then what it is
+        return f"{code} {spoken(' '.join(words[1:])) or WORDS.get(kind, 'Radio')}"
+    # a description that is only what the channel is ("TWR", "CLNC DEL", "ATIS") says nothing of a place
+    if first in SPELT or first in KEPT or first in KINDS or first in WORDS or first.lower() in WORDS:
+        said = spoken(description)
+        generic = {SPELT.get(w.upper(), w.upper()).lower() for w in words} <= {
+            "tower", "ground", "clearance", "delivery", "atis", "unicom", "ctaf", "asos", "awos", "approach", "departure"}
+        one = generic and len(words) == 1 and first not in KEPT
+        return f"{code} {WORDS.get(kind, said) if one else said}"
+    if len(first) <= 3 and first.isalpha():      # "SEA APP": a place's code, kept as it is written
+        return f"{first} {spoken(' '.join(words[1:]))}".strip()
+    return spoken(description)
 
 
 def kind_of_name(name):
