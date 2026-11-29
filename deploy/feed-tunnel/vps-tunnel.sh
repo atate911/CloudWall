@@ -77,7 +77,9 @@ cmd_setup() {
     warn "pi-tunnel.sh's files are on this VPS (/etc/adsb-tunnel): keygen ran here by mistake at some point."
     warn "They do no harm, but remove them with: sudo bash pi-tunnel.sh uninstall --purge"
   fi
-  if curl -fsm 3 http://127.0.0.1:8080/data/aircraft.json -o /dev/null 2>/dev/null || [ -d /opt/adsb ]; then
+  # a key named for another machine (adsb-tunnel@<the Pi>) already says this isn't the Pi: something here
+  # answering on 8080 is no sign of it then
+  if [ -z "$made_on" ] && { curl -fsm 3 http://127.0.0.1:8080/data/aircraft.json -o /dev/null 2>/dev/null || [ -d /opt/adsb ]; }; then
     warn "This machine ($(hostname)) looks like the ADS-B receiver (it has aircraft data or adsb.im)."
     warn "vps-tunnel.sh belongs on the VPS where CloudWall runs; on the Pi, use pi-tunnel.sh."
     if [ -t 0 ]; then read -r -p "  Carry on here anyway? [y/N] " a; [[ "$a" =~ ^[Yy] ]] || die "stopped"; else die "stopped"; fi
