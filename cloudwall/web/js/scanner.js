@@ -36,7 +36,7 @@ function take(got, fresh) {
   S = got;
   const known = new Set(log.map((c) => c.id));
   const added = got.calls.filter((c) => !known.has(c.id));
-  log = [...added, ...log].sort((a, b) => b.id - a.id).slice(0, 400);
+  log = [...added, ...log].sort((a, b) => b.id - a.id).slice(0, 800);
   if (fresh && listen.on) hear(added);
 }
 
@@ -50,7 +50,8 @@ const maxId = () => log.length ? log[0].id : 0;
 
 /** The tab opened, or the button's once-a-minute look. */
 export async function loadScanner() {
-  try { take(await ask(null, log.length ? `?after=${maxId()}&limit=100` : "?limit=40"), log.length > 0); } catch { /* the next try */ }
+  const first = `?since=${Math.floor(Date.now() / 1000 - 3600)}&limit=500`;
+  try { take(await ask(null, log.length ? `?after=${maxId()}&limit=100` : first), log.length > 0); } catch { /* the next try */ }
   paint(!$("sc-setup")?.childElementCount);
 }
 
@@ -84,6 +85,7 @@ function next() {
     listen.audio.volume = volume();
     listen.audio.ontimeupdate = paintProgress;
     listen.audio.onended = listen.audio.onerror = () => done(c);
+    analyse(listen.audio);
     return listen.audio.play();
   }).catch(() => done(c));
   paintLive();
@@ -103,6 +105,68 @@ function setListening(on) {
   listen.queue = [];
   if (!on && listen.now) { listen.audio?.pause(); done(listen.now); }
   paintLive();
+}
+
+// The live trace and the meter: the playing call's own audio, through one analyser for the page.
+const scope = { ctx: null, an: null, buf: null, raf: 0 };
+function analyse(audio) {
+  try {
+    if (!scope.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      scope.ctx = new AC();
+      scope.an = scope.ctx.createAnalyser();
+      scope.an.fftSize = 1024;
+      scope.an.connect(scope.ctx.destination);
+      scope.buf = new Float32Array(scope.an.fftSize);
+    }
+    if (scope.ctx.state === "suspended") scope.ctx.resume();
+    scope.ctx.createMediaElementSource(audio).connect(scope.an);
+  } catch { return; }             // no analyser: the call still plays, without the trace
+  cancelAnimationFrame(scope.raf);
+  const frame = () => {
+    const a = (manual && manual.audio) || listen.audio;
+    if (!a || a.paused) { drawScope(null); return; }
+    drawScope(scope.an);
+    scope.raf = requestAnimationFrame(frame);
+  };
+  scope.raf = requestAnimationFrame(frame);
+}
+
+function drawScope(an) {
+  const cv = $("sc-scope"), meter = $("sc-meter");
+  let level = 0;
+  if (an) {
+    an.getFloatTimeDomainData(scope.buf);
+    level = Math.sqrt(scope.buf.reduce((s, v) => s + v * v, 0) / scope.buf.length);
+  }
+  if (cv) {
+    const w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+    if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    const g = cv.getContext("2d"), css = getComputedStyle(cv);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    g.strokeStyle = css.borderTopColor;
+    g.lineWidth = 1;
+    g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
+    if (an) {
+      g.strokeStyle = css.color;
+      g.lineWidth = 1.6;
+      g.beginPath();
+      const n = scope.buf.length, gain = Math.min(6, 0.35 / Math.max(level, 0.02));      // a quiet call still fills the trace
+      for (let i = 0; i < n; i += 2) {
+        const px = i / (n - 1) * w, py = h / 2 - Math.max(-1, Math.min(1, scope.buf[i] * gain)) * (h / 2 - 2);
+        if (i) g.lineTo(px, py); else g.moveTo(px, py);
+      }
+      g.stroke();
+    }
+  }
+  if (meter) {
+    const lit = Math.round(Math.min(1, Math.max(0, (20 * Math.log10(level || 1e-6) + 48) / 42)) * meter.children.length);
+    [...meter.children].forEach((seg, i) => seg.classList.toggle("on", i < lit));
+  }
+  const needle = document.querySelector(".sc-band .bs-ch.live");
+  if (needle) needle.setAttribute("y2", (47 - 18 - Math.min(1, level * 4) * 18).toFixed(1));
 }
 
 async function fetchAudio(id) {
@@ -126,19 +190,29 @@ function playByHand(id) {
     manual.audio.volume = volume();
     manual.audio.ontimeupdate = paintProgress;
     manual.audio.onended = () => { if (manual && manual.id === id) { URL.revokeObjectURL(url); manual = null; next(); paintLive(); } };
+    analyse(manual.audio);
     return manual.audio.play();
   }).catch(() => { manual = null; err = "That call couldn't be played"; paintLive(); });
 }
 
 // -- words -------------------------------------------------------------------------------------------
+const KIND = { tower: "Tower", ground: "Ground", clearance: "Clearance delivery", atis: "ATIS", approach: "Approach", departure: "Departure",
+  center: "Center", ctaf: "Common traffic", unicom: "Unicom", weather: "Weather", guard: "Guard", fss: "Flight service" };
+
 function said() {
   if (!S.set_up) return "No channels yet: add them on the control board's Radio page.";
   const run = S.stations.filter((s) => s.running).map((s) => s.station);
-  if (!S.on) return run.length ? "The station stops listening within 20 seconds." : "Turn it on here, or with the scanner button at the top.";
-  if (run.length) return `Listening on ${run.join(", ")}.`;
-  if (!S.stations.length) return "On, but no station has a stick given to the radio (the control board's Stations page).";
+  if (!S.on) return run.length ? "The station stops listening within 20 seconds." : "Turn it on to have the station listen.";
+  if (run.length) return `On ${run.join(" and ")}, ${S.mode === "scan" ? "hopping between the channels" : "every channel in its slice at once"}.`;
+  if (!S.stations.length) return "No station has a stick given to the radio: the control board's Stations page gives one.";
   const st = S.stations[0].state || "starting";
-  return `On: ${st === "off" || st === "ready, and off" ? "the station starts listening within 20 seconds" : st}.`;
+  return st === "off" || st === "ready, and off" ? "The station starts listening within 20 seconds." : `${S.stations[0].station}: ${st}.`;
+}
+
+function status() {
+  if (!S.set_up || !S.on) return ["off", "Off"];
+  if (S.stations.some((s) => s.running)) return ["on", "Receiving"];
+  return S.stations.some((s) => s.stops || /stopping|can't|isn't/.test(s.state || "")) ? ["trouble", "Not receiving"] : ["wait", "Starting"];
 }
 
 function listeningTo() {
@@ -148,15 +222,29 @@ function listeningTo() {
   return "every channel";
 }
 
+const len = (s) => s < 60 ? `${Math.max(1, Math.round(s))} s` : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+const heroMhz = () => (hero && S && S.aircraft.find((a) => a.hex === hero.hex)?.mhz[0]) || null;
+const tone = (mhz, kind) => kind === "guard" ? "guard" : mhz === heroMhz() ? "hero" : "";
+const playing = () => listen.now || (manual && log.find((c) => c.id === manual.id)) || null;
+const shortName = (c) => c.name.replace(/^[A-Z0-9]{2,4} /, "") || c.name;
+
+/** The aircraft probably on a channel, the one on the flight card first and marked. */
+function whoOn(mhz) {
+  const c = chan(mhz);
+  if (!c || !c.likely.length) return "";
+  const lead = hero && heroMhz() === mhz ? (hero.callsign || "") : "";
+  const names = [...new Set([lead, ...c.likely].filter(Boolean))];
+  return names.slice(0, 3).map((n) => n === lead ? `<b class="hero">${esc(n)}</b>` : esc(n)).join(", ") + (names.length > 3 ? ` and ${names.length - 3} more` : "");
+}
+
 // -- drawing -----------------------------------------------------------------------------------------
 function paintButton() {
   const b = $("btn-scan");
   if (!b) return;
   b.hidden = !S || !S.set_up;
   if (!S) return;
-  const live = S.on && S.stations.some((s) => s.running);
   b.classList.toggle("on", S.on);
-  b.classList.toggle("live", live);
+  b.classList.toggle("live", status()[0] === "on");
   b.classList.toggle("playing", !!(listen.now || manual));
   b.setAttribute("aria-pressed", String(S.on));
   b.title = S.on ? `Scanner on: listening to ${listeningTo()}. Tap to turn it off` : "Scanner off. Tap to turn it on";
@@ -165,107 +253,171 @@ function paintButton() {
   if (n) n.textContent = S.on ? "on" : "";
 }
 
-function spark(values) {
-  const top = Math.max(8, ...values);           // seconds of talk in five minutes: a quiet hour still shows its shape
-  return `<svg class="sc-spark" viewBox="0 0 120 24" preserveAspectRatio="none" aria-hidden="true">${values.map((v, i) =>
-    `<rect x="${i * 10 + 1}" y="${(24 - Math.max(v ? 2 : 0.6, 22 * v / top)).toFixed(1)}" width="8" height="${Math.max(v ? 2 : 0.6, 22 * v / top).toFixed(1)}" rx="1"/>`).join("")}</svg>`;
+function outline(peaks, id, cls = "") {
+  if (!peaks) return `<span class="sc-wave none ${cls}"></span>`;
+  return `<svg class="sc-wave ${cls}" data-wave="${id}" viewBox="0 0 96 24" preserveAspectRatio="none" aria-hidden="true">${peaks.map((p, i) => {
+    const h = Math.max(1.2, p * 0.22);
+    return `<rect data-i="${i}" x="${i * 2 + 0.3}" y="${(12 - h / 2).toFixed(1)}" width="1.4" height="${h.toFixed(1)}"/>`;
+  }).join("")}</svg>`;
 }
 
-function outline(peaks, id) {
-  if (!peaks) return `<span class="sc-wave none"></span>`;
-  return `<svg class="sc-wave" data-wave="${id}" viewBox="0 0 96 20" preserveAspectRatio="none" aria-hidden="true">${peaks.map((p, i) =>
-    `<rect x="${i * 2}" y="${(10 - Math.max(0.5, p / 10.5)).toFixed(1)}" width="1.3" height="${Math.max(1, p / 5.25).toFixed(1)}"/>`).join("")}</svg>`;
+function head() {
+  const [cls, word] = status();
+  const last = log[0];
+  return `<header class="sc-headline">
+      <div class="sc-state ${cls}"><span class="sc-lamp"></span><div><h1>${word}</h1><p>${esc(said())}</p></div></div>
+      <label class="sc-onoff"><span>Scanner</span><button class="sc-switch" role="switch" aria-checked="${S.on}" aria-label="Scanner" data-on ${S.may_change && S.set_up && !busy ? "" : "disabled"}><span class="knob"></span></button></label>
+    </header>
+    <dl class="sc-figs">
+      <div><dt>Listening to</dt><dd>${esc(listeningTo().replace(/^the /, ""))}</dd><dd class="s">${S.channels.filter((c) => c.listening).length} of ${S.channels.length} channels</dd></div>
+      <div><dt>Calls today</dt><dd>${S.today}</dd><dd class="s">${S.channels.reduce((n, c) => n + c.calls, 0)} in the last hour</dd></div>
+      <div><dt>Last call</dt><dd>${last ? esc(ago(S.now - last.end)) : "None yet"}</dd><dd class="s">${last ? `${esc(last.mhz)} ${esc(last.channel)}` : "&nbsp;"}</dd></div>
+    </dl>`;
 }
 
-function tiles() {
-  const muted = mutes(), now = S.now, playing = listen.now || (manual && log.find((c) => c.id === manual.id));
-  const shown = S.channels.filter((c) => c.listening);
-  if (!shown.length) return `<p class="dim">No channels are being listened to.</p>`;
-  return `<div class="sc-tiles">${shown.map((c) => {
-    const live = playing && playing.mhz === c.mhz, fresh = c.last && now - c.last < FRESH_S;
-    const who = c.likely.length ? `${c.likely.slice(0, 3).map(esc).join(", ")}${c.likely.length > 3 ? ` +${c.likely.length - 3}` : ""}` : "";
-    return `<div class="sc-tile k-${esc(c.kind)} ${live ? "live" : fresh ? "fresh" : ""} ${muted.has(c.mhz) ? "muted" : ""} ${filter === c.mhz ? "picked" : ""}">
-      <button class="sc-tile-main" data-filter="${esc(c.mhz)}" title="Show only this channel's calls">
-        <span class="sc-light" aria-hidden="true"></span>
-        <span class="sc-tile-top"><b>${esc(c.mhz)}</b><span class="sc-kind">${esc(c.kind)}</span></span>
-        <span class="sc-tile-name">${esc(c.name)}</span>
-        ${spark(c.spark)}
-        <span class="sc-tile-foot">${c.last ? `heard ${ago(now - c.last)}` : "not heard yet"}${c.calls ? ` · ${c.calls} this hour` : ""}</span>
-        ${who ? `<span class="sc-who" title="Probably on this channel now, from where each is and what it is doing">${who}</span>` : ""}
-      </button>
-      <button class="sc-mute" data-mute="${esc(c.mhz)}" aria-pressed="${muted.has(c.mhz)}" title="${muted.has(c.mhz) ? "Muted on this screen: tap to hear it again" : "Mute it on this screen"}">${muted.has(c.mhz) ? "Muted" : "Mute"}</button>
-    </div>`;
-  }).join("")}</div>`;
+/** The airband, 118 to 137 MHz, as an instrument's scale: each channel a needle (taller for those
+ *  listened to), the slice each stick hears framed in the mark's brackets, the one playing raised
+ *  by its live level. */
+const LO = 118, HI = 137;
+function bandScope() {
+  const x = (mhz) => 10 + (mhz - LO) / (HI - LO) * 980, p = playing();
+  let s = `<line class="bs-base" x1="10" y1="48" x2="990" y2="48"/>`;
+  for (let m = LO; m <= HI; m += 0.5) {
+    const major = m % 2 === 0, whole = m % 1 === 0;
+    s += `<line class="bs-tick" x1="${x(m)}" y1="48" x2="${x(m)}" y2="${major ? 54 : whole ? 52 : 50.5}"/>`;
+    if (major) s += `<text class="bs-lab" x="${x(m)}" y="70" text-anchor="${m === LO ? "start" : "middle"}">${m}</text>`;
+  }
+  for (const sl of S.slices || []) {
+    const a = x(sl.lo / 1e6), b = x(sl.hi / 1e6), k = 5;
+    s += `<path class="bs-slice" d="M${a + k},10H${a}V18M${b - k},10H${b}V18M${a},40V46H${a + k}M${b},40V46H${b - k}"/>`;
+    s += `<rect class="bs-slice-fill" x="${a}" y="10" width="${b - a}" height="36"/>`;
+  }
+  for (const c of S.channels) {
+    const live = p && p.mhz === c.mhz, cls = `bs-ch ${c.listening ? "on" : ""} ${live ? "live" : ""} ${tone(c.mhz, c.kind)}`;
+    const h = live ? 34 : c.listening ? 22 : 10;
+    s += `<line class="${cls}" data-mhz="${esc(c.mhz)}" x1="${x(+c.mhz).toFixed(1)}" y1="47" x2="${x(+c.mhz).toFixed(1)}" y2="${47 - h}"><title>${esc(c.mhz)} ${esc(c.name)}</title></line>`;
+    if (live) s += `<text class="bs-now" x="${x(+c.mhz).toFixed(1)}" y="7" text-anchor="middle">${esc(c.mhz)}</text>`;
+  }
+  return `<svg class="sc-band" viewBox="0 0 1000 74" role="img" aria-label="The airband from 118 to 137 MHz, with the channels on it${(S.slices || []).length ? " and the part the stick hears" : ""}">${s}</svg>`;
 }
 
-function heroLine() {
-  if (!hero || !S) return "";
-  const a = S.aircraft.find((x) => x.hex === hero.hex);
-  const who = esc(hero.flight || hero.callsign || "The aircraft on the card");
-  if (!a) return `<div class="sc-hero dim"><b>${who}</b>: no channel to guess for it among those listened to.</div>`;
-  const c = chan(a.mhz[0]);
-  const only = S.picked.length === 1 && S.picked[0] === a.mhz[0];
-  return `<div class="sc-hero"><span><b>${who}</b> is probably on <b class="f">${esc(a.mhz[0])}</b> ${esc(c ? c.name : "")}${a.mhz.length > 1 ? `<span class="dim"> (or ${a.mhz.slice(1).map(esc).join(", ")})</span>` : ""}</span>
-    ${S.may_change && !only ? `<button class="sc-btn small" data-only="${esc(a.mhz[0])}">Listen to it alone</button>` : ""}</div>`;
+function readout() {
+  const c = playing();
+  if (c) {
+    const ch = chan(c.mhz), who = whoOn(c.mhz);
+    return `<section class="sc-readout live ${tone(c.mhz, c.kind)}" aria-live="polite">${bandScope()}
+      <p class="sc-ro-what"><span class="sc-lamp"></span>${listen.now ? "Playing as the calls come in" : "Playing a call from the log"}</p>
+      <div class="sc-ro-main"><b class="sc-freq">${esc(c.mhz)}</b><span class="sc-ro-name">${esc(ch ? ch.name : c.channel)}<small>${esc(KIND[c.kind] || "")}</small></span>
+        <span class="sc-meter" id="sc-meter" aria-hidden="true">${"<i></i>".repeat(14)}</span></div>
+      <canvas class="sc-scope" id="sc-scope" aria-hidden="true"></canvas>
+      ${outline(c.peaks, c.id, "big")}
+      <p class="sc-ro-foot"><span>Began ${clock(c.ts)}</span><span id="sc-time">${len(c.end - c.ts)}</span>${who ? `<span class="sc-ro-who">Probably ${who}</span>` : ""}</p>
+    </section>`;
+  }
+  if (listen.on) {
+    const n = S.channels.filter((c) => c.listening && !mutes().has(c.mhz)).length;
+    return `<section class="sc-readout waiting">${bandScope()}
+      <p class="sc-ro-what"><span class="sc-lamp"></span>Listening</p>
+      <div class="sc-ro-main"><b class="sc-freq dim">–––.–––</b><span class="sc-ro-name">Waiting for the next call<small>on ${n} channel${n === 1 ? "" : "s"}${mutes().size ? `, ${mutes().size} muted here` : ""}${listen.queue.length ? `; ${listen.queue.length} to play` : ""}</small></span></div>
+    </section>`;
+  }
+  const last = log[0];
+  if (!last) return `<section class="sc-readout idle">${bandScope()}<div class="sc-ro-main"><b class="sc-freq dim">–––.–––</b><span class="sc-ro-name">No calls yet<small>Each call appears here a few seconds after it ends.</small></span></div></section>`;
+  return `<section class="sc-readout idle">${bandScope()}
+    <p class="sc-ro-what">Last call, ${esc(ago(S.now - last.end))}</p>
+    <div class="sc-ro-main"><b class="sc-freq">${esc(last.mhz)}</b><span class="sc-ro-name">${esc(last.channel)}<small>${esc(KIND[last.kind] || "")}, ${len(last.end - last.ts)} at ${clock(last.ts)}</small></span></div>
+    ${outline(last.peaks, last.id, "big")}
+  </section>`;
 }
 
-function nowPlaying() {
-  const c = listen.now || (manual && log.find((x) => x.id === manual.id));
-  if (!listen.on && !manual) return `<div class="sc-now idle"><span class="dim">Tap Listen and this screen plays each call as it comes in, a few seconds after it ends.</span></div>`;
-  if (!c) return `<div class="sc-now waiting"><span class="sc-light"></span><span>Listening${listen.queue.length ? `: ${listen.queue.length} waiting` : " for the next call"}…</span>${mutes().size ? `<span class="dim small">${mutes().size} muted here</span>` : ""}</div>`;
-  const ch = chan(c.mhz);
-  return `<div class="sc-now playing"><span class="sc-light"></span>
-    <span class="sc-now-what"><b class="f">${esc(c.mhz)}</b> ${esc(ch ? ch.name : c.channel)}<span class="dim small"> · ${clock(c.ts)}${ch && ch.likely.length ? ` · probably ${ch.likely.slice(0, 2).map(esc).join(" or ")}` : ""}</span></span>
-    <span class="sc-bar"><i id="sc-bar"></i></span><span class="sc-time" id="sc-time"></span>
-    ${manual ? `<button class="sc-btn small quiet" data-play="${manual.id}">Stop</button>` : `<button class="sc-btn small quiet" data-skip>Skip</button>`}</div>`;
+function transport() {
+  const groups = [{ name: "", label: "All channels" }, ...S.groups.map((g) => ({ name: g.name, label: g.name }))];
+  const chosen = !S.group && S.picked.length;
+  return `<div class="sc-transport">
+      <button class="sc-primary ${listen.on ? "on" : ""}" data-listen aria-pressed="${listen.on}">${listen.on ? "Stop listening" : "Listen"}</button>
+      <button class="sc-tool" data-skip ${listen.now ? "" : "disabled"}>Skip</button>
+      <button class="sc-tool" data-play="${log[0] ? log[0].id : ""}" ${log[0] ? "" : "disabled"}>Replay last</button>
+      <label class="sc-vol"><span>Volume</span><input type="range" min="0" max="1" step="0.05" value="${volume()}" data-vol></label>
+    </div>
+    ${listen.on ? "" : `<p class="sc-hint">Listen plays each call on this screen as it comes in, a few seconds after it ends.</p>`}
+    <div class="sc-listen-to"><span class="sc-lbl">Listen to</span>
+      <div class="seg sc-seg" role="group" aria-label="Listen to">${groups.map((g) => `<button data-group="${esc(g.name)}" class="${!chosen && S.group === g.name ? "on" : ""}" ${S.may_change && !busy ? "" : "disabled"}>${esc(g.label)}</button>`).join("")}${chosen ? `<button class="on" data-setup>${S.picked.length === 1 ? `${esc(S.picked[0])} alone` : `${S.picked.length} chosen`}</button>` : ""}</div>
+      <button class="sc-link" data-setup>${setupOpen ? "Done" : "Edit groups"}</button></div>`;
 }
 
-function logHtml() {
-  const rows = log.filter((c) => !filter || c.mhz === filter);
-  const chips = `<div class="sc-chips"><button class="sc-chip ${filter ? "" : "on"}" data-filter="">All</button>${S.channels.filter((c) => c.listening || log.some((x) => x.mhz === c.mhz)).map((c) =>
-    `<button class="sc-chip ${filter === c.mhz ? "on" : ""}" data-filter="${esc(c.mhz)}">${esc(c.mhz)}</button>`).join("")}</div>`;
-  const playingId = (manual && manual.id) || (listen.now && listen.now.id);
-  const list = rows.length ? `<ol class="sc-calls">${rows.map((c) => `<li class="${playingId === c.id ? "playing" : ""}">
-      <button class="sc-play" data-play="${c.id}" aria-label="${manual && manual.id === c.id ? "Stop" : "Play"}">${manual && manual.id === c.id ? "■" : "▶"}</button>
-      <span class="t">${clock(c.ts)}</span><b>${esc(c.mhz)}</b><span class="ch">${esc(c.channel)}</span>
-      ${outline(c.peaks, c.id)}
-      <span class="d">${Math.max(1, Math.round(c.end - c.ts))} s${c.level != null ? `<i> · ${Math.round(c.level)} dB</i>` : ""}</span>
-      <a class="sc-save" href="api/radio/calls/${c.id}" download="${esc(c.mhz)}-${new Date(c.ts * 1000).toISOString().slice(0, 19).replace(/[-:T]/g, "")}" title="Save it" aria-label="Save it">↓</a></li>`).join("")}</ol>`
-    : `<p class="dim">${filter ? `No calls on ${esc(filter)} yet.` : "No calls yet. Each appears here a few seconds after it ends."}</p>`;
-  return `${chips}${list}${older && log.length ? `<button class="sc-btn quiet" data-older>Load earlier</button>` : ""}`;
+function bank() {
+  const muted = mutes(), now = S.now, p = playing();
+  const only = !S.group && S.picked.length === 1 ? S.picked[0] : null;
+  return `<section class="sc-bank"><h2>Channels</h2><table class="sc-tbl bank"><thead><tr><th></th><th colspan="2">Channel</th><th class="num">Last heard</th><th class="num">This hour</th><th></th></tr></thead><tbody>${S.channels.map((c) => {
+    const state = p && p.mhz === c.mhz ? "now" : c.last && now - c.last < FRESH_S ? "fresh" : "";
+    const who = whoOn(c.mhz);
+    return `<tr class="${c.listening ? "" : "off"} ${muted.has(c.mhz) ? "muted" : ""} ${tone(c.mhz, c.kind)} ${filter === c.mhz ? "picked" : ""}">
+      <td class="lamp"><span class="sc-lamp ${state}"></span></td>
+      <td class="f"><button data-filter="${esc(c.mhz)}" title="Show only its calls">${esc(c.mhz)}</button></td>
+      <td class="nm"><span>${esc(c.name)}</span>${who ? `<small>Probably ${who}</small>` : c.listening ? "" : `<small>Not listened to now</small>`}</td>
+      <td class="num">${c.last ? esc(ago(now - c.last).replace(" ago", "")) : "–"}</td>
+      <td class="num">${c.calls || "–"}</td>
+      <td class="act"><button class="sc-tog ${only === c.mhz ? "on" : ""}" data-only="${esc(c.mhz)}" aria-pressed="${only === c.mhz}" title="Have the station listen to this channel alone" ${S.may_change && !busy ? "" : "disabled"}>Only</button><button class="sc-tog ${muted.has(c.mhz) ? "on" : ""}" data-mute="${esc(c.mhz)}" aria-pressed="${muted.has(c.mhz)}" title="Keep it out of this screen's speaker">Mute</button></td>
+    </tr>`;
+  }).join("")}</tbody></table></section>`;
+}
+
+function lanes() {
+  const end = S.now, start = end - 3600, p = playing();
+  const inHour = new Set(log.filter((c) => c.end >= start).map((c) => c.mhz));
+  const shown = S.channels.filter((c) => c.listening || inHour.has(c.mhz));
+  if (!shown.length) return "";
+  const x = (t) => Math.max(0, Math.min(600, (t - start) / 3600 * 600));
+  const rows = shown.map((c) => {
+    const marks = log.filter((k) => k.mhz === c.mhz && k.end >= start).map((k) =>
+      `<rect class="${p && p.id === k.id ? "now" : ""}" data-play="${k.id}" x="${x(k.ts).toFixed(1)}" y="3" width="${Math.max(1.6, x(k.end) - x(k.ts)).toFixed(1)}" height="14"><title>${esc(c.mhz)} ${esc(c.name)}, ${clock(k.ts)}, ${len(k.end - k.ts)}</title></rect>`).join("");
+    return `<div class="sc-lane ${tone(c.mhz, c.kind)} ${c.listening ? "" : "off"}"><button class="sc-lane-name" data-filter="${esc(c.mhz)}"><b>${esc(c.mhz)}</b> ${esc(shortName(c))}</button>
+      <svg viewBox="0 0 600 20" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="10" x2="600" y2="10"/>${marks}</svg></div>`;
+  }).join("");
+  const ticks = [60, 45, 30, 15, 0].map((m) => `<span style="left:${(600 - m * 10) / 6}%">${m ? `${m} min` : "Now"}</span>`).join("");
+  return `<section class="sc-hour"><h2>The last hour</h2><div class="sc-lanes">${rows}<div class="sc-axis"><span class="sc-lane-name"></span><div>${ticks}</div></div></div>
+    <p class="sc-hint">Each mark is a call, as long as it lasted. Tap one to hear it.</p></section>`;
+}
+
+function calls() {
+  const rows = log.filter((c) => !filter || c.mhz === filter).slice(0, filter ? 200 : 60);
+  const p = playing();
+  const chips = `<div class="seg sc-seg small" role="group" aria-label="Show the calls of">${[["", "All"], ...S.channels.filter((c) => log.some((k) => k.mhz === c.mhz)).map((c) => [c.mhz, c.mhz])].map(([m, l]) =>
+    `<button data-filter="${esc(m)}" class="${filter === m ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
+  const body = rows.length ? `<table class="sc-tbl calls"><thead><tr><th>Time</th><th>Channel</th><th class="w">Outline</th><th class="num">Length</th><th class="num">Level</th><th></th></tr></thead><tbody>${rows.map((c) =>
+    `<tr class="${p && p.id === c.id ? "now" : ""} ${tone(c.mhz, c.kind)}">
+      <td class="t">${clock(c.ts)}</td>
+      <td class="ch"><b>${esc(c.mhz)}</b> ${esc(c.channel)}</td>
+      <td class="w">${outline(c.peaks, c.id)}</td>
+      <td class="num">${len(c.end - c.ts)}</td>
+      <td class="num">${c.level != null ? `${Math.round(c.level)} dB` : "–"}</td>
+      <td class="act"><button class="sc-tog" data-play="${c.id}">${manual && manual.id === c.id ? "Stop" : "Play"}</button><a class="sc-tog" href="api/radio/calls/${c.id}" download="${esc(c.mhz)}-${new Date(c.ts * 1000).toISOString().slice(0, 19).replace(/[-:T]/g, "")}" title="Save the recording">Save</a></td></tr>`).join("")}</tbody></table>`
+    : `<p class="sc-hint">${filter ? `No calls on ${esc(filter)} yet.` : "No calls yet. Each appears here a few seconds after it ends."}</p>`;
+  return `<section class="sc-log"><h2>Calls</h2>${chips}${body}${older && log.length ? `<button class="sc-tool" data-older>Show earlier calls</button>` : ""}</section>`;
 }
 
 function paintLive() {
   const box = $("sc-live");
   if (!box || !S) return;
-  const live = S.on && S.stations.some((s) => s.running);
-  box.innerHTML = `
-    <section class="sc-head">
-      <button class="sc-switch" role="switch" aria-checked="${S.on}" aria-label="Scanner on" data-on ${S.may_change && S.set_up && !busy ? "" : "disabled"}><span class="knob"></span></button>
-      <div class="sc-head-words"><h2>Scanner ${S.on ? "on" : "off"}${live ? `<span class="sc-dot" title="A station is listening"></span>` : ""}</h2>
-        <p>${esc(said())}</p><p class="sc-what">Listening to ${esc(listeningTo())}${S.today ? ` · ${S.today} call${S.today === 1 ? "" : "s"} today` : ""}</p></div>
-      <div class="sc-listen">
-        <button class="sc-big ${listen.on ? "on" : ""}" data-listen aria-pressed="${listen.on}">${listen.on ? "■ Stop" : "▶ Listen"}</button>
-        <label class="sc-vol" title="Volume, on this screen"><span aria-hidden="true">🔈</span><input type="range" min="0" max="1" step="0.05" value="${volume()}" data-vol aria-label="Volume"></label>
-      </div>
-    </section>
-    ${err ? `<p class="sc-err" role="alert">${esc(err)}</p>` : ""}
-    ${nowPlaying()}
-    ${heroLine()}
-    <section><h3 class="label">Channels</h3>${tiles()}</section>
-    <section><h3 class="label">Calls</h3>${logHtml()}</section>`;
+  const keep = box.querySelector(".sc-log .sc-tbl-wrap, .sc-right")?.scrollTop;
+  box.innerHTML = `<div class="sc-left">${head()}${err ? `<p class="sc-err" role="alert">${esc(err)}</p>` : ""}${readout()}${transport()}<div id="sc-setup-slot"></div>${bank()}</div>
+    <div class="sc-right">${lanes()}${calls()}</div>`;
+  const slot = $("sc-setup-slot"), setup = $("sc-setup");
+  if (slot && setup) slot.replaceWith(setup);
+  if (keep) box.querySelector(".sc-right").scrollTop = keep;
   paintProgress();
 }
 
 function paintProgress() {
-  const a = (manual && manual.audio) || listen.audio, bar = $("sc-bar"), time = $("sc-time");
-  if (!a || !bar) return;
-  const d = Number.isFinite(a.duration) ? a.duration : 0;
-  bar.style.width = `${d ? (100 * a.currentTime / d).toFixed(1) : 0}%`;
-  if (time) time.textContent = `${Math.floor(a.currentTime)} / ${Math.round(d)} s`;
+  const a = (manual && manual.audio) || listen.audio, time = $("sc-time");
+  if (!a) return;
+  const d = Number.isFinite(a.duration) ? a.duration : 0, frac = d ? a.currentTime / d : 0;
+  if (time) time.textContent = `${Math.floor(a.currentTime)} of ${Math.round(d)} s`;
   const id = (manual && manual.id) || (listen.now && listen.now.id);
-  const wave = document.querySelector(`[data-wave="${id}"]`);
-  if (wave) wave.style.setProperty("--at", `${d ? (100 * a.currentTime / d).toFixed(1) : 0}%`);
+  for (const wave of document.querySelectorAll(`[data-wave="${id}"]`)) {
+    const n = Math.floor(frac * wave.childElementCount);
+    for (const r of wave.children) r.classList.toggle("done", +r.dataset.i < n);
+  }
 }
 
 function paintNow() { if ($("sc-live")) paintLive(); }
@@ -273,41 +425,30 @@ function paintNow() { if ($("sc-live")) paintLive(); }
 function paintSetup() {
   const box = $("sc-setup");
   if (!box || !S) return;
+  box.hidden = !setupOpen;
+  if (!setupOpen) return;
   const can = S.may_change && !busy;
-  const groups = [{ name: "", channels: S.channels.map((c) => c.mhz) }, ...S.groups];
-  const isOn = (g) => g.name === S.group && (g.name || !S.picked.length);
-  const cards = groups.map((g) => `<div class="sc-group ${isOn(g) ? "on" : ""}">
-      <button class="sc-pick" data-group="${esc(g.name)}" ${can ? "" : "disabled"} aria-pressed="${isOn(g)}">
-        <b>${g.name ? esc(g.name) : "All channels"}</b>
-        <span>${g.channels.map((m) => `${esc(m)} ${esc(chan(m)?.name || "")}`).join(" · ")}</span></button>
-      ${g.name && can ? `<button class="sc-del" data-del="${esc(g.name)}" title="Delete this group" aria-label="Delete ${esc(g.name)}">×</button>` : ""}</div>`).join("");
+  const groups = S.groups.map((g) => `<li><b>${esc(g.name)}</b><span>${g.channels.map((m) => `${esc(m)} ${esc(chan(m) ? shortName(chan(m)) : "")}`).join(", ")}</span>
+      ${can ? `<button class="sc-tog" data-del="${esc(g.name)}">Delete</button>` : ""}</li>`).join("");
   const maker = making ? `<form class="sc-make" id="sc-make">
-      <input name="name" maxlength="40" placeholder="Its name: Towers, Tower and ground…" required>
+      <label class="sc-lbl" for="sc-gname">The group's name</label><input id="sc-gname" name="name" maxlength="40" placeholder="Towers, Tower and ground…" required>
       <div class="sc-ticks">${S.channels.map((c) => `<label><input type="checkbox" value="${esc(c.mhz)}"><b>${esc(c.mhz)}</b> ${esc(c.name)}</label>`).join("")}</div>
-      <div class="sc-acts"><button class="sc-btn">Save the group</button><button type="button" class="sc-btn quiet" data-cancel>Cancel</button></div></form>`
-    : can && S.channels.length ? `<button class="sc-btn quiet" data-make>+ New group</button>` : "";
-  const only = S.picked.length === 1 ? S.picked[0] : null;
-  const chans = `<ul class="sc-chans">${S.channels.map((c) => `<li class="${c.listening ? "on" : ""}">
-      <label><input type="checkbox" data-tick="${esc(c.mhz)}" ${c.listening ? "checked" : ""} ${can ? "" : "disabled"}>
-        <b>${esc(c.mhz)}</b><span class="nm">${esc(c.name)}</span></label>
-      <span class="hr">${c.calls ? `${c.calls} call${c.calls === 1 ? "" : "s"} this hour` : ""}</span>
-      <button class="sc-only ${only === c.mhz ? "on" : ""}" data-only="${esc(c.mhz)}" ${can ? "" : "disabled"}
-        title="Listen to this channel alone" aria-pressed="${only === c.mhz}">${only === c.mhz ? "Only this ✓" : "Only this"}</button></li>`).join("")}</ul>`;
-  box.innerHTML = `<details class="sc-setup" ${setupOpen ? "open" : ""}>
-    <summary><span class="label">What it listens to</span><span class="sc-what">${esc(listeningTo())}</span></summary>
-    ${!S.may_change ? `<p class="dim">Sign in on the control board (/admin) to change the scanner from this screen.</p>` : ""}
-    <h4>A group, or all of them</h4><div class="sc-groups">${cards}</div>${maker}
-    <h4>Or channels picked by hand</h4><p class="dim sc-hint">Tick the ones to scan, or listen to one alone.</p>${chans}</details>`;
+      <div class="sc-acts"><button class="sc-primary">Save the group</button><button type="button" class="sc-tool" data-cancel>Cancel</button></div></form>`
+    : can && S.channels.length ? `<button class="sc-tool" data-make>New group</button>` : "";
+  const picks = `<div class="sc-ticks">${S.channels.map((c) => `<label><input type="checkbox" data-tick="${esc(c.mhz)}" ${!S.group && S.picked.includes(c.mhz) ? "checked" : ""} ${can ? "" : "disabled"}><b>${esc(c.mhz)}</b> ${esc(c.name)}</label>`).join("")}</div>`;
+  box.innerHTML = `${!S.may_change ? `<p class="sc-hint">Sign in on the control board (/admin) to change the scanner from this screen.</p>` : ""}
+    <h3>Groups</h3>${groups ? `<ul class="sc-glist">${groups}</ul>` : `<p class="sc-hint">None yet: a group is a few channels heard together, such as both towers.</p>`}${maker}
+    <h3>Or choose channels for now</h3><p class="sc-hint">Ticked channels are scanned in place of a group. None ticked: every channel.</p>${picks}`;
 }
 
 function paint(setup) {
   paintButton();
   const box = $("scan");
   if (!box || !box.closest(".view.active")) return;
-  if (!S) { box.innerHTML = `<p class="dim">The scanner isn't answering.</p>`; return; }
-  if (!$("sc-live")) { box.innerHTML = `<div class="sc"><div id="sc-live" class="sc-live"></div><div id="sc-setup"></div></div>`; setup = true; }
-  paintLive();
+  if (!S) { box.innerHTML = `<p class="sc-hint">The scanner isn't answering.</p>`; return; }
+  if (!$("sc-live")) { box.innerHTML = `<div class="sc-live" id="sc-live"></div><div class="sc-setup" id="sc-setup" hidden></div>`; setup = true; }
   if (setup) paintSetup();
+  paintLive();
 }
 
 // -- taps --------------------------------------------------------------------------------------------
@@ -333,6 +474,7 @@ export function startScanner() {
     const t = e.target;
     if (t.closest("[data-on]")) return change({ on: !S.on });
     if (t.closest("[data-listen]")) return setListening(!listen.on);
+    if (t.closest("[data-setup]")) { setupOpen = !setupOpen; making = false; paintSetup(); return paintLive(); }
     if (t.closest("[data-skip]")) { listen.audio?.pause(); return listen.now && done(listen.now); }
     const mute = t.closest("[data-mute]");
     if (mute) {
@@ -354,20 +496,17 @@ export function startScanner() {
     const only = t.closest("[data-only]");
     if (only) return change(S.picked.length === 1 && S.picked[0] === only.dataset.only ? { group: "" } : { picked: [only.dataset.only] });
     const p = t.closest("[data-play]");
-    if (p) playByHand(+p.dataset.play);
+    if (p && p.dataset.play) playByHand(+p.dataset.play);
   });
-  box.addEventListener("toggle", (e) => { if (e.target.matches?.(".sc-setup")) setupOpen = e.target.open; }, true);
   box.addEventListener("input", (e) => {
     if (!e.target.matches("[data-vol]")) return;
     store("scanVol", e.target.value);
     for (const a of [listen.audio, manual && manual.audio]) if (a) a.volume = +e.target.value;
   });
-  // ticking a channel: those ticked are scanned (none left ticked, or all of them: every channel)
+  // ticking channels: those ticked are scanned in place of a group (none, or all of them: every channel)
   box.addEventListener("change", (e) => {
-    const tick = e.target.closest("[data-tick]");
-    if (!tick) return;
-    const now = S.channels.filter((c) => c.listening).map((c) => c.mhz);
-    const want = tick.checked ? [...new Set([...now, tick.dataset.tick])] : now.filter((m) => m !== tick.dataset.tick);
+    if (!e.target.closest("[data-tick]")) return;
+    const want = [...box.querySelectorAll("[data-tick]:checked")].map((c) => c.dataset.tick);
     change(want.length && want.length < S.channels.length ? { picked: want } : { group: "" });
   });
   box.addEventListener("submit", (e) => {

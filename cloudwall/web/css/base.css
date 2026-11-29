@@ -212,7 +212,7 @@ main { min-height: 0; padding: 0 1.4rem; }
 #view-now { grid-template-columns: 1.55fr 1fr; }
 .panel { min-height: 0; min-width: 0; position: relative; overflow: hidden; }
 /* the corner marks are background layers on the frame itself, so they stay put while a sheet scrolls */
-#hero, #board, #log, #wx-tab, #mini-board, .media, .coll, #scope.atc {
+#hero, #board, #log, #wx-tab, #scan, #mini-board, .media, .coll, #scope.atc {
   --mark: .8rem; --mw: 2px;
   border: 1px solid var(--frame); border-radius: 0;
   background:

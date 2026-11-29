@@ -381,7 +381,8 @@ board has an owner, unless the owner is signed in. `GET /api/radio/calls/<id>` i
 | `after` | Only calls newer than this id: a screen listening asks every few seconds for what is new. |
 | `before` | Only calls older than this id: the next page back. |
 | `freq` | Only one channel's calls ("118.700"). |
-| `limit` | At most this many calls (40 if not given, 200 at most). |
+| `since` | Only calls that began after this time (seconds since the epoch): the last hour's, for its lanes. |
+| `limit` | At most this many calls (40 if not given; 200 at most, 500 with `since`). |
 
 <!-- shape: radio -->
 | Key | Present | What it is |
@@ -398,6 +399,7 @@ board has an owner, unless the owner is signed in. `GET /api/radio/calls/<id>` i
 | `today` | always | Calls heard since midnight. |
 | `aircraft` | always | The aircraft in range with a callsign and the channels they are probably on, of those listened to, most likely first (radio/predict.py: from where each is and what it is doing): `hex`, `callsign`, `mhz` (a list). A guess, not a fact: nothing says what frequency an aircraft is tuned to. |
 | `now` | always | The server's time, for "last heard" on a screen whose clock is off. |
+| `slices` | always | The part of the band each stick given to the radio hears at once (parked): `lo`, `hi` (Hz) and `station`. Empty with no stick. |
 | `may_change` | always | Whether this screen may change the scanner. |
 
 ### A channel

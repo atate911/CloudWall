@@ -424,7 +424,7 @@ class Admin:
     def scanner(self, may_change=False, q=None):
         """The scanner for the screens. `q` (the query): `after` (only calls newer than that id: a screen
         listening asks every few seconds), `before` (older than: the next page), `freq` (one channel's,
-        in MHz), `limit`."""
+        in MHz), `since` (a time: the last hour's, for its lanes), `limit`."""
         from ..radio.channels import format_mhz, parse_mhz
         q = q or {}
 
@@ -447,7 +447,9 @@ class Admin:
         hour = self.calls.activity(now - 3600) if self.calls else {}
         spark = self.calls.buckets(start, self.SPARK_STEP, self.SPARK_N) if self.calls else {}
         last = self.calls.last_heard() if self.calls else {}
-        calls = self.calls.recent(limit=min(200, num("limit", 40)), after=num("after"), before=num("before"), freq=freq) \
+        since = num("since")
+        calls = self.calls.recent(limit=min(500 if since else 200, num("limit", 40)), after=num("after"), before=num("before"),
+                                  freq=freq, since=since or None) \
             if self.calls else []
         midnight = time.mktime(time.localtime(now)[:3] + (0, 0, 0, 0, 0, -1))
         stations = []
@@ -470,6 +472,7 @@ class Admin:
                              for c in self.radio_channels()],
                 "stations": stations, "today": self.calls.count(midnight) if self.calls else 0,
                 "aircraft": likely, "now": now,
+                "slices": [{"lo": s["lo"], "hi": s["hi"], "station": s["station"]} for s in self.radio_plan()["slices"]],
                 "calls": [{"id": c["id"], "ts": c["ts"], "end": c["end"], "mhz": format_mhz(c["freq"]), "channel": c["channel"],
                            "kind": c["kind"], "station": c["station"], "level": c["level"], "peaks": c["peaks"]} for c in calls]}
 

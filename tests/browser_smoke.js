@@ -90,8 +90,8 @@ const SCENARIOS = {
     await page.waitForSelector("#log .stats");
     out.logbook = { stats: await count(page, "#log .stat"), hours: await count(page, "#log .hours i") };
     await tab(page, "scan");
-    await page.waitForSelector("#scan .sc-head");
-    out.scanner = { said: await text(page, "#scan .sc-head p"), button: await page.$eval("#btn-scan", (b) => b.hidden) };
+    await page.waitForSelector("#scan .sc-state");
+    out.scanner = { said: await text(page, "#scan .sc-state p"), button: await page.$eval("#btn-scan", (b) => b.hidden), band: await count(page, "#scan .sc-band") };
     await page.close();
     return out;
   },
