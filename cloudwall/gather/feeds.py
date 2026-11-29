@@ -1,17 +1,156 @@
 """Position feeds: readsb-style JSON read with failover (Feeds) or together with your own
 receiver (Merged), into CloudWall's aircraft shape (normalise); and the military feed's
 aircraft heard with no position."""
+import ipaddress
 import logging
 import math
+import re
+import threading
 import time
+import urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as WaitedTooLong
 from urllib.parse import urlparse
 
 from ..core.geo import haversine_nm
-from ..core.http import get_json
+from ..core.http import get_json, get_json_headers
+from ..reference import aggregators
 
 log = logging.getLogger("cloudwall.feeds")
+MAIN_RETRY_S = 300          # on a standby, the first feed is tried again this often
+REFUSED_REST_S = 900        # a feed that refused this machine isn't asked again for this long
+LIMITED_REST_S = 600        # nor one that said too many requests without saying how long to wait
+RESERVE = 0.05              # of a counted allowance, kept back for the feed check and the unexpected
+RELAY_FRESH_S = 30          # a station's answer older than this is no answer
+LAST_HELD_S = 600           # while every feed is spacing its requests out, the last answer stands this long
+
+
+def formatted(url, lat, lon, radius_nm):
+    return url.format(lat=f"{lat:.4f}", lon=f"{lon:.4f}", radius=int(radius_nm))
+
+
+def is_own(url):
+    """Is this address your own receiver (at home or through the tunnel), not a network's?"""
+    host = urlparse(url or "").hostname or ""
+    if host == "localhost" or host.endswith((".local", ".lan", ".home")) or "." not in host:
+        return True
+    try:
+        return ipaddress.ip_address(host).is_private or ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def allowance(headers):
+    """The requests a feed allows, as its answer's headers say (adsb.lol's x-ratelimit-*, or the IETF
+    RateLimit-* draft): {"limit", "remaining", "reset_s"}, or None when they say nothing."""
+    h = {str(k).lower(): str(v) for k, v in (headers or {}).items()}
+
+    def first(*names):
+        for n in names:
+            m = re.match(r"\s*(\d+)", h.get(n, ""))
+            if m:
+                return int(m.group(1))
+        return None
+    limit, left = first("x-ratelimit-limit", "ratelimit-limit"), first("x-ratelimit-remaining", "ratelimit-remaining")
+    if limit is None or left is None:
+        return None
+    reset = first("x-ratelimit-reset", "ratelimit-reset")
+    if reset is not None and reset > 10 ** 9:              # a time, not a wait
+        reset = max(0, reset - int(time.time()))
+    return {"limit": limit, "remaining": left, "reset_s": reset}
+
+
+def gap_for(allow):
+    """The least time between asks that makes a counted allowance last until it renews (0: no count)."""
+    if not allow or not allow.get("reset_s"):
+        return 0
+    left = allow["remaining"] - max(5, int(allow["limit"] * RESERVE))
+    return allow["reset_s"] if left <= 0 else allow["reset_s"] / left
+
+
+def refusal(e, host):
+    """How long to leave a feed alone after an HTTP refusal, and why, in words: (seconds, words) or
+    (0, None) for an error that isn't a refusal."""
+    agg = aggregators.BY_API.get(host)
+    if e.code == 429:
+        wait = None
+        try:
+            wait = int((e.headers or {}).get("Retry-After") or 0) or None
+        except (TypeError, ValueError):
+            pass
+        allow = allowance(e.headers or {})
+        wait = wait or (allow or {}).get("reset_s") or LIMITED_REST_S
+        return wait, "it says too many requests: left alone until its allowance renews"
+    if e.code in (401, 403):
+        if agg and agg.access == aggregators.FEEDERS:
+            return REFUSED_REST_S, "it answers only the addresses that feed it"
+        return REFUSED_REST_S, "it refused this machine"
+    return 0, None
+
+
+def ask(url, headers=None):
+    """One feed's answer: (its document, the allowance its headers report, or None). HTTP errors raise."""
+    doc, got = get_json_headers(url, timeout=8, headers=headers)
+    return doc, allowance(got)
+
+
+class Resting(Exception):
+    """A feed left unasked this time: after a refusal, or (paced) to make its allowance last."""
+
+    def __init__(self, said, paced=False):
+        super().__init__(said)
+        self.paced = paced
+
+
+class Relay:
+    """Feeds your receiver's station fetches for this CloudWall, from your home address, where the
+    networks that answer only their feeders know you. A feed asks for an address (want), the station
+    is told the addresses wanted in its next report's answer, fetches each and sends what it got
+    (put), and the feed reads the latest (get). `through(host)`: is that network asked this way?"""
+    WANT_S = 90                 # an address not wanted for this long is no longer fetched
+
+    def __init__(self, mode="auto", clock=time.time):
+        self.mode = mode        # "auto": the networks open only to feeders; "all": every network; "off"
+        self.clock = clock
+        self.lock = threading.Lock()
+        self.wanted = {}        # address -> when last wanted
+        self.answers = {}       # address -> (when fetched, status, allowance, document)
+        self.station = None     # the station whose answers these are, and when it last sent: (id, time)
+
+    def through(self, host):
+        if self.mode == "off" or not host or is_own(f"https://{host}/"):
+            return False
+        agg = aggregators.BY_API.get(host)
+        return self.mode == "all" or bool(agg and agg.access == aggregators.FEEDERS)
+
+    def want(self, url):
+        with self.lock:
+            self.wanted[url] = self.clock()
+
+    def wanted_now(self):
+        now = self.clock()
+        with self.lock:
+            self.wanted = {u: t for u, t in self.wanted.items() if now - t < self.WANT_S}
+            return sorted(self.wanted)
+
+    def put(self, station_id, answers):
+        """A station's answers: {address: {"at", "status", "allowance", "doc"}}. Only those wanted are kept."""
+        now = self.clock()
+        with self.lock:
+            self.station = (station_id, now)
+            for url, a in (answers or {}).items():
+                if url in self.wanted and isinstance(a, dict) and isinstance(a.get("status"), int):
+                    at = a.get("at") if isinstance(a.get("at"), (int, float)) else now
+                    self.answers[url] = (min(at, now), a["status"], a.get("allowance"), a.get("doc"))
+
+    def get(self, url, now=None):
+        """(status, allowance, document) of the station's latest answer for url, if fresh; else None."""
+        now = self.clock() if now is None else now
+        with self.lock:
+            got = self.answers.get(url)
+        if not got or now - got[0] > RELAY_FRESH_S:
+            return None
+        return got[1:]
 
 
 def normalise(a):
@@ -83,15 +222,26 @@ def tidy_type(desc):
 
 
 class Feeds:
-    """readsb-style JSON feeds tried in order; on failure it moves to the next and stays there."""
+    """readsb-style JSON feeds tried in order: on failure it moves to the next and stays there, trying
+    the first (your main feed) again every MAIN_RETRY_S. A feed that refuses this machine is left alone
+    a while, and one that counts requests is asked no oftener than its allowance lasts the day. With a
+    `relay`, the networks it names are read as your receiver's station fetched them."""
 
-    def __init__(self, urls, quiet=False):
+    def __init__(self, urls, quiet=False, relay=None, keys=None, pace_s=5):
         self.urls = list(urls)
         self.current = 0
         self.name = self._host(self.urls[0])
         self.quiet = quiet          # the caller reports failures itself (Merged)
+        self.relay = relay
+        self.keys = keys or {}      # host -> the headers carrying its key
+        self.pace_s = pace_s        # how often this feed is asked when nothing slows it
         self.vitals = Vitals()
         self.parts = {"the position feed": self}      # Merged has two
+        # each address's own state, for the Feeds page: resting until, why, how it was last asked
+        self.state = {u: {"rest_until": 0, "why": None, "refused": None, "allowance": None, "via": None,
+                          "ok_at": None, "error": None} for u in self.urls}
+        self.moved_at = None        # when it moved off the first feed (None while on it)
+        self.last_placed = None     # (its last answer's positions, when it came)
 
     @staticmethod
     def _host(url):
@@ -102,28 +252,75 @@ class Feeds:
 
     def fetch_timed(self, lat, lon, radius_nm, clock=time.time):
         """As fetch, with when each position was reported: [(aircraft, unix time), ...]."""
-        last = None
+        now, last, failed = clock(), None, False
+        start = self.current
+        if start and self.moved_at is not None and now - self.moved_at >= MAIN_RETRY_S:
+            start, self.moved_at = 0, now
         for step in range(len(self.urls)):
-            i = (self.current + step) % len(self.urls)
-            url = self.urls[i].format(lat=f"{lat:.4f}", lon=f"{lon:.4f}", radius=int(radius_nm))
+            i = (start + step) % len(self.urls)
             try:
-                data = get_json(url, timeout=8)
-                if not isinstance(data, dict):     # a 404 (None), or JSON that isn't a feed's
+                data = self._ask(self.urls[i], lat, lon, radius_nm, now)
+                if not isinstance(data, dict):     # JSON that isn't a feed's
                     raise ValueError("no aircraft list in its answer")
+            except Resting as e:
+                last, failed = last or e, failed or not e.paced
+                continue
             except Exception as e:
+                self.state[self.urls[i]]["error"] = str(e)
                 if not self.quiet:
-                    log.warning("feed %s failed: %s", self._host(url), e)
-                last = e
+                    log.warning("feed %s failed: %s", self._host(self.urls[i]), e)
+                last, failed = e, True
                 continue
             if i != self.current:
-                log.info("switched position feed to %s", self._host(url))
-            self.current, self.name = i, self._host(url)
+                log.info("switched position feed to %s", self._host(self.urls[i]))
+                self.moved_at = now if i else None
+            self.current, self.name = i, self._host(self.urls[i])
             received = clock()
             placed = placed_with_times(data, received)
             self.vitals.answered(data, placed, received, self.name, near=(lat, lon, radius_nm))
+            self.vitals.via = self.state[self.urls[i]]["via"]
+            self.last_placed = (placed, received)
             return placed
+        if not failed and self.last_placed and now - self.last_placed[1] < LAST_HELD_S:
+            return self.last_placed[0]  # every feed spacing its requests out: the last answer stands, as a slower poll
         self.vitals.failed(last, clock())
         raise last
+
+    def _ask(self, raw, lat, lon, radius_nm, now):
+        st, host = self.state[raw], self._host(raw)
+        agg = aggregators.BY_API.get(host)
+        url = formatted(raw, lat, lon, min(radius_nm, agg.max_radius) if agg else radius_nm)
+        if self.relay is not None and host not in self.keys and self.relay.through(host):
+            self.relay.want(url)
+            got = self.relay.get(url, now)
+            if got is not None:
+                status, allow, doc = got
+                st.update(via="station", allowance=allow)
+                if status != 200:
+                    said = ("it refused your station too, so it doesn't know your home address as a feeder's"
+                            if status in (401, 403) else "it told your station it asked too often" if status == 429
+                            else f"it answered your station with HTTP {status}")
+                    st.update(refused=status, why=said)
+                    raise ValueError(said)
+                st.update(refused=None, error=None, ok_at=now, why=None)
+                return doc
+        if now < st["rest_until"]:
+            raise Resting(f"{host}: {st['why']}", paced=st["refused"] is None)
+        st["via"] = None
+        try:
+            doc, allow = ask(url, self.keys.get(host))
+        except urllib.error.HTTPError as e:
+            rest, why = refusal(e, host)
+            if rest:
+                st.update(rest_until=now + rest, why=why, refused=e.code)
+            raise
+        st.update(allowance=allow, refused=None, error=None, ok_at=now, why=None)
+        gap = max(gap_for(allow), agg.gap_s if agg else 0)
+        if gap > self.pace_s:
+            why = (f"asked every {gap / 60:.0f} min so its {allow['limit']} requests a day last" if allow and gap >= 60
+                   else f"asked no oftener than every {gap:.0f} s, as its limits allow")
+            st.update(rest_until=now + gap, why=why)
+        return doc
 
 
 class Vitals:
@@ -141,6 +338,7 @@ class Vitals:
         self.skew_s = None          # its clock less ours (measured here: feed_time ignores a clock over 5 min off)
         self.lag_s = None           # the median age of its positions on arrival
         self.host = None
+        self.via = None             # "station": its last answer came through your receiver's station
         self._signature = None
 
     def answered(self, data, placed, received, host, near=None):
@@ -226,9 +424,9 @@ class Merged:
     each position carried on along its track.
     """
 
-    def __init__(self, urls, clock=time.time, every=None, public_every=0):
+    def __init__(self, urls, clock=time.time, every=None, public_every=0, relay=None, keys=None):
         self.receiver = Feeds(urls[:1], quiet=True)
-        self.public = Feeds(urls[1:]) if len(urls) > 1 else None
+        self.public = Feeds(urls[1:], relay=relay, keys=keys, pace_s=public_every or 5) if len(urls) > 1 else None
         self.parts = {"your receiver": self.receiver, "the public feed": self.public} if self.public \
             else {"your receiver": self.receiver}
         self.clock = clock
@@ -267,10 +465,11 @@ class Merged:
             log.info("merged feeds: %s is answering again", label)
         return got, None
 
-    def fetch(self, lat, lon, radius_nm):
-        jobs = [(self.receiver, "your receiver")] + ([(self.public, "the public feed")] if self.public else [])
+    def fetch(self, lat, lon, radius_nm, public=True):
+        """public=False: your receiver alone (nobody watching: it costs nothing, the public feeds do)."""
+        jobs = [(self.receiver, "your receiver")] + ([(self.public, "the public feed")] if self.public and public else [])
         asked_at, kept = self.public_got
-        ask_public = self.public is not None and (asked_at is None or self.clock() - asked_at >= self.public_every)
+        ask_public = self.public is not None and public and (asked_at is None or self.clock() - asked_at >= self.public_every)
         futures = [self.pool.submit(self._ask, f, lat, lon, radius_nm, label) if f is self.receiver or ask_public else None
                    for f, label in jobs]
         answers = [self._answer(fu, label, feed) if fu is not None else (kept, None) for fu, (feed, label) in zip(futures, jobs)]

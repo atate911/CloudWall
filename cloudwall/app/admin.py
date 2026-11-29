@@ -14,6 +14,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from .. import __version__
+from .feedboard import FeedBoard
 from ..core import config, keys, logs, paths, schema, troubles
 from ..operate import backup as backups, doctor as doc, guide, helper, repair
 from ..operate.survey import Machine, installs
@@ -29,6 +30,7 @@ JOIN_TRIES = 5              # wrong join codes from one address in JOIN_WINDOW_S
 JOIN_WINDOW_S = 300
 REPORT_BODY = 256 * 1024    # a station's report: its facts, a few kB
 CALL_BODY = 4 * 1024 ** 2   # a radio call: a minute of 8 kHz audio, in base64, is about 1.3 MB
+FEEDS_BODY = 8 * 1024 ** 2  # the feeds a station fetched for the wall: a few hundred aircraft each
 PRUNE_S = 3600              # old calls are forgotten at most this often
 BROADCAST_KEEP_S = 600      # ATIS and the weather, which never stop: only their last ten minutes are kept
 
@@ -37,13 +39,16 @@ UNDER_SYSTEMD = bool(os.environ.get("INVOCATION_ID"))
 
 
 class Admin:
-    def __init__(self, cfg, places, watch=None, store=None, incidents=None, provider=None, demo=False, stations=None, calls=None, frequencies=None):
+    def __init__(self, cfg, places, watch=None, store=None, incidents=None, provider=None, demo=False, stations=None, calls=None,
+                 frequencies=None, relay=None):
         self.cfg, self.places, self.watch, self.incidents = cfg, places, watch, incidents
+        self.feeds = FeedBoard(self, relay)
         self.stations, self.calls, self.frequencies = stations, calls, frequencies
         self.pruned = 0
         self.join_tries = {}          # address -> [times of wrong join codes]
         self.provider, self.demo = provider, demo
         self.owner = auth.Owner(cfg, store)
+        self.reader = config.Saved(cfg)
         self.started = time.time()
         self.doctor_cache = (0, None)
         self.lock = threading.Lock()
@@ -144,7 +149,8 @@ class Admin:
             return {"troubles": {code: {"title": t.title, "means": t.means, "causes": list(t.causes), "steps": list(t.steps),
                                         "major": t.major, "subtle": t.subtle, "repair": t.repair, "auto": t.auto,
                                         "asks": [a.__dict__ for a in t.asks]} for code, t in troubles.CATALOGUE.items()},
-                    "repairs": {k: {"does": v[0], "root": v[1]} for k, v in repair.REPAIRS.items()}}
+                    "repairs": {k: {"does": v[0], "root": v[1]} for k, v in repair.REPAIRS.items()},
+                    "board": schema.board()}
         if method == "POST" and name == "fix":
             return self.fix(body)
         if method == "POST" and name == "repair":
@@ -195,6 +201,12 @@ class Admin:
             return ("audio", *got) if got else None
         if method == "POST" and name == "alert-test":
             return self.alert_test()
+        if get and name == "feeds":
+            return self.feeds.page()
+        if method == "POST" and name == "feeds/check":
+            return self.feeds.start()
+        if method == "POST" and name == "feeds/use":
+            return self.feeds.use()
         return None
 
     def alert_test(self):
@@ -216,7 +228,7 @@ class Admin:
         (with its own key), each report answered with the settings held here for it."""
         if self.stations is None:
             return h._send(404, {"error": "stations aren't taken here"})
-        body = h._body(CALL_BODY if path.endswith("/calls") else REPORT_BODY)
+        body = h._body(CALL_BODY if path.endswith("/calls") else FEEDS_BODY if path.endswith("/feeds") else REPORT_BODY)
         if body is None:
             return h._send(400, {"error": "bad json"})
         # who asked: behind Caddy (on this machine), the address it passes on; anyone else's own address,
@@ -239,7 +251,7 @@ class Admin:
             st = self.stations.public(sid)
             log.info("station %s (%s) joined from %s", st["name"], sid, addr)
             return h._send(200, {"id": sid, "key": key, "name": st["name"]})
-        m = re.fullmatch(r"(st-[0-9a-f]{8})/(report|calls)", rest)
+        m = re.fullmatch(r"(st-[0-9a-f]{8})/(report|calls|feeds)", rest)
         if not m:
             return h._send(404, {"error": "not found"})
         auth_head = h.headers.get("Authorization") or ""
@@ -253,8 +265,15 @@ class Admin:
             except ValueError as e:
                 return h._send(400, {"error": str(e)})
             return h._send(200, {"id": cid})
+        if m.group(2) == "feeds":
+            try:
+                return h._send(200, self.feeds.answers(m.group(1), body))
+            except ValueError as e:
+                return h._send(409, {"error": str(e)})
         desired = self.stations.report(m.group(1), body.get("facts"), body.get("applied"), addr, body.get("sent"))
         desired["radio"] = self.radio_desired()
+        self.feeds.took(m.group(1), body.get("applied"))
+        desired["feeds"] = self.feeds.desired(m.group(1))
         return h._send(200, {"desired": desired})
 
     def take_call(self, sid, body):
@@ -633,18 +652,8 @@ class Admin:
 
     # -- your receiver ---------------------------------------------------------------------------
     def saved(self):
-        """The settings as saved (not as running), for the LIVE sections; re-read at most every 3 s."""
-        at, cfg = getattr(self, "_saved", (0, None))
-        path = self.cfg.get("_path")
-        if not path:
-            return self.cfg
-        if time.time() - at > 3 or cfg is None:
-            try:
-                cfg = config.load(path)
-            except Exception:
-                cfg = self.cfg
-            self._saved = (time.time(), cfg)
-        return cfg
+        """The settings as saved (not as running), for what is used as saved (config.LIVE)."""
+        return self.reader.cfg()
 
     def receiver_urls(self, cfg=None):
         """(the receiver's web server, Coverage3D's), as reached from this machine, or None each."""
@@ -743,7 +752,7 @@ class Admin:
         url, cov = self.receiver_urls()
         base = url if which == "receiver" else cov
         if not base:
-            return h._send(404, {"error": f"no {which} is set up: see the control board's Your receiver page"})
+            return h._send(404, {"error": f"no {which} is set up: see the control board's ADS-B page"})
         query = urlsplit(h.path).query
         if ".." in rest.split("/") or "://" in rest or rest.startswith("/"):
             return h._send(400, {"error": "not a path"})
@@ -815,13 +824,13 @@ class Admin:
         days = (saved.get("storage") or {}).get("backup_days", 1)
         server = saved.get("server") or {}
         return [
-            {"id": "home", "done": not placeholder, "page": "places", "title": "Put the house where it is",
+            {"id": "home", "done": not placeholder, "page": "location", "title": "Put the house where it is",
              "why": "The board, the overhead circle and the logbook are all worked out from it."},
             {"id": "receiver", "done": receiver, "page": "stations", "title": "Add your own receiver",
              "why": "Optional, but your own antenna sees aircraft every second, and the ones the public feeds miss."},
             {"id": "alerts", "done": bool((saved.get("health") or {}).get("notify_url")), "page": "health", "title": "Get alerts on your phone",
              "why": "So you hear when something stops working, not when you next look."},
-            {"id": "backup", "done": bool(days) and bool(last) and time.time() - last < (days + 2) * 86400, "page": "safekeeping",
+            {"id": "backup", "done": bool(days) and bool(last) and time.time() - last < (days + 2) * 86400, "page": "backups",
              "title": "Keep backups", "why": "The logbooks and keys can't be downloaded again if the disk fails."},
             {"id": "access", "done": bool(server.get("key")) or server.get("host") in ("127.0.0.1", "localhost"), "page": "access",
              "title": "Keep the wall private", "why": "A private link, or answering this machine only behind Caddy, keeps strangers out."},
@@ -849,18 +858,23 @@ class Admin:
         return max(times) if times else None
 
     def settings(self):
+        """Every setting as saved, each with what CloudWall is running with and whether it waits for a restart."""
         path = self.cfg.get("_path")
         on_disk = config.load(path) if path else self.cfg
         running = {s["name"]: {st["key"]: st["value"] for st in s["settings"]} for s in schema.describe(self.cfg)}
-        for s in schema.describe(on_disk):
-            for st in s["settings"]:       # used as saved: nothing waits for a restart
-                if config.is_live(s["name"], st["key"]):
-                    running[s["name"]][st["key"]] = st["value"]
-            for st in s["settings"]:       # given on the command line: not the file's to change
-                if f'{s["name"]}.{st["key"]}' in self.cfg.get("_cli", []):
-                    running[s["name"]][st["key"]] = st["value"]
-        return {"file": path, "pages": [{"name": n, "label": l} for n, l in schema.PAGES],
-                "sections": schema.describe(on_disk), "live": sorted(LIVE), "running": running,
+        cli = self.cfg.get("_cli", [])
+        sections = schema.describe(on_disk)
+        for s in sections:
+            for st in s["settings"]:
+                name, key = s["name"], st["key"]
+                default = config.DEFAULTS.get(name, {}).get(key)
+                # used as saved, or given on the command line (not the file's to change): nothing waits
+                st["live"] = config.is_live(name, key)
+                asis = st["live"] or f"{name}.{key}" in cli
+                # the raw values, so a secret replaced by another still waits
+                st["waiting"] = not asis and on_disk.get(name, {}).get(key, default) != self.cfg.get(name, {}).get(key, default)
+                st["running"] = st["value"] if asis else running[name][key]
+        return {"file": path, "sections": sections,
                 "strays": [dict(x, value=x["value"] if not re.search(r"key|token|password|secret|url", x["key"]) else "(hidden)")
                            for x in config.strays(path)] if path else [],
                 "left_out": on_disk.get("_problems", [])}
@@ -886,11 +900,9 @@ class Admin:
                         "restart": True}
             config.write_setting(path, home, key, stray["value"])
             config.remove_setting(path, section, key)
-            self._saved = (0, None)
             return {"ok": True, "said": f"{key} moved from [{section}] to [{home}]. Restart CloudWall for it to take effect.", "restart": True}
         if action == "remove":
             config.remove_setting(path, section, key)
-            self._saved = (0, None)
             return {"ok": True, "said": f"[{section}] {key} taken out of the settings file (it did nothing)"}
         raise ValueError("action must be move or remove")
 
@@ -911,7 +923,6 @@ class Admin:
         value = body.get("value")
         if value is None:                  # back to not set at all
             config.remove_setting(path, section, key)
-            self._saved = (0, None)
             return {"ok": True, "said": f"{st.label} is no longer set"} if config.is_live(section, key) else \
                 {"ok": True, "said": f"{st.label} is no longer set. Restart CloudWall for it to take effect.", "restart": True}
         kind = config.kind_of(section, key)
@@ -927,7 +938,6 @@ class Admin:
         if key == "key" and section == "server" and value and keys.problem(value):
             raise ValueError(f"the key {keys.problem(value)}")
         config.write_setting(path, section, key, value)
-        self._saved = (0, None)
         if config.is_live(section, key):
             return {"ok": True, "said": f"{st.label} saved"}
         return {"ok": True, "said": f"{st.label} saved. Restart CloudWall for it to take effect."

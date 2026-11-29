@@ -1,7 +1,7 @@
 // A station's machine, drawn the same wherever it appears (the ADS-B page, the Stations page): a
 // row for each part it reports, with its state's dot, and the commands to run on it.
 import { el, esc, num, ago, lasted, bytes, plural, S } from "./core.js";
-import { line, advanced } from "./controls.js";
+import { line } from "./controls.js";
 import { copyable } from "./parts.js";
 import { icon } from "./icons.js";
 
@@ -84,11 +84,6 @@ export function commandRows(f) {
   ].filter(Boolean);
 }
 
-/** The facts, then the commands under an Advanced row: as the ADS-B page shows a receiver. */
-export function machineGroupRows(f) {
-  return [...machineRows(f), advanced(() => "commands to run on this machine", commandRows(f))];
-}
-
 const thisMachine = (h) => h === "localhost" || /^127\./.test(h) || h === "[::1]";
 
 /** The address a station joins this wall at: as this board is reached, with its private link if any;
@@ -104,7 +99,7 @@ export function joinSteps(code) {
   const box = el(`<ol class="steps big station-steps">
     <li><b>On the Pi</b>, update CloudWall and install the station (a new Pi: clone CloudWall into ~/CloudWall first, as on the others):<div data-copy="cd ~/CloudWall && git pull && sudo python3 -m cloudwall install --role station"></div></li>
     <li><b>On the Pi</b>, join it to this wall${code ? "" : " (make a code first)"}:<div data-copy="sudo cloudwall station join ${esc(wallAddress())} ${esc(code || "<code>")}"></div>
-      ${thisMachine(new URL(wallAddress()).hostname) ? `<p class="dim small">This board is open on the wall's own machine, so the address above only works there. Put in the address the Pi reaches the wall at (its https:// name, or its address on the home network), or set it once under Access, <i>Name on the internet</i>.</p>` : ""}</li>
+      ${thisMachine(new URL(wallAddress()).hostname) ? `<p class="dim small">This board is open on the wall's own machine, so the address above only works there. Put in the address the Pi reaches the wall at (its https:// name, or its address on the home network), or set it once under Access, <i>Domain name</i>.</p>` : ""}</li>
   </ol>`);
   box.querySelectorAll("[data-copy]").forEach((d) => d.replaceWith(copyable(d.dataset.copy)));
   return box;

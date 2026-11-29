@@ -1,19 +1,21 @@
 // Location page: the house on a map (drag a ring to set a distance, click to set its position),
 // its airport, the rarely-touched values under a shade, and the other places watched.
-import { el, esc, S, sky, value, save, call, toast, num, plural, loadOverview, TITLES } from "../core.js";
+import { el, esc, S, sky, value, setting, save, call, toast, num, plural, loadOverview, title, ask } from "../core.js";
 import { icon } from "../icons.js";
 import { houseMap } from "../map.js";
 import { distBrg } from "../draw.js";
 import { head, pageTroubles } from "../parts.js";
-import { stepper, text, group, line, advanced } from "../controls.js";
+import { stepper, text, any, group, line, advanced } from "../controls.js";
 
 const dark = () => matchMedia("(prefers-color-scheme: dark)").matches;
 const coord = (lat, lon) => `${Math.abs(lat).toFixed(4)}° ${lat >= 0 ? "N" : "S"}, ${Math.abs(lon).toFixed(4)}° ${lon >= 0 ? "E" : "W"}`;
 
 async function moveHouse(lat, lon) {
+  const was = [value("home", "lat"), value("home", "lon")];
   await save("home", "lat", lat);
   await save("home", "lon", lon);
-  toast("The house's new position is saved: CloudWall uses it once it restarts.");
+  toast(`The house's new position is saved${setting("home", "lat").live ? "" : ": CloudWall uses it once it restarts"}`, false,
+        { label: "Undo", fn: async () => { await save("home", "lat", was[0]); await save("home", "lon", was[1]); } });
 }
 
 function placesList() {
@@ -49,7 +51,7 @@ function placesList() {
       toast(`Watching ${got.place.name} now`); await loadOverview(); paint();
     };
     box.querySelectorAll("[data-rm]").forEach((b) => b.onclick = async () => {
-      if (!confirm("Stop watching this place? Its logbook stays on disk.")) return;
+      if (!await ask("Stop watching this place? Its logbook stays on disk.")) return;
       const r = await fetch(`api/places?id=${encodeURIComponent(b.dataset.rm)}`, { method: "DELETE" });
       if (!r.ok) return toast((await r.json()).error, true);
       toast("Place removed"); await loadOverview(); paint();
@@ -60,13 +62,12 @@ function placesList() {
 }
 
 export default {
-  id: "places", get title() { return TITLES.places; }, icon: "places",
-  async draw(page) {
+  id: "location", async draw(page) {
     const st = S.sky || await sky();
     const home = st?.home || { lat: value("home", "lat"), lon: value("home", "lon") };
     const ap = st?.airport;
-    page.append(head(TITLES.places, "The house's position, its airport, the tracking range, and other places watched."));
-    const t = pageTroubles("places");
+    page.append(head(title("location"), "The house's position, its airport, the tracking range, and other places watched."));
+    const t = pageTroubles("location");
     if (t) page.append(t);
 
     const radius = value("tracking", "radius_nm"), overhead = value("tracking", "overhead_nm");
@@ -94,9 +95,9 @@ export default {
     const timer = setInterval(async () => { if (!map.isConnected) return clearInterval(timer); if (!document.hidden) { await sky(); traffic(); } }, 5000);
 
     page.append(group("Tracking", "", [
-      stepper("tracking", "radius_nm", { label: "Tracking radius", step: 0.5, min: 3, max: 60, presets: [[10], [15], [20], [30]], cls: "ring-track", preview: (v) => map.setRing("track", v), says: (v) => `Aircraft within ${num(v, 1)} nm are shown and logged.` }),
-      stepper("tracking", "overhead_nm", { label: "Overhead within", step: 0.5, min: 0.5, max: 15, cls: "ring-over", preview: (v) => map.setRing("over", v), says: (v) => `Closer than ${num(v, 1)} nm takes over the screen and is logged as a flyover.` }),
-      stepper("tracking", "max_overhead_alt_ft", { label: "Overhead below", step: 1000, min: 1000, max: 60000, presets: [[18000, "18,000"], [45000, "45,000"]], says: (v) => `Higher than ${num(v)} ft isn't counted as overhead.` }),
+      stepper("tracking", "radius_nm", { step: 0.5, min: 3, max: 60, presets: [[10], [15], [20], [30]], cls: "ring-track", preview: (v) => map.setRing("track", v), says: (v) => `Aircraft within ${num(v, 1)} nm are shown and logged.` }),
+      stepper("tracking", "overhead_nm", { step: 0.5, min: 0.5, max: 15, cls: "ring-over", preview: (v) => map.setRing("over", v), says: (v) => `Closer than ${num(v, 1)} nm takes over the screen and is logged as a flyover.` }),
+      stepper("tracking", "max_overhead_alt_ft", { step: 1000, min: 1000, max: 60000, presets: [[18000, "18,000"], [45000, "45,000"]], says: (v) => `Higher than ${num(v)} ft isn't counted as overhead.` }),
     ]));
 
     const moveB = el(`<button class="btn small quiet" type="button">${icon("pin")} Move it on the map</button>`);
@@ -108,24 +109,25 @@ export default {
         S.receiver = r;
         if (r.receiver?.lat == null) return toast("The receiver doesn't report its position, or isn't connected", true);
         const lat = +r.receiver.lat.toFixed(4), lon = +r.receiver.lon.toFixed(4);
-        if (!confirm(`Use the receiver's position, ${coord(lat, lon)} (${num(distBrg(home, { lat, lon })[0], 2)} nm from the house's now)?`)) return;
+        if (!await ask(`Use the receiver's position, ${coord(lat, lon)} (${num(distBrg(home, { lat, lon })[0], 2)} nm from the house's now)?`)) return;
         await moveHouse(lat, lon);
       } catch (e) { if (e.message !== "signed out") toast(e.message, true); }
     };
     const pos = line("Position", `<span class="line-val">${home?.lat != null ? coord(home.lat, home.lon) : "Not set"}</span>`, [moveB, rxB]);
     pos.querySelector(".line-body").append(ask);
-    pos.dataset.setting = "home.lat";
     page.append(group("House", "", [
-      text("home", "name", { label: "Name" }),
+      text("home", "name", {}),
       pos,
-      advanced(() => [value("home", "zip") ? `ZIP code ${value("home", "zip")}` : "", value("home", "elevation_ft") != null ? `ground at ${num(value("home", "elevation_ft"))} ft` : "ground height from the airport"].filter(Boolean).join("; "), [
-        stepper("home", "elevation_ft", { label: "Ground elevation", step: 10, min: -1500, max: 15000, says: (v) => v != null ? `Heights above the house are worked out from ${num(v)} ft. Empty the box to use the airport's.` : "Not set: the airport's elevation is used." }),
-        text("home", "zip", { label: "ZIP code", help: "Only used when latitude and longitude are left out: the centre of the ZIP code's area." }),
+      any("home", "lat", { says: () => "Or type it: decimal degrees, north positive." }),
+      any("home", "lon", { says: () => "East positive: the Americas are negative." }),
+      advanced(() => ["latitude and longitude, to type", value("home", "zip") ? `ZIP code ${value("home", "zip")}` : "", value("home", "elevation_ft") != null ? `ground at ${num(value("home", "elevation_ft"))} ft` : "ground height from the airport"].filter(Boolean).join("; "), [
+        stepper("home", "elevation_ft", { step: 10, min: -1500, max: 15000, says: (v) => v != null ? `Heights above the house are worked out from ${num(v)} ft. Empty the box to use the airport's.` : "Not set: the airport's elevation is used." }),
+        text("home", "zip", { help: "Only used when latitude and longitude are left out: the centre of the ZIP code's area." }),
       ]),
     ]));
 
     page.append(group("Airport", "", [
-      text("airport", "icao", { label: "Airport", format: (v) => v === "auto" ? "auto (the nearest)" : v, help: "Its ICAO code (KPDX), or auto for the nearest large airport within 30 nm. Arrivals, departures, runways in use and the weather come from it.",
+      text("airport", "icao", { format: (v) => v === "auto" ? "auto (the nearest)" : v, help: "Its ICAO code (KPDX), or auto for the nearest large airport within 30 nm. Arrivals, departures, runways in use and the weather come from it.",
         says: () => ap?.name ? `${esc(ap.name)}${ap.lat != null && home?.lat != null ? `, ${num(distBrg(home, ap)[0], 1)} nm away` : ""}.` : "" }),
     ]));
 

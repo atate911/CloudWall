@@ -2,9 +2,6 @@
 // whole setup as a paragraph whose parts link to their settings.
 import { esc, num, value, setting, S } from "./core.js";
 
-// the few settings shown on another page than their section's
-export const APART = { "tracking.poll_seconds": "positions", "tracking.idle_after_seconds": "positions", "tracking.when_idle": "positions", "map.cache_mb": "safekeeping" };
-
 // each enum value in plain words
 export const CHOICE = {
   "tracking.when_idle": { log: "Keep the logbook", pause: "Pause" },
@@ -42,7 +39,7 @@ export const hostOf = (u) => { try { return /\/data\/aircraft\.json$/.test(u) ? 
 /** A link to a setting: its page, opened at it. */
 function to(section, key, text) {
   const st = setting(section, key);
-  return `<a class="said" href="#${APART[`${section}.${key}`] || st?.page || "settings"}/${section}.${key}">${esc(text)}</a>`;
+  return `<a class="said" href="#${st?.page || "settings"}/${section}.${key}">${esc(text)}</a>`;
 }
 
 export function setup() {
@@ -60,7 +57,7 @@ export function setup() {
       closer than ${to("tracking", "overhead_nm", `${num(v("tracking", "overhead_nm"), 1)} nm`)} and below ${to("tracking", "max_overhead_alt_ft", `${num(v("tracking", "max_overhead_alt_ft"))} ft`)} counts as overhead.</p>`,
     `<p>Positions come from ${to("source", "urls", urls.map(hostOf).join(", then ") || "nowhere")}${v("source", "merge") ? `, ${to("source", "merge", "your receiver combined with the public feed")}` : ""},
       asked every ${to("tracking", "poll_seconds", `${v("tracking", "poll_seconds")} s`)}.
-      With no screen open, it ${to("tracking", "when_idle", v("tracking", "when_idle") === "log" ? "keeps the logbook" : "pauses")}.
+      With no screen open, it ${to("tracking", "when_idle", v("tracking", "when_idle") === "log" ? "keeps the logbook" : v("source", "merge") ? "asks only your receiver" : "pauses")}.
       Routes come from ${fr ? to(fr, "api_key", fr === "flightradar24" ? "Flightradar24" : "FlightAware") + (allowance ? `, ${to(fr, fr === "flightradar24" ? "monthly_credits" : "monthly_limit", `${num(allowance)} a month`)} with ${to(fr, "safety_margin", `${Math.round(v(fr, "safety_margin") * 100)}% held back`)}` : "") : to("flightradar24", "api_key", "the free database")}.</p>`,
     `<p>The wall panel shows ${to("kiosk", "view", say(st("kiosk", "view")).toLowerCase())}${quiet ? `, going quiet ${to("kiosk", "quiet", quiet.replace("-", " to "))}` : `, ${to("kiosk", "quiet", "never going quiet")}`};
       ${v("map", "style") === "off" ? `the radar has ${to("map", "style", "no map under it")}` : `the radar is over ${to("map", "style", say(st("map", "style")).toLowerCase())} at ${to("map", "opacity", `${Math.round(v("map", "opacity") * 100)}%`)}`}.

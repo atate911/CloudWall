@@ -1,14 +1,11 @@
-// ADS-B page: what the antenna hears and how far (reach, message rate, signal against noise), those
-// numbers read in words, its live map and Coverage3D embedded, and how it reaches this server.
+// ADS-B page, in views: what the antenna hears and how far (reach, message rate, signal against noise,
+// read in words), its live map, Coverage3D, and how it reaches this server.
 // Without a receiver, the page is the way to connect one.
-import { el, esc, S, call, num, ago, house, ownFeed, value, problems, TITLES } from "../core.js";
+import { el, esc, S, call, num, ago, house, ownFeed, value, problems, title, redrawer } from "../core.js";
 import { icon } from "../icons.js";
 import { gauge, signalMeter, polar } from "../draw.js";
-import { head, pageTroubles, out, copyable, trouble } from "../parts.js";
+import { head, pageTroubles, out, copyable, trouble, views } from "../parts.js";
 import { text, toggle, group, advanced, line } from "../controls.js";
-import { machineGroupRows } from "../stationview.js";
-
-let tab = "hearing";
 
 /** What the numbers mean, in words: [[state, title, words]] */
 function readings(r) {
@@ -97,8 +94,8 @@ function connectGuide(page, r) {
     </ol>
     <p class="dim">The whole story, and what to do when a step fails: <code>deploy/feed-tunnel/README.md</code>.</p>
   </div>`);
-  box.querySelector(".slot-url").append(text("receiver", "url", { label: "Its web server, from this machine", mono: true, empty: "Not set: worked out from the feeds", saved: () => setTimeout(() => page.redraw(), 300) }));
-  box.querySelector(".slot-merge").append(toggle("source", "merge", { label: "Combine it with the public feeds", on: "Your receiver is asked every update alongside the public feeds, and the two combined.", off: "Only the first feed that answers is used." }));
+  box.querySelector(".slot-url").append(text("receiver", "url", { mono: true, empty: "Not set: worked out from the feeds", saved: () => setTimeout(() => page.redraw(), 300) }));
+  box.querySelector(".slot-merge").append(toggle("source", "merge", { on: "Your receiver is asked every update alongside the public feeds, and the two combined.", off: "Only the first feed that answers is used." }));
   return box;
 }
 
@@ -131,29 +128,34 @@ function machine(r) {
         <a class="btn small" href="#stations">Add it on the Stations page</a>`),
     ]);
   }
-  return group("Receiver machine", r.station_name ? `${esc(r.station_name)}: reported ${ago(f.checked)}` : `Reported ${ago(f.checked)} through the tunnel`,
-    [...machineGroupRows(f), r.station_id ? line("Its station", `<a href="#stations">${esc(r.station_name)} on the Stations page</a>`) : null]);
+  const bad = (r.station_findings || []).filter((x) => x.state === "warn" || x.state === "fail").length;
+  return group("Receiver machine", "", [
+    line("Station", `<span class="line-val"><span class="dot ${bad ? "warn" : "ok"}"></span> ${esc(r.station_name || f.host || "Its station")}: reported ${ago(f.checked)}${bad ? `, ${bad} to look at` : ""}</span>
+      <span class="dim small">${[f.board, f.temp_c != null ? `${num(f.temp_c)} °C` : "", f.decoder?.gain_db != null ? `gain ${f.decoder.gain_db} dB${f.gain_control?.auto ? ", automatic" : ""}` : ""].filter(Boolean).map(esc).join("; ")}</span>`,
+      [el(`<a class="btn small quiet" href="#stations">Its machine, on Stations</a>`)]),
+  ]);
 }
 
 function reaches(r, page) {
   return group("Connection", r.reachable ? `Answering${r.receiver?.version ? `: ${esc(r.receiver.version)}` : ""}` : `Not answering: ${esc(r.error || "no answer")}`, [
-    text("receiver", "url", { label: "Web server", mono: true, empty: "Worked out from the first feed", saved: () => page.redraw(), says: () => r.url ? `In use: <code>${esc(r.url)}</code>${r.reachable ? "" : ". Is the tunnel up? On the receiver: <code>sudo bash pi-tunnel.sh status</code>"}` : "" }),
-    text("receiver", "home_url", { label: "Address at home", mono: true, empty: "Not set", saved: () => page.redraw() }),
+    text("receiver", "url", { mono: true, empty: "Worked out from the first feed", saved: () => page.redraw(), says: () => r.url ? `In use: <code>${esc(r.url)}</code>${r.reachable ? "" : ". Is the tunnel up? On the receiver: <code>sudo bash pi-tunnel.sh status</code>"}` : "" }),
+    text("receiver", "home_url", { mono: true, empty: "Not set", saved: () => page.redraw() }),
     advanced(() => r.coverage ? "Coverage3D answering" : "Coverage3D beside the receiver's address", [
-      text("receiver", "coverage_url", { label: "Coverage3D", mono: true, empty: "Beside the receiver's", saved: () => page.redraw(), says: () => r.coverage_url ? `In use: <code>${esc(r.coverage_url)}</code>` : "" }),
+      text("receiver", "coverage_url", { mono: true, empty: "Beside the receiver's", saved: () => page.redraw(), says: () => r.coverage_url ? `In use: <code>${esc(r.coverage_url)}</code>` : "" }),
+      text("receiver", "station_url", { mono: true, empty: "Beside the receiver's", saved: () => page.redraw() }),
     ]),
   ]);
 }
 
 export default {
-  id: "receiver", get title() { return TITLES.receiver; }, icon: "receiver",
+  id: "adsb", views: [["reception", "Reception"], ["map", "Live map"], ["coverage", "Coverage3D"], ["connection", "Connection"]],      // for search; drawn below
   async draw(page) {
     const r = S.receiver = await call("receiver");
-    page.redraw = async () => { const fresh = el(`<div class="page page-receiver"></div>`); await this.draw(fresh); page.replaceWith(fresh); };
+    page.redraw = redrawer(page, this);
     const rx = ownFeed(house());
     const status = !r.url ? "" : r.reachable ? `<span class="status ok">Answering</span>` : `<span class="status fail">Not answering</span>`;
-    page.append(head(TITLES.receiver, r.url ? "Your ADS-B receiver: reception, range, its live map and Coverage3D, and its connection to this server." : "Your own ADS-B receiver, used alongside the public feeds.", status));
-    const t = pageTroubles("receiver");
+    page.append(head(title("adsb"), r.url ? "Your ADS-B receiver: reception, range, its live map and Coverage3D, and its connection to this server." : "Your own ADS-B receiver, used alongside the public feeds.", status));
+    const t = pageTroubles("adsb");
     if (t) page.append(t);
     // the station's own problems, as soon as it reports them (the watcher raises them within minutes)
     const known = new Set(problems().map((f) => `${f.code}|${f.summary}`));
@@ -161,26 +163,19 @@ export default {
     if (fresh.length) { const box = el(`<section class="troubles"></section>`); fresh.forEach((f) => box.append(trouble(f))); page.append(box); }
     if (!r.url) { const g = connectGuide(page, r); copies(g); page.append(g); return; }
 
-    const tabs = el(`<div class="tabs" role="tablist">
-      <button role="tab" data-tab="hearing">${icon("receiver")} Reception</button>
-      <button role="tab" data-tab="map">${icon("places")} Live map</button>
-      <button role="tab" data-tab="coverage">${icon("positions")} Coverage3D</button></div>`);
-    const body = el(`<div class="tab-body"></div>`);
-    const show = () => {
-      tabs.querySelectorAll("button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
-      body.replaceChildren();
-      if (tab === "hearing") body.append(r.reachable ? hearing(r) : el(`<div class="empty"><h2>The receiver isn't answering</h2><p>${esc(r.error || "")}</p><p>CloudWall keeps using the public feeds meanwhile. ${rx?.down_since ? `It stopped ${ago(rx.down_since)}.` : ""}</p></div>`));
-      if (tab === "map") body.append(r.reachable ? framed("receiver/", "The receiver's live map") : el(`<div class="empty"><p>The live map comes from the receiver itself, which isn't answering.</p></div>`));
-      if (tab === "coverage") { if (r.coverage) body.append(framed("coverage/", "Coverage3D")); else { const c = coverageSetup(); copies(c); body.append(c); } }
-    };
-    tabs.onclick = (e) => { const b = e.target.closest("[data-tab]"); if (b) { tab = b.dataset.tab; show(); } };
-    show();
-    page.append(tabs, body, machine(r), reaches(r, page), shares(r));
+    const empty = (words) => el(`<div class="empty"><p>${words}</p></div>`);
+    let reception = null;
+    const v = views(page, "adsb", [
+      { id: "reception", title: "Reception", icon: "receiver", draw: (body) => { reception = body; body.append(r.reachable ? hearing(r) : el(`<div class="empty"><h2>The receiver isn't answering</h2><p>${esc(r.error || "")}</p><p>CloudWall keeps using the public feeds meanwhile. ${rx?.down_since ? `It stopped ${ago(rx.down_since)}.` : ""}</p></div>`)); } },
+      { id: "map", title: "Live map", icon: "places", lazy: true, draw: (body) => body.append(r.reachable ? framed("receiver/", "The receiver's live map") : empty("The live map comes from the receiver itself, which isn't answering.")) },
+      { id: "coverage", title: "Coverage3D", icon: "positions", lazy: true, draw: (body) => { if (r.coverage) body.append(framed("coverage/", "Coverage3D")); else { const c = coverageSetup(); copies(c); body.append(c); } } },
+      { id: "connection", title: "Connection", icon: "tunnel", draw: (body) => body.append(machine(r), reaches(r, page), shares(r)) },
+    ]);
 
     const timer = setInterval(async () => {
       if (!page.isConnected) return clearInterval(timer);
-      if (document.hidden || tab !== "hearing") return;
-      try { const fresh = await call("receiver"); S.receiver = fresh; if (fresh.reachable) body.replaceChildren(hearing(fresh)); } catch { /* next time */ }
+      if (document.hidden || v.at() !== "reception") return;
+      try { const fresh = await call("receiver"); S.receiver = fresh; if (fresh.reachable) reception.replaceChildren(hearing(fresh)); } catch { /* next time */ }
     }, 10000);
   },
 };

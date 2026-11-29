@@ -19,6 +19,8 @@ class Setting:
     secret: bool = False
     advanced: bool = False
     costs: str = ""         # what changing it brings with it, beyond a restart
+    page: str = ""          # the board's page it is set on, where that isn't its section's
+    by: str = ""            # what chooses it, where that isn't the board ("scanner": the wall's Scanner tab)
 
 
 @dataclass(frozen=True)
@@ -36,33 +38,36 @@ def _s(name, label, page, about, *settings):
 
 S = Setting
 SECTIONS = (
-    _s("home", "House", "places", "Where the sky is watched from: the board centres on it, and an aircraft over it is logged.",
+    _s("home", "House", "location", "Where the sky is watched from: the board centres on it, and an aircraft over it is logged.",
        S("name", "Name", "What the house is called on the screens and in the menu of places.", example="Home"),
-       S("lat", "Latitude", "North of the equator in decimal degrees (negative south). Your house's, to four places is enough.", "°", "45.5900"),
-       S("lon", "Longitude", "East of Greenwich in decimal degrees (negative west: the Americas).", "°", "-122.4740"),
-       S("zip", "ZIP code", "Instead of latitude and longitude: the centre of a US ZIP code's area. Used only when lat and lon are left out.", example="98683"),
+       S("lat", "Latitude", "North of the equator in decimal degrees (negative south). Your house's, to four places is enough.", "°", "45.5900", advanced=True),
+       S("lon", "Longitude", "East of Greenwich in decimal degrees (negative west: the Americas).", "°", "-122.4740", advanced=True),
+       S("zip", "ZIP code", "Instead of latitude and longitude: the centre of a US ZIP code's area. Used only when lat and lon are left out.", example="98683", advanced=True),
        S("elevation_ft", "Ground elevation", "The ground's height above sea level, for how high aircraft are above the house. Left out: the airport's.", "ft", "100", advanced=True)),
-    _s("airport", "Airport", "places", "Arriving and departing labels, the runways in use, landing order and the weather come from it.",
+    _s("airport", "Airport", "location", "Arriving and departing labels, the runways in use, landing order and the weather come from it.",
        S("icao", "Airport", "Its ICAO code, or auto for the nearest large airport within 30 nm (else the nearest with airline service).", example="KPDX")),
-    _s("tracking", "Tracking", "places", "How far out the board looks, what counts as overhead, and how often the feed is asked.",
+    _s("tracking", "Tracking", "location", "How far out the board looks, what counts as overhead, and how often the feed is asked.",
        S("radius_nm", "Tracking radius", "How far out the board, the flight card and the logbook look. The radar can be set to look further.", "nm", "15"),
        S("overhead_nm", "Overhead within", "An aircraft closer than this takes over the screen and is logged as a flyover.", "nm", "3.5"),
-       S("max_overhead_alt_ft", "Overhead below", "Higher than this, an aircraft passing over isn't counted as overhead.", "ft", "45000", advanced=True),
-       S("poll_seconds", "Ask the feed every", "How often positions are fetched. The free feeds ask for no less than about 3 seconds.", "s", "5", advanced=True),
+       S("max_overhead_alt_ft", "Overhead below", "Higher than this, an aircraft passing over isn't counted as overhead.", "ft", "45000"),
+       S("poll_seconds", "Ask the feeds every", "How often positions are fetched. The free feeds ask for no less than about 3 seconds.", "s", "5", advanced=True, page="feeds"),
        S("receiver_seconds", "Ask your receiver every", "With your own receiver merged with the public feeds: how often your "
          "receiver is asked. It has no limit of its own, so its aircraft move on the screens as often as this; the public "
-         "feeds are still asked only as often as above.", "s", "1", advanced=True),
-       S("when_idle", "With no screen open", "pause: ask nothing (the logbook misses flyovers meanwhile); log: keep asking the free feed every 15 s so the logbook stays complete. No paid lookups or weather either way."),
-       S("idle_after_seconds", "No screen open after", "How long without a screen asking before CloudWall counts as unwatched.", "s", "90", advanced=True)),
-    _s("source", "Position feeds", "positions", "Where positions come from: readsb-style JSON, tried in order, failing over to the next.",
+         "feeds are still asked only as often as above.", "s", "1", advanced=True, page="feeds"),
+       S("when_idle", "With no screen open", "pause: ask only your own receiver, which costs nothing, so the logbook keeps what it hears (with no receiver, ask nothing); log: keep asking the public feed too, every 15 s, so the logbook is complete. No paid lookups or weather either way.", page="feeds"),
+       S("idle_after_seconds", "No screen open after", "How long without a screen asking before CloudWall counts as unwatched.", "s", "90", advanced=True, page="feeds")),
+    _s("source", "Position feeds", "feeds", "Where positions come from: readsb-style JSON, tried in order, failing over to the next.",
        S("urls", "Feeds", "Addresses with {lat}, {lon} and {radius} filled in, in the order to try. Your own receiver first, with merge on, to combine it with the public feeds.",
          example="http://127.0.0.1:18080/data/aircraft.json"),
-       S("merge", "Combine your receiver with the public feeds", "On: the first feed is your receiver, asked every update alongside the public ones, the two combined (your receiver's fresher position where both see an aircraft).")),
+       S("merge", "Combine your receiver with the public feeds", "On: the first feed is your receiver, asked every update alongside the public ones, the two combined (your receiver's fresher position where both see an aircraft)."),
+       S("via_station", "Ask through your station", "auto: the networks that answer only their feeders are asked by your receiver's station, from your home address, where they know you; all: every public feed is asked that way; off: everything from this machine. Needs your receiver's station joined to this CloudWall (the Stations page)."),
+       S("adsblol_key", "adsb.lol key", "A feeder's key from adsb.lol (adsb.lol/request): 7,200 requests a day instead of 500, and its feeders' feed from this machine.", secret=True, advanced=True),
+       S("flyitaly_key", "Fly Italy ADSB key", "A key from Fly Italy ADSB, free by email; feeders who switch on its feeder perk may ask far more often.", secret=True, advanced=True)),
     _s("flightradar24", "Flightradar24", "routes", "Accurate live routes for airliners near the house, paid per lookup from a monthly allowance.",
        S("api_key", "API key", "Your Flightradar24 API token. Also taken from CLOUDWALL_FR24_KEY.", secret=True, costs="paid lookups start"),
        S("monthly_credits", "Credits a month", "What your plan includes each month (Explorer: 30000).", "credits", "30000"),
        S("safety_margin", "Held back", "The share of the allowance never used, so the month can't run out.", "share", "0.15", advanced=True),
-       S("billing_day", "Plan renews on day", "The day of the month your plan renews (1 to 28).", example="1", advanced=True),
+       S("billing_day", "Plan renews on day", "The day of the month your plan renews (1 to 28).", example="1"),
        S("daily_limit", "Daily cap", "An extra cap per day; 0 for none (without a monthly figure, 300).", "credits", "0", advanced=True),
        S("mode", "When to look up", "always: every airliner heading for the house (recommended); fallback: only when the free route looks wrong.", costs="always spends more"),
        S("general_aviation", "Private aircraft too", "Also look up private aircraft; most have no route.", costs="spends more", advanced=True),
@@ -71,23 +76,23 @@ SECTIONS = (
        S("api_key", "API key", "Your AeroAPI key. Also taken from CLOUDWALL_FLIGHTAWARE_KEY.", secret=True, costs="paid lookups start"),
        S("monthly_limit", "Lookups a month", "What your plan allows each month; without one, 30 lookups a day.", "lookups", "0"),
        S("safety_margin", "Held back", "The share of the allowance never used.", "share", "0.15", advanced=True),
-       S("billing_day", "Plan renews on day", "The day of the month your plan renews (1 to 28).", example="1", advanced=True),
+       S("billing_day", "Plan renews on day", "The day of the month your plan renews (1 to 28).", example="1"),
        S("daily_limit", "Daily cap", "An extra cap per day; 0 for none.", "lookups", "0", advanced=True),
        S("mode", "When to look up", "always or fallback, as for Flightradar24."),
        S("general_aviation", "Private aircraft too", "Also look up private aircraft.", advanced=True)),
-    _s("map", "Maps", "look", "The maps under the radar and behind the flight card's route, downloaded once and cached.",
+    _s("map", "Maps", "maps", "The maps under the radar and behind the flight card's route, downloaded once and cached.",
        S("style", "Radar map", "The chart-style radar's map: dark or light grey streets, satellite, osm, an FAA chart (sectional, terminal, ifr-low, ifr-high), or off."),
        S("opacity", "Map strength", "How strongly the map shows under the radar, 0 to 1.", example="0.45"),
        S("route", "Route map", "The map behind the flight card's route: satellite, light, dark, osm, or off for the plain arc."),
-       S("atc", "ATC radar's chart", "A chart under the ATC-style radar (off: a controller's screen has only its video map)."),
-       S("cache_mb", "Tile cache limit", "The most disk the downloaded tiles may take, all maps together; the oldest go once a day to stay under it.", "MB", "2000", advanced=True),
+       S("atc", "ATC radar chart", "A chart under the ATC-style radar (off: a controller's screen has only its video map)."),
+       S("cache_mb", "Map tile cache limit", "The most disk the downloaded tiles may take, all maps together; the oldest go once a day to stay under it.", "MB", "2000", advanced=True, page="backups"),
        S("url", "Other tile service", "Any raster tile service's URL template ({z} {x} {y}); its key stays on the server.", secret=True, advanced=True),
        S("attribution", "Its credit", "The credit that tile service asks for.", advanced=True)),
-    _s("logos", "Airline logos", "look", "Logos on the flight card, downloaded once per airline.",
-       S("enabled", "Show logos", "Fetch and show airline logos."),
+    _s("logos", "Airline logos", "maps", "Logos on the flight card, downloaded once per airline.",
+       S("enabled", "Airline logos", "Fetch and show airline logos."),
        S("url", "Logo source", "Where logos come from ({iata} is the airline's code).", advanced=True)),
-    _s("extras", "Radar layers", "look", "Fetched only while a screen is open.",
-       S("military", "Military heard", "Military jets nearby that send their altitude but no position."),
+    _s("extras", "Radar layers", "maps", "Fetched only while a screen is open.",
+       S("military", "Military aircraft", "Military jets nearby that send their altitude but no position."),
        S("military_radius_nm", "Military within", "How far out to list them.", "nm", "40", advanced=True),
        S("military_url", "Military feed", "Where they come from.", advanced=True),
        S("tfr", "Flight restrictions", "Temporary flight restrictions from the FAA, on the radar and the Weather tab."),
@@ -98,15 +103,15 @@ SECTIONS = (
        S("airports", "Airports around", "The latest report and forecast at the airports nearby, on the Weather tab."),
        S("airports_radius_nm", "Airports within", "How far out to show them.", "nm", "100", advanced=True),
        S("aloft", "Winds aloft", "Winds and temperatures aloft and the freezing level over the house, from the GFS model, on the Weather tab.")),
-    _s("kiosk", "Wall panel", "look", "The wall panel (/kiosk) has no buttons, so how it looks is set here.",
+    _s("kiosk", "Wall panel", "panel", "The wall panel (/kiosk) has no buttons, so how it looks is set here.",
        S("place", "Place", "Which place it shows: a place's name; empty for the house."),
-       S("view", "Beside the card", "card: the aircraft overhead across the whole screen; radar, map or sky beside it."),
+       S("view", "Layout", "card: the aircraft overhead across the whole screen; radar, map or sky beside it."),
        S("radar", "Radar style", "chart, or atc to draw it like an air traffic control screen."),
        S("tracks", "Tracks", "The selected aircraft's track, and lines to where aircraft will be in a minute."),
        S("range_nm", "Radar range", "0 for the tracking radius, or 20 or 30 to see further.", "nm", "0"),
        S("density", "Labels", "simple names the aircraft that matter; detailed every one."),
        S("quiet", "Quiet hours", "Hours when it shows only a dim clock and what's next, waking for something coming over, an emergency or a tap.", example="23:00-06:30")),
-    _s("receiver", "Receiver", "receiver", "Your own ADS-B receiver, its live map and Coverage3D, as the board shows them.",
+    _s("receiver", "Receiver", "adsb", "Your own ADS-B receiver, its live map and Coverage3D, as the board shows them.",
        S("url", "Its web server", "Where your receiver's web server (tar1090) answers from this machine. Empty: worked out from "
          "the first feed when combining is on (the tunnel's http://127.0.0.1:18080).", example="http://127.0.0.1:18080"),
        S("coverage_url", "Coverage3D", "Where Coverage3D answers from this machine. Empty: beside the receiver's (through the "
@@ -125,10 +130,10 @@ SECTIONS = (
        S("channels", "Channels", "One a line: the frequency in MHz, then its name. Tower and approach first; 121.5 (guard) "
          "is added by itself.", example="118.700 PDX Tower"),
        S("groups", "Groups", "Channels heard together, one group a line: its name, then their frequencies. The Scanner tab "
-         "makes and chooses them.", example="Towers: 118.700, 123.775"),
-       S("group", "Listening to", "The group the sticks listen to, by its name. Empty: the channels picked below, or every channel."),
+         "makes and chooses them.", example="Towers: 118.700, 123.775", by="scanner"),
+       S("group", "Listening to", "The group the sticks listen to, by its name. Empty: the channels picked below, or every channel.", by="scanner"),
        S("picked", "Channels picked", "With no group chosen, the channels the sticks listen to, by frequency: one to stay on "
-         "it, several to scan them. Empty: every channel. The Scanner tab picks them.", example="118.700"),
+         "it, several to scan them. Empty: every channel. The Scanner tab picks them.", example="118.700", by="scanner"),
        S("gain", "Gain", "How much the sticks amplify, from 0 to 49.6. Raise it if only nearby aircraft come through; lower "
          "it if calls are full of noise or other stations bleed in.", "dB", "30", advanced=True),
        S("squelch", "Squelch", "How far above the noise a signal must be to be kept as a call, in dB. 0: RTLSDR-Airband's own "
@@ -144,21 +149,66 @@ SECTIONS = (
        S("port", "Port", "The port screens connect to.", example="5050", costs="every bookmark changes", advanced=True),
        S("key", "Private link", "With a key, CloudWall answers only at <address>/k/<key>/: a password in the address. Make one from Access.", secret=True,
          costs="every screen needs the new link"),
-       S("address", "Name on the internet", "The name Caddy serves it at, for the links it prints.", example="cloudwall.example.com", advanced=True)),
-    _s("storage", "Storage", "safekeeping", "Where logbooks and caches live. Left empty, the install's own folders.",
+       S("address", "Domain name", "The name Caddy serves it at (cloudwall.example.com), for the links it prints and the address stations join at.", example="cloudwall.example.com")),
+    _s("storage", "Storage", "backups", "Where logbooks and caches live. Left empty, the install's own folders.",
        S("db_path", "Logbook file", "The house's logbook; each other place's is beside it.", advanced=True),
        S("cache_dir", "Cache folder", "Where map tiles and logos are kept.", advanced=True),
-       S("backup_days", "Back up every", "A backup of the settings, keys, stations and logbooks is made by itself this often, the last 7 kept. 0: only when you make one.",
-         "days", "1")),
+       S("backup_days", "Back up by itself every", "A backup of the settings, keys, stations and logbooks is made by itself this often, the last 7 kept. 0: only when you make one.",
+         "days", "1"),
+       S("keep_days", "Keep flyovers for", "Flyovers older than this are deleted from the logbook, a few times a day, and the space given back; 0 keeps them for ever. What counts as new to the house (a first sighting of a type or an airframe) counts only what is kept. The radio's calls have their own limit, on the Radio page.",
+         "days", "365")),
     _s("health", "Alerts", "health", "CloudWall checks itself every 30 s; a problem that stops it working can also be sent to you.",
        S("notify_url", "Alert address", "A web address told when a major problem, or a receiver or the radio stopping, starts and ends: an ntfy.sh topic (sent as words), or a webhook (a JSON POST).",
          example="https://ntfy.sh/your-topic", secret=True)),
 )
 
-# the control board's pages (web/js/admin/main.js draws them)
-PAGES = (("home", "Overview"), ("stations", "Stations"), ("receiver", "ADS-B"), ("radio", "Radio"), ("positions", "Feeds"), ("places", "Location"), ("routes", "Routes"),
-         ("look", "Display"), ("access", "Access"), ("safekeeping", "Backups"), ("health", "Health"), ("settings", "All settings"),
-         ("server", "System"))
+@dataclass(frozen=True)
+class Page:
+    id: str
+    title: str
+    group: str              # the menu's group it is listed under (GROUPS)
+    icon: str
+    parts: tuple = ()       # the checks' parts whose problems it shows
+
+
+# The control board's map: its menu's groups and pages, in order. The board draws its menu, titles
+# and search from this, and keeps no list of its own.
+GROUPS = (("", ""), ("receivers", "Receivers"), ("watching", "Watching"), ("screens", "Screens"), ("upkeep", "Upkeep"))
+P = Page
+PAGES = (
+    P("overview", "Overview", "", "home"),
+    P("stations", "Stations", "receivers", "stations", ("receiver", "tunnel")),
+    P("adsb", "ADS-B", "receivers", "receiver", ("receiver", "tunnel", "coverage3d")),
+    P("radio", "Radio", "receivers", "radio", ("radio",)),
+    P("location", "Location", "watching", "places", ("home",)),
+    P("feeds", "Feeds", "watching", "feeds", ("feeds",)),
+    P("routes", "Routes", "watching", "routes", ("routes",)),
+    P("panel", "Wall panel", "screens", "look", ("display",)),
+    P("maps", "Radar & maps", "screens", "positions", ("weather",)),
+    P("access", "Access", "screens", "access", ("access", "caddy")),
+    P("health", "Health", "upkeep", "problems"),
+    P("backups", "Backups", "upkeep", "safekeeping", ("storage", "cache", "backup")),
+    P("system", "System", "upkeep", "server", ("service", "install", "server", "system", "settings", "files", "clock")),
+    P("settings", "All settings", "upkeep", "list"),
+)
+# a problem shown somewhere other than its part's pages: where its fix is
+PROBLEM_PAGES = {"settings.placeholder": ("location",), "display.demo": ("feeds",), "receiver.same-serial": ("stations", "radio")}
+
+
+def pages_of(code, part):
+    """The pages a problem is shown on (besides Overview and Health, which show them all)."""
+    if code in PROBLEM_PAGES:
+        return list(PROBLEM_PAGES[code])
+    part = (part or "").removeprefix("running: ")
+    return [p.id for p in PAGES if part in p.parts]
+
+
+def board():
+    """The map as the board is sent it."""
+    return {"groups": [{"id": g, "label": label, "pages": [{"id": p.id, "title": p.title, "icon": p.icon} for p in PAGES if p.group == g]}
+                       for g, label in GROUPS],
+            "parts": {part: [p.id for p in PAGES if part in p.parts] for p in PAGES for part in p.parts},
+            "codes": {code: list(pages) for code, pages in PROBLEM_PAGES.items()}}
 
 
 def describe(cfg):
@@ -176,7 +226,7 @@ def describe(cfg):
                               range=list(span) if span else None,
                               value={"set": bool(value)} if st.secret else value,
                               default=None if st.secret else default,
-                              changed=(value != default) if not st.secret else bool(value)))
+                              changed=(value != default) if not st.secret else bool(value), page=st.page or sec.page))
         out.append({"name": sec.name, "label": sec.label, "page": sec.page, "about": sec.about, "settings": items})
     return out
 

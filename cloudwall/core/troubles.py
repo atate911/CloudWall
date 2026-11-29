@@ -68,7 +68,8 @@ CATALOGUE = {
         "the settings file changed and isn't in use yet",
         "The new settings take effect when CloudWall restarts.",
         ["the file was edited while CloudWall was running"],
-        ["Restart CloudWall when it suits: `sudo systemctl restart cloudwall`."]),
+        ["Restart CloudWall when it suits: from the control board (the bar along the bottom lists what is waiting), "
+         "or `sudo systemctl restart cloudwall`."]),
     "settings.changed-broken": _t(
         "the settings file was changed and the change can't be used",
         "CloudWall goes on with the settings it started with, but would not start again with this file.",
@@ -131,6 +132,15 @@ CATALOGUE = {
         ["On the receiver: its own page (adsb.im's, at its address) says whether its decoder is running.",
          "The tunnel: `systemctl status adsb-tunnel` on the receiver, `bash deploy/feed-tunnel/vps-tunnel.sh status` here.",
          "Then `cloudwall doctor` here."]),
+    "feeds.refused": _t(
+        "a public feed refuses this server",
+        "CloudWall leaves it alone for a while and uses the next feed in the list.",
+        ["the network answers only the addresses that feed it (airplanes.live, since autumn 2026)",
+         "it needs a key", "it has stopped answering this server's address"],
+        ["On the Feeds page, run the check: it asks every network from your home address too, and says which to use and how.",
+         "A network open only to its feeders is read through your receiver's station: join that station to this CloudWall "
+         "on the Stations page, and leave [source] via_station on auto.",
+         "Or take the feed off the list on the Feeds page."]),
     "feeds.public-down": _t(
         "a public feed isn't answering",
         "CloudWall moves on to the next feed in [source] urls.",

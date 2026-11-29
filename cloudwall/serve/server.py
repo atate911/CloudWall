@@ -17,7 +17,7 @@ CODE = paths.PACKAGE
 WEB = paths.WEB
 CODE_CHECK_S = 60
 MAX_BODY = 16 * 1024        # bytes: a place to set up is a few dozen
-STATION_OWN = re.compile(r"^(?:/k/[^/?#]*)?(/api/stations/st-[0-9a-f]{8}/(?:report|calls))$")
+STATION_OWN = re.compile(r"^(?:/k/[^/?#]*)?(/api/stations/st-[0-9a-f]{8}/(?:report|calls|feeds))$")
 # API version (API.md): raised when a key is removed or changes meaning; adding a key doesn't.
 API = 1
 log = logging.getLogger("cloudwall")
@@ -215,7 +215,7 @@ def make_server(cfg, places, charts=None, logos=None):
                     reach = 1.0
                 reach = reach if reach == reach else 1.0                 # not NaN
                 return self._send(200, dict(place.state(pin, nm, q.get("square") == ["1"], reach), **display, api=API,
-                                            places=places.summaries(), restart=code_changed(), started=started,
+                                            kiosk=places.saved.section("kiosk"), places=places.summaries(), restart=code_changed(), started=started,
                                             health=srv.watch.monitor.summary() if srv.watch else QUIET))
             if path == "/api/health":
                 return self._send(200, srv.watch.report() if srv.watch else dict(QUIET, open=[], findings=[]))

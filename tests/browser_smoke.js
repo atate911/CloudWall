@@ -648,17 +648,31 @@ const SCENARIOS = {
     out.railMarked = await page.$$eval("#nav a.warn, #nav a.fail", (a) => a.map((x) => x.getAttribute("href").slice(1)));
     out.troubles = await page.$$eval(".needs .trouble", (t) => t.length);
     out.pages = {};
-    for (const p of ["stations", "receiver", "radio", "positions", "places", "routes", "look", "access", "safekeeping", "health", "settings", "server"]) {
+    for (const p of ["stations", "adsb", "radio", "feeds", "location", "routes", "panel", "maps", "access", "backups", "health", "settings", "system"]) {
       await page.evaluate((h) => { location.hash = h; }, p);
       await page.waitForSelector(`.page-${p} h1`, { timeout: 8000 });
       out.pages[p] = await page.$$eval(`.page-${p} [data-setting], .page-${p} [data-row]`, (r) => r.length);
     }
-    await page.evaluate(() => { location.hash = "radio"; });
+    // the Feeds page: how it works, the check, and every network on its own card
+    await page.evaluate(() => { location.hash = "feeds"; });
+    await page.waitForSelector(".page-feeds .network");
+    out.feeds = await page.evaluate(() => ({
+      networks: document.querySelectorAll(".page-feeds .network").length,
+      readable: document.querySelectorAll(".page-feeds .network:not(.unreadable)").length,
+      explained: !!document.querySelector(".page-feeds .explain"),
+      check: document.querySelector(".page-feeds .feed-check .btn")?.textContent.trim(),
+      keys: document.querySelectorAll('.page-feeds .network [data-setting^="source."]').length,
+    }));
+    // a page in views: each has its address, and the one asked for is the one showing
+    await page.evaluate(() => { location.hash = "health/alerts"; });
+    await page.waitForSelector('.page-health [data-view="alerts"]:not([hidden]) .alerts', { timeout: 8000 });
+    out.views = await page.$$eval(".page-health .tabs a", (t) => t.map((x) => [x.getAttribute("href"), x.getAttribute("aria-selected")].join(" ")));
+    await page.evaluate(() => { location.hash = "radio/heard"; });
     await page.waitForSelector(".page-radio .call-log p", { timeout: 8000 });
     out.callLog = await page.$eval(".page-radio .call-log", (b) => b.textContent.trim());
     // the tracking radius, by its ring on the map: the handle takes the arrow keys
-    await page.evaluate(() => { location.hash = "places"; });
-    await page.waitForSelector(".page-places .ring.track .ring-handle");
+    await page.evaluate(() => { location.hash = "location"; });
+    await page.waitForSelector(".page-location .ring.track .ring-handle");
     out.radiusBefore = await page.$eval('[data-setting="tracking.radius_nm"] input', (i) => i.value);
     await page.focus(".ring.track .ring-handle");
     await page.keyboard.press("ArrowUp");
@@ -667,10 +681,33 @@ const SCENARIOS = {
     out.radiusAfter = await page.$eval('[data-setting="tracking.radius_nm"] input', (i) => i.value);
     out.dock = await page.$eval("#dock-text", (d) => d.textContent);
     // the finder: a word, Enter, and the setting is shown on its page
-    await page.fill(".finder input", "quiet hours");
+    await page.keyboard.press("/");
+    await page.waitForSelector(".palette[open] input");
+    out.firsts = {};
+    for (const q of ["radar & maps", "radio: channels", "back up now", "domain name"]) {
+      await page.fill(".palette input", q);
+      out.firsts[q] = await page.$eval('.palette [aria-selected="true"] b', (b) => b.textContent);
+    }
+    await page.fill(".palette input", "quiet hours");
     await page.keyboard.press("Enter");
-    await page.waitForSelector('.page-look [data-setting="kiosk.quiet"].found', { timeout: 8000 });
+    await page.waitForSelector('.page-panel [data-setting="kiosk.quiet"].found', { timeout: 8000 });
     out.found = await page.evaluate(() => location.hash);
+    // an address from before the pages were renamed still arrives
+    await page.evaluate(() => { location.hash = "safekeeping"; });
+    await page.waitForSelector(".page-backups h1", { timeout: 8000 });
+    out.old = await page.evaluate(() => location.hash);
+    // every setting has an address that ends at its control: on its page, or (one its page isn't showing) on All settings
+    const all = await page.evaluate(async () => (await (await fetch("api/admin/settings")).json()).sections.flatMap((s) => s.settings.map((t) => ({ id: `${s.name}.${t.key}`, page: t.page, label: t.label }))));
+    out.lost = [];
+    out.renamed = [];
+    for (const st of all) {
+      await page.evaluate((h) => { location.hash = h; }, `${st.page}/${st.id}`);
+      try {
+        await page.waitForFunction((id) => document.querySelector(`[data-setting="${id}"].found, .page-settings [data-row="${id}"].open`), st.id, { timeout: 8000 });
+      } catch { out.lost.push(st.id); continue; }
+      const shown = await page.evaluate((id) => document.querySelector(`[data-setting="${id}"].found .set-label`)?.textContent, st.id);
+      if (shown != null && shown !== st.label) out.renamed.push(`${st.id}: ${shown}`);
+    }
     // all settings: every line, the setup in words, the stray line moved, the dock's list and Undo
     const r = out.review = {};
     await page.evaluate(() => { location.hash = "settings"; });

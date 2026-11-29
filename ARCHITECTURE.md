@@ -56,8 +56,8 @@ code to this; [ROADMAP.md](ROADMAP.md) says where it is going).
              weather, tfr, contrails, tiles, charts, logos, shared             (store), flyovers
                                                                                (logbook), trails and
                                                                                the heatmap (tracks)
- reference/  the bundled tables: airports, airlines, aircraft, seats, about; placing works each
-             place out from them
+ reference/  the bundled tables: airports, airlines, aircraft, seats, about, the networks a receiver
+             can share with (aggregators); placing works each place out from them
  core/       settings (config), files (db), requests (http), geo, keys, activity, paths,
              health (findings and incidents) and troubles (every known problem, written once)
 ```
@@ -89,7 +89,8 @@ are still to come; its README has the plan.
 | `picture/medical.py` | Medical flights: by transponder (lifeguard), operator or callsign, or a helicopter landing at or leaving a hospital's helipad (`data/helipads.csv`); and the helipad a helicopter is landing at, has left or (a medical one) is heading for, said only when no other helipad is on its line, and kept while it stays on course. Run by `situation.describe` for every airborne aircraft. |
 | `gather/enrich.py` | `Enricher`: non-blocking lookups, one for the process. Returns what is cached now and fetches the rest on two worker threads: routes and airframes (adsbdb), photos (planespotters), the paid provider's route. What it holds in memory is bounded. |
 | `gather/live.py`, `gather/flightradar24.py`, `gather/flightaware.py` | The optional paid route providers. `LiveProvider` holds the key, the credit budget (monthly allowance spread over the days left) and the back-off; the two subclasses know each API. |
-| `gather/feeds.py`, `gather/demo.py` | Position feeds: `Feeds` (readsb-style JSON with failover), `Merged` (your receiver and the public feeds together), `normalise()` into CloudWall's aircraft shape, and the military "heard, no position" feed; `Demo`, the simulated traffic. |
+| `gather/feeds.py`, `gather/demo.py` | Position feeds: `Feeds` (readsb-style JSON with failover, back to the main feed every few minutes; a feed that refuses rests, one that counts requests is spaced out to last the day), `Merged` (your receiver and the public feeds together), `Relay` (the networks your receiver's station fetches for the wall), `normalise()` into CloudWall's aircraft shape, and the military "heard, no position" feed; `Demo`, the simulated traffic. |
+| `reference/aggregators.py`, `gather/feedcheck.py`, `app/feedboard.py`, `app/station_feeds.py` | The networks a receiver can share with, and which of them a wall can read: one catalogue (who may read each, its limits and terms, how it knows a feeder, the hosts a decoder sends to). The feed check measures each beside your receiver and `judge`s an order. The board's Feeds page is worked out in `feedboard`, which also gives the receiver's station the feeds to fetch and the check to run in its report's answer; `station_feeds` does them on the station, from your home address, where the networks that answer only their feeders know you, and fetches nothing but those networks' own read addresses. |
 | `gather/weather.py`, `gather/tfr.py`, `gather/contrails.py` | Fetch and decode METAR/TAF, FAA flight restrictions, and the contrail forecast into plain values and words. |
 | `gather/weather_words.py` | The Weather tab's words, worked out once on the server: each report and forecast period in a sentence, the headline (now, the first change ahead, a turn of the runways, gusts), the notes along the 48 hours (categories changing, cloud lowering, rain beginning and ending, the wind turning), and the head- and crosswind on each runway. |
 | `gather/hazards.py` | SIGMETs, G-AIRMETs, center weather advisories and pilot reports from the Aviation Weather Center: which are over the airport or within `[extras] hazards_radius_nm`, in plain words (the G-AIRMET's snapshot nearest now; lightning, turbulence, icing and cloud tops out of a pilot report), and what was checked and found clear. |
@@ -167,8 +168,8 @@ so a snapshot can be serialised without holding it.
 ### Rules the code keeps
 
 - **Only while someone is looking.** `Place.state()` and `weather_report()` touch the place's
-  `Activity`; after 90 s without a screen the poller pauses (or slows, with `when_idle = "log"`)
-  and weather, extras and paid lookups stop.
+  `Activity`; after 90 s without a screen the poller asks only your receiver (or, with
+  `when_idle = "log"`, slows to every 15 s) and weather, extras and paid lookups stop.
 - **Paid lookups are rationed.** Only for aircraft overhead, about to be, or followed; once per
   flight (45 minutes) whichever places see it; counted before they are sent; never past the
   day's share of the budget.
@@ -181,7 +182,9 @@ so a snapshot can be serialised without holding it.
 - **No dependencies.** Python standard library on the server, no framework or bundler in the page.
 - **Nothing grows without bound** in a process meant to run for months: finished flyovers leave
   the logbook's working set, lookups in memory are capped, and cached rows past their use are
-  cleared every few hours. Only the logbook itself is kept for good.
+  cleared every few hours. Nor does anything on disk: flyovers older than `[storage] keep_days`
+  (a year unless set) and the radio's calls older than `[radio] keep_days` are deleted by the
+  health watcher every six hours, the logbook's file compacted after a large deletion.
 
 ### HTTP API
 

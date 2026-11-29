@@ -40,6 +40,7 @@ from .. import __version__
 from ..core import health
 from ..core.http import post_json
 from ..sense import station as sensed
+from .station_feeds import StationFeeds, decoder_reader
 from .watch import sd_notify
 
 log = logging.getLogger("cloudwall.station")
@@ -180,11 +181,14 @@ def apply(desired, facts, state=None, radio=None):
 class Reporter:
     """Reports to the wall every REPORT_S, and takes the settings each answer brings."""
 
-    def __init__(self, conf, station, post=post_json, state=None, radio=None):
+    def __init__(self, conf, station, post=post_json, state=None, radio=None, feeds=None):
         self.conf, self.station, self.post, self.state = conf, station, post, Path(state or STATE)
         self.radio = radio
         self.applied, self.last_error = None, None
         self.stopped = threading.Event()
+        self.nudged = threading.Event()     # report now, not in REPORT_S (a feed check just ended)
+        self.feeds = feeds or StationFeeds(conf, post, decoder=decoder_reader(station))
+        self.feeds.on_check = self.nudged.set
         self.send_error = None
         self.saved = None           # desired.json as last written
         self.beat = time.monotonic()    # the reporting loop's last turn: the watchdog's sign of life
@@ -202,8 +206,9 @@ class Reporter:
 
     def report_once(self):
         facts = self.station.facts()
+        applied = dict(self.applied or {}, feeds=self.feeds.said())      # "feeds": the wall knows it can ask for them
         got = json.loads(self.post(f"{self.conf['wall']}/api/stations/{self.conf['id']}/report",
-                                   {"facts": facts, "applied": self.applied, "sent": time.time()}, timeout=20,
+                                   {"facts": facts, "applied": applied, "sent": time.time()}, timeout=20,
                                    headers={"Authorization": f"Bearer {self.conf['key']}"}, limit=1 << 20))
         desired = got.get("desired") or {}
         text = json.dumps(desired, indent=1)
@@ -218,6 +223,7 @@ class Reporter:
         except OSError:
             pass
         self.applied = apply(desired, facts, self.state, self.radio)
+        self.feeds.take(desired.get("feeds"))
         if self.last_error:
             log.info("reporting to %s again", self.conf["wall"])
         self.last_error = None
@@ -238,7 +244,11 @@ class Reporter:
                         self.resume()
                     except Exception:
                         log.exception("going on with the last settings failed")
-            if self.stopped.wait(REPORT_S):
+            if self.stopped.is_set():
+                return
+            self.nudged.wait(REPORT_S)
+            self.nudged.clear()
+            if self.stopped.is_set():
                 return
 
     def send_calls(self):

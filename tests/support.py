@@ -32,6 +32,11 @@ def setUpModule():
     enrich.get_json = lambda url, timeout=12, headers=None: None
 
 
+def answering(fake):
+    """A stand-in for feeds.ask made from one for get_json(url): (its document, no allowance)."""
+    return lambda url, headers=None: (fake(url), None)
+
+
 def tearDownModule():
     import urllib.request
     from cloudwall.gather import enrich

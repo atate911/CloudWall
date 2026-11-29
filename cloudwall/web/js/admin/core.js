@@ -27,7 +27,7 @@ export const day = (t) => new Date(t * 1000).toLocaleDateString([], { weekday: "
 export const plural = (n, one, many = /aircraft$/.test(one) ? one : one + "s") => `${num(n)} ${n === 1 ? one : many}`;
 
 // -- the board's data
-export const S = { who: null, overview: null, settings: null, catalogue: null, doctor: null, sky: null, secretsSaved: new Set() };
+export const S = { who: null, overview: null, settings: null, catalogue: null, doctor: null, sky: null };
 export const bus = new EventTarget();
 export const on = (name, fn) => bus.addEventListener(name, fn);
 // a page's own listeners: removed when the next page is drawn, so they don't pile up
@@ -61,15 +61,11 @@ export async function loadOverview() { S.overview = await call("overview"); emit
 export async function loadSettings() { S.settings = await call("settings"); emit("settings"); return S.settings; }
 
 // -- settings
-/** A setting: its description (core/schema.py), what's saved and what's running. */
+/** A setting: its description (core/schema.py), what's saved, what's running and whether it waits for a restart. */
 export function setting(section, key) {
   const sec = S.settings?.sections.find((s) => s.name === section);
   const s = sec?.settings.find((x) => x.key === key);
-  if (!s) return null;
-  const running = S.settings.running?.[section]?.[key];
-  const live = (S.settings.live || []).some((l) => l === section || l === `${section}.${key}`);
-  const waiting = !live && (s.secret ? S.secretsSaved.has(`${section}.${key}`) : JSON.stringify(running) !== JSON.stringify(s.value));
-  return { ...s, section, sectionLabel: sec.label, page: sec.page, running, waiting, live };
+  return s ? { ...s, section, sectionLabel: sec.label } : null;
 }
 export const value = (section, key) => setting(section, key)?.value;
 
@@ -85,22 +81,61 @@ export function waiting() {
 
 export async function save(section, key, v) {
   const got = await call("settings", { section, key, value: v });
-  const st = setting(section, key);
-  if (st?.secret) S.secretsSaved.add(`${section}.${key}`);
   await loadSettings();
   return got;
 }
 
-/** `action`: {label, fn}, a button on the toast (Undo). */
+/** A page's `redraw`: drawn afresh in place, the reader kept where they were (scroll, open shades, the view). */
+export function redrawer(page, mod) {
+  return async () => {
+    const open = [...page.querySelectorAll("details")].map((d) => d.open), y = scrollY;
+    page.leave?.();
+    leavePage();
+    const fresh = el(`<div class="${page.className}"></div>`);
+    await mod.draw(fresh);
+    if (!page.isConnected) return;
+    page.replaceWith(fresh);
+    const now = [...fresh.querySelectorAll("details")];
+    if (now.length === open.length) now.forEach((d, i) => { d.open = open[i]; });
+    scrollTo({ top: y });
+    emit("redrawn");
+  };
+}
+
+/** `action`: {label, fn}, a button on the toast (Undo). Toasts stack, so a second doesn't take the first's Undo away. */
 export function toast(text, bad, action) {
-  const t = $("#toast");
-  t.textContent = text; t.className = "toast" + (bad ? " bad" : ""); t.hidden = false;
+  const box = $("#toast");
+  const t = el(`<div class="toast-one${bad ? " bad" : ""}"></div>`);
+  t.textContent = text;
   if (action) {
     const b = el(`<button type="button" class="toast-act">${esc(action.label)}</button>`);
-    b.onclick = async () => { t.hidden = true; try { await action.fn(); } catch (e) { if (e.message !== "signed out") toast(e.message, true); } };
+    b.onclick = async () => { t.remove(); box.hidden = !box.children.length; try { await action.fn(); } catch (e) { if (e.message !== "signed out") toast(e.message, true); } };
     t.append(b);
   }
-  clearTimeout(toast.timer); toast.timer = setTimeout(() => { t.hidden = true; }, bad ? 9000 : action ? 8000 : 4500);
+  while (box.children.length >= 3) box.firstElementChild.remove();
+  box.append(t); box.hidden = false;
+  setTimeout(() => { t.remove(); box.hidden = !box.children.length; }, bad ? 9000 : action ? 8000 : 4500);
+}
+
+/** A question asked in the board's own words before something that can't be taken back with Undo. */
+export function ask(text, yes = "Yes", danger = false) {
+  return new Promise((done) => {
+    const d = el(`<dialog class="ask-box" role="alertdialog"><p></p><div class="ask-acts"><button type="button" class="btn quiet" value="no">Cancel</button><button type="button" class="btn ${danger ? "danger" : ""}" value="yes"></button></div></dialog>`);
+    d.querySelector("p").textContent = text;
+    d.querySelector('[value="yes"]').textContent = yes;
+    d.onclick = (e) => { if (e.target.value) d.close(e.target.value); };
+    d.onclose = () => { d.remove(); done(d.returnValue === "yes"); };
+    document.body.append(d);
+    d.showModal();
+    d.querySelector('[value="no"]').focus();
+  });
+}
+
+/** Save a setting from an editor of the page's own, said as the controls say it: with Undo, and when it takes effect. */
+export async function saveSaid(section, key, v, what) {
+  const before = setting(section, key);
+  await save(section, key, v);
+  toast(`${what || before.label} saved${before.live ? "" : ". In use once CloudWall restarts"}`, false, { label: "Undo", fn: async () => { await save(section, key, before.value); emit("page"); } });
 }
 
 /** A button that runs `fn`, disabled while it does, toasting its error. */
@@ -115,14 +150,13 @@ export function button(label, fn, cls = "") {
 
 export async function restart() {
   if (!S.overview?.under_systemd) return toast("CloudWall is running by hand here: stop it and start it again for the new settings.", true);
-  if (!confirm("Restart CloudWall now? The screens reconnect by themselves in a few seconds.")) return;
+  if (!await ask("Restart CloudWall now? The screens reconnect by themselves in a few seconds.", "Restart")) return;
   try { await call("restart", {}); } catch (e) { return toast(e.message, true); }
   toast("Restarting…");
   for (let i = 0; i < 40; i++) {
     await new Promise((r) => setTimeout(r, 1500));
     try {
       await call("whoami");
-      S.secretsSaved.clear();
       await Promise.all([loadSettings(), loadOverview()]);
       toast("CloudWall is back, with the new settings");
       emit("page");
@@ -156,8 +190,9 @@ export async function waitFor(rid) {
 export function problems() {
   const h = S.overview?.health || {};
   const list = [...(h.open || []), ...(S.doctor?.findings || []).filter((f) => f.state === "warn" || f.state === "fail")];
-  const seen = new Set();
-  return list.filter((f) => { const k = (f.code || "") + "|" + f.summary; if (seen.has(k)) return false; seen.add(k); return true; })
+  const seen = new Set(), docked = waiting().length > 0;
+  // a change saved here and waiting is said by the dock, not as a problem too
+  return list.filter((f) => !(docked && f.code === "settings.changed")).filter((f) => { const k = (f.code || "") + "|" + f.summary; if (seen.has(k)) return false; seen.add(k); return true; })
     .sort((a, b) => (b.major - a.major) || (a.state === "fail" ? -1 : b.state === "fail" ? 1 : 0));
 }
 
@@ -168,19 +203,13 @@ export function ownFeed(p = house()) {
   return feeds.find(([label]) => /receiver/i.test(label))?.[1] || null;
 }
 
-// each page's name, wherever it's shown
-export const TITLES = { home: "Overview", stations: "Stations", receiver: "ADS-B", radio: "Radio", positions: "Feeds", places: "Location", routes: "Routes", look: "Display",
-                        access: "Access", safekeeping: "Backups", health: "Health", settings: "All settings", server: "System" };
-
-// which of the checks' parts each page looks after
-export const PARTS = {
-  stations: ["receiver", "tunnel"], receiver: ["receiver", "tunnel"], positions: ["feeds"], places: ["home"], routes: ["routes"],
-  look: ["display", "weather"], access: ["access", "caddy"], safekeeping: ["storage", "cache", "backup"],
-  server: ["service", "install", "server", "system", "settings", "files", "clock"],
-};
-export const partOf = (f) => (f.part || "").replace(/^running: /, "");
-export const problemsOf = (page) => problems().filter((f) => (PARTS[page] || []).includes(partOf(f)));
+// the board's map (core/schema.py, sent with the catalogue): its pages, and which shows each problem
+export const board = () => S.catalogue?.board || { groups: [], parts: {}, codes: {} };
+export const pagesList = () => board().groups.flatMap((g) => g.pages);
+export const title = (id) => pagesList().find((p) => p.id === id)?.title || id;
+export const pagesOf = (f) => board().codes[f.code] || board().parts[(f.part || "").replace(/^running: /, "")] || [];
+export const problemsOf = (...pages) => problems().filter((f) => pagesOf(f).some((p) => pages.includes(p)));
 export function pageState(page) {
-  const mine = page === "home" ? problems() : problemsOf(page);
+  const mine = page === "overview" ? problems() : problemsOf(page);
   return mine.some((f) => f.state === "fail") ? "fail" : mine.length ? "warn" : "";
 }

@@ -489,6 +489,8 @@ async function poll() {
     // once, elsewhere once nobody has touched the page for a while
     if (serverStarted == null) serverStarted = s.started;
     else if (s.started && s.started !== serverStarted && (KIOSK || Date.now() - lastTouch > 120000)) { location.reload(); return; }
+    // a wall panel told to show another place (the board's Wall panel page) starts afresh there
+    if (KIOSK && state?.home && s.home && (state.home.lat !== s.home.lat || state.home.lon !== s.home.lon)) { location.reload(); return; }
     shownSeq = seq;
     state = s;
     setZone(s.airport?.tz);

@@ -11,7 +11,7 @@ from .. import __version__
 from ..core import config, keys, logs
 from ..gather import demo, feeds
 from ..operate import cli, privatelink
-from ..reference import placing
+from ..reference import aggregators, placing
 from ..gather.flightaware import FlightAware
 from ..gather.flightradar24 import Flightradar24
 from ..serve.server import make_server
@@ -91,7 +91,7 @@ def main():
     ap.add_argument("--version", action="version", version=f"cloudwall {__version__}")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    logs.attach()                          # for the control board's Log page
+    logs.attach()                          # for the control board's System page
 
     if args.new_key:
         key = keys.new_key()
@@ -148,21 +148,26 @@ def main():
     shared = Shared(Enricher(store0, demo=demo.Demo() if args.demo else None, live=fa))
     named = len(place_cfgs) > 1 or not args.demo   # place names in the log
 
+    # the networks your receiver's station asks for this wall (gather/feeds.Relay), and the keys set for any
+    src = cfg["source"]
+    relay = feeds.Relay(src.get("via_station") or "auto")
+    feed_keys = {a.host: {a.key_header: src[a.key_setting]} for a in aggregators.CATALOGUE
+                 if a.url and a.key_setting and src.get(a.key_setting)}
+
     def make_place(pc):
         pid = pc["place"]["id"]
         store = store0 if pid == first_id else Store(db_for(pid))
         store.claim(pc["home"])
         if store is not store0:
             store.forget(KINDS)            # lookups from when each place kept its own
-        src = cfg["source"]
         if args.demo:
             source = demo.Demo()
         elif src.get("merge") and len(src["urls"]) > 1:
             # your receiver every receiver_seconds; the public feeds no oftener than poll_seconds
             source = feeds.Merged(src["urls"], every=cfg["tracking"]["receiver_seconds"],
-                                  public_every=cfg["tracking"]["poll_seconds"])
+                                  public_every=cfg["tracking"]["poll_seconds"], relay=relay, keys=feed_keys)
         else:
-            source = feeds.Feeds(src["urls"])
+            source = feeds.Feeds(src["urls"], relay=relay, keys=feed_keys, pace_s=cfg["tracking"]["poll_seconds"])
         return Place(pc, store, source, shared, demo=args.demo, named=named)
 
     # screen-added places are saved beside the logbook; a new one never gets an id whose leftover logbook is another place's
@@ -219,7 +224,7 @@ def main():
     from ..gather.frequencies import Frequencies
     frequencies = Frequencies(tiles_dir.parent / "frequencies")
     server.admin = Admin(cfg, places, watch, store0, incidents, fa, demo=args.demo, stations=stations, calls=calls,
-                         frequencies=frequencies)
+                         frequencies=frequencies, relay=relay)
     watch.start()
     sd_notify("READY=1")                   # systemd Type=notify
     try:

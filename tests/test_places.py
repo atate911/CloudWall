@@ -253,6 +253,33 @@ class PlaceThreadsTest(unittest.TestCase):
         place.activity.sleep = place.stopped.wait = lambda seconds: None
         return place
 
+    def test_nobody_watching_your_receiver_is_still_asked_and_the_public_feeds_are_not(self):
+        from cloudwall.app.place import Place
+        [pc] = placing.places(config.load())
+        asked, sleeps = [], []
+
+        class Source:
+            receiver, name = object(), "rx"
+
+            def fetch(self, lat, lon, radius_nm, public=True):
+                asked.append(public)
+                return []
+        place = Place(pc, Store(":memory:"), Source())
+        place.tracker.enricher = StubEnricher()
+        place.activity.idle = lambda: True
+        place.when_idle = "pause"
+
+        def sleep(seconds):
+            sleeps.append(seconds)
+            if len(sleeps) == 2:
+                place.stopped.set()
+        place.activity.sleep = sleep
+        with self.assertLogs("cloudwall", "INFO") as said:
+            place._poll()
+        self.assertEqual(asked, [False, False])                          # your receiver alone, every poll
+        self.assertEqual(sleeps, [pc["tracking"]["poll_seconds"]] * 2)
+        self.assertIn("asking only your receiver", said.output[0])
+
     def test_a_loop_that_trips_is_started_again(self):
         place, runs = self.place(demo.Demo()), []
 
@@ -404,15 +431,16 @@ class FaultToleranceTest(unittest.TestCase):
     def test_a_hanging_feed_is_skipped(self):
         import threading
         release = threading.Event()
-        real = feeds.get_json
+        real = feeds.ask
 
+        @support.answering
         def fake(url, timeout=0):
             if url == RX:
                 release.wait(5)                                         # the receiver hangs
                 return {"now": 0, "aircraft": []}
             return {"now": time.time() * 1000, "ac": [{"hex": "abc123", "lat": 45.6, "lon": -122.6,
                                                        "alt_baro": 9000, "seen_pos": 0}]}
-        feeds.get_json = fake
+        feeds.ask = fake
         m = feeds.Merged([RX, PUB])
         old, feeds.MERGE_WAIT_S = feeds.MERGE_WAIT_S, 0.2
         try:
@@ -420,7 +448,7 @@ class FaultToleranceTest(unittest.TestCase):
                 got = m.fetch(45.6, -122.6, 15)
             self.assertEqual([a["hex"] for a in got], ["abc123"])       # the public feed's answer, on time
         finally:
-            feeds.MERGE_WAIT_S, feeds.get_json = old, real
+            feeds.MERGE_WAIT_S, feeds.ask = old, real
             release.set()
             m.close()
 

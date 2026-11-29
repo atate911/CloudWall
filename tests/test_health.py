@@ -1,6 +1,7 @@
 """CloudWall checking itself (core/health.py, core/troubles.py, app/watch.py): each problem found,
 said once, repaired where safe; the subtle ones found from what the data should look like."""
 import ast
+import re
 import json
 import os
 import socket
@@ -142,6 +143,46 @@ class WatchTest(unittest.TestCase):
         self.assertIn("feeds.no-positions", self.codes(w))
         place.tracker.status["updated"] = self.clock()
         self.assertNotIn("feeds.no-positions", self.codes(w))
+
+    def test_a_feed_that_refuses_this_server_is_said_with_what_to_do(self):
+        place, m = self.merged_place()
+        place.source = m
+        m.public.state["https://pub/{lat}/{lon}/{radius}"].update(refused=403, rest_until=self.clock() + 900,
+                                                                why="it answers only the addresses that feed it")
+        w = watch([place], clock=self.clock)
+        [found] = [f for f in w.checks() if f.code == "feeds.refused"]
+        self.assertIn("pub refuses this server: it answers only the addresses that feed it", found.summary)
+        m.public.state["https://pub/{lat}/{lon}/{radius}"]["via"] = "station"      # read through the station now: no problem
+        self.assertNotIn("feeds.refused", self.codes(w))
+
+    def test_old_flyovers_and_calls_are_deleted_a_few_times_a_day(self):
+        from unittest import mock
+        from cloudwall.app import watch as wmod
+        from cloudwall.memory import store as smod
+        place = FakePlace(self.clock)
+        place.store = smod.Store(":memory:")
+        now = time.time()
+        for age in (400, 366, 10):
+            place.store.add_sighting(ts=now - age * 86400, day="2026-01-01", hex=f"a{age}")
+        pruned = []
+        w = watch([place], clock=self.clock)
+        w.calls = mock.Mock(prune=lambda keep: pruned.append(keep) or 0)
+        w.checks()
+        self.assertEqual(place.store.count("1=1"), 3)                   # not in the first minutes
+        w.forgot_at -= wmod.FORGET_EVERY_S
+        old, smod.COMPACT_AFTER = smod.COMPACT_AFTER, 2                # and the file compacted after
+        try:
+            with self.assertLogs("cloudwall", "INFO") as said:
+                w.checks()
+        finally:
+            smod.COMPACT_AFTER = old
+        self.assertEqual([r["hex"] for r in place.store.query("SELECT hex FROM sightings")], ["a10"])
+        self.assertIn("2 flyovers older than 365 days deleted", said.output[0])
+        self.assertEqual(pruned, [7])                                   # the radio's calls by their own limit
+        w.forgot_at -= wmod.FORGET_EVERY_S
+        w._saved.section = lambda name: {"keep_days": 0} if name == "storage" else {}
+        w.checks()
+        self.assertEqual(place.store.count("1=1"), 1)                   # 0: kept for ever
 
     def test_weather_that_stops_arriving_is_said(self):
         place = FakePlace(self.clock)
@@ -346,10 +387,25 @@ class SchemaTest(unittest.TestCase):
         described = {(s.name, st.key) for s in schema.SECTIONS for st in s.settings}
         missing = [(sec, key) for sec, keys in config.DEFAULTS.items() for key in keys if (sec, key) not in described]
         self.assertEqual(missing, [], "add these to core/schema.py, with what they do")
+        pages = {p.id for p in schema.PAGES}
         for s in schema.SECTIONS:
-            self.assertIn(s.page, dict(schema.PAGES))
+            self.assertIn(s.page, pages)
             for st in s.settings:
                 self.assertTrue(st.label and len(st.help) > 20, (s.name, st.key))
+                self.assertIn(st.page or s.page, pages)
+
+    def test_every_problem_has_a_page_and_every_page_named_is_one(self):
+        from cloudwall.core import schema, troubles
+        titles = {p.title for p in schema.PAGES}
+        self.assertEqual({p.group for p in schema.PAGES}, {g for g, _ in schema.GROUPS})
+        for code, t in troubles.CATALOGUE.items():
+            self.assertTrue(schema.pages_of(code, code.split(".")[0]), f"{code}: which page of the board shows it? (schema.PAGES)")
+            for words in (*t.steps, t.means):
+                for name in re.findall(r"(?:board's|the) ((?:[A-Z][\w-]*(?: & | )?)+) page", words):
+                    self.assertIn(name.strip(), titles, f"{code} names a page the board doesn't have")
+        for path in ("app/admin.py", "app/station.py", "app/main.py", "operate/install.py"):       # and what the server says
+            for name in re.findall(r"board's ((?:[A-Z][\w-]*(?: & | )?)+) page", (Path(config.__file__).parent.parent / path).read_text()):
+                self.assertIn(name.strip(), titles, f"{path} names a page the board doesn't have")
 
     def test_secrets_are_never_shown_back(self):
         from cloudwall.core import schema

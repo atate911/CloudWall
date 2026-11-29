@@ -29,13 +29,15 @@ DEFAULTS = {
         "max_overhead_alt_ft": 45000,
         "poll_seconds": 5,
         "receiver_seconds": 1,   # your own receiver, merged with the public feeds, is asked this often
-        "when_idle": "pause",          # no screen open: "pause" all requests, or "log" slowly
+        "when_idle": "pause",          # no screen open: "pause" all but your receiver, or "log" slowly
         "idle_after_seconds": 90,
     },
-    # feeds tried in order, failing over; merge: the first is your own receiver, combined with the others
+    # feeds tried in order, failing over; merge: the first is your own receiver, combined with the others;
+    # via_station: which networks your receiver's station asks for this wall, from your home address
+    # (reference/aggregators.py); the keys, for the networks that give feeders one
     "source": {"urls": ["https://opendata.adsb.fi/api/v3/lat/{lat}/lon/{lon}/dist/{radius}",
                         "https://api.adsb.lol/v2/point/{lat}/{lon}/{radius}"],
-               "merge": False},
+               "merge": False, "via_station": "auto", "adsblol_key": "", "flyitaly_key": ""},
     # monthly_credits (FR24) and monthly_limit (FlightAware): either name is taken for either provider
     "flightradar24": {"api_key": "", "monthly_credits": 0, "safety_margin": 0.15, "billing_day": 1,
                       "daily_limit": 0, "mode": "always",
@@ -56,9 +58,10 @@ DEFAULTS = {
     # key: when set, CloudWall answers only under /k/<key>/ (access.py, keys.py);
     # address: its name on the internet, for the links it prints
     "server": {"host": "0.0.0.0", "port": 5050, "key": "", "address": ""},
-    # db_path empty: <data dir>/cloudwall.db; cache_dir empty: beside it; backup_days: a backup made by
+    # db_path empty: <data dir>/cloudwall.db; cache_dir empty: beside it; keep_days: flyovers older are
+    # deleted (0: kept for ever); backup_days: a backup made by
     # itself when the newest is this old (0: only by hand)
-    "storage": {"db_path": "", "cache_dir": "", "backup_days": 1},
+    "storage": {"db_path": "", "cache_dir": "", "backup_days": 1, "keep_days": 365},
     # notify_url: an ntfy topic or a webhook told when a major problem (or a receiver stopping) starts and ends
     "health": {"notify_url": ""},
     # VHF airband radio (cloudwall/radio): each station with a stick given to it runs rtl_airband from these
@@ -74,11 +77,39 @@ DEFAULTS = {
 
 # sections (and single settings, "section.key") read from the file as saved whenever they're used:
 # a change to them needs no restart
-LIVE = {"receiver", "radio", "health", "storage.backup_days"}
+LIVE = {"receiver", "radio", "health", "kiosk", "storage.backup_days", "storage.keep_days"}
 
 
 def is_live(section, key=None):
     return section in LIVE or (key is not None and f"{section}.{key}" in LIVE)
+
+
+class Saved:
+    """The settings as the file has them now, for what is used as saved: read again when the file changes
+    (its time, size or the file itself). A file that can't be read leaves the last one that could."""
+
+    def __init__(self, running):
+        self.running, self.stamp, self.read = running, None, None
+
+    def cfg(self):
+        path = self.running.get("_path")
+        if not path:
+            return self.running
+        try:
+            st = os.stat(path)
+        except OSError:
+            return self.read or self.running
+        stamp = (st.st_mtime_ns, st.st_size, st.st_ino)
+        if stamp != self.stamp:
+            self.stamp = stamp
+            try:
+                self.read = load(path)
+            except Exception:
+                self.read = self.read or self.running
+        return self.read
+
+    def section(self, name):
+        return self.cfg().get(name) or {}
 
 
 def without_live(cfg, section):
@@ -99,6 +130,7 @@ CHOICES = {
     ("kiosk", "radar"): ("chart", "atc"),
     ("kiosk", "density"): ("simple", "detailed"),
     ("tracking", "when_idle"): ("pause", "log"),
+    ("source", "via_station"): ("auto", "all", "off"),
     ("radio", "mode"): ("parked", "scan"),
     ("flightradar24", "mode"): ("always", "fallback"),
     ("flightaware", "mode"): ("always", "fallback"),
@@ -107,7 +139,7 @@ CHOICES = {
     ("map", "route"): ("satellite", "dark", "light", "streets", "osm", "off"),
     ("map", "atc"): ("off", "ifr-low", "ifr-high", "sectional", "terminal"),
 }
-BETWEEN = {("map", "opacity"): (0, 1), ("storage", "backup_days"): (0, 30), ("kiosk", "range_nm"): (0, 30), ("map", "cache_mb"): (0, 10 ** 6),
+BETWEEN = {("map", "opacity"): (0, 1), ("storage", "backup_days"): (0, 30), ("storage", "keep_days"): (0, 3650), ("kiosk", "range_nm"): (0, 30), ("map", "cache_mb"): (0, 10 ** 6),
            ("flightradar24", "safety_margin"): (0, 0.9), ("flightaware", "safety_margin"): (0, 0.9),
            ("flightradar24", "billing_day"): (1, 28), ("flightaware", "billing_day"): (1, 28),
            ("home", "lat"): (-90, 90), ("home", "lon"): (-180, 180),
@@ -121,7 +153,8 @@ BETWEEN = {("map", "opacity"): (0, 1), ("storage", "backup_days"): (0, 30), ("ki
            ("extras", "military_radius_nm"): (0, 250), ("extras", "tfr_radius_nm"): (0, 250),
            ("extras", "hazards_radius_nm"): (5, 250), ("extras", "airports_radius_nm"): (10, 150),
            ("radio", "gain"): (0, 49.6), ("radio", "squelch"): (0, 40), ("radio", "ppm"): (-200, 200), ("radio", "keep_days"): (1, 365)}
-WHOLE = {("flightradar24", "billing_day"), ("flightaware", "billing_day"), ("radio", "ppm"), ("radio", "keep_days")}
+WHOLE = {("flightradar24", "billing_day"), ("flightaware", "billing_day"), ("radio", "ppm"), ("radio", "keep_days"),
+         ("storage", "keep_days")}
 MORE_THAN_ZERO = {"tracking": ("radius_nm", "overhead_nm", "max_overhead_alt_ft", "poll_seconds", "idle_after_seconds")}
 
 

@@ -621,3 +621,122 @@ class JoinedWatchTest(unittest.TestCase):
                 reg.report(st["id"], {"format": 1, "host": "pi", "checked": clock[0]})
             w.check_once()
             self.assertEqual([b["event"] for b in sent[2:]], ["ended", "ended"])
+
+
+class FeedsThroughTheStationTest(unittest.TestCase):
+    """The wall asking your receiver's station for feeds, and for the feed check, end to end: the wall's
+    side (app/feedboard.py) and the station's (app/station_feeds.py)."""
+
+    AIRPLANES = "https://api.airplanes.live/v2/point/{lat}/{lon}/{radius}"
+    ADSBFI = "https://opendata.adsb.fi/api/v3/lat/{lat}/lon/{lon}/dist/{radius}"
+
+    def setUp(self):
+        from cloudwall.app import feedboard, station_feeds
+        from cloudwall.app.admin import Admin
+        from cloudwall.gather import feedcheck, feeds
+        from cloudwall.memory.stations import Stations
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        path = self.dir / "cloudwall.toml"
+        path.write_text('[home]\nlat = 45.59\nlon = -122.47\n[source]\nmerge = true\n'
+                        f'urls = ["http://127.0.0.1:18080/data/aircraft.json", "{self.ADSBFI}"]\n')
+        cfg = config.load(str(path))
+        place = mock.Mock(cfg=cfg, source=mock.Mock(parts={}))
+        self.relay = feeds.Relay("auto")
+        self.admin = Admin(cfg, mock.Mock(first=place), stations=Stations(self.dir / "stations.json"), relay=self.relay)
+        self.admin.feeds.start_thread = lambda fn: fn()
+        self.here = {"now": time.time(), "aircraft": [{"hex": "aaa111", "lat": 45.60, "lon": -122.50, "seen_pos": 0.5}]}
+        for mod, name, value in ((feedcheck, "ROUNDS", 2), (feedcheck, "GAP_S", 0), (station_feeds, "LEAST_GAP_S", 0),
+                                 (feedcheck, "ask", self.ask), (feedboard, "get_json", lambda url, timeout=6: self.here)):
+            self.addCleanup(setattr, mod, name, getattr(mod, name))
+            setattr(mod, name, value)
+        self.at_home = True             # who is asking: the station (your home address) or the wall
+
+    def ask(self, url, headers=None):
+        doc = {"now": time.time() * 1000, "ac": [{"hex": "aaa111", "lat": 45.60, "lon": -122.50, "seen_pos": 1},
+                                                 {"hex": "bbb222", "lat": 45.62, "lon": -122.45, "seen_pos": 2}]}
+        if "/0/me" in url:
+            return 200, {}, {"clients": {"beast": [{}] if self.at_home else [], "mlat": []}}, 0.1
+        if "airplanes" in url:
+            return (200, {}, doc, 0.2) if self.at_home else (403, {}, None, 0.2)
+        if "adsb.fi" in url:
+            return 200, {}, dict(doc, ac=doc["ac"][:1]), 0.2
+        return 403, {}, None, 0.1
+
+    def station(self):
+        from cloudwall.app import station as app
+        from cloudwall.app.station_feeds import StationFeeds
+        sid, key = self.admin.stations.join(self.admin.stations.code()[0], name="Receiver Pi")
+        conf = {"wall": "http://wall.example", "id": sid, "key": key}
+
+        def post(url, body, timeout=20, headers=None, limit=None):
+            h = FakeRequest(body, key)
+            self.at_home = False                # whatever the wall does while answering, it does from its own address
+            try:
+                self.admin.stations_api(h, url.split("http://wall.example")[1])
+            finally:
+                self.at_home = True
+            if h.sent[0] != 200:
+                raise OSError(f"{h.sent}")
+            return json.dumps(h.sent[1]).encode()
+        facts = {"format": 1, "host": "receiver-pi", "decoder": {"where": "http://127.0.0.1:8080/data"}, "units": {"readsb": "active"},
+                 "sharing": [{"name": "airplanes.live", "host": "feed.airplanes.live", "kind": "feed", "connected": True},
+                             {"name": "adsb.one", "host": "feed.adsb.one", "kind": "feed", "connected": False}]}
+        sf = StationFeeds(conf, post, decoder=lambda: self.here, asker=lambda url, headers=None: self.ask(url, headers),
+                          start=lambda fn, name: fn() if name == "feed-check" else None)
+        return app.Reporter(conf, app.Station(gather=lambda: facts), post=post, state=self.dir / "state", feeds=sf), sf
+
+    def test_feeds_wanted_through_the_station_come_back_from_your_home_address(self):
+        from cloudwall.gather import feeds
+        rep, sf = self.station()
+        rep.report_once()
+        self.assertEqual(self.admin.feeds.page()["station"]["name"], "Receiver Pi")
+        url = feeds.formatted(self.AIRPLANES, 45.59, -122.47, 15)
+        self.relay.want(url)
+        desired = rep.report_once()
+        self.assertEqual(desired["feeds"]["fetch"]["urls"], [url])
+        self.assertEqual(sf.fetch_once()[url]["status"], 200)
+        status, _, doc = self.relay.get(url)
+        self.assertEqual((status, len(doc["ac"])), (200, 2))
+        self.assertEqual(sf.fetch_once(), {})                        # airplanes.live allows one every 10 s
+        # a wall can name nothing else to it: not the home network, not another site
+        sf.take({"fetch": {"urls": ["http://192.168.1.1/cgi-bin/x", "https://evil.example/", url.replace("15", "15&x=1")]}})
+        self.assertEqual(sf.urls, [])
+
+    def test_the_check_runs_on_the_station_and_the_wall_and_recommends_an_order(self):
+        rep, sf = self.station()
+        rep.report_once()
+        self.at_home = False                                            # this server's half, from its own address
+        started = self.admin.route("POST", "feeds/check", {}, {})
+        self.at_home = True
+        self.assertEqual(started["check"]["state"], "running")         # this server's half is in; the station's to come
+        rep.report_once()                                               # it takes the check, runs it, and...
+        self.assertEqual(sf.said()["check"]["round"], 2)
+        rep.report_once()                                               # ...says how it went
+        check = self.admin.feeds.page()["check"]
+        self.assertEqual(check["state"], "done")
+        j = check["judged"]
+        rows = {r["id"]: r for r in j["rows"]}
+        self.assertEqual(rows["airplanes.live"]["how"], "station")
+        self.assertTrue(rows["airplanes.live"]["fed"])
+        self.assertEqual(rows["adsb.fi"]["how"], "here")
+        self.assertEqual(j["order"][0], self.AIRPLANES)                 # it adds the aircraft your receiver didn't have
+        self.assertEqual(j["me"]["home"]["adsb.lol"]["beast"], 1)
+        self.assertEqual(j["me"]["here"]["adsb.lol"]["beast"], 0)
+        page = self.admin.feeds.page()
+        self.assertIn("adsb.one, which has shut down", page["notes"][0])
+        said = self.admin.route("POST", "feeds/use", {}, {})
+        self.assertTrue(said["restart"])
+        saved = config.load(self.admin.cfg["_path"])["source"]
+        self.assertEqual(saved["urls"][:2], ["http://127.0.0.1:18080/data/aircraft.json", self.AIRPLANES])
+
+    def test_a_station_too_old_to_check_is_said_so(self):
+        from cloudwall.app import feedboard
+        sid, _ = self.admin.stations.join(self.admin.stations.code()[0], name="Old Pi")
+        self.admin.stations.report(sid, {"format": 1, "decoder": {"where": "/run/readsb"}}, {"radio": {}})
+        self.assertFalse(self.admin.feeds.page()["station"]["ready"])
+        self.admin.route("POST", "feeds/check", {}, {})
+        self.admin.feeds.check["started"] -= feedboard.PICKUP_S + 1
+        check = self.admin.feeds.view()
+        self.assertEqual(check["state"], "done")
+        self.assertIn("older CloudWall", check["home_error"])

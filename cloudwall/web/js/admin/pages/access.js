@@ -1,11 +1,10 @@
 // Access page: who can see the wall (anyone, or only with its private link), the board's password,
 // and how CloudWall is reached.
-import { el, S, call, toast, value, button, loadSettings, emit, TITLES } from "../core.js";
+import { el, S, call, toast, value, button, loadSettings, emit, title, ask } from "../core.js";
 import { head, pageTroubles, copyable } from "../parts.js";
 import { text, cards, stepper, group, line, advanced } from "../controls.js";
 
-// the key is a secret the board never reads back, so mark it saved by hand
-const changed = async () => { S.secretsSaved.add("server.key"); await loadSettings(); };
+const changed = () => loadSettings();
 
 /** The wall's address with the private link's key, relative to wherever this board is reached. */
 const viewerLink = (key) => `${location.origin}${location.pathname.replace(/\/admin\/?$/, "").replace(/\/k\/[^/]+$/, "")}/k/${key}/`;
@@ -19,14 +18,14 @@ function privateLink() {
     show.replaceChildren(got.key ? copyable(viewerLink(got.key), { said: "The private link is copied", cls: "ticket" }) : el(`<p class="dim">No link is set</p>`));
   }, "small quiet"));
   acts.push(button(on ? "Make a new link" : "Make a private link", async () => {
-    if (on && !confirm("Every screen will need the new link: the old one stops working after the restart. Make it?")) return;
+    if (on && !await ask("Every screen will need the new link: the old one stops working after the restart. Make it?")) return;
     const got = await call("private-link", { action: "new" });
     toast(got.said);
     await changed();
     if (got.key) show.replaceChildren(copyable(viewerLink(got.key), { said: "The new link is copied: give it to each screen after the restart", cls: "ticket" }));
   }, on ? "small quiet" : "small"));
   if (on) acts.push(button("Turn it off", async () => {
-    if (!confirm("Anyone who can reach this server will see the wall. Turn the private link off?")) return;
+    if (!await ask("Anyone who can reach this server will see the wall. Turn the private link off?")) return;
     toast((await call("private-link", { action: "off" })).said);
     await changed();
     emit("page");
@@ -59,9 +58,8 @@ function password() {
 }
 
 export default {
-  id: "access", get title() { return TITLES.access; }, icon: "access",
-  async draw(page) {
-    page.append(head(TITLES.access, "Who can open the wall, who can change CloudWall, and how it's reached."));
+  id: "access", async draw(page) {
+    page.append(head(title("access"), "Who can open the wall, who can change CloudWall, and how it's reached."));
     const t = pageTroubles("access");
     if (t) page.append(t);
 
@@ -69,13 +67,13 @@ export default {
     page.append(group("Control board", "Who can change CloudWall", [password()]));
 
     page.append(group("Network", "", [
-      text("server", "address", { label: "Domain name", empty: "None: reached by its address", help: "The name Caddy serves it at (cloudwall.example.com). Only used for the links CloudWall prints." }),
+      text("server", "address", { empty: "None: reached by its address", help: "The name Caddy serves it at (cloudwall.example.com). Only used for the links CloudWall prints." }),
       advanced(() => `${value("server", "host") === "127.0.0.1" ? "this machine only" : "every network"}, port ${value("server", "port")}`, [
-        cards("server", "host", { label: "Listen on", options: [
+        cards("server", "host", { options: [
           { value: "127.0.0.1", title: "This machine only", body: "Behind Caddy or a tunnel. The safe choice for a server on the internet.", icon: "lock" },
           { value: "0.0.0.0", title: "Every network", body: "Any device that can reach this machine on its port. For a server at home.", icon: "screens" },
         ] }),
-        stepper("server", "port", { label: "Port", min: 1, max: 65535, step: 1, says: (v) => `Screens on the network open it at port ${v}.` }),
+        stepper("server", "port", { min: 1, max: 65535, step: 1, says: (v) => `Screens on the network open it at port ${v}.` }),
       ]),
     ]));
   },
