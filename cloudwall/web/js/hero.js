@@ -1,5 +1,5 @@
 // The left-hand panel: the flight card for the aircraft overhead, or a rotating idle display.
-import { $, esc, num, mmss, ident, offset, clamp, tidyName, projected, azEl, POINTS, seatWords, phone, since, dataAge, runwayList, store, timeOf } from "./util.js";
+import { $, esc, num, mmss, ident, offset, clamp, tidyName, projected, azEl, POINTS, seatWords, phone, since, dataAge, runwayList, store, timeOf, dateOf } from "./util.js";
 import { plate, kindPlate, renderLineup, drawn, typeInfo } from "./plate.js";
 import { drawing } from "./silhouette.js";
 import { flap, roll } from "./fx.js";
@@ -899,7 +899,7 @@ function militaryHtml(heard, city) {
 
 export function airspaceHtml(state) {
   const t = state.tfrs.find((x) => x.active && !x.drones_only);
-  const when = t.end ? `until ${new Date(t.end * 1000).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}` : "until further notice";
+  const when = t.end ? `until ${dateOf(t.end, { weekday: "short" })} ${timeOf(t.end)}` : "until further notice";
   const alt = t.floor && t.ceiling ? `${t.floor.text === "the surface" ? "From the surface" : `From ${t.floor.text}`} to ${t.ceiling.text}` : "";
   return `<div class="dim">Flight restriction ${t.dist_nm < 0.5 ? "over the house" : `${t.dist_nm} nm away`}</div><h1>${esc(t.name || "Restricted airspace")}</h1>
     <div class="next">${esc(t.kind)}</div><div>${esc([alt, when].filter(Boolean).join(", "))}.</div>

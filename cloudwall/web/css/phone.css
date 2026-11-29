@@ -15,7 +15,7 @@ html.phone.land { font-size: 13px; }
   html.phone:not(.land) .brand .station { margin-left: 0; padding-left: 0; border-left: 0; }
   .pb-row { grid-template-columns: .3rem 4.7rem minmax(0, 1fr) auto; column-gap: .55rem; }
 }
-html.phone :is(.label, .facts dt, th, .wx-read dt, .sm-sun dt, .htitle, h2) { font-size: .76rem; }
+html.phone :is(.label, .facts dt, th, .sm-sun dt, .htitle, h2) { font-size: .76rem; }
 html.phone th { position: static; }
 
 html.phone header { flex-wrap: wrap; gap: .25rem .4rem;
@@ -201,13 +201,11 @@ html.phone .wx-head { align-items: flex-start; gap: .8rem; }
 html.phone .cat-badge b { font-size: 1.7rem; }
 html.phone .wx-head h1 { font-size: 1.25rem; }
 html.phone .wx-head .sum { font-size: .92rem; }
-html.phone .wx-read dd { font-size: 1.15rem; }
-html.phone .wx-read dd.s { font-size: .7rem; }
 html.phone .wx-grid { grid-template-columns: minmax(0, 1fr); gap: 1.4rem; }
-html.phone.land .wx-read { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-html.phone:not(.land) .wx-read { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-html.phone:not(.land) .wx-read > div:nth-child(odd) { padding-left: 0; border-left: 0; }
-html.phone:not(.land) .wx-read > div:nth-child(n + 3) { border-top: 1px solid var(--rule); }
+html.phone .wx-metrics .v { font-size: 1.4rem; }
+html.phone.land .wx-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+html.phone.land .wx-metrics .metric:nth-child(n + 3) { border-top: 0; }
+html.phone.land .wx-metrics .metric:nth-child(3) { border-left: 1px solid var(--rule); padding-left: 1rem; }
 html.phone:not(.land) .wx-figs { grid-template-columns: minmax(0, 1fr); gap: 1.4rem; }
 html.phone:not(.land) .wx-more { grid-template-columns: minmax(0, 1fr); gap: 1.4rem; }
 html.phone.land .wx-more { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.4rem; }

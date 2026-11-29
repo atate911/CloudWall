@@ -67,7 +67,7 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
 button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 /* labels: one that heads a block is bold; one that names a value is not */
 .label, .htitle, h2 { font: 700 .8rem var(--sans); color: var(--slate); }
-.facts dt, th, .wx-read dt, .sm-sun dt { font: 400 .8rem var(--sans); color: var(--slate); }
+.facts dt, th, .sm-sun dt { font: 400 .8rem var(--sans); color: var(--slate); }
 .dim { color: var(--slate); }
 .up { color: var(--green); } .down { color: var(--blue); }
 
@@ -186,7 +186,8 @@ html.phone .about-btn { padding: .7rem .8rem; font-size: .84rem; }
 .chips > .chip:not([hidden]) ~ .chip:not([hidden]):not(.em-chip) { padding-left: 1.4rem; margin-left: -.7rem; border-left: 1px solid var(--rule); }
 .chip b { font-weight: 700; margin-left: .3rem; }
 .chip.warn { color: var(--red); font-weight: 700; flex: none; }     /* a warning reads in full; the other chips shorten */
-.cat-VFR { color: var(--green); } .cat-MVFR { color: var(--blue); } .cat-IFR { color: var(--red); } .cat-LIFR { color: var(--magenta); }
+/* the flight categories in their own colours (tabs.css), wherever they are named */
+.cat-VFR { color: var(--cat-VFR); } .cat-MVFR { color: var(--cat-MVFR); } .cat-IFR { color: var(--cat-IFR); } .cat-LIFR { color: var(--cat-LIFR); }
 .icon-btn { display: inline-flex; align-items: center; gap: .4rem; height: 2rem; padding: 0 .55rem; border-radius: var(--corner);
   border: 1px solid transparent; color: var(--slate); font: .76rem var(--sans);
   transition: color .2s, background-color .2s, border-color .2s; }

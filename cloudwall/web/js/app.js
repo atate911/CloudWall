@@ -615,7 +615,7 @@ setInterval(() => {
 applyPhone();
 resumeCompass();
 if (!KIOSK) { if (location.hash) fromAddress(); addEventListener("hashchange", fromAddress); }
-poll().then(() => loadWeather(false));
+poll().then(() => loadWeather(view === "wx"));      // (opened at #wx, the tab waited for the board)
 if (!KIOSK) startScanner();
 $("em-chip").addEventListener("click", () => { hidden.clear(); emShown = ""; setView("now"); render(); });
 $("tfr-chip").addEventListener("click", () => setView("wx"));

@@ -163,7 +163,7 @@ function windCaption(w, runways, flow) {
 // ---------- clouds, side view ----------
 function cloudView(width, height, n) {
   const top = Math.max(10000, ...n.clouds.map((c) => Math.min(c.base + 2000, 25000)));
-  const padL = 64, padR = 8, padT = 14, padB = 26, plotH = height - padT - padB, plotW = width - padL - padR;
+  const padL = width < 320 ? 50 : 64, padR = 8, padT = 14, padB = 26, plotH = height - padT - padB, plotW = width - padL - padR;
   const y = (ft) => padT + plotH * (1 - Math.min(ft, top) / top);
   let s = "";
   const step = top > 15000 ? 5000 : 2000;
@@ -172,21 +172,24 @@ function cloudView(width, height, n) {
     s += `<text class="tick" x="${padL - 8}" y="${y(ft) + 4}" text-anchor="end">${ft ? num(ft) : "Ground"}</text>`;
   }
   s += `<line class="ground" x1="${padL}" x2="${width - padR}" y1="${y(0)}" y2="${y(0)}"/>`;
-  // keep room on the right for the layer's name and height, however narrow the figure is
-  const blocks = 8, gap = 3, bw = Math.max(5, Math.min(16, (plotW - 128 - gap * (blocks - 1)) / blocks));
+  // the layer's name and height beside its blocks, or above them when the figure is too narrow
+  const blocks = 8, gap = 3, bw = Math.max(4, Math.min(16, (plotW - 120 - gap * (blocks - 1)) / blocks));
+  const beside = plotW - 6 - blocks * (bw + gap) - 8 >= 100;
   n.clouds.forEach((c) => {
     const yy = y(c.base), ceil = c.base === n.ceiling;
     for (let i = 0; i < blocks; i++) {
       s += `<rect class="okta ${i < c.oktas ? "on" : ""} ${ceil ? "ceil" : ""}" x="${padL + 6 + i * (bw + gap)}" y="${yy - 7}" width="${bw}" height="14" rx="4"/>`;
     }
-    s += `<text class="layer ${ceil ? "ceil" : ""}" x="${padL + 6 + blocks * (bw + gap) + 8}" y="${yy + 5}">${esc(COVER[c.cover] || c.cover)} ${num(c.base)}</text>${ceil ? `<text class="layer-note" x="${padL + 6 + blocks * (bw + gap) + 8}" y="${yy + 19}">ceiling</text>` : ""}`;
+    const lx = beside ? padL + 6 + blocks * (bw + gap) + 8 : padL + 6, ly = beside ? yy + 5 : yy - 12;
+    s += `<text class="layer ${ceil ? "ceil" : ""}" x="${lx}" y="${ly}">${esc(COVER[c.cover] || c.cover)} ${num(c.base)}</text>${ceil && beside ? `<text class="layer-note" x="${lx}" y="${yy + 19}">ceiling</text>` : ""}`;
   });
   if (!n.clouds.length) s += `<text class="layer" x="${padL + 10}" y="${y(top / 2)}">No clouds reported</text>`;
   return `<svg class="clouds" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(skyWords(n))}">${s}</svg>`;
 }
 
 // ---------- 24-hour history ----------
-function histCharts(width, hist) {
+// fy scales the charts' heights, so that on a desktop they take the room the column has.
+function histCharts(width, hist, fy = 1) {
   if (hist.length < 2) return "";
   const t0 = hist[0].time, t1 = hist[hist.length - 1].time, padL = 52, padR = 74;
   const x = (t) => padL + ((t - t0) / Math.max(1, t1 - t0)) * (width - padL - padR);
@@ -211,9 +214,12 @@ function histCharts(width, hist) {
   const temps = hist.flatMap((o) => [f(o.temp_c), f(o.dew_c)]).filter((v) => v != null);
   const tLast = hist[hist.length - 1];
   if (temps.length) {
-    const lo = Math.floor(Math.min(...temps) - 2), hi = Math.ceil(Math.max(...temps) + 2), h1 = 96, y1 = scale(lo, hi, h1);
+    const lo = Math.floor(Math.min(...temps) - 2), hi = Math.ceil(Math.max(...temps) + 2), h1 = Math.max(40, Math.round(96 * fy)), y1 = scale(lo, hi, h1);
     const tNow = f(tLast.temp_c), dNow = f(tLast.dew_c), close = tNow != null && dNow != null && tNow - dNow < 3;
-    const tBody = `<path class="ln temp" d="${path(hist.map((o) => [x(o.time), o.temp_c == null ? null : y1(f(o.temp_c))]))}"/>
+    // the gap between them: where it closes, mist or fog
+    const both = hist.filter((o) => o.temp_c != null && o.dew_c != null);
+    const gapBand = both.length > 1 ? `<path class="spread" d="M${both.map((o) => `${x(o.time).toFixed(1)},${y1(f(o.temp_c)).toFixed(1)}`).join(" L")} L${both.slice().reverse().map((o) => `${x(o.time).toFixed(1)},${y1(f(o.dew_c)).toFixed(1)}`).join(" L")}Z"/>` : "";
+    const tBody = `${gapBand}<path class="ln temp" d="${path(hist.map((o) => [x(o.time), o.temp_c == null ? null : y1(f(o.temp_c))]))}"/>
     <path class="ln dew" d="${path(hist.map((o) => [x(o.time), o.dew_c == null ? null : y1(f(o.dew_c))]))}"/>
     ${tNow == null ? "" : `<text class="dlabel" x="${width - padR + 8}" y="${y1(tNow) + 4}">${Math.round(tNow)}° temp</text>`}
     ${dNow == null ? "" : `<text class="dlabel" x="${width - padR + 8}" y="${y1(dNow) + (close ? 16 : 4)}">${Math.round(dNow)}° dew pt</text>`}`;
@@ -222,7 +228,7 @@ function histCharts(width, hist) {
   }
 
   // wind and gusts (kt)
-  const wmax = Math.ceil(Math.max(10, ...hist.map((o) => Math.max(o.wind.speed || 0, o.wind.gust || 0))) / 10) * 10, h2 = 76, y2 = scale(0, wmax, h2);
+  const wmax = Math.ceil(Math.max(10, ...hist.map((o) => Math.max(o.wind.speed || 0, o.wind.gust || 0))) / 10) * 10, h2 = Math.max(34, Math.round(76 * fy)), y2 = scale(0, wmax, h2);
   const gusts = hist.filter((o) => o.wind.gust).map((o) => `<circle class="gust" cx="${x(o.time)}" cy="${y2(o.wind.gust)}" r="4"/>`).join("");
   const wBody = `<path class="ln wind" d="${path(hist.map((o) => [x(o.time), y2(o.wind.speed || 0)]))}"/>${gusts}
     <text class="dlabel" x="${width - padR + 8}" y="${y2(tLast.wind.speed || 0) + 4}">${tLast.wind.speed || 0} kt</text>`;
@@ -230,13 +236,13 @@ function histCharts(width, hist) {
     `<span class="lg"><i class="sw ln-wind"></i>Wind <i class="sw dot-gust"></i>Gusts</span>`));
 
   // ceiling (ft); no ceiling is drawn at the top
-  const CAP = 10000, h3 = 76, y3 = scale(0, CAP, h3);
+  const CAP = 10000, h3 = Math.max(34, Math.round(76 * fy)), y3 = scale(0, CAP, h3);
   const cBody = `<path class="ln ceil step" d="${stepPath(hist.map((o) => [x(o.time), y3(Math.min(o.ceiling ?? CAP, CAP))]))}"/>
     <text class="dlabel" x="${width - padR + 8}" y="${y3(Math.min(tLast.ceiling ?? CAP, CAP)) + 4}">${tLast.ceiling == null ? "none" : num(tLast.ceiling)}</text>`;
   charts.push(frame(h3, cBody, "Ceiling, feet", ticks([0, 5000, CAP], y3, (v) => (v ? num(v / 1000) + "k" : "0")), `<span class="lg">Top line: no ceiling below ${num(CAP)}</span>`));
 
   // visibility (mi)
-  const h4 = 64, y4 = scale(0, 10, h4);
+  const h4 = Math.max(30, Math.round(64 * fy)), y4 = scale(0, 10, h4);
   const vBody = `<path class="ln vis step" d="${stepPath(hist.map((o) => [x(o.time), y4(Math.min(o.visibility ?? 10, 10))]))}"/>
     <text class="dlabel" x="${width - padR + 8}" y="${y4(Math.min(tLast.visibility ?? 10, 10)) + 4}">${tLast.visibility == null ? "–" : tLast.visibility >= 10 ? "10+" : tLast.visibility} mi</text>`;
   charts.push(frame(h4, vBody, "Visibility, miles", ticks([0, 5, 10], y4, (v) => v), ""));
@@ -246,7 +252,7 @@ function histCharts(width, hist) {
   const firstHour = Math.ceil(t0 / 21600) * 21600;
   for (let t = firstHour; t <= t1; t += 21600) axis += `<text class="tick" x="${x(t)}" y="14" text-anchor="middle">${hourLabel(t)}</text><line class="grid" x1="${x(t)}" x2="${x(t)}" y1="0" y2="4"/>`;
   charts.push(`<svg class="haxis" width="${width}" height="18" viewBox="0 0 ${width} 18">${axis}</svg>`);
-  return { html: charts.join(""), x, t0, t1, padL, padR };
+  return { html: charts.join(""), x, t0, t1, padL, padR, plots: (temps.length ? Math.max(40, Math.round(96 * fy)) : 0) + h2 + h3 + h4 };
 }
 
 // ---------- TAF ----------
@@ -259,7 +265,8 @@ function tafStrip(width, taf, maxRows = 99) {
   let s = "";
   base.forEach((p) => { if (p.to > t0) s += `<rect class="cat-fill cat-${p.category}" x="${x(p.from)}" y="18" width="${Math.max(2, x(p.to) - x(p.from) - 2)}" height="20" rx="4"/>`; });
   temp.forEach((p) => { if (p.to > t0) s += `<rect class="cat-fill cat-${p.category} tempo" x="${x(p.from)}" y="42" width="${Math.max(2, x(p.to) - x(p.from) - 2)}" height="9" rx="3"/>`; });
-  for (let t = Math.ceil(t0 / 10800) * 10800; t <= t1; t += 10800) s += `<text class="tick" x="${x(t)}" y="12" text-anchor="middle">${hourLabel(t)}</text>`;
+  // (an hour too near either end would be cut in half: its label is left out)
+  for (let t = Math.ceil(t0 / 10800) * 10800; t <= t1; t += 10800) if (x(t) > padL + 14 && x(t) < width - padR - 14) s += `<text class="tick" x="${x(t)}" y="12" text-anchor="middle">${hourLabel(t)}</text>`;
   const strip = `<svg class="taf-strip" width="${width}" height="56" viewBox="0 0 ${width} 56" role="img" aria-label="Forecast flight categories">${s}</svg>`;
   const rows = taf.periods.filter((p) => p.to > now).slice(0, maxRows).map((p) => {
     const passing = p.change === "TEMPO" || p.change === "PROB" || p.probability, span = `${clock(p.from)} to ${clock(p.to)}`;
@@ -268,11 +275,12 @@ function tafStrip(width, taf, maxRows = 99) {
       : p.change === "BECMG" && p.becoming_by > now ? `Becoming, ${clock(Math.max(p.from, now))} to ${clock(p.becoming_by)}`
       : `From ${clock(Math.max(p.from, now))}`;
     // (a passing group says only what differs: no cloud written is not a clear sky)
-    const layers = p.clouds.filter((c) => c.base != null).map((c) => `${COVER[c.cover] || c.cover} ${num(c.base)}`);
+    const layers = p.clouds.filter((c) => c.base != null).map((c) => `${(COVER[c.cover] || c.cover).toLowerCase()} ${num(c.base)}`);
     const sky = layers.length ? layers.join(", ") : p.clouds.some((c) => NO_CLOUD.includes(c.cover)) ? "no significant cloud" : passing ? null : "clear";
-    const vis = p.visibility == null ? null : `${p.visibility >= 6 ? "6+" : +p.visibility.toFixed(1)} mi`;
-    const bits = [p.wind && p.wind.speed != null ? windWords(p.wind) : null, vis, p.weather, sky, p.wind_shear ? "wind shear" : null].filter(Boolean);
-    return `<li><span class="when">${esc(when)}</span><span class="cat-tag"><i class="sw cat-${esc(p.category)}"></i>${esc(p.category || "–")}</span><span>${esc(bits.join(", "))}</span></li>`;
+    const vis = p.visibility == null ? null : `${p.visibility >= 6 ? "6+" : +p.visibility.toFixed(1)} mi${p.weather ? ` in ${p.weather}` : ""}`;
+    const wind = p.wind && p.wind.speed != null ? (p.wind.speed ? `${p.wind.variable || p.wind.dir == null ? "Variable" : `${String(p.wind.dir).padStart(3, "0")}°`} ${p.wind.speed}${p.wind.gust ? ` gusting ${p.wind.gust}` : ""} kt` : "Calm") : null;
+    const bits = [wind, vis || (p.weather ? lowerFirst(p.weather) : null), sky && lowerFirst(sky), p.wind_shear ? "wind shear" : null].filter(Boolean);
+    return `<li><span class="when">${esc(when)}</span><span class="cat-tag"><i class="sw cat-${esc(p.category)}"></i>${esc(p.category || "–")}</span><span>${esc(bits.join(" · "))}</span></li>`;
   }).join("");
   return `${strip}<ul class="taf-list">${rows}</ul>`;
 }
@@ -286,6 +294,10 @@ export function renderWeatherTab(el, W, state) {
   }
   const n = W.now, home = state.home, runways = runwayHeadings(state);
   const age = Math.round((Date.now() / 1000 - n.time) / 60);
+  // the figures, as the flight card sets its own
+  const metric = (label, v, unit, s) => `<div class="metric"><div class="label">${label}</div><div class="v">${v}${unit ? ` <small>${unit}</small>` : ""}</div><div class="s">${s}</div></div>`;
+  const deg = (c) => (c == null ? "–" : Math.round((c * 9) / 5 + 32));
+  const spread = n.temp_c == null || n.dew_c == null ? "" : n.temp_c - n.dew_c <= 2 ? "fog or low cloud likely" : `${Math.round((n.temp_c - n.dew_c) * 1.8)}°F above the dew point`;
   el.innerHTML = `<div class="wx-grid">
     <section class="wx-now">
       <div class="wx-head">
@@ -293,15 +305,15 @@ export function renderWeatherTab(el, W, state) {
         <div><h1>${esc(CAT_NAME[n.category] || n.category || "No flight category")}</h1><p class="sum">${esc(summary(n))}</p>
           <p class="dim${W.stale ? " old-note" : ""}">${esc(W.station)} ${n.special ? "special report" : "report"} from ${clock(n.time)}, ${age < 1 ? "just now" : hoursAgo(age)}${W.stale ? ": no newer report has come, so this is how it was, not how it is" : ""}</p></div>
       </div>
-      <dl class="wx-read">
-        <div><dt>Temperature</dt><dd>${degF(n.temp_c)}</dd><dd class="s">dew point ${degF(n.dew_c)}</dd></div>
-        <div><dt>Humidity</dt><dd>${n.humidity == null ? "–" : `${n.humidity}%`}</dd><dd class="s">${n.temp_c == null || n.dew_c == null ? "" : n.temp_c - n.dew_c <= 2 ? "fog or low cloud likely" : `${Math.round((n.temp_c - n.dew_c) * 1.8)}°F spread`}</dd></div>
-        <div><dt>Altimeter</dt><dd>${n.altimeter_inhg ?? "–"}</dd><dd class="s">inHg, ${num(n.altimeter_hpa)} hPa</dd></div>
-        <div><dt>Density altitude</dt><dd>${num(n.density_alt)}</dd><dd class="s">feet; field is ${num(W.elevation_ft)} ft</dd></div>
-      </dl>
+      <div class="metrics wx-metrics">
+        ${metric("Temperature", deg(n.temp_c), "°F", `dew point ${degF(n.dew_c)}`)}
+        ${metric("Humidity", n.humidity ?? "–", n.humidity == null ? "" : "%", spread)}
+        ${metric("Altimeter", n.altimeter_inhg ?? "–", "inHg", `${num(n.altimeter_hpa)} hPa`)}
+        ${metric("Density altitude", num(n.density_alt), "ft", `the field is at ${num(W.elevation_ft)} ft`)}
+      </div>
       <div class="wx-figs">
-        <figure class="fig-wind" id="fig-wind"></figure>
-        <figure class="fig-clouds" id="fig-clouds"></figure>
+        <figure class="wx-fig fig-wind" id="fig-wind"><div class="wx-draw" id="wx-rose"></div><figcaption>${windCaption(n.wind, runways, state.flow)}</figcaption></figure>
+        <figure class="wx-fig fig-clouds" id="fig-clouds"><div class="wx-draw" id="wx-clouds"></div><figcaption><p class="cap-main">${esc(skyWords(n))}</p><p>${esc(visWords(n) || "")}</p></figcaption></figure>
       </div>
     </section>
     <section class="wx-trend">
@@ -310,20 +322,33 @@ export function renderWeatherTab(el, W, state) {
       <div class="hreadout" id="wx-readout">Touch or hover over the charts to read a report</div>
       <h2>Forecast</h2>
       <div id="wx-taf"></div>
-      <div class="raw">${rawLine("METAR", n.raw)}${W.taf && W.taf.raw ? rawLine("TAF", W.taf.raw) : ""}</div>
     </section>
     <section class="wx-more">
       <div class="panel-sky">${sunMoonPanel(skyToday(home.lat, home.lon))}</div>
       <div class="panel-contrails">${contrailPanel(W.contrails)}</div>
       <div class="panel-airspace">${airspacePanel(W.tfrs)}</div>
+      <div class="panel-raw"><h3>As issued</h3><div class="raw">${rawLine("METAR", n.raw)}${W.taf && W.taf.raw ? rawLine("TAF", W.taf.raw) : ""}</div></div>
     </section>
   </div>`;
-  const rose = Math.min($("fig-wind").clientWidth, 260);
-  $("fig-wind").innerHTML = windRose(rose, n.wind, runways) + `<figcaption>${windCaption(n.wind, runways, state.flow)}</figcaption>`;
-  $("fig-clouds").innerHTML = cloudView($("fig-clouds").clientWidth, rose, n) + `<figcaption><p class="cap-main">${esc(skyWords(n))}</p><p>${esc(visWords(n) || "")}</p></figcaption>`;
-  const hw = $("wx-hist").clientWidth, hc = histCharts(hw, W.history);
-  $("wx-hist").innerHTML = hc.html || `<p class="dim">Not enough reports yet.</p>`;
-  $("wx-taf").innerHTML = tafStrip($("wx-taf").clientWidth, W.taf);
+  // On a desktop the tab fits its screen (tabs.css): the drawings take the room their boxes have.
+  const fit = getComputedStyle(el.firstElementChild).getPropertyValue("--wx-fit").trim() === "1";
+  const rb = $("wx-rose"), cb = $("wx-clouds");
+  const rose = Math.max(150, Math.min(rb.clientWidth, fit ? rb.clientHeight : 260, 300));
+  rb.innerHTML = windRose(rose, n.wind, runways);
+  cb.innerHTML = cloudView(cb.clientWidth, fit ? Math.max(150, cb.clientHeight) : rose, n);
+  $("wx-taf").innerHTML = tafStrip($("wx-taf").clientWidth, W.taf);     // (first: the charts take what it leaves)
+  const box = $("wx-hist"), hw = box.clientWidth;
+  let hc = histCharts(hw, W.history);
+  box.innerHTML = hc.html || `<p class="dim">Not enough reports yet.</p>`;
+  // stretch or squeeze the charts to the column's height (twice: their least heights can't all bend)
+  for (let i = 0, fy = 1; fit && hc.plots && i < 2; i++) {
+    const used = box.lastElementChild.getBoundingClientRect().bottom - box.getBoundingClientRect().top;    // (scrollHeight is never less than the box)
+    const want = hc.plots + box.clientHeight - used - 2;
+    if (Math.abs(want - hc.plots) < 3) break;
+    fy = Math.max(0.45, Math.min(2.4, fy * (want / hc.plots)));
+    hc = histCharts(hw, W.history, fy);
+    box.innerHTML = hc.html;
+  }
   hover = hc;
   hookCrosshair(W.history);
 }
@@ -340,9 +365,10 @@ export function sunMoonLine(home, short = false) {
   if (short) return [sun, moon[0].toUpperCase() + moon.slice(1)].filter(Boolean).join("<br>");
   return [sun, `${moon}, ${Math.round(k.lit * 100)}% lit`].filter(Boolean).join(", ");
 }
+// In the house's time zone, like every other time on the screens
 const dayClock = (ms) => {
-  const d = new Date(ms), today = new Date().toDateString() === d.toDateString();
-  return d.toLocaleString([], today ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" });
+  const d = new Date(ms);
+  return dateOf(d) === dateOf(new Date()) ? timeOf(d) : `${dateOf(d, { weekday: "short" })} ${timeOf(d)}`;
 };
 const dateOnly = (ms) => dateOf(new Date(ms));
 const hm = (ms) => { const min = Math.round(ms / 60000); return `${Math.floor(min / 60)} h ${min % 60} min`; };
@@ -358,7 +384,7 @@ export function sunMoonPanel(k) {
         <div><dt>Last light</dt><dd>${t(k.dusk)}</dd></div>
       </dl>
       <p class="dim">${k.daylight ? `${hm(k.daylight)} of daylight` : ""}</p>
-      <div class="sm-moon">${moonSvg(84, k.phase, k.lit)}
+      <div class="sm-moon">${moonSvg(56, k.phase, k.lit)}
         <div><b>${esc(k.phaseName)}</b><span>${Math.round(k.lit * 100)}% lit${k.moonUp ? ", up now" : ""}</span>
           <span>${[k.moonrise ? `Rises ${t(k.moonrise)}` : null, k.moonset ? `sets ${t(k.moonset)}` : null].filter(Boolean).join(", ")}</span>
           <span class="dim">${k.nextFull && (!k.nextNew || k.nextFull < k.nextNew) ? `Full moon ${dateOnly(k.nextFull)}` : k.nextNew ? `New moon ${dateOnly(k.nextNew)}` : ""}</span></div>
@@ -369,12 +395,14 @@ export function sunMoonPanel(k) {
 const TRAIL = { persistent: "Long-lasting", short: "Short-lived", none: "None" };
 export function contrailPanel(c) {
   if (!c || !c.levels) return `<h2>Contrails</h2><p class="dim">Waiting for the upper-air forecast.</p>`;
-  const rows = [...c.levels].reverse().map((l) => `<tr class="ct-${l.state}"><td>${num(l.ft)} ft</td><td>${Math.round(l.temp_c)}°C</td>
-    <td>${l.rhi}%</td><td><i class="ct-bar"></i>${TRAIL[l.state]}</td></tr>`).join("");
+  // each level a cell, lowest on the left: solid where trails last, striped where they fade
+  const cells = c.levels.map((l) => `<div class="ct-cell ct-${l.state}" title="${num(l.ft)} ft: ${Math.round(l.temp_c)}°C, ${l.rhi}% humidity over ice. ${TRAIL[l.state]}">
+    <i></i><b>${Math.round(l.ft / 1000)}</b></div>`).join("");
   return `<h2>Contrails</h2>
     <p class="sum">${esc(c.summary)}.</p>
-    <table class="ct"><thead><tr><th>Altitude</th><th>Air</th><th>Humidity<small> (over ice)</small></th><th>Trail</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="dim">A trail forms where the air is cold enough for the exhaust's water to condense; it lingers and spreads only where the air is saturated over ice. Forecast for ${clock(c.at)} from the ${esc(c.source)} model.</p>`;
+    <div class="ct-strip" role="img" aria-label="${esc(c.levels.map((l) => `${num(l.ft)} ft: ${TRAIL[l.state].toLowerCase()}`).join("; "))}">${cells}</div>
+    <p class="ct-key"><span><i class="ct-persistent"></i>Long-lasting</span><span><i class="ct-short"></i>Short-lived</span><span><i class="ct-none"></i>None</span><span class="dim">thousands of feet</span></p>
+    <p class="dim">Trails form where the air is cold enough, and last where it's saturated over ice. Forecast for ${clock(c.at)} from the ${esc(c.source)} model.</p>`;
 }
 
 export function tfrWhen(t) {
