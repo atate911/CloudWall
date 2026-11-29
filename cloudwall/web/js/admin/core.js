@@ -85,6 +85,23 @@ export async function save(section, key, v) {
   return got;
 }
 
+/** A page's `redraw`: drawn afresh in place, the reader kept where they were (scroll, open shades, the view). */
+export function redrawer(page, mod) {
+  return async () => {
+    const open = [...page.querySelectorAll("details")].map((d) => d.open), y = scrollY;
+    page.leave?.();
+    leavePage();
+    const fresh = el(`<div class="${page.className}"></div>`);
+    await mod.draw(fresh);
+    if (!page.isConnected) return;
+    page.replaceWith(fresh);
+    const now = [...fresh.querySelectorAll("details")];
+    if (now.length === open.length) now.forEach((d, i) => { d.open = open[i]; });
+    scrollTo({ top: y });
+    emit("redrawn");
+  };
+}
+
 /** `action`: {label, fn}, a button on the toast (Undo). */
 export function toast(text, bad, action) {
   const t = $("#toast");

@@ -40,8 +40,8 @@ S = Setting
 SECTIONS = (
     _s("home", "House", "places", "Where the sky is watched from: the board centres on it, and an aircraft over it is logged.",
        S("name", "Name", "What the house is called on the screens and in the menu of places.", example="Home"),
-       S("lat", "Latitude", "North of the equator in decimal degrees (negative south). Your house's, to four places is enough.", "°", "45.5900"),
-       S("lon", "Longitude", "East of Greenwich in decimal degrees (negative west: the Americas).", "°", "-122.4740"),
+       S("lat", "Latitude", "North of the equator in decimal degrees (negative south). Your house's, to four places is enough.", "°", "45.5900", advanced=True),
+       S("lon", "Longitude", "East of Greenwich in decimal degrees (negative west: the Americas).", "°", "-122.4740", advanced=True),
        S("zip", "ZIP code", "Instead of latitude and longitude: the centre of a US ZIP code's area. Used only when lat and lon are left out.", example="98683", advanced=True),
        S("elevation_ft", "Ground elevation", "The ground's height above sea level, for how high aircraft are above the house. Left out: the airport's.", "ft", "100", advanced=True)),
     _s("airport", "Airport", "places", "Arriving and departing labels, the runways in use, landing order and the weather come from it.",

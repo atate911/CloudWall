@@ -118,7 +118,7 @@ export default {
       pos,
       any("home", "lat", { says: () => "Or type it: decimal degrees, north positive." }),
       any("home", "lon", { says: () => "East positive: the Americas are negative." }),
-      advanced(() => [value("home", "zip") ? `ZIP code ${value("home", "zip")}` : "", value("home", "elevation_ft") != null ? `ground at ${num(value("home", "elevation_ft"))} ft` : "ground height from the airport"].filter(Boolean).join("; "), [
+      advanced(() => ["latitude and longitude, to type", value("home", "zip") ? `ZIP code ${value("home", "zip")}` : "", value("home", "elevation_ft") != null ? `ground at ${num(value("home", "elevation_ft"))} ft` : "ground height from the airport"].filter(Boolean).join("; "), [
         stepper("home", "elevation_ft", { step: 10, min: -1500, max: 15000, says: (v) => v != null ? `Heights above the house are worked out from ${num(v)} ft. Empty the box to use the airport's.` : "Not set: the airport's elevation is used." }),
         text("home", "zip", { help: "Only used when latitude and longitude are left out: the centre of the ZIP code's area." }),
       ]),

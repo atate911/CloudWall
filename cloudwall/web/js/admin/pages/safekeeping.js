@@ -1,6 +1,6 @@
 // Safekeeping page: backups of what can't be downloaded again (logbooks, settings, keys, stations), made daily, the
 // disk as one bar, and where things are kept.
-import { el, esc, S, call, toast, value, button, bytes, ago, when, day, plural, loadOverview, title } from "../core.js";
+import { el, esc, S, call, toast, value, button, bytes, ago, when, day, plural, loadOverview, title, redrawer } from "../core.js";
 import { icon } from "../icons.js";
 import { diskBar } from "../draw.js";
 import { head, pageTroubles, copyable } from "../parts.js";
@@ -56,7 +56,7 @@ export default {
       ]);
     }
     page.append(hero);
-    page.redraw = async () => { const fresh = el(`<div class="page page-safekeeping"></div>`); await this.draw(fresh); page.replaceWith(fresh); };
+    page.redraw = redrawer(page, this);
 
     const copies = el(`<div class="copies">${b.backups.length ? `<ol class="copy-list">${b.backups.map((x, i) => `<li>
         <span class="copy-when"><b>${day(x.made)}</b> ${new Date(x.made * 1000).toLocaleTimeString([], { timeStyle: "short" })}${i === 0 ? ` <span class="tag">newest</span>` : ""}</span>

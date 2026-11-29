@@ -1,11 +1,11 @@
-// Radio: the VHF airband radio. Its channels, how its sticks listen, and the plan of which channels each
-// stick hears at once; every station with a stick given to the radio runs rtl_airband from them and
+// Radio, in views (Heard, Channels, Listening): the VHF airband radio. Its channels, how its sticks listen,
+// and the plan of which channels each stick hears at once; every station with a stick given to the radio runs rtl_airband from them and
 // sends each call it hears, listed here to play. The picture is the whole airband with the channels
 // on it and the slice each stick hears.
-import { el, esc, call, save, value, plural, ago, title } from "../core.js";
+import { el, esc, call, save, value, plural, ago, title, redrawer } from "../core.js";
 import { icon } from "../icons.js";
-import { head, pageTroubles } from "../parts.js";
-import { toggle, cards, stepper, group, line, advanced } from "../controls.js";
+import { head, pageTroubles, views } from "../parts.js";
+import { toggle, cards, stepper, group, line } from "../controls.js";
 
 const LO = 118.0, HI = 137.0;
 
@@ -175,60 +175,65 @@ function activity(hour) {
 
 export default {
   id: "radio", async draw(page) {
-    page.redraw = async () => { log.stop(); const fresh = el(`<div class="page page-radio"></div>`); await this.draw(fresh); page.replaceWith(fresh); };
+    page.leave = () => log.stop();
+    page.redraw = redrawer(page, this);
     const [plan, heard] = await Promise.all([call("radio/plan"), call("radio/calls?limit=1")]);
     const on = value("radio", "enabled");
     const listening = heard.stations.filter((s) => s.running).length;
     page.append(head(title("radio"), "The VHF airband radio: its channels and sticks, and the calls the stations hear.",
-      !on ? `<span class="status">off</span>` : listening ? `<span class="status ok">listening</span>` : `<span class="status warn">not listening yet</span>`));
+      `<a class="status-link" href="#radio/listening">${!on ? `<span class="status">off</span>` : listening ? `<span class="status ok">listening</span>` : `<span class="status warn">not listening yet</span>`}</a>`));
     const t = pageTroubles("radio");
     if (t) page.append(t);
 
-    page.append(el(`<section class="glass radio-hero">
+    const hero = el(`<section class="glass radio-hero">
       <div class="radio-top">${icon("radio", "big-ico")}<div><b>${plan.sticks.length ? plural(plan.sticks.length, "stick") + " given to the radio" : "No stick given to the radio"}</b>
         <p>${plan.sticks.length ? `On ${[...new Set(plan.sticks.map((s) => s.station))].map(esc).join(", ")}. ` : "On the Stations page, set a stick's job to VHF radio. "}${plan.channels.length ? `${plural(plan.channels.length, "channel")}; ${plan.mode === "scan" ? "one stick scans them" : "each stick hears the 2 MHz slice with the most of them, all at once"}.` : "No channels set yet."}</p></div></div>
       ${band(plan)}
       <div class="radio-key"><span class="k heard">Heard at once</span><span class="k other">Scanned or not heard</span></div>
-    </section>`));
+    </section>`);
 
     const log = callLog();
     const busy = el(`<div class="busy-box">${activity(heard.hour)}</div>`);
     const states = el(`<div></div>`);
     states.append(...stationRows(heard.stations));
-    page.append(group("Heard lately", "Newest first; tap one to play it", [log, busy]));
-    page.append(group("Listening", "Each station runs its receiver from these", [
-      toggle("radio", "enabled", { on: "On: each station with a stick given to the radio runs rtl_airband and sends the calls it hears.", off: "Off: the stations' sticks are left alone.", saved: () => page.redraw() }),
-      cards("radio", "mode", { options: [
-        { value: "parked", title: "Parked", body: "Each stick hears the 2 MHz slice holding most of the channels, every one of them at once. Nothing said there is missed.", icon: "radio" },
-        { value: "scan", title: "Scan", body: "One stick hops through every channel, one at a time: it hears more of them, but misses the start of calls.", icon: "positions" },
-      ], saved: () => page.redraw() }),
-      states,
-      toggle("radio", "voice_filter", { on: "On: each call cut to the voice band (300 Hz to 3 kHz), less rumble and hiss.", off: "Off: the audio as received." }),
-      advanced("gain, squelch, frequency correction, how long calls are kept", [
-        stepper("radio", "gain", { min: 0, max: 49.6, step: 2 }),
-        stepper("radio", "squelch", { min: 0, max: 40, step: 1, presets: [[0, "Auto"], [12], [15]] }),
-        stepper("radio", "ppm", { min: -200, max: 200, step: 1 }),
-        stepper("radio", "keep_days", { min: 1, max: 365, step: 1, presets: [[2], [7], [30]] }),
-      ]),
-    ]));
-
-    page.append(group("Find channels", "The frequencies of the airports near home: tick the ones to hear", [nearby(page)]));
-    page.append(group("Channels", "Frequency in MHz, then its name", [channelEditor(page)]));
 
     const rows = plan.slices.map((s, i) => line(`Stick ${i + 1}`, `<span class="line-val">${esc(s.station || "")}${s.serial ? ` <code>${esc(s.serial)}</code>` : ""}: ${(s.lo / 1e6).toFixed(2)} to ${(s.hi / 1e6).toFixed(2)} MHz</span>
       <span class="dim small">${s.channels.map((c) => `${esc(c.mhz)} ${esc(c.name)}`).join("; ") || "no channels in its slice"}</span>`));
     if (plan.scanner) rows.push(line("Scanning", `<span class="line-val">${esc(plan.scanner.station || "")} <code>${esc(plan.scanner.serial || "")}</code></span><span class="dim small">${plan.scan.map((c) => `${esc(c.mhz)} ${esc(c.name)}`).join("; ")}</span>`));
     else if (plan.scan.length) rows.push(line("Not heard", `<span class="dim small">${plan.scan.map((c) => `${esc(c.mhz)} ${esc(c.name)}`).join("; ")}: no stick left to scan them</span>`));
-    if (!plan.sticks.length) rows.push(line("Sticks", `<span class="line-val"><span class="dot"></span> None given to the radio</span><a class="btn small" href="#stations">Give one on the Stations page</a>`));
-    page.append(group("Sticks", "Which channels each hears", rows));
+    if (!plan.sticks.length) rows.push(line("Given to the radio", `<span class="line-val"><span class="dot"></span> None</span><a class="btn small" href="#stations">Give one on the Stations page</a>`));
 
     const L = plan.listening;
     const which = L.group ? `the group <b>${esc(L.group)}</b>: ${plural(plan.channels.length, "channel")}`
       : L.picked ? `${L.picked} of the ${plural(L.of, "channel")}, picked one by one` : `every channel (${L.of})`;
-    page.append(group("On the wall's Scanner", "What the screens have chosen to hear", [
-      line("Listening to", `<span class="line-val">${which}</span><span class="dim small">${L.groups.length ? `Groups: ${L.groups.map(esc).join(", ")}. ` : ""}Groups and picks are made on the wall's Scanner tab; the channels below are the list they choose from.</span>`,
-        [el(`<a class="btn small" href="${esc(location.pathname.replace(/\/admin\/?$/, ""))}/" target="_blank" rel="noopener">Open the wall</a>`)]),
-    ]));
+
+    views(page, "radio", [
+      { id: "heard", title: "Heard", icon: "play", draw: (body) => body.append(
+        group("Heard lately", "Newest first; tap one to play it", [log, busy]),
+        group("Stations", "How the radio is on each", [states])) },
+      { id: "channels", title: "Channels", icon: "list", draw: (body) => body.append(
+        hero,
+        group("Channels", "Frequency in MHz, then its name", [channelEditor(page)]),
+        group("Find channels", "The frequencies of the airports near home: tick the ones to hear", [nearby(page)]),
+        group("On the wall's Scanner", "What the screens have chosen to hear", [
+          line("Listening to", `<span class="line-val">${which}</span><span class="dim small">${L.groups.length ? `Groups: ${L.groups.map(esc).join(", ")}. ` : ""}Groups and picks are made on the wall's Scanner tab; the channels above are the list they choose from.</span>`,
+            [el(`<a class="btn small" href="${esc(location.pathname.replace(/\/admin\/?$/, ""))}/" target="_blank" rel="noopener">Open the wall</a>`)]),
+        ])) },
+      { id: "listening", title: "Listening", icon: "radio", draw: (body) => body.append(
+        group("Listening", "Each station runs its receiver from these", [
+          toggle("radio", "enabled", { on: "On: each station with a stick given to the radio runs rtl_airband and sends the calls it hears.", off: "Off: the stations' sticks are left alone.", saved: () => page.redraw() }),
+          cards("radio", "mode", { options: [
+            { value: "parked", title: "Parked", body: "Each stick hears the 2 MHz slice holding most of the channels, every one of them at once. Nothing said there is missed.", icon: "radio" },
+            { value: "scan", title: "Scan", body: "One stick hops through every channel, one at a time: it hears more of them, but misses the start of calls.", icon: "positions" },
+          ], saved: () => page.redraw() }),
+          toggle("radio", "voice_filter", { on: "On: each call cut to the voice band (300 Hz to 3 kHz), less rumble and hiss.", off: "Off: the audio as received." }),
+          stepper("radio", "gain", { min: 0, max: 49.6, step: 2 }),
+          stepper("radio", "squelch", { min: 0, max: 40, step: 1, presets: [[0, "Auto"], [12], [15]] }),
+          stepper("radio", "ppm", { min: -200, max: 200, step: 1 }),
+          stepper("radio", "keep_days", { min: 1, max: 365, step: 1, presets: [[2], [7], [30]] }),
+        ]),
+        group("Sticks", "Which channels each hears", rows)) },
+    ], on && plan.sticks.length ? "heard" : "listening");
 
     await log.load();
     const timer = setInterval(async () => {

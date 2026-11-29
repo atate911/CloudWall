@@ -1,7 +1,7 @@
 // All settings page: the setup said in a paragraph, then every setting on one line, grouped by
 // page; a line opens to change it. Filters: what you've set, what waits for a restart, and the
 // settings file's lines that do nothing (with a fix for each).
-import { el, esc, S, setting, call, toast, loadSettings, plural, onPage, sky, title, pagesList } from "../core.js";
+import { el, esc, S, setting, call, toast, loadSettings, plural, onPage, sky, title, pagesList, redrawer } from "../core.js";
 import { icon } from "../icons.js";
 import { head } from "../parts.js";
 import { any } from "../controls.js";
@@ -70,7 +70,7 @@ function sections(items) {
 export default {
   id: "settings", async draw(page) {
     if (!S.sky) await sky();             // (the airport's name, for the setup in words)
-    page.redraw = async () => { const fresh = el(`<div class="page page-settings"></div>`); await this.draw(fresh); page.replaceWith(fresh); };
+    page.redraw = redrawer(page, this);
     const groups = byPage(), all = groups.flatMap(([, l]) => l);
     const mine = all.filter((st) => st.changed && !st.secret && st.default !== null && st.default !== undefined), wait = all.filter((st) => st.waiting);
     page.append(head(title("settings"), `Every setting with its value, its default where you've changed it, and what's waiting for a restart. ${S.settings.file ? `File: <code>${esc(S.settings.file)}</code>` : "Nothing saved yet: these are the defaults."}`));
@@ -113,9 +113,7 @@ export default {
     bar.querySelector(".seg").onclick = (e) => {
       const b = e.target.closest("[data-f]");
       if (!b) return;
-      filter = b.dataset.f;
-      bar.querySelectorAll("[data-f]").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
-      apply();
+      location.hash = `#settings/${b.dataset.f}`;
     };
     // a line opens to change its setting; one at a time
     list.onclick = (e) => {
@@ -151,8 +149,18 @@ export default {
     };
     onPage("settings", repaint);
 
-    // #settings/<section>.<key> (from a "set it again" link): that line, open
+    // #settings/<section>.<key>: that line, open. #settings/mine, #settings/wait: that filter
+    page.show = (target) => {
+      const f = bar.querySelector(`[data-f="${CSS.escape(target)}"]`);
+      if (f) { filter = target; bar.querySelectorAll("[data-f]").forEach((x) => x.setAttribute("aria-checked", String(x === f))); apply(); return true; }
+      const row = list.querySelector(`[data-row="${CSS.escape(target)}"]`);
+      if (!row) return false;
+      if (row.hidden) page.show("all");
+      if (!row.classList.contains("open")) row.querySelector(".row-main").click();
+      row.scrollIntoView({ block: "center" });
+      return true;
+    };
     const target = (location.hash.split("/")[1] || "");
-    if (target) requestAnimationFrame(() => list.querySelector(`[data-row="${CSS.escape(target)}"] .row-main`)?.click());
+    if (target) requestAnimationFrame(() => page.show(target));
   },
 };

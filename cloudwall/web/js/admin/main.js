@@ -4,6 +4,7 @@ import { $, el, esc, S, call, on, leavePage, toast, waiting, restart, loadOvervi
 import { say } from "./words.js";
 import { icon } from "./icons.js";
 import { finder, reveal } from "./finder.js";
+import { jumps } from "./parts.js";
 import home from "./pages/home.js";
 import receiver from "./pages/receiver.js";
 import positions from "./pages/positions.js";
@@ -24,7 +25,7 @@ const PAGES = [home, stations, receiver, radio, positions, places, routes, panel
 // the old pages' addresses, for bookmarks
 const MOVED = { overview: "home", look: "panel", display: "panel", screens: "panel", storage: "safekeeping", system: "server", log: "server", problems: "health" };
 
-let current = null;
+let current = null, drawing = 0;
 
 function rail() {
   const nav = $("#nav");
@@ -60,7 +61,7 @@ function dock() {
   };
 }
 
-async function go() {
+async function go(redo) {
   const [want, target] = (location.hash || "#home").slice(1).split("/");
   const main = $("#main");
   let page = home;
@@ -76,19 +77,28 @@ async function go() {
     if (e.message !== "signed out") main.replaceChildren(el(`<div class="page"><div class="empty bad"><h1>The board couldn't load this page</h1><p>${esc(e.message)}</p><p><button class="btn" onclick="location.reload()">Try again</button></p></div></div>`));
     return;
   }
-  const changed = current !== page;
+  // the same page, another part of it: shown, not drawn again
+  const shown = main.querySelector(":scope > .page");
+  if (current === page && target && shown?.isConnected && !redo) {
+    if (!shown.show?.(target) && !reveal(target) && page.id !== "settings" && target.includes(".")) location.replace(`#settings/${target}`);
+    jumps(shown);
+    return;
+  }
+  const changed = current !== page, mine = ++drawing;
   current = page;
   rail();
   try {
     const fresh = el(`<div class="page page-${page.id}"></div>`);
     leavePage();
     await page.draw(fresh);
+    if (mine !== drawing) return;        // a later address was asked for while this one was being drawn
     main.replaceChildren(fresh);
     document.title = `${title(page.id)}: CloudWall control board`;
     if (changed && !target) { main.focus({ preventScroll: true }); scrollTo({ top: 0 }); }
-    rail(); dock();
+    rail(); dock(); jumps(fresh);
     // a setting its page isn't showing just now (a provider's before it has a key) opens on All settings
-    if (target) requestAnimationFrame(() => { if (!reveal(target) && page.id !== "settings" && target.includes(".")) location.replace(`#settings/${target}`); });
+    if (target && !fresh.view) requestAnimationFrame(() => { if (!reveal(target) && page.id !== "settings" && target.includes(".")) location.replace(`#settings/${target}`); });
+    else if (target?.includes(".")) requestAnimationFrame(() => { if (!reveal(target)) location.replace(`#settings/${target}`); });
   } catch (e) {
     if (e.message === "signed out") return;
     console.warn(e);
@@ -136,7 +146,8 @@ async function start() {
 
 on("settings", () => { dock(); rail(); });
 on("overview", () => rail());
-on("page", () => go());
+on("page", () => go(true));
+on("redrawn", () => { const p = $("#main > .page"); if (p) jumps(p); });
 document.querySelector(".rail nav").before(finder());
 $("#signout").onclick = async () => { await call("signout", {}); location.reload(); };
 $("#dock-restart").onclick = restart;
@@ -148,5 +159,5 @@ $("#dock-text").onclick = () => {
 const explain = (on) => { document.body.classList.toggle("explain", on); $("#explain").checked = on; try { localStorage.setItem("cloudwall.explain", on ? "1" : ""); } catch { /* fine */ } };
 $("#explain").onchange = (e) => explain(e.target.checked);
 try { explain(!!localStorage.getItem("cloudwall.explain")); } catch { /* fine */ }
-addEventListener("hashchange", go);
+addEventListener("hashchange", () => go());
 start();

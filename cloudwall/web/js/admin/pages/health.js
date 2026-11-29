@@ -1,10 +1,10 @@
-// Problems and alerts page: open problems, the week's timeline, phone alerts (set up and tested
-// here), the whole machine's check, and the reference of every known problem.
-import { el, esc, S, call, loadSettings, toast, value, button, runDoctor, problems, ago, when, lasted, plural, setting, title } from "../core.js";
+// Health page, in views: open problems with the week's timeline and the whole machine's check; phone
+// alerts (set up and tested here); every problem recorded; and the reference of every known problem.
+import { el, esc, S, call, loadSettings, toast, value, button, runDoctor, problems, ago, when, lasted, plural, setting, title, redrawer } from "../core.js";
 import { icon } from "../icons.js";
 import { timeline } from "../draw.js";
-import { head, trouble, copyable } from "../parts.js";
-import { secret, shade, group } from "../controls.js";
+import { head, trouble, copyable, views } from "../parts.js";
+import { secret, group } from "../controls.js";
 
 function topic() {
   const a = new Uint8Array(6);
@@ -72,7 +72,7 @@ function known() {
 
 export default {
   id: "health", async draw(page) {
-    page.redraw = async () => { const fresh = el(`<div class="page page-health"></div>`); await this.draw(fresh); page.replaceWith(fresh); };
+    page.redraw = redrawer(page, this);
     const inc = (await call("incidents")).incidents;
     const open = problems();
     page.append(head(title("health"), "Open problems, the last week, alerts, and a check of the whole machine.",
@@ -92,23 +92,22 @@ export default {
       if (!copied) { area.focus(); area.select(); try { copied = document.execCommand("copy"); } catch { copied = false; } }
       toast(copied ? "Copied: paste it into a message or an AI chat" : "Select the report below and copy it");
     }));
-    page.append(rep);
-
     const week = inc.filter((i) => Date.now() / 1000 - (i.ended || Date.now() / 1000) < 7 * 86400);
-    page.append(el(`<section class="glass week-hero"><h2>Last 7 days</h2>${timeline(inc, 7)}
-      <p class="dim small">${week.length ? `${plural(week.length, "problem")}; ${plural(week.filter((i) => i.major).length, "major one")}. Each bar runs from when it started to when it ended; an open one reaches the right-hand edge.` : "Nothing went wrong this week."}</p></section>`));
-
-    if (open.length) {
-      const box = el(`<section class="needs"><h2>Open problems</h2></section>`);
-      open.forEach((f) => box.append(trouble(f, { open: open.length === 1 })));
-      page.append(box);
-    }
-
-    page.append(group("Alerts", "Sent when a problem that stops CloudWall starts, and when it ends", [alerts(page)]));
-    page.append(group("System check", "The install, its files, the service, the feeds, backups, the tunnel and Caddy", [machine()]));
-    page.append(shade("History", () => `${plural(inc.length, "problem")} recorded${inc[0] ? `, the latest ${ago(inc[0].started)}` : ""}`, [
-      el(`<ul class="history">${inc.map((i) => `<li class="${i.ended ? "over" : i.state}"><span class="dot ${i.ended ? "off" : i.state}"></span><span class="h-what">${esc(i.summary)}</span><span class="h-when">${when(i.started)}</span><span class="h-long">${i.ended ? lasted(i.ended - i.started) : "open"}</span></li>`).join("") || `<li class="dim">Nothing yet.</li>`}</ul>`),
-    ]));
-    page.append(shade("Known problems", () => `${Object.keys(S.catalogue?.troubles || {}).length}, each with what it means and what to do`, [known()]));
+    views(page, "health", [
+      { id: "problems", title: open.length ? `Problems ${open.length}` : "Problems", icon: "problems", draw: (body) => {
+        if (open.length) {
+          const box = el(`<section class="needs"><h2>Open problems</h2></section>`);
+          open.forEach((f) => box.append(trouble(f, { open: open.length === 1 })));
+          body.append(box);
+        }
+        body.append(el(`<section class="glass week-hero"><h2>Last 7 days</h2>${timeline(inc, 7)}
+          <p class="dim small">${week.length ? `${plural(week.length, "problem")}; ${plural(week.filter((i) => i.major).length, "major one")}. Each bar runs from when it started to when it ended; an open one reaches the right-hand edge.` : "Nothing went wrong this week."}</p></section>`),
+          group("System check", "The install, its files, the service, the feeds, backups, the tunnel and Caddy", [machine()]), rep);
+      } },
+      { id: "alerts", title: "Alerts", icon: "bell", draw: (body) => body.append(group("Alerts", "Sent when a problem that stops CloudWall starts, and when it ends", [alerts(page)])) },
+      { id: "history", title: "History", icon: "logbook", draw: (body) => body.append(group(`${plural(inc.length, "problem")} recorded`, inc[0] ? `the latest ${ago(inc[0].started)}` : "", [
+        el(`<ul class="history">${inc.map((i) => `<li class="${i.ended ? "over" : i.state}"><span class="dot ${i.ended ? "off" : i.state}"></span><span class="h-what">${esc(i.summary)}</span><span class="h-when">${when(i.started)}</span><span class="h-long">${i.ended ? lasted(i.ended - i.started) : "open"}</span></li>`).join("") || `<li class="dim">Nothing yet.</li>`}</ul>`)])) },
+      { id: "known", title: "Known problems", icon: "info", draw: (body) => body.append(group(`${Object.keys(S.catalogue?.troubles || {}).length} known problems`, "Each with what it means and what to do", [known()])) },
+    ]);
   },
 };

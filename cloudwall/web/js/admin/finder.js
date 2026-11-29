@@ -92,6 +92,8 @@ export function reveal(target) {
   if (!target) return;
   let node = document.querySelector(`[data-setting="${CSS.escape(target)}"]`);
   if (!node) return false;
+  const view = node.closest("[data-view]");
+  if (view?.hidden) node.closest(".page").show?.(view.dataset.view);
   for (let d = node.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
   node.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   node.classList.add("found");

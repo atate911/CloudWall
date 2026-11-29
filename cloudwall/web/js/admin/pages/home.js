@@ -1,9 +1,8 @@
 // Home page: CloudWall as one diagram (sky, feeds, server, what it feeds), each part showing its
-// state and linking to its page. Under it, what needs doing; nothing to set here.
-import { el, esc, S, sky, problems, problemsOf, house, ownFeed, ago, lasted, num, plural, button, runDoctor, call, toast, loadOverview, value, onPage } from "../core.js";
-import { setup } from "../words.js";
+// state and linking to its page, on one screen: its actions in its head, what needs doing under it.
+import { el, esc, S, sky, problems, problemsOf, house, ownFeed, ago, lasted, num, plural, button, runDoctor, call, toast, loadOverview, value } from "../core.js";
 import { icon } from "../icons.js";
-import { scope, timeline } from "../draw.js";
+import { scope } from "../draw.js";
 import { head, trouble } from "../parts.js";
 
 const NODES = ["sky", "receiver", "feeds", "routes", "core", "screens", "logbook", "alerts"];
@@ -96,7 +95,17 @@ export default {
     const title = major ? "Not working" : list.length ? plural(list.length, "open problem") : "Everything is working";
     const line = major ? esc(major.summary)
       : `${p.status?.ok ? `${plural(p.aircraft, "aircraft")} in range, from ${esc(p.status.source || "the feeds")} ${ago(p.status.updated)}` : "No positions arriving"}. CloudWall checks itself every 30 seconds.`;
-    page.append(head(title, line));
+    const last = S.overview.storage?.last_backup;
+    const top = head(title, line);
+    const acts = el(`<div class="page-acts"></div>`);
+    acts.append(
+      el(`<a class="btn small quiet" href="./" target="_blank" rel="noopener" title="The board as viewers see it">Open the wall${icon("open")}</a>`),
+      el(`<a class="btn small quiet" href="kiosk" target="_blank" rel="noopener" title="The kiosk screen, as set on Wall panel">Wall panel${icon("open")}</a>`),
+      Object.assign(button("Check the whole machine", runDoctor, "small quiet"), { title: "The settings, the service, every feed, backups, the tunnel and Caddy" }),
+      Object.assign(button("Back up now", async () => { const got = await call("backups", {}); toast(got.said); await loadOverview(); this.tick(); }, "small"), { title: last ? `Last backed up ${ago(last)}` : "Never backed up yet" }),
+    );
+    top.append(acts);
+    page.append(top);
     const steps = checklist();
     if (steps) page.append(steps);
 
@@ -108,8 +117,6 @@ export default {
       if (!st) { say.textContent = "The board's data isn't answering"; return; }
       const n = (st.aircraft || []).filter((a) => !a.on_ground && a.dist <= st.tracking.radius_nm).length;
       say.textContent = `${plural(n, "aircraft")} within ${num(st.tracking.radius_nm, 1)} nm` + (st.hero ? `, ${st.hero.callsign || st.hero.hex} overhead` : "");
-      const said = page.querySelector(".setup-said");
-      if (said && !said.dataset.sky) { said.dataset.sky = "1"; said.innerHTML = `<header><h2>Setup</h2><a href="#settings">All settings</a></header>${setup()}`; }
     };
     update();
     // ask the receiver itself when it's set up but isn't feeding positions (slow, so not awaited)
@@ -129,23 +136,7 @@ export default {
       page.append(needs);
     }
 
-    const said = el(`<section class="setup-said"><header><h2>Setup</h2><a href="#settings">All settings</a></header>${setup()}</section>`);
-    page.append(said);
-    onPage("settings", () => { if (said.isConnected) said.innerHTML = `<header><h2>Setup</h2><a href="#settings">All settings</a></header>${setup()}`; });
-
-    const lower = el(`<section class="home-lower">
-      <div class="panel week"><h2>Last 7 days</h2><div class="week-chart"></div><p class="dim small">Each bar is a problem, from when it started to when it ended. <a href="#health">Health</a></p></div>
-      <div class="panel doings"><h2>Actions</h2><div class="doings-list"></div></div></section>`);
-    lower.querySelector(".week-chart").innerHTML = timeline(S.overview.incidents || [], 7);
-    const doings = lower.querySelector(".doings-list");
-    const last = S.overview.storage?.last_backup;
-    doings.append(
-      doing("logbook", "Back up now", last ? `Last backed up ${ago(last)}` : "Never backed up yet", button("Back up", async () => { const got = await call("backups", {}); toast(got.said); await loadOverview(); this.tick(); }, "small")),
-      doing("problems", "Check the whole machine", "The settings, the service, every feed, backups, the tunnel and Caddy", button("Check", runDoctor, "small quiet")),
-      doing("screens", "Open the wall", "The board as viewers see it", el(`<a class="btn small quiet" href="./" target="_blank" rel="noopener">Open${icon("open")}</a>`)),
-      doing("look", "Open the wall panel", "The kiosk screen, as set on Wall panel", el(`<a class="btn small quiet" href="kiosk" target="_blank" rel="noopener">Open${icon("open")}</a>`)),
-    );
-    page.append(lower);
+    page.append(el(`<p class="home-more dim">The setup in words, and every setting: <a href="#settings">All settings</a>. The last week's problems: <a href="#health">Health</a>.</p>`));
   },
 };
 
@@ -164,10 +155,4 @@ function checklist() {
     box.remove();
   });
   return box;
-}
-
-function doing(ico, title, sub, action) {
-  const d = el(`<div class="doing">${icon(ico)}<div><b>${esc(title)}</b><span>${esc(sub)}</span></div></div>`);
-  d.append(action);
-  return d;
 }

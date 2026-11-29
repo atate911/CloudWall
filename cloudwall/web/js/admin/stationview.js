@@ -1,7 +1,7 @@
 // A station's machine, drawn the same wherever it appears (the ADS-B page, the Stations page): a
 // row for each part it reports, with its state's dot, and the commands to run on it.
 import { el, esc, num, ago, lasted, bytes, plural, S } from "./core.js";
-import { line, advanced } from "./controls.js";
+import { line } from "./controls.js";
 import { copyable } from "./parts.js";
 import { icon } from "./icons.js";
 
@@ -82,11 +82,6 @@ export function commandRows(f) {
     line("Update it", copyable("cd ~/CloudWall && git pull && sudo python3 -m cloudwall upgrade")),
     line("Restart it", copyable("sudo reboot")),
   ].filter(Boolean);
-}
-
-/** The facts, then the commands under an Advanced row: as the ADS-B page shows a receiver. */
-export function machineGroupRows(f) {
-  return [...machineRows(f), advanced(() => "commands to run on this machine", commandRows(f))];
 }
 
 const thisMachine = (h) => h === "localhost" || /^127\./.test(h) || h === "[::1]";
