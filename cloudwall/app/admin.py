@@ -328,10 +328,27 @@ class Admin:
         want = str((self.saved().get("radio") or {}).get("group") or "").strip()
         return want if any(n == want for n, _ in self.radio_groups()) else ""
 
+    def radio_picked(self):
+        """The channels picked by hand (with no group chosen), as Channels; [] for none."""
+        from ..radio import channels as ch
+        known = {c.freq: c for c in self.radio_channels()}
+        out = []
+        for mhz in (self.saved().get("radio") or {}).get("picked") or []:
+            try:
+                hz = ch.parse_mhz(str(mhz).strip())
+            except ValueError:
+                continue
+            c = known.get(hz) or ch.Channel(hz, f"{ch.format_mhz(hz)} MHz")
+            if c not in out:
+                out.append(c)
+        return out
+
     def radio_listening(self):
-        """The channels the sticks listen to: the active group's, else all of them."""
+        """The channels the sticks listen to: the active group's, else those picked, else all of them."""
         group = self.radio_group()
-        return next((chans for n, chans in self.radio_groups() if n == group), None) if group else self.radio_channels()
+        if group:
+            return next(chans for n, chans in self.radio_groups() if n == group)
+        return self.radio_picked() or self.radio_channels()
 
     def radio_desired(self):
         """The radio's settings as a station takes them: its channels in hertz, and how to listen."""
@@ -382,11 +399,21 @@ class Admin:
                     raise ValueError("a group needs a name and at least one channel")
                 lines.append(f"{name}: {', '.join(dict.fromkeys(mhz))}")
             self.set_setting({"section": "radio", "key": "groups", "value": lines})
-        if "group" in body:
+        if "group" in body:                  # a group, or every channel: what was picked by hand goes
             group = str(body["group"] or "").strip()
             if group and group not in [n for n, _ in self.radio_groups()]:
                 raise ValueError(f"there's no group called {group}")
             self.set_setting({"section": "radio", "key": "group", "value": group})
+            self.set_setting({"section": "radio", "key": "picked", "value": []})
+        if "picked" in body:                 # channels picked by hand: one to stay on it, several to scan them
+            picked = []
+            for f in body["picked"] if isinstance(body["picked"], list) else []:
+                try:
+                    picked.append(ch.format_mhz(ch.parse_mhz(str(f))))
+                except ValueError:
+                    raise ValueError(f"{f} isn't an airband frequency") from None
+            self.set_setting({"section": "radio", "key": "picked", "value": list(dict.fromkeys(picked))})
+            self.set_setting({"section": "radio", "key": "group", "value": ""})
         if "on" in body:
             if body["on"] and not self.radio_channels():
                 raise ValueError("The scanner has no channels yet: add them on the control board's Radio page")
@@ -406,6 +433,7 @@ class Admin:
                 stations.append({"station": st["name"], "state": got.get("state"), "running": bool(got.get("running"))})
         return {"set_up": bool(self.radio_channels()), "on": bool(r.get("enabled")), "mode": r.get("mode", "parked"),
                 "group": self.radio_group(), "may_change": may_change,
+                "picked": [] if self.radio_group() else [format_mhz(c.freq) for c in self.radio_picked()],
                 "groups": [{"name": n, "channels": [format_mhz(c.freq) for c in chans]} for n, chans in self.radio_groups()],
                 "channels": [{"mhz": format_mhz(c.freq), "name": c.name, "kind": c.kind, "listening": c.freq in listening,
                               "calls": hour.get(c.freq, (0, 0, None))[0], "last": hour.get(c.freq, (0, 0, None))[2]}

@@ -118,7 +118,9 @@ SECTIONS = (
          "is added by itself.", example="118.700 PDX Tower"),
        S("groups", "Groups", "Channels heard together, one group a line: its name, then their frequencies. The Scanner tab "
          "makes and chooses them.", example="Towers: 118.700, 123.775"),
-       S("group", "Listening to", "The group the sticks listen to, by its name. Empty: every channel."),
+       S("group", "Listening to", "The group the sticks listen to, by its name. Empty: the channels picked below, or every channel."),
+       S("picked", "Channels picked", "With no group chosen, the channels the sticks listen to, by frequency: one to stay on "
+         "it, several to scan them. Empty: every channel. The Scanner tab picks them.", example="118.700"),
        S("gain", "Gain", "How much the sticks amplify, from 0 to 49.6. Raise it if only nearby aircraft come through; lower "
          "it if calls are full of noise or other stations bleed in.", "dB", "30", advanced=True),
        S("ppm", "Frequency correction", "The sticks' own frequency error, in parts per million. 0 for most sticks with a "

@@ -60,7 +60,7 @@ DEFAULTS = {
     "health": {"notify_url": ""},
     # VHF airband radio (cloudwall/radio): each station with a stick given to it runs rtl_airband from these
     # (gain in dB; ppm the sticks' frequency error); the calls they send are kept keep_days
-    "radio": {"enabled": False, "mode": "parked", "channels": [], "groups": [], "group": "", "gain": 30.0, "ppm": 0,
+    "radio": {"enabled": False, "mode": "parked", "channels": [], "groups": [], "group": "", "picked": [], "gain": 30.0, "ppm": 0,
               "keep_days": 7},
     # url empty: worked out from [source] urls when merge is on; coverage_url empty: the port after
     # the receiver's; home_url: its home-network address, linked to but never opened to the internet
@@ -195,6 +195,10 @@ def check(section, values, problems=None):
         bad = [c for c in values["channels"] if not isinstance(c, str) or not CHANNEL.match(c)]
         if bad:
             raise ValueError(f'[radio] channels are written as their frequency in MHz, then their name ("118.700 PDX Tower"), not {bad[0]!r}')
+    if section == "radio" and "picked" in values:
+        bad = [m for m in values["picked"] if not isinstance(m, str) or not re.fullmatch(rf"\s*{_MHZ}\s*", m)]
+        if bad:
+            raise ValueError(f'[radio] picked is a list of frequencies in MHz ("118.700"), not {bad[0]!r}')
     if section == "radio" and "groups" in values:
         bad = [g for g in values["groups"] if not isinstance(g, str) or not GROUP.match(g)]
         if bad:

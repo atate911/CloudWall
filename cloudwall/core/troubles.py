@@ -295,8 +295,8 @@ CATALOGUE = {
         "The station's rtl_airband doesn't see the stick given to the radio, so nothing is heard.",
         ["the station's service isn't allowed to open USB sticks (it reads a stick's serial number by opening it)",
          "the stick's serial number changed, or it came loose"],
-        ["On the station, see what the service's user can see: `sudo -u cloudwall rtl_test -t`. If it finds no "
-         "stick, or none with this serial, it isn't allowed to open them.",
+        ["On the station, see what the service can see, as its user with its plugdev group: "
+         "`sudo -u cloudwall -g plugdev rtl_test -t`. If it can't open the sticks, it isn't allowed to.",
          "Give it the stick: `sudo cp ~/rtl-sdr-blog/rtl-sdr.rules /etc/udev/rules.d/ && sudo udevadm control --reload && "
          "sudo udevadm trigger`, then `sudo cloudwall upgrade` (so its service has the plugdev group) and "
          "`sudo systemctl restart cloudwall-station`.",

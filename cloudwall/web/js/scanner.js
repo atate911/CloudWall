@@ -38,6 +38,16 @@ function said() {
   return `On: ${st === "off" || st === "ready, and off" ? "the station starts listening within 20 seconds" : st}.`;
 }
 
+function listeningTo() {
+  if (S.group) return `the ${S.group} group`;
+  if (S.picked.length === 1) {
+    const c = S.channels.find((x) => x.mhz === S.picked[0]);
+    return `${S.picked[0]}${c ? ` ${c.name}` : ""} alone`;
+  }
+  if (S.picked.length) return `${S.picked.length} channels you chose`;
+  return "every channel";
+}
+
 function paintButton() {
   const b = $("btn-scan");
   if (!b) return;
@@ -61,8 +71,9 @@ function paint() {
   const can = S.may_change && !busy;
   const groups = [{ name: "", channels: S.channels.map((c) => c.mhz) }, ...S.groups];
   const nameOf = Object.fromEntries(S.channels.map((c) => [c.mhz, c.name]));
-  const cards = groups.map((g) => `<div class="sc-group ${g.name === S.group ? "on" : ""}">
-      <button class="sc-pick" data-group="${esc(g.name)}" ${can ? "" : "disabled"} aria-pressed="${g.name === S.group}">
+  const isOn = (g) => g.name === S.group && (g.name || !S.picked.length);
+  const cards = groups.map((g) => `<div class="sc-group ${isOn(g) ? "on" : ""}">
+      <button class="sc-pick" data-group="${esc(g.name)}" ${can ? "" : "disabled"} aria-pressed="${isOn(g)}">
         <b>${g.name ? esc(g.name) : "All channels"}</b>
         <span>${g.channels.map((m) => `${esc(m)} ${esc(nameOf[m] || "")}`).join(" · ")}</span></button>
       ${g.name && can ? `<button class="sc-del" data-del="${esc(g.name)}" title="Delete this group" aria-label="Delete ${esc(g.name)}">×</button>` : ""}</div>`).join("");
@@ -71,6 +82,13 @@ function paint() {
       <div class="sc-ticks">${S.channels.map((c) => `<label><input type="checkbox" value="${esc(c.mhz)}"><b>${esc(c.mhz)}</b> ${esc(c.name)}</label>`).join("")}</div>
       <div class="sc-acts"><button class="sc-btn">Save the group</button><button type="button" class="sc-btn quiet" data-cancel>Cancel</button></div></form>`
     : can && S.channels.length ? `<button class="sc-btn quiet" data-make>+ New group</button>` : "";
+  const only = S.picked.length === 1 ? S.picked[0] : null;
+  const chans = `<ul class="sc-chans">${S.channels.map((c) => `<li class="${c.listening ? "on" : ""}">
+      <label><input type="checkbox" data-tick="${esc(c.mhz)}" ${c.listening ? "checked" : ""} ${can ? "" : "disabled"}>
+        <b>${esc(c.mhz)}</b><span class="nm">${esc(c.name)}</span></label>
+      <span class="hr">${c.calls ? `${c.calls} call${c.calls === 1 ? "" : "s"} this hour` : ""}</span>
+      <button class="sc-only ${only === c.mhz ? "on" : ""}" data-only="${esc(c.mhz)}" ${can ? "" : "disabled"}
+        title="Listen to this channel alone" aria-pressed="${only === c.mhz}">${only === c.mhz ? "Only this ✓" : "Only this"}</button></li>`).join("")}</ul>`;
   const calls = S.calls.length ? `<ol class="sc-calls">${S.calls.map((c) => `<li class="${playing === c.id ? "playing" : ""}">
       <button class="sc-play" data-play="${c.id}" aria-label="${playing === c.id ? "Stop" : "Play"}">${playing === c.id ? "■" : "▶"}</button>
       <span class="t">${clock(c.ts)}</span><b>${esc(c.mhz)}</b><span class="ch">${esc(c.channel)}</span><span class="d">${(c.end - c.ts).toFixed(0)} s</span></li>`).join("")}</ol>`
@@ -78,10 +96,11 @@ function paint() {
   box.innerHTML = `<div class="sc">
     <section class="sc-head">
       <button class="sc-switch" role="switch" aria-checked="${S.on}" data-on ${can && S.set_up ? "" : "disabled"}><span class="knob"></span></button>
-      <div><h2>Scanner ${S.on ? "on" : "off"}</h2><p>${esc(said())}</p></div></section>
+      <div><h2>Scanner ${S.on ? "on" : "off"}</h2><p>${esc(said())}</p><p class="sc-what">Listening to ${esc(listeningTo())}</p></div></section>
     ${err ? `<p class="sc-err" role="alert">${esc(err)}</p>` : ""}
     ${!S.may_change ? `<p class="dim">Sign in on the control board (/admin) to change the scanner from this screen.</p>` : ""}
     <section><h3 class="label">Listen to</h3><div class="sc-groups">${cards}</div>${maker}</section>
+    <section><h3 class="label">Channels</h3><p class="dim sc-hint">Tick the ones to scan, or listen to one alone.</p>${chans}</section>
     <section><h3 class="label">Latest calls</h3>${calls}</section></div>`;
 }
 
@@ -114,8 +133,18 @@ export function startScanner() {
     if (pick) return change({ group: pick.dataset.group });
     if (t.closest("[data-make]")) { making = true; return paint(); }
     if (t.closest("[data-cancel]")) { making = false; return paint(); }
+    const only = t.closest("[data-only]");
+    if (only) return change(S.picked.length === 1 && S.picked[0] === only.dataset.only ? { group: "" } : { picked: [only.dataset.only] });
     const p = t.closest("[data-play]");
     if (p) play(+p.dataset.play);
+  });
+  // ticking a channel: those ticked are scanned (none left ticked: every channel)
+  box.addEventListener("change", (e) => {
+    const tick = e.target.closest("[data-tick]");
+    if (!tick) return;
+    const now = S.channels.filter((c) => c.listening).map((c) => c.mhz);
+    const want = tick.checked ? [...new Set([...now, tick.dataset.tick])] : now.filter((m) => m !== tick.dataset.tick);
+    change(want.length && want.length < S.channels.length ? { picked: want } : { group: "" });
   });
   box.addEventListener("submit", (e) => {
     e.preventDefault();

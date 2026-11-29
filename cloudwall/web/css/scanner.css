@@ -11,7 +11,8 @@
 .sc { display: grid; gap: 1.6rem; max-width: 60rem; }
 .sc h3 { margin: 0 0 .6rem; }
 .sc-head { display: flex; align-items: center; gap: 1.1rem; }
-.sc-head h2 { margin: 0; font: 700 1.3rem var(--sans); }
+.sc-head h2 { display: block; margin: 0; font: 700 1.3rem var(--sans); color: var(--ink); }
+.sc-head h2::after { content: none; }
 .sc-head p { margin: .2rem 0 0; color: var(--slate); }
 .sc-switch { flex: none; width: 3.4rem; height: 1.9rem; border-radius: 99px; padding: 3px; background: color-mix(in srgb, var(--ink) 14%, transparent);
   transition: background .2s; display: flex; }
@@ -51,3 +52,18 @@
 .sc-calls .ch { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sc-play { width: 1.8rem; height: 1.8rem; border-radius: 50%; border: 1px solid var(--rule); color: var(--ink); font-size: .7rem; }
 html.phone .sc-calls li { grid-template-columns: 2rem 4.5rem 1fr auto; } html.phone .sc-calls .t { display: none; }
+
+.sc-what { color: var(--ink) !important; font-weight: 700; }
+.sc-hint { margin: -.3rem 0 .5rem; font-size: .85rem; }
+.sc-chans { list-style: none; margin: 0; padding: 0; }
+.sc-chans li { display: grid; grid-template-columns: 1fr auto auto; gap: .8rem; align-items: center; padding: .35rem 0; border-top: 1px solid var(--rule); }
+.sc-chans label { display: flex; align-items: center; gap: .7rem; min-width: 0; cursor: pointer; }
+.sc-chans input { width: 1.15rem; height: 1.15rem; accent-color: var(--magenta); flex: none; }
+.sc-chans b { font-weight: 400; font-variant-numeric: tabular-nums; color: var(--slate); }
+.sc-chans li.on b { color: var(--magenta); }
+.sc-chans .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-chans li:not(.on) .nm { color: var(--slate); }
+.sc-chans .hr { font-size: .78rem; color: var(--slate); white-space: nowrap; }
+.sc-only { padding: .3rem .7rem; border: 1px solid var(--rule); border-radius: 99px; font-size: .78rem; color: var(--slate); white-space: nowrap; }
+.sc-only.on { color: var(--magenta); border-color: var(--magenta); font-weight: 700; }
+html.phone .sc-chans li { grid-template-columns: 1fr auto; } html.phone .sc-chans .hr { display: none; }
