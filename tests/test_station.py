@@ -161,7 +161,7 @@ class InstallTest(MachineTest):
     def test_a_station_is_set_up_and_needs_no_settings(self):
         s = inst.install(inst.Options("station"), self.system())
         unit = self.at(inst.STATION_UNIT).read_text()
-        for line in ("ExecStart=/usr/local/bin/cloudwall station", "User=cloudwall", "SupplementaryGroups=video plugdev",
+        for line in ("ExecStart=/usr/local/bin/cloudwall station", "User=cloudwall", "SupplementaryGroups=video plugdev", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK",
                      "ProtectSystem=strict", "Type=notify", "Restart=always"):
             self.assertIn(line, unit)
         self.assertTrue(self.at("/opt/cloudwall/current/cloudwall/sense/station.py").exists())
