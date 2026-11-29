@@ -455,8 +455,8 @@ async function poll() {
       (asked ? `&pin=${encodeURIComponent(asked)}` : ""))).text();
     // answers can cross: keep the newest, and drop one asked for a flight no longer followed
     if (seq < shownSeq || asked !== myPin) return;
-    // The feed is read every 5 s and this is asked every 2: most answers say what the last one said
-    // (but for the time). Then nothing is drawn again: only that the server answered is noted.
+    // An answer often says what the last one said (but for the time): then nothing is drawn again, only
+    // that the server answered is noted.
     const said = text.replace(/"now": ?[\d.]+/, "");
     if (said === lastSaid && state && !pollFailed && !document.body.classList.contains("stale")) { shownSeq = seq; lastAnswer = Date.now(); return; }
     const s = JSON.parse(text);
@@ -469,9 +469,8 @@ async function poll() {
     state = s;
     lastAnswer = Date.now();
     pollFailed = false;
-    // Positions are as old as the server's last feed update, not as new as this answer (the feed is
-    // read every 5 s, this is asked every 2): time is counted from when they were reported, so
-    // aircraft don't step back each time the same update is fetched again.
+    // Positions are as old as the server's last feed update, not as new as this answer: time is counted
+    // from when they were reported, so aircraft don't step back each time the same update is fetched again.
     const age = state.status && state.status.updated ? Math.min(STALE_S, Math.max(0, state.now - state.status.updated)) * 1000 : 0;
     stateAt = state._at = Date.now() - age;
     stateAtPerf = performance.now() - age;
@@ -555,7 +554,11 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("settings-menu").hidden) { showSettings(false); $("btn-settings").focus(); }
 });
 
-setInterval(poll, 2000);
+// asked about as often as the server's feed updates: every second with your own receiver, else every 2 s
+(function asking() {
+  const every = state && state.status && state.status.every ? state.status.every : 2;
+  setTimeout(() => { poll(); asking(); }, Math.min(2000, Math.max(1000, every * 1000)));
+})();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { lastAnswer = Date.now(); poll(); } });
 setInterval(() => {
   if (KIOSK && myPin && Date.now() - lastTouch > KIOSK_PIN_S * 1000) pin(null);

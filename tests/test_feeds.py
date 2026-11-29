@@ -173,6 +173,27 @@ class MergedTest(unittest.TestCase):
         self.assertTrue(a["military"])
         self.assertEqual(set(a), set(feeds.normalise({"hex": "x"})) | {"heard_by"})   # any feed's record, and who heard it
 
+    def test_receiver_asked_often_the_public_feed_only_every_few_seconds(self):
+        asked = []
+        real = feeds.get_json
+
+        def counting(url, timeout=0):
+            asked.append("rx" if url == RX else "pub")
+            return real(url, timeout)
+        feeds.get_json = counting
+        self.m.every, self.m.public_every = 1, 5
+        self.answers = {"rx": [self.rec("aaa111", 45.6, -122.7)], "pub": [self.rec("bbb222", 46.0, -122.0)]}
+        lon0 = self.fetch()["bbb222"]["lon"]
+        for _ in range(4):                                  # four more seconds: the receiver each time
+            self.t += 1
+            got = self.fetch()
+        self.assertEqual((asked.count("rx"), asked.count("pub")), (5, 1))
+        self.assertIn("bbb222", got)                        # the public feed's last answer stands in,
+        self.assertGreater(got["bbb222"]["lon"], lon0)      # carried on along its track (east, at 360 kt)
+        self.t += 1
+        self.fetch()
+        self.assertEqual(asked.count("pub"), 2)             # and after five seconds it is asked again
+
     def test_one_feed_down_the_other_carries_on(self):
         self.answers = {"rx": OSError("tunnel down"), "pub": [self.rec("abc123", 45.0, -122.0)]}
         self.assertEqual(set(self.fetch()), {"abc123"})

@@ -72,7 +72,8 @@ class Tracker:
         # for the health watcher: hours of traffic and none near the house means [home] is wrong
         self.vitals = {"since": time.time(), "updates": 0, "aircraft": 0, "closest_nm": None}
         self._stored("the logbook", lambda: setattr(self, "today", self.logbook.today()))
-        self.status = {"source": None, "ok": False, "updated": 0, "error": None, "storage": None}
+        self.every = cfg["tracking"]["poll_seconds"]     # seconds between updates: the place's loop sets it
+        self.status = {"source": None, "ok": False, "updated": 0, "error": None, "storage": None, "every": self.every}
         self.emergency_seen = {}  # hex -> (consecutive updates squawking, first seen)
         self.emergency = []
 
@@ -307,7 +308,8 @@ class Tracker:
             self.aircraft = raw
             self.beyond = beyond
             self.emergency = emergency
-            self.status = {"source": source, "ok": True, "updated": now, "error": None, "storage": self.storage_error}
+            self.status = {"source": source, "ok": True, "updated": now, "error": None, "storage": self.storage_error,
+                           "every": self.every}
 
     def _describe(self, raw, beyond):
         """situation.describe, plus every aircraft's short "tail" of track for the radar."""

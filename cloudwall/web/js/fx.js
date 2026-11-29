@@ -1,49 +1,27 @@
-// Motion and sound: split-flap text, rolling numbers, chimes.
+// Motion and sound: new names fading in, figures set straight, chimes.
 import { store } from "./util.js";
 
-const GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-
+// A flight's or an airport's name: set as it is, a new one fading in once (no flip board: the
+// screens are a chart, and names change only when the aircraft does).
 export function flap(el, text, animate = true) {
   text = String(text ?? "");
   if (el.dataset.text === text) return;
+  const had = el.dataset.text !== undefined;
   el.dataset.text = text;
-  while (el.children.length > text.length) el.lastChild.remove();
-  while (el.children.length < text.length) {
-    const t = document.createElement("span");
-    t.className = "flap";
-    t.textContent = " ";
-    el.appendChild(t);
+  el.textContent = text;
+  if (animate && had) {
+    el.classList.remove("changed");
+    void el.offsetWidth;                                     // start the fade again
+    el.classList.add("changed");
   }
-  [...text].forEach((ch, i) => {
-    const tile = el.children[i];
-    tile.classList.toggle("sp", ch === " ");
-    clearTimeout(tile._timer);
-    if (!animate || tile.textContent === ch) { tile.textContent = ch; return; }
-    let steps = 3 + Math.floor(Math.random() * 3) + Math.min(i, 4);   // later tiles settle a beat later
-    const tick = () => {
-      tile.textContent = steps > 0 ? GLYPHS[Math.floor(Math.random() * GLYPHS.length)] : ch;
-      tile.classList.remove("flip");
-      void tile.offsetWidth;                                 // restart the CSS animation
-      tile.classList.add("flip");
-      if (steps-- > 0) tile._timer = setTimeout(tick, 70);
-    };
-    tile._timer = setTimeout(tick, i * 40);
-  });
 }
 
-export function roll(el, value, format = (v) => Math.round(v).toLocaleString("en-US"), ms = 900) {
+// A figure (altitude, speed, distance): set as it is. With positions every second, counting
+// from the old figure to the new one would never stop moving.
+export function roll(el, value, format = (v) => Math.round(v).toLocaleString("en-US")) {
   if (value == null) { el.textContent = "–"; el._v = null; return; }
-  const from = el._v ?? value, start = performance.now();
-  el._target = value;
-  if (from === value) { el.textContent = format(value); el._v = value; return; }
-  const step = (now) => {
-    if (el._target !== value) return;                        // a newer value took over
-    const t = Math.min(1, (now - start) / ms), e = 1 - (1 - t) ** 3;
-    el._v = from + (value - from) * e;
-    el.textContent = format(el._v);
-    if (t < 1) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
+  el._v = value;
+  el.textContent = format(value);
 }
 
 // ---- sound: short synthesised chimes, no audio files ----

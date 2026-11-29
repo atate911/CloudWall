@@ -49,6 +49,9 @@ SECTIONS = (
        S("overhead_nm", "Overhead within", "An aircraft closer than this takes over the screen and is logged as a flyover.", "nm", "3.5"),
        S("max_overhead_alt_ft", "Overhead below", "Higher than this, an aircraft passing over isn't counted as overhead.", "ft", "45000", advanced=True),
        S("poll_seconds", "Ask the feed every", "How often positions are fetched. The free feeds ask for no less than about 3 seconds.", "s", "5", advanced=True),
+       S("receiver_seconds", "Ask your receiver every", "With your own receiver merged with the public feeds: how often your "
+         "receiver is asked. It has no limit of its own, so its aircraft move on the screens as often as this; the public "
+         "feeds are still asked only as often as above.", "s", "1", advanced=True),
        S("when_idle", "With no screen open", "pause: ask nothing (the logbook misses flyovers meanwhile); log: keep asking the free feed every 15 s so the logbook stays complete. No paid lookups or weather either way."),
        S("idle_after_seconds", "No screen open after", "How long without a screen asking before CloudWall counts as unwatched.", "s", "90", advanced=True)),
     _s("source", "Position feeds", "positions", "Where positions come from: readsb-style JSON, tried in order, failing over to the next.",

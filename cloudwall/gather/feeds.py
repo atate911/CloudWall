@@ -213,14 +213,20 @@ class Merged:
     more recent position, with missing details filled from the other. Every position is projected
     along its track to the moment of the update (the two run at different delays), and an aircraft
     never goes back: a report older than the one used last time loses to it.
+
+    Your receiver is asked every `every` seconds; the public feeds, which ask for no more than one
+    request every few seconds, only every `public_every`: in between, their last answer stands in,
+    each position carried on along its track.
     """
 
-    def __init__(self, urls, clock=time.time):
+    def __init__(self, urls, clock=time.time, every=None, public_every=0):
         self.receiver = Feeds(urls[:1], quiet=True)
         self.public = Feeds(urls[1:]) if len(urls) > 1 else None
         self.parts = {"your receiver": self.receiver, "the public feed": self.public} if self.public \
             else {"your receiver": self.receiver}
         self.clock = clock
+        self.every, self.public_every = every, public_every
+        self.public_got = (None, None)       # (when the public feeds were last asked, their answer)
         self.name = " + ".join(f.name for f in (self.receiver, self.public) if f)
         self.last = {}               # hex -> (time of the position used last, that record)
         self.down = set()            # feeds known to be failing, so each is logged once
@@ -256,8 +262,14 @@ class Merged:
 
     def fetch(self, lat, lon, radius_nm):
         jobs = [(self.receiver, "your receiver")] + ([(self.public, "the public feed")] if self.public else [])
-        futures = [self.pool.submit(self._ask, f, lat, lon, radius_nm, label) for f, label in jobs]
-        answers = [self._answer(fu, label, feed) for fu, (feed, label) in zip(futures, jobs)]
+        asked_at, kept = self.public_got
+        ask_public = self.public is not None and (asked_at is None or self.clock() - asked_at >= self.public_every)
+        futures = [self.pool.submit(self._ask, f, lat, lon, radius_nm, label) if f is self.receiver or ask_public else None
+                   for f, label in jobs]
+        answers = [self._answer(fu, label, feed) if fu is not None else (kept, None) for fu, (feed, label) in zip(futures, jobs)]
+        if ask_public:                       # asked again only after public_every, whether or not it answered
+            got = answers[1][0]
+            self.public_got = (self.clock(), got if got is not None else kept)
         now = self.clock()
         if all(got is None for got, _ in answers):
             raise answers[0][1]
