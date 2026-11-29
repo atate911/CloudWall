@@ -22,7 +22,7 @@ const SLIDE_SECONDS = 14;
 
 const SKELETON = `
   <div class="h-id">
-  <div class="h-kicker"><span class="label" id="h-why"></span><span class="heard" id="h-heard" hidden></span><span class="pin-chip" id="h-pin" hidden>Tap the card to go back to what's overhead</span><span class="est-chip" id="h-est" hidden></span>
+  <div class="h-kicker"><span class="label" id="h-why"></span><span class="heard-by" id="h-heard" hidden></span><span class="pin-chip" id="h-pin" hidden>Tap the card to go back to what's overhead</span><span class="est-chip" id="h-est" hidden></span>
     <div class="seg pic" id="h-pic" role="group" aria-label="The card's picture" hidden><button data-pic="map" title="The route on a map">Route</button><button data-pic="plate" title="The aircraft's drawing, and its photo">Aircraft</button></div></div>
   <div class="h-top">
     <div class="h-what">
@@ -60,7 +60,7 @@ function heardBy(span, who) {
   span.hidden = !HEARD[who];
   if (!HEARD[who] || span.dataset.who === who) return;
   span.dataset.who = who;
-  span.className = `heard ${who}`;
+  span.className = `heard-by ${who}`;
   span.title = HEARD[who];
   span.setAttribute("role", "img");
   span.setAttribute("aria-label", HEARD[who]);

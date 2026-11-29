@@ -185,10 +185,10 @@ body.night .rm-tiles.light { filter: invert(1) hue-rotate(180deg) brightness(.8)
 /* the type designator moves down out of the switch's way */
 .media.has-photo .sil-box[data-code]::before { top: 1.9rem; }
 /* who heard it: your receiver, or only the public feed. A mark, not a word. */
-.heard { display: inline-grid; place-items: center; align-self: center; width: .95rem; height: .95rem; margin-left: -.55rem; color: var(--slate); opacity: .55; }
-.heard[hidden] { display: none; }
-.heard.receiver { color: var(--green); opacity: .8; }
-.heard svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.heard-by { display: inline-grid; place-items: center; align-self: center; width: .95rem; height: .95rem; margin-left: -.55rem; color: var(--slate); opacity: .55; }
+.heard-by[hidden] { display: none; }
+.heard-by.receiver { color: var(--green); opacity: .8; }
+.heard-by svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .sil { display: block; overflow: visible;
   --sil-line: color-mix(in srgb, var(--ink) 90%, transparent);
   --sil-body: color-mix(in srgb, var(--ink) 3%, var(--sheet));
