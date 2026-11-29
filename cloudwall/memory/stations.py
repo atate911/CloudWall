@@ -2,7 +2,7 @@
 with the VHF ones, or one with both) that report how they are and take their settings from here.
 
 A station joins with a code made on the control board (single use, half an hour), and is given a
-key of its own; from then on it reports to the wall over HTTPS every minute (app/station.py), with
+key of its own; from then on it reports to the wall over HTTPS every 20 seconds (app/station.py), with
 its key, and each answer carries the settings the board holds for it: its name, what each of its
 USB sticks is for (ADS-B, the VHF radio, or spare), and the radio's channels. Nothing on the wall
 reaches into the station: the station asks, so it works from behind a home router, and any number

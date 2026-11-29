@@ -108,8 +108,9 @@ body.night .rm-tiles.light { filter: invert(1) hue-rotate(180deg) brightness(.8)
 .rm .rm-craft path { stroke: none; }
 .rm .rm-craft .edge { fill: #fff; }
 .rm .rm-craft .body { fill: var(--magenta); }
-.rm-ring { fill: none; stroke: var(--magenta); opacity: .8; transform-box: fill-box; transform-origin: center; animation: rm-ping 2.4s ease-out infinite; }
-@keyframes rm-ping { from { transform: scale(.5); opacity: .9; } to { transform: scale(1.6); opacity: 0; } }
+.rm path.rm-ring { fill: none; stroke: var(--magenta); stroke-width: 1.8; stroke-linecap: square; stroke-linejoin: miter; transform-box: fill-box; transform-origin: center; animation: rm-ping 2.4s ease-in-out infinite; }
+/* the brackets breathe in and out round the aircraft, never leaving it */
+@keyframes rm-ping { 0%, 100% { transform: scale(1); opacity: .95; } 50% { transform: scale(1.18); opacity: .6; } }
 @media (prefers-reduced-motion: reduce) { .rm-ring { animation: none; } }
 .rm-scale { position: absolute; left: .5rem; bottom: .4rem; box-sizing: border-box; height: 1rem; border: solid rgb(255 255 255 / .9); border-width: 0 1.5px 1.5px;
   font: 700 .58rem/.72rem var(--sans); color: rgb(255 255 255 / .95); text-align: center; white-space: nowrap; text-shadow: 0 0 2px #000, 0 0 3px #000; pointer-events: none;
@@ -175,10 +176,19 @@ body.night .rm-tiles.light { filter: invert(1) hue-rotate(180deg) brightness(.8)
 .media.has-photo { position: relative; flex-direction: column; align-items: stretch; }
 .media.has-photo .photo, .media.has-photo .sil-box { flex: 1 1 0; min-height: 0; height: auto; }
 .media.has-photo:not(.show-plate) .sil-box, .media.has-photo.show-plate .photo { display: none; }
-.media .media-seg { left: auto; right: .4rem; top: .4rem; background: color-mix(in srgb, var(--sheet) 82%, transparent); }
-.media .media-seg button { padding: .3rem .6rem; font-size: .7rem; }
+.media .media-seg { position: absolute; z-index: 3; right: .35rem; top: .35rem; display: inline-flex; gap: 1px; padding: 2px;
+  border-radius: 99px; background: color-mix(in srgb, var(--sheet) 78%, transparent); box-shadow: 0 0 0 1px var(--rule); }
+.media .media-seg button { display: grid; place-items: center; width: 1.45rem; height: 1.2rem; padding: 0; border-radius: 99px;
+  color: var(--slate); opacity: .7; }
+.media .media-seg button.on { color: var(--ink); opacity: 1; background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.media .media-seg svg { width: .85rem; height: .85rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 /* the type designator moves down out of the switch's way */
-.media.has-photo .sil-box[data-code]::before { top: 2.3rem; }
+.media.has-photo .sil-box[data-code]::before { top: 1.9rem; }
+/* who heard it: your receiver, or only the public feed. A mark, not a word. */
+.heard { display: inline-grid; place-items: center; align-self: center; width: .95rem; height: .95rem; margin-left: -.55rem; color: var(--slate); opacity: .55; }
+.heard[hidden] { display: none; }
+.heard.receiver { color: var(--green); opacity: .8; }
+.heard svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .sil { display: block; overflow: visible;
   --sil-line: color-mix(in srgb, var(--ink) 90%, transparent);
   --sil-body: color-mix(in srgb, var(--ink) 3%, var(--sheet));

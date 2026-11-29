@@ -102,3 +102,9 @@ export function seatWords(s) {
   const n = s.lo === s.hi ? num(s.n) : s.basis === "airline" ? `${num(s.lo)}–${num(s.hi)}` : `about ${num(s.n)}`;
   return `${n} seat${s.n === 1 ? "" : "s"}`;
 }
+
+/** The mark's corner brackets round a point, as a path: half-width h, each arm half the side as the logo's are. */
+export function brackets(h) {
+  const f = (v) => +v.toPrecision(4), a = h * 0.49, n = f(-h), p = f(h), na = f(-h + a), pa = f(h - a);
+  return `M${n},${na}V${n}H${na}M${pa},${n}H${p}V${na}M${p},${pa}V${p}H${pa}M${na},${p}H${n}V${pa}`;
+}

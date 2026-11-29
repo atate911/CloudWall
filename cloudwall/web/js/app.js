@@ -12,6 +12,7 @@ import { renderKiosk, tickKiosk, kioskNext, forgetKiosk, kioskCaption } from "./
 import { paneDividers } from "./divider.js";
 import { boardHtml, renderMiniBoard } from "./board.js";
 import { loadLog } from "./logbook.js";
+import { startScanner, loadScanner } from "./scanner.js";
 import { openAbout, aboutContext } from "./about.js";
 import { renderPlace, placeMenu } from "./places.js";
 import { refresh, latest } from "./fresh.js";
@@ -230,6 +231,7 @@ function setView(v) {
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === v));
   if (v === "log") loadLog(state).catch(() => {});
   if (v === "wx") loadWeather(true);
+  if (v === "scan") loadScanner();
   if (phone() === "stack") scrollTo(0, 0);        // each tab starts at its top
   render();
 }
@@ -578,5 +580,6 @@ setInterval(() => {
 applyPhone();
 resumeCompass();
 poll().then(() => loadWeather(false));
+if (!KIOSK) startScanner();
 $("em-chip").addEventListener("click", () => { hidden.clear(); emShown = ""; setView("now"); render(); });
 $("tfr-chip").addEventListener("click", () => setView("wx"));

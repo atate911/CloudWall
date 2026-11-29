@@ -190,7 +190,7 @@ body.night #scope:not(.map, .atc) #radar .basemap:is(.dark, .carto-dark) { filte
 #scope:not(.map, .atc) #radar .craft.c-dep .vec { stroke: var(--c-dep); }
 #scope:not(.map, .atc) #radar .craft.c-loc .vec { stroke: var(--c-loc); }
 #scope:not(.map, .atc) #radar .craft.hero .tag { fill: var(--ink); }
-#radar .sel-ring { fill: color-mix(in srgb, var(--magenta) 10%, transparent); stroke: var(--magenta); stroke-width: .9; }
+#radar .sel-ring { fill: none; stroke: var(--magenta); stroke-width: 1.1; stroke-linecap: square; }
 #radar .tl line { stroke: var(--c-pass); stroke-width: .9; stroke-linecap: round; }
 #radar .tl.c-arr line { stroke: var(--c-arr); } #radar .tl.c-dep line { stroke: var(--c-dep); } #radar .tl.c-loc line { stroke: var(--c-loc); }
 #radar .tl > line { opacity: .6; }

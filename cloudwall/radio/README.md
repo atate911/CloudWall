@@ -20,16 +20,24 @@ to list and play. The wall's own Radio tab, live audio and who's talking come ne
    ```
 
    ```bash
-   git clone https://github.com/rtl-airband/RTLSDR-Airband.git && cd RTLSDR-Airband && mkdir build && cd build && cmake -DPLATFORM=native ../ && make -j4 && sudo make install
+   git clone https://github.com/rtl-airband/RTLSDR-Airband.git && cd RTLSDR-Airband && mkdir build && cd build && cmake -DPLATFORM=native -DSOAPYSDR=OFF -DPULSEAUDIO=OFF ../ && make -j4 && sudo make install
    ```
 
-   Don't enable its own `rtl_airband.service`: the station runs it from the config the board makes.
+   SoapySDR (for an Airspy) and PulseAudio are left out: a dongle needs neither. Don't enable its
+   own `rtl_airband.service`: the station runs it from the config the board makes.
 3. On a Pi that also decodes ADS-B, the two sticks need different serial numbers (most leave the
    factory as 00000001), or either program may open the other's. Stop the decoder, unplug the
    ADS-B stick, run `rtl_eeprom -s 00000118` on the radio's, replug both and start the decoder
    again; make sure the decoder is set to its own stick's serial (on adsb.im: Setup, SDR).
-4. On the board: Stations, give the radio's stick the job VHF radio; Radio, add the channels and
-   turn Listen on. Within a minute the station starts rtl_airband, and calls appear on the Radio
+4. On the board: Stations, give the radio's stick the job VHF radio; Radio, **Find channels near
+   home** lists every airport within 15, 30 or 60 nm with its frequencies (OurAirports' tables,
+   fetched by the server and kept a month): tick the ones to hear, or type others in. Then turn
+   Listen on.
+5. On the wall's own screen, the **Scanner** tab turns it on and off, chooses the group of channels
+   it listens to (both towers, tower and ground, or all of them), makes and deletes groups by ticking
+   channels, and plays the latest calls. The scanner button beside the settings turns it on or off
+   in one tap. Once the board has an owner, these need the owner signed in on that screen. The
+   stations report every 20 seconds, so a change is heard within about that. Within a minute the station starts rtl_airband, and calls appear on the Radio
    page a few seconds after each ends. Problems (not installed, the stick taken by another program,
    it keeps stopping) are said there with what to do.
 

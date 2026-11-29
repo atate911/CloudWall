@@ -136,6 +136,7 @@ class MergedTest(unittest.TestCase):
         self.assertEqual(set(got), {"aaa111", "bbb222"})          # one only the public feed sees, too
         self.assertAlmostEqual(got["aaa111"]["lon"], -122.7, places=6)    # the receiver's fresh position
         self.assertEqual(self.m.name, "receiver.local + public.example")
+        self.assertEqual((got["aaa111"]["heard_by"], got["bbb222"]["heard_by"]), ("receiver", "public"))
 
     def test_lagging_report_is_moved_on_to_now(self):
         # 360 kt due east, reported 5 s ago: 0.5 nm further east now
@@ -170,7 +171,7 @@ class MergedTest(unittest.TestCase):
         a = self.fetch()["fff666"]
         self.assertEqual((a["type"], a["reg"]), ("B39M", "N123AS"))
         self.assertTrue(a["military"])
-        self.assertEqual(set(a), set(feeds.normalise({"hex": "x"})))   # the same shape as any feed's record
+        self.assertEqual(set(a), set(feeds.normalise({"hex": "x"})) | {"heard_by"})   # any feed's record, and who heard it
 
     def test_one_feed_down_the_other_carries_on(self):
         self.answers = {"rx": OSError("tunnel down"), "pub": [self.rec("abc123", 45.0, -122.0)]}

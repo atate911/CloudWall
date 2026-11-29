@@ -21,6 +21,49 @@ function band(plan) {
     <rect class="rb-air" x="8" y="22" width="${W - 16}" height="${H - 44}" rx="8"/>${grid}${slices}${ticks}</svg>`;
 }
 
+/** The airports near home with their frequencies, found by the server: a box to tick for each. */
+let found = null, reach = 30;
+function nearby(page) {
+  const box = el(`<div class="near"></div>`);
+  const paint = (busy, err) => {
+    const list = found?.airports || [];
+    box.innerHTML = `<div class="near-top"><span class="dim">Within</span>
+        <div class="seg" role="radiogroup">${[15, 30, 60].map((n) => `<button type="button" role="radio" data-nm="${n}" aria-checked="${n === reach}">${n} nm</button>`).join("")}</div>
+        <button class="btn small" data-find ${busy ? "disabled" : ""}>${busy ? "Looking…" : found ? "Look again" : "Find channels near home"}</button></div>
+      ${err ? `<p class="set-error" role="alert">${esc(err)}</p>` : ""}
+      ${found && !list.length ? `<p class="dim">No airport within ${found.nm} nm lists an airband frequency.</p>` : ""}
+      ${list.map((a) => `<section class="near-ap"><header><b>${esc(a.code)}</b> ${esc(a.name)}<span class="dim small">${a.nm} nm</span></header>
+        <ul>${a.frequencies.map((f) => `<li><label><input type="checkbox" data-mhz="${esc(f.mhz)}" data-name="${esc(f.name)}" ${f.chosen ? "checked" : ""}>
+          <b>${esc(f.mhz)}</b><span>${esc(f.name)}</span><span class="dim small">${esc(f.about)}</span></label></li>`).join("")}</ul></section>`).join("")}
+      ${found ? `<p class="dim small">From OurAirports (public domain), fetched ${esc(new Date(found.fetched * 1000).toLocaleDateString())}. Check them against a current chart before relying on them.</p>` : ""}`;
+  };
+  const find = async () => {
+    paint(true);
+    try { found = await call(`radio/nearby?nm=${reach}`); paint(); }
+    catch (e) { if (e.message !== "signed out") paint(false, e.message); }
+  };
+  box.onclick = (e) => {
+    const n = e.target.closest("[data-nm]");
+    if (n) { reach = +n.dataset.nm; return find(); }
+    if (e.target.closest("[data-find]")) find();
+  };
+  box.onchange = async (e) => {
+    const c = e.target.closest("input[data-mhz]");
+    if (!c) return;
+    const mhz = c.dataset.mhz, same = (line) => (+String(line).trim().split(/\s+/)[0]).toFixed(3) === (+mhz).toFixed(3);
+    const now = value("radio", "channels") || [];
+    const list = c.checked ? (now.some(same) ? now : [...now, `${mhz} ${c.dataset.name}`]) : now.filter((line) => !same(line));
+    c.disabled = true;
+    try {
+      await save("radio", "channels", list);
+      for (const a of found.airports) for (const f of a.frequencies) if (f.mhz === mhz) f.chosen = c.checked;
+      page.redraw();
+    } catch (err) { c.checked = !c.checked; c.disabled = false; if (err.message !== "signed out") paint(false, err.message); }
+  };
+  paint();
+  return box;
+}
+
 /** The channels, one a line, to add to and take from. */
 function channelEditor(page) {
   const box = el(`<div class="chan-edit" data-setting="radio.channels"></div>`);
@@ -155,6 +198,7 @@ export default {
       ]),
     ]));
 
+    page.append(group("Find channels", "The frequencies of the airports near home: tick the ones to hear", [nearby(page)]));
     page.append(group("Channels", "Frequency in MHz, then its name", [channelEditor(page)]));
 
     const rows = plan.slices.map((s, i) => line(`Stick ${i + 1}`, `<span class="line-val">${esc(s.station || "")}${s.serial ? ` <code>${esc(s.serial)}</code>` : ""}: ${(s.lo / 1e6).toFixed(2)} to ${(s.hi / 1e6).toFixed(2)} MHz</span>

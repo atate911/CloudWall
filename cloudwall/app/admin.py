@@ -36,9 +36,9 @@ UNDER_SYSTEMD = bool(os.environ.get("INVOCATION_ID"))
 
 
 class Admin:
-    def __init__(self, cfg, places, watch=None, store=None, incidents=None, provider=None, demo=False, stations=None, calls=None):
+    def __init__(self, cfg, places, watch=None, store=None, incidents=None, provider=None, demo=False, stations=None, calls=None, frequencies=None):
         self.cfg, self.places, self.watch, self.incidents = cfg, places, watch, incidents
-        self.stations, self.calls = stations, calls
+        self.stations, self.calls, self.frequencies = stations, calls, frequencies
         self.pruned = 0
         self.join_tries = {}          # address -> [times of wrong join codes]
         self.provider, self.demo = provider, demo
@@ -183,6 +183,8 @@ class Admin:
             return self.radio_plan()
         if get and name == "radio/calls":
             return self.radio_calls(q)
+        if get and name == "radio/nearby":
+            return self.radio_nearby(q)
         m = re.fullmatch(r"radio/calls/(\d+)", name)
         if get and m:
             got = self.calls.audio(int(m.group(1))) if self.calls else None
@@ -298,15 +300,158 @@ class Admin:
             except ValueError:
                 continue
             words = name.strip() or f"{mhz} MHz"
-            kind = next((k for code, k in ch.KINDS.items() if code.lower() in words.lower().split()), "other")
-            out.append(ch.Channel(hz, words, kind))
+            out.append(ch.Channel(hz, words, ch.kind_of_name(words)))
         return ch.with_guard(out) if out else []
+
+    def radio_groups(self):
+        """[(name, [Channel])]: each group of channels heard together, as the settings write them."""
+        from ..radio import channels as ch
+        known = {c.freq: c for c in self.radio_channels()}
+        out = []
+        for line in (self.saved().get("radio") or {}).get("groups") or []:
+            name, _, freqs = str(line).partition(":")
+            chans = []
+            for mhz in freqs.split(","):
+                try:
+                    hz = ch.parse_mhz(mhz.strip())
+                except ValueError:
+                    continue
+                c = known.get(hz) or ch.Channel(hz, f"{ch.format_mhz(hz)} MHz")
+                if c not in chans:
+                    chans.append(c)
+            if name.strip() and chans:
+                out.append((name.strip(), chans))
+        return out
+
+    def radio_group(self):
+        """The active group's name, or "" for every channel (also when the group named is gone)."""
+        want = str((self.saved().get("radio") or {}).get("group") or "").strip()
+        return want if any(n == want for n, _ in self.radio_groups()) else ""
+
+    def radio_listening(self):
+        """The channels the sticks listen to: the active group's, else all of them."""
+        group = self.radio_group()
+        return next((chans for n, chans in self.radio_groups() if n == group), None) if group else self.radio_channels()
 
     def radio_desired(self):
         """The radio's settings as a station takes them: its channels in hertz, and how to listen."""
         r = self.saved().get("radio") or {}
         return {"enabled": bool(r.get("enabled")), "mode": r.get("mode", "parked"), "gain": r.get("gain"),
-                "ppm": r.get("ppm", 0), "channels": [[c.freq, c.name, c.kind] for c in self.radio_channels()]}
+                "ppm": r.get("ppm", 0), "channels": [[c.freq, c.name, c.kind] for c in self.radio_listening()]}
+
+    # -- the scanner, as the screens see it and change it (/api/radio) ---------------------------
+    def screen_radio(self, h, method, path):
+        """GET /api/radio: the scanner (on or off, its groups, its channels, the latest calls); POST: turn it
+        on or off, choose a group, or set the groups, by whoever may change places; GET
+        /api/radio/calls/<id>: a call's audio."""
+        m = re.fullmatch(r"/api/radio/calls/(\d+)", path)
+        if m and method == "GET":
+            got = self.calls.audio(int(m.group(1))) if self.calls else None
+            if not got:
+                return h._send(404, {"error": "no such call"})
+            return h._send(200, got[0], got[1], headers={"Cache-Control": "private, max-age=86400"})
+        if path != "/api/radio" or method not in ("GET", "POST"):
+            return h._send(404, {"error": "not found"})
+        if method == "POST":
+            if h._foreign():
+                return h._send(403, {"error": "The scanner can only be changed from CloudWall's own page"})
+            if not self.may_change(h):
+                return h._send(403, {"error": "Only the owner can change the scanner: sign in on the control board (/admin)"})
+            body = h._body()
+            if body is None:
+                return h._send(400, {"error": "bad json"})
+            try:
+                self.scanner_set(body)
+            except ValueError as e:
+                return h._send(400, {"error": str(e)})
+        return h._send(200, self.scanner(may_change=self.may_change(h)))
+
+    def scanner_set(self, body):
+        from ..radio import channels as ch
+        if "groups" in body:
+            lines = []
+            for g in body["groups"] if isinstance(body["groups"], list) else []:
+                name = re.sub(r"[:\n]", " ", str((g or {}).get("name") or "")).strip()[:40]
+                mhz = []
+                for f in (g or {}).get("channels") or []:
+                    try:
+                        mhz.append(ch.format_mhz(ch.parse_mhz(str(f))))
+                    except ValueError:
+                        raise ValueError(f"{f} isn't an airband frequency") from None
+                if not name or not mhz:
+                    raise ValueError("a group needs a name and at least one channel")
+                lines.append(f"{name}: {', '.join(dict.fromkeys(mhz))}")
+            self.set_setting({"section": "radio", "key": "groups", "value": lines})
+        if "group" in body:
+            group = str(body["group"] or "").strip()
+            if group and group not in [n for n, _ in self.radio_groups()]:
+                raise ValueError(f"there's no group called {group}")
+            self.set_setting({"section": "radio", "key": "group", "value": group})
+        if "on" in body:
+            if body["on"] and not self.radio_channels():
+                raise ValueError("The scanner has no channels yet: add them on the control board's Radio page")
+            self.set_setting({"section": "radio", "key": "enabled", "value": bool(body["on"])})
+
+    def scanner(self, may_change=False):
+        from ..radio.channels import format_mhz
+        r = self.saved().get("radio") or {}
+        now = time.time()
+        hour = self.calls.activity(now - 3600) if self.calls else {}
+        calls = self.calls.recent(limit=40) if self.calls else []
+        listening = {c.freq for c in self.radio_listening()}
+        stations = []
+        for st in (self.stations.all() if self.stations else []):
+            got = (st.get("applied") or {}).get("radio")
+            if got and "vhf" in (st["desired"].get("jobs") or {}).values():
+                stations.append({"station": st["name"], "state": got.get("state"), "running": bool(got.get("running"))})
+        return {"set_up": bool(self.radio_channels()), "on": bool(r.get("enabled")), "mode": r.get("mode", "parked"),
+                "group": self.radio_group(), "may_change": may_change,
+                "groups": [{"name": n, "channels": [format_mhz(c.freq) for c in chans]} for n, chans in self.radio_groups()],
+                "channels": [{"mhz": format_mhz(c.freq), "name": c.name, "kind": c.kind, "listening": c.freq in listening,
+                              "calls": hour.get(c.freq, (0, 0, None))[0], "last": hour.get(c.freq, (0, 0, None))[2]}
+                             for c in self.radio_channels()],
+                "stations": stations,
+                "calls": [{"id": c["id"], "ts": c["ts"], "end": c["end"], "mhz": format_mhz(c["freq"]), "channel": c["channel"],
+                           "station": c["station"]} for c in calls]}
+
+    def radio_nearby(self, q):
+        """The airband frequencies of the airports near home (gather/frequencies.py), each with the name
+        it would be given and whether it is among the radio's channels already."""
+        from ..radio import channels as ch
+        if self.frequencies is None:
+            raise ValueError("finding frequencies isn't available in this CloudWall")
+        try:
+            radius = min(100.0, max(5.0, float((q.get("nm") or [30])[0])))
+        except ValueError:
+            radius = 30.0
+        home = self.saved().get("home") or self.cfg["home"]
+        lat, lon = home.get("lat"), home.get("lon")
+        if lat is None or lon is None:
+            lat, lon = self.cfg["home"]["lat"], self.cfg["home"]["lon"]
+        try:
+            airports, when = self.frequencies.near(float(lat), float(lon), radius)
+        except Exception as e:
+            raise ValueError(f"Couldn't get the list of frequencies from OurAirports: {e}") from None
+        chosen = {c.freq for c in self.radio_channels()}
+        seen, out = set(), []
+        for a in airports:
+            rows = []
+            for f in a["frequencies"]:
+                try:
+                    hz = ch.parse_mhz(f["mhz"])
+                except (ValueError, TypeError):
+                    continue                     # not airband voice: a VOR, a military UHF channel
+                if hz in seen:
+                    continue                     # an approach listed under every field it serves: shown at the nearest
+                seen.add(hz)
+                kind = ch.kind_of(f["type"])
+                said = ch.WORDS.get(kind) or (f["type"] or f["description"] or "Radio").title()
+                rows.append({"mhz": ch.format_mhz(hz), "name": f"{a['code']} {said}", "kind": kind,
+                             "about": f["description"] or f["type"], "chosen": hz in chosen})
+            if rows:
+                rows.sort(key=lambda r: (-ch.WEIGHTS.get(r["kind"], 1), r["mhz"]))
+                out.append({"code": a["code"], "name": a["name"], "nm": a["nm"], "type": a["type"], "frequencies": rows})
+        return {"nm": radius, "home": {"lat": lat, "lon": lon}, "fetched": when, "airports": out}
 
     def radio_calls(self, q):
         """The latest calls (after id `after`), the last hour's activity on each channel, and how the
@@ -337,7 +482,7 @@ class Admin:
         """Which channels each stick given to the radio would hear at once (radio/plan.py), and
         what's left to scan: worked out here from the settings, as the stations will."""
         from ..radio import plan as rp
-        chans = self.radio_channels()
+        chans = self.radio_listening()
         sticks = self.stations.vhf() if self.stations else []
         receivers = [rp.Receiver("rtlsdr", i, serial=serial) for i, (_, serial) in enumerate(sticks)]
         mode = (self.saved().get("radio") or {}).get("mode", "parked")

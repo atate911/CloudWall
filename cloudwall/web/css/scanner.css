@@ -1,0 +1,53 @@
+/* ---------- the scanner: its button beside the settings, and its tab ---------- */
+.settings { display: flex; align-items: center; gap: .15rem; }
+.scan-btn[hidden] { display: none; }
+.scan-btn { position: relative; }
+.scan-btn.on { color: var(--ink); border-color: var(--rule); }
+/* listening: a small green light on the button */
+.scan-btn.live::after { content: ""; position: absolute; top: .3rem; right: .32rem; width: .38rem; height: .38rem; border-radius: 50%;
+  background: var(--green); box-shadow: 0 0 0 2px var(--paper); }
+.scan-btn:disabled { opacity: .5; }
+
+.sc { display: grid; gap: 1.6rem; max-width: 60rem; }
+.sc h3 { margin: 0 0 .6rem; }
+.sc-head { display: flex; align-items: center; gap: 1.1rem; }
+.sc-head h2 { margin: 0; font: 700 1.3rem var(--sans); }
+.sc-head p { margin: .2rem 0 0; color: var(--slate); }
+.sc-switch { flex: none; width: 3.4rem; height: 1.9rem; border-radius: 99px; padding: 3px; background: color-mix(in srgb, var(--ink) 14%, transparent);
+  transition: background .2s; display: flex; }
+.sc-switch .knob { width: 1.5rem; height: 1.5rem; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .3); transition: transform .2s; }
+.sc-switch[aria-checked="true"] { background: var(--green); }
+.sc-switch[aria-checked="true"] .knob { transform: translateX(1.5rem); }
+.sc-switch:disabled { opacity: .5; }
+.sc-err { margin: 0; color: var(--red); font-weight: 700; }
+
+.sc-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: .6rem; }
+.sc-group { position: relative; }
+.sc-pick { width: 100%; height: 100%; display: grid; gap: .3rem; align-content: start; text-align: left; padding: .75rem 2rem .8rem .9rem;
+  border: 1px solid var(--rule); border-radius: var(--corner); color: var(--ink); }
+.sc-pick b { font: 700 1rem var(--sans); }
+.sc-pick span { font-size: .78rem; color: var(--slate); line-height: 1.4; }
+.sc-group.on .sc-pick { border-color: var(--magenta); box-shadow: inset 0 0 0 1px var(--magenta); background: color-mix(in srgb, var(--magenta) 6%, transparent); }
+.sc-group.on .sc-pick b { color: var(--magenta); }
+.sc-pick:disabled { cursor: default; }
+.sc-del { position: absolute; top: .35rem; right: .4rem; width: 1.5rem; height: 1.5rem; border-radius: 50%; color: var(--slate); font-size: 1.1rem; line-height: 1; }
+.sc-del:hover { color: var(--red); }
+
+.sc-btn { margin-top: .7rem; padding: .5rem .9rem; border-radius: var(--corner); background: var(--ink); color: var(--sheet); font: 700 .85rem var(--sans); }
+.sc-btn.quiet { background: none; color: var(--ink); border: 1px solid var(--rule); font-weight: 400; }
+.sc-make { display: grid; gap: .6rem; margin-top: .9rem; padding: .9rem; border: 1px dashed var(--rule); border-radius: var(--corner); }
+.sc-make input[name=name] { padding: .5rem .7rem; border: 1px solid var(--rule); border-radius: var(--corner); background: var(--sheet); color: var(--ink); font: 1rem var(--sans); }
+.sc-ticks { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: .3rem .8rem; }
+.sc-ticks label { display: flex; align-items: center; gap: .5rem; padding: .3rem 0; font-size: .9rem; }
+.sc-ticks b { font-weight: 400; color: var(--magenta); font-variant-numeric: tabular-nums; }
+.sc-acts { display: flex; gap: .5rem; } .sc-acts .sc-btn { margin-top: 0; }
+
+.sc-calls { list-style: none; margin: 0; padding: 0; }
+.sc-calls li { display: grid; grid-template-columns: 2rem 6.5rem 4.5rem 1fr auto; gap: .8rem; align-items: center; padding: .4rem 0; border-top: 1px solid var(--rule);
+  font-variant-numeric: tabular-nums; }
+.sc-calls li.playing { background: color-mix(in srgb, var(--magenta) 6%, transparent); }
+.sc-calls b { font: 400 .95rem var(--sans); font-variant-numeric: tabular-nums; color: var(--magenta); }
+.sc-calls .t, .sc-calls .d { color: var(--slate); font-size: .85rem; }
+.sc-calls .ch { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-play { width: 1.8rem; height: 1.8rem; border-radius: 50%; border: 1px solid var(--rule); color: var(--ink); font-size: .7rem; }
+html.phone .sc-calls li { grid-template-columns: 2rem 4.5rem 1fr auto; } html.phone .sc-calls .t { display: none; }

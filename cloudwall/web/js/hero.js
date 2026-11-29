@@ -22,7 +22,7 @@ const SLIDE_SECONDS = 14;
 
 const SKELETON = `
   <div class="h-id">
-  <div class="h-kicker"><span class="label" id="h-why"></span><span class="pin-chip" id="h-pin" hidden>Tap the card to go back to what's overhead</span><span class="est-chip" id="h-est" hidden></span>
+  <div class="h-kicker"><span class="label" id="h-why"></span><span class="heard" id="h-heard" hidden></span><span class="pin-chip" id="h-pin" hidden>Tap the card to go back to what's overhead</span><span class="est-chip" id="h-est" hidden></span>
     <div class="seg pic" id="h-pic" role="group" aria-label="The card's picture" hidden><button data-pic="map" title="The route on a map">Route</button><button data-pic="plate" title="The aircraft's drawing, and its photo">Aircraft</button></div></div>
   <div class="h-top">
     <div class="h-what">
@@ -44,6 +44,28 @@ const SKELETON = `
     <div class="media" id="h-media"><div class="sil-box" id="h-sil"></div></div>
     <dl class="facts" id="h-facts"></dl>
   </div>`;
+
+// Small marks: who heard the aircraft, and the photo/drawing switch.
+const ICONS = {
+  receiver: '<path d="M12 21V11"/><path d="M8.5 7.5a5 5 0 0 0 0 7M15.5 7.5a5 5 0 0 1 0 7"/><circle cx="12" cy="11" r="1.3"/>',
+  public: '<path d="M7 18h10.5a3.5 3.5 0 0 0 .4-7A5.5 5.5 0 0 0 7.3 9.6 4.2 4.2 0 0 0 7 18z"/>',
+  photo: '<rect x="3.5" y="6.5" width="17" height="12.5" rx="2"/><circle cx="12" cy="12.7" r="3.3"/><path d="M9 6.5 10.3 4.5h3.4L15 6.5"/>',
+  plate: '<path d="M12 3.5v17M5 11.5l7-2.5 7 2.5M9.5 18.5 12 17.5l2.5 1"/>',
+};
+const ico = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+const HEARD = { receiver: "Heard by your own receiver", public: "From the public feed: your receiver isn't hearing it" };
+
+function heardBy(span, who) {
+  if (!span) return;
+  span.hidden = !HEARD[who];
+  if (!HEARD[who] || span.dataset.who === who) return;
+  span.dataset.who = who;
+  span.className = `heard ${who}`;
+  span.title = HEARD[who];
+  span.setAttribute("role", "img");
+  span.setAttribute("aria-label", HEARD[who]);
+  span.innerHTML = ico(who);
+}
 
 const clock = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
@@ -180,6 +202,7 @@ function showHero(el, a, state) {
   // a followed flight the feed has left out for a moment: its position is an estimate (aged by the
   // server's clock plus the time since it answered: this screen's clock may not agree with it)
   const est = a.coasting ? Math.round((state.status.updated || state.now) - a.coasting + dataAge(state)) : null;
+  heardBy($("h-heard"), a.heard_by);
   $("h-est").hidden = est == null;
   if (est != null) $("h-est").textContent = `Position estimated: last report ${Math.max(1, est)} s ago`;
 
@@ -269,8 +292,9 @@ function showHero(el, a, state) {
       fig.prepend(img);
       m.prepend(fig);
       m.classList.add("has-photo");
-      m.insertAdjacentHTML("beforeend", `<div class="seg media-seg" role="group" aria-label="Photo or drawing">` +
-        `<button data-media="photo" title="The photo of this aircraft">Photo</button><button data-media="plate" title="The type's drawing, to scale">Drawing</button></div>`);
+      m.insertAdjacentHTML("beforeend", `<div class="media-seg" role="group" aria-label="Photo or drawing">` +
+        `<button data-media="photo" title="The photo of this aircraft" aria-label="Photo">${ico("photo")}</button>` +
+        `<button data-media="plate" title="The type's drawing, to scale" aria-label="Drawing">${ico("plate")}</button></div>`);
       showMedia(m);
     };
     img.src = a.photo;

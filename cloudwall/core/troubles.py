@@ -287,7 +287,7 @@ CATALOGUE = {
         ["On the station: `sudo apt install build-essential cmake pkg-config git librtlsdr-dev libmp3lame-dev "
          "libshout3-dev libconfig++-dev libfftw3-dev`.",
          "Then `git clone https://github.com/rtl-airband/RTLSDR-Airband.git && cd RTLSDR-Airband && mkdir build && cd build "
-         "&& cmake -DPLATFORM=native ../ && make -j4 && sudo make install`.",
+         "&& cmake -DPLATFORM=native -DSOAPYSDR=OFF -DPULSEAUDIO=OFF ../ && make -j4 && sudo make install`.",
          "Don't enable its own rtl_airband.service: the station runs it from the config the board makes. It is found "
          "within a minute."]),
     "radio.stick-busy": _t(

@@ -63,7 +63,10 @@ code to this; [ROADMAP.md](ROADMAP.md) says where it is going).
 The airband radio (`radio/`): each station with a stick given to it writes RTLSDR-Airband's config
 from the plan, runs rtl_airband (`radio/receive.py`), cuts its audio into calls and sends each to the
 wall (`POST /api/stations/<id>/calls`), which keeps them in `calls.db` and `calls/` (`memory/calls.py`)
-for the board's Radio page to list and play. Guessing an aircraft's channel and the wall's Radio tab
+for the board's Radio page to list and play. `gather/frequencies.py` finds the frequencies of the
+airports near home (OurAirports' tables, kept a month) for the page's tick-to-choose list. The wall
+page's Scanner tab and button (`web/js/scanner.js`) use `/api/radio` (app/admin.py's `screen_radio`):
+on or off, `[radio] groups` and the one listened to (`[radio] group`), which is all a station is sent. Guessing an aircraft's channel and the wall's Radio tab
 are still to come; its README has the plan.
 
 | Module | What it owns |

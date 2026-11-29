@@ -837,6 +837,15 @@ body.explain .row-key { display: block; }
 .chan-busy .bar { height: .45rem; border-radius: 99px; background: var(--hair-2); overflow: hidden; } .chan-busy .bar i { display: block; height: 100%; background: var(--mine); }
 .radio-said { margin: .4rem 0 0; padding: .5rem .7rem; border-radius: var(--r2); background: var(--sheet-hi); font-size: .78rem; white-space: pre-wrap; word-break: break-word; }
 @media (max-width: 560px) { .call-list li { grid-template-columns: auto 4.6rem 1fr auto; } .call-list .call-t { display: none; } .call-list .call-st { grid-column: 2 / -1; } .chan-busy li { grid-template-columns: 4.6rem 1fr; } .chan-busy li > span.small { grid-column: 2; } }
+.near { display: flex; flex-direction: column; gap: .9rem; }
+.near-top { display: flex; gap: .7rem; align-items: center; flex-wrap: wrap; }
+.near-ap header { display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; padding-bottom: .3rem; border-bottom: 1px solid var(--hair); }
+.near-ap header .small { margin-left: auto; }
+.near-ap ul { list-style: none; margin: 0; padding: 0; }
+.near-ap label { display: grid; grid-template-columns: auto 4.6rem minmax(7rem, 12rem) 1fr; gap: .2rem .8rem; align-items: center; padding: .4rem 0; border-bottom: 1px solid var(--hair-2); cursor: pointer; }
+.near-ap label b { font-weight: 400; color: var(--mine); font-variant-numeric: tabular-nums; }
+.near-ap input { width: 1.1rem; height: 1.1rem; accent-color: var(--mine); }
+@media (max-width: 560px) { .near-ap label { grid-template-columns: auto 4.6rem 1fr; } .near-ap label .small { grid-column: 3; } }
 .chan-edit { display: flex; flex-direction: column; gap: .8rem; }
 .chan-list { list-style: none; margin: 0; padding: 0; }
 .chan-list li { display: grid; grid-template-columns: 5.5rem 1fr auto; gap: 1rem; align-items: center; padding: .45rem 0; border-bottom: 1px solid var(--hair-2); }

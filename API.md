@@ -163,6 +163,7 @@ appears a few seconds after the aircraft does.
 <!-- shape: aircraft.other -->
 | Key | Present | What it is |
 |---|---|---|
+| `heard_by` | with your receiver merged in | "receiver" when your own receiver heard it in the last minute, else "public" (only the public feed had it). |
 | `badges` | once it has come overhead | What is notable about the flyover: "NEW TYPE", "NEW AIRLINE", "RARE TYPE", "HEAVY", "HELICOPTER", "MILITARY", "MEDICAL", "3rd VISIT", an emergency. |
 | `emergency_code` | in `emergency` | "7500", "7600" or "7700". |
 | `emergency_title` | in `emergency` | "Emergency", "Radio failure" or "Hijack code". |
@@ -363,6 +364,53 @@ to draw it, and what this place's logbook knows of it.
 | `rank` | always | Its place among the types logged by flyovers, 1 the most often (equal counts share a place); null if never logged. |
 | `types` | always | How many types have been logged. |
 | `airlines` | always | The airlines that have flown it over most, at most three: `icao`, `name`, `n`. |
+
+## `GET /api/radio`
+
+The VHF radio's scanner, for the Scanner tab and the scanner button: on or off, the group of
+channels it listens to, its channels with the last hour's calls, and the latest calls heard.
+`POST /api/radio` changes it, with a JSON body of any of `on` (true or false), `group` (a group's
+name, or "" for every channel) and `groups` (all of them, each `{"name", "channels": ["118.700",
+...]}`); it answers as GET does. Refused (403) from another site's page, and, once the control
+board has an owner, unless the owner is signed in. `GET /api/radio/calls/<id>` is a call's audio
+(a WAV, or an MP3 from the scan).
+
+<!-- shape: radio -->
+| Key | Present | What it is |
+|---|---|---|
+| `set_up` | always | Whether the radio has any channels (on the control board's Radio page). |
+| `on` | always | Whether the stations are set to listen. |
+| `mode` | always | "parked" (each stick hears a slice of the band at once) or "scan". |
+| `group` | always | The group listened to, or "" for every channel. |
+| `groups` | always | Each group: `name`, and `channels`, their frequencies ("118.700"). |
+| `channels` | always | Every channel: [a channel](#a-channel). |
+| `stations` | always | Each station with a stick given to the radio: `station` (its name), `state` (its words for its radio), `running`. |
+| `calls` | always | The latest calls, newest first, at most 40: [a call](#a-call). |
+| `may_change` | always | Whether this screen may change the scanner. |
+
+### A channel
+
+<!-- shape: radio.channel -->
+| Key | Present | What it is |
+|---|---|---|
+| `mhz` | always | Its frequency, as said ("118.700"). |
+| `name` | always | Its name ("PDX Tower"). |
+| `kind` | always | "tower", "ground", "approach", "departure", "center", "clearance", "atis", "ctaf", "unicom", "weather", "guard" or "other". |
+| `listening` | always | Whether it is in the group listened to. |
+| `calls` | always | Calls heard on it in the last hour. |
+| `last` | always | When the last of those ended, or null. |
+
+### A call
+
+<!-- shape: radio.call -->
+| Key | Present | What it is |
+|---|---|---|
+| `id` | always | Its number, for its audio. |
+| `ts` | always | When it began. |
+| `end` | always | When it ended. |
+| `mhz` | always | Its channel's frequency. |
+| `channel` | always | Its channel's name. |
+| `station` | always | The station that heard it. |
 
 ## The rest
 

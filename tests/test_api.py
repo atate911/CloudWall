@@ -5,6 +5,7 @@ import re
 import threading
 import time
 import unittest
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -144,7 +145,7 @@ class ShapeTest(unittest.TestCase):
         to_hospital = dict(plane("a8", "LIFE7", 0, gs=80, vrate=-600, track=180, category="A7", type="EC35",
                                  alt=pad["elevation_ft"] + 600), lat=pad["lat"] + 0.012, lon=pad["lon"])
         traffic = [
-            plane("a1", "SKW3400", 1.0, year=2015),             # overhead: a regional partner on a paid route, with a photo
+            plane("a1", "SKW3400", 1.0, year=2015, heard_by="receiver"),   # overhead: a regional partner on a paid route, with a photo; your receiver heard it
             plane("a2", "UAL99", 6.0),                          # its paid route is still being looked up
             at_field,                                           # a light aircraft landing at the small field
             plane("a4", "N999EM", 5.0, squawk="7700"),          # squawking an emergency
@@ -274,6 +275,57 @@ class ShapeTest(unittest.TestCase):
         self.assertTrue(logged["text"] and logged["facts"] and logged["production"])
         self.assertEqual((unwritten["name"], unwritten["family"], unwritten["text"], unwritten["facts"], unwritten["production"],
                           unwritten["airframe"], unwritten["seen"]["n"]), (None, None, [], [], None, None, 0))
+
+    def test_the_scanner(self):
+        import shutil
+        import tempfile
+        from cloudwall.app.admin import Admin
+        from cloudwall.memory.calls import Calls
+        from cloudwall.memory.stations import Stations
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d)
+        path = str(d / "config.toml")
+        config.init(path)
+        config.write_setting(path, "radio", "channels", ["118.700 PDX Tower", "123.775 PDX Tower South", "121.900 PDX Ground"])
+        cfg = config.load(path)
+        cfg["server"]["host"], cfg["server"]["port"] = "127.0.0.1", 0
+        places = Places(cfg, lambda pc: Place(pc, Store(":memory:"), demo.Demo(), demo=True), None)
+        stations = Stations(d / "stations.json")
+        sid, _ = stations.join(stations.code()[0], name="Radio Pi")
+        stations.update(sid, jobs={"00000001": "vhf"})
+        stations.report(sid, {"sdr": [{"id": "0bda:2838", "serial": "00000001"}]},
+                        {"radio": {"state": "listening", "running": True}})
+        calls = Calls(":memory:")
+        cid = calls.add("Radio Pi", 118_700_000, "PDX Tower", "tower", time.time() - 20, time.time() - 15, -12.0, b"RIFF....WAVE")
+        srv = make_server(cfg, places)
+        srv.admin = Admin(cfg, places, stations=stations, calls=calls)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.shutdown)
+        self.addCleanup(srv.server_close)
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+        def ask(body=None):
+            req = urllib.request.Request(base + "/api/radio", data=None if body is None else json.dumps(body).encode(),
+                                         headers={"Content-Type": "application/json"}, method="GET" if body is None else "POST")
+            with urllib.request.urlopen(req, timeout=5) as answer:
+                return json.loads(answer.read())
+        first = ask()
+        self.assertEqual((first["on"], first["group"], first["groups"], first["may_change"]), (False, "", [], True))
+        towers = ask({"groups": [{"name": "Towers", "channels": ["118.700", "123.775"]}], "group": "Towers", "on": True})
+        self.assertEqual((towers["on"], towers["group"]), (True, "Towers"))
+        self.assertEqual([c["mhz"] for c in towers["channels"] if c["listening"]], ["118.700", "123.775"])
+        self.assertEqual(srv.admin.radio_desired()["channels"], [[118700000, "PDX Tower", "tower"], [123775000, "PDX Tower South", "tower"]])
+        self.held("radio", [first, towers])
+        self.held("radio.channel", towers["channels"])
+        self.held("radio.call", towers["calls"])
+        with urllib.request.urlopen(f"{base}/api/radio/calls/{cid}", timeout=5) as answer:
+            self.assertEqual((answer.read(), answer.headers["Content-Type"]), (b"RIFF....WAVE", "audio/wav"))
+        with self.assertRaises(urllib.error.HTTPError) as no:
+            ask({"group": "Nothing like it"})
+        self.assertEqual(no.exception.code, 400)
+        everything = ask({"group": ""})
+        self.assertEqual(len(srv.admin.radio_desired()["channels"]), 4)          # all three, and guard
+        self.assertTrue(everything["on"])
 
 
 if __name__ == "__main__":
