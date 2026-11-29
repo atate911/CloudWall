@@ -91,7 +91,7 @@ def main():
     ap.add_argument("--version", action="version", version=f"cloudwall {__version__}")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    logs.attach()                          # for the control board's Log page
+    logs.attach()                          # for the control board's System page
 
     if args.new_key:
         key = keys.new_key()

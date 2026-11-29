@@ -1,6 +1,7 @@
 """CloudWall checking itself (core/health.py, core/troubles.py, app/watch.py): each problem found,
 said once, repaired where safe; the subtle ones found from what the data should look like."""
 import ast
+import re
 import json
 import os
 import socket
@@ -346,10 +347,25 @@ class SchemaTest(unittest.TestCase):
         described = {(s.name, st.key) for s in schema.SECTIONS for st in s.settings}
         missing = [(sec, key) for sec, keys in config.DEFAULTS.items() for key in keys if (sec, key) not in described]
         self.assertEqual(missing, [], "add these to core/schema.py, with what they do")
+        pages = {p.id for p in schema.PAGES}
         for s in schema.SECTIONS:
-            self.assertIn(s.page, dict(schema.PAGES))
+            self.assertIn(s.page, pages)
             for st in s.settings:
                 self.assertTrue(st.label and len(st.help) > 20, (s.name, st.key))
+                self.assertIn(st.page or s.page, pages)
+
+    def test_every_problem_has_a_page_and_every_page_named_is_one(self):
+        from cloudwall.core import schema, troubles
+        titles = {p.title for p in schema.PAGES}
+        self.assertEqual({p.group for p in schema.PAGES}, {g for g, _ in schema.GROUPS})
+        for code, t in troubles.CATALOGUE.items():
+            self.assertTrue(schema.pages_of(code, code.split(".")[0]), f"{code}: which page of the board shows it? (schema.PAGES)")
+            for words in (*t.steps, t.means):
+                for name in re.findall(r"(?:board's|the) ((?:[A-Z][\w-]*(?: & | )?)+) page", words):
+                    self.assertIn(name.strip(), titles, f"{code} names a page the board doesn't have")
+        for path in ("app/admin.py", "app/station.py", "app/main.py", "operate/install.py"):       # and what the server says
+            for name in re.findall(r"board's ((?:[A-Z][\w-]*(?: & | )?)+) page", (Path(config.__file__).parent.parent / path).read_text()):
+                self.assertIn(name.strip(), titles, f"{path} names a page the board doesn't have")
 
     def test_secrets_are_never_shown_back(self):
         from cloudwall.core import schema

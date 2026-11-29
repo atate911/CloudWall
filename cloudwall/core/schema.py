@@ -19,6 +19,7 @@ class Setting:
     secret: bool = False
     advanced: bool = False
     costs: str = ""         # what changing it brings with it, beyond a restart
+    page: str = ""          # the board's page it is set on, where that isn't its section's
 
 
 @dataclass(frozen=True)
@@ -48,12 +49,12 @@ SECTIONS = (
        S("radius_nm", "Tracking radius", "How far out the board, the flight card and the logbook look. The radar can be set to look further.", "nm", "15"),
        S("overhead_nm", "Overhead within", "An aircraft closer than this takes over the screen and is logged as a flyover.", "nm", "3.5"),
        S("max_overhead_alt_ft", "Overhead below", "Higher than this, an aircraft passing over isn't counted as overhead.", "ft", "45000", advanced=True),
-       S("poll_seconds", "Ask the feed every", "How often positions are fetched. The free feeds ask for no less than about 3 seconds.", "s", "5", advanced=True),
+       S("poll_seconds", "Ask the feed every", "How often positions are fetched. The free feeds ask for no less than about 3 seconds.", "s", "5", advanced=True, page="positions"),
        S("receiver_seconds", "Ask your receiver every", "With your own receiver merged with the public feeds: how often your "
          "receiver is asked. It has no limit of its own, so its aircraft move on the screens as often as this; the public "
          "feeds are still asked only as often as above.", "s", "1", advanced=True),
-       S("when_idle", "With no screen open", "pause: ask nothing (the logbook misses flyovers meanwhile); log: keep asking the free feed every 15 s so the logbook stays complete. No paid lookups or weather either way."),
-       S("idle_after_seconds", "No screen open after", "How long without a screen asking before CloudWall counts as unwatched.", "s", "90", advanced=True)),
+       S("when_idle", "With no screen open", "pause: ask nothing (the logbook misses flyovers meanwhile); log: keep asking the free feed every 15 s so the logbook stays complete. No paid lookups or weather either way.", page="positions"),
+       S("idle_after_seconds", "No screen open after", "How long without a screen asking before CloudWall counts as unwatched.", "s", "90", advanced=True, page="positions")),
     _s("source", "Position feeds", "positions", "Where positions come from: readsb-style JSON, tried in order, failing over to the next.",
        S("urls", "Feeds", "Addresses with {lat}, {lon} and {radius} filled in, in the order to try. Your own receiver first, with merge on, to combine it with the public feeds.",
          example="http://127.0.0.1:18080/data/aircraft.json"),
@@ -80,7 +81,7 @@ SECTIONS = (
        S("opacity", "Map strength", "How strongly the map shows under the radar, 0 to 1.", example="0.45"),
        S("route", "Route map", "The map behind the flight card's route: satellite, light, dark, osm, or off for the plain arc."),
        S("atc", "ATC radar's chart", "A chart under the ATC-style radar (off: a controller's screen has only its video map)."),
-       S("cache_mb", "Tile cache limit", "The most disk the downloaded tiles may take, all maps together; the oldest go once a day to stay under it.", "MB", "2000", advanced=True),
+       S("cache_mb", "Tile cache limit", "The most disk the downloaded tiles may take, all maps together; the oldest go once a day to stay under it.", "MB", "2000", advanced=True, page="safekeeping"),
        S("url", "Other tile service", "Any raster tile service's URL template ({z} {x} {y}); its key stays on the server.", secret=True, advanced=True),
        S("attribution", "Its credit", "The credit that tile service asks for.", advanced=True)),
     _s("logos", "Airline logos", "look", "Logos on the flight card, downloaded once per airline.",
@@ -150,10 +151,52 @@ SECTIONS = (
          example="https://ntfy.sh/your-topic", secret=True)),
 )
 
-# the control board's pages (web/js/admin/main.js draws them)
-PAGES = (("home", "Overview"), ("stations", "Stations"), ("receiver", "ADS-B"), ("radio", "Radio"), ("positions", "Feeds"), ("places", "Location"), ("routes", "Routes"),
-         ("look", "Display"), ("access", "Access"), ("safekeeping", "Backups"), ("health", "Health"), ("settings", "All settings"),
-         ("server", "System"))
+@dataclass(frozen=True)
+class Page:
+    id: str
+    title: str
+    group: str              # the menu's group it is listed under (GROUPS)
+    icon: str
+    parts: tuple = ()       # the checks' parts whose problems it shows
+
+
+# The control board's map: its menu's groups and pages, in order. The board draws its menu, titles
+# and search from this, and keeps no list of its own.
+GROUPS = (("", ""), ("parts", ""), ("whole", ""))
+P = Page
+PAGES = (
+    P("home", "Overview", "", "home"),
+    P("stations", "Stations", "parts", "stations", ("receiver", "tunnel")),
+    P("receiver", "ADS-B", "parts", "receiver", ("receiver", "tunnel", "coverage3d")),
+    P("radio", "Radio", "parts", "radio", ("radio",)),
+    P("positions", "Feeds", "parts", "feeds", ("feeds",)),
+    P("places", "Location", "parts", "places", ("home",)),
+    P("routes", "Routes", "parts", "routes", ("routes",)),
+    P("look", "Display", "parts", "look", ("display", "weather")),
+    P("access", "Access", "parts", "access", ("access", "caddy")),
+    P("safekeeping", "Backups", "parts", "safekeeping", ("storage", "cache", "backup")),
+    P("health", "Health", "whole", "problems"),
+    P("settings", "All settings", "whole", "list"),
+    P("server", "System", "whole", "server", ("service", "install", "server", "system", "settings", "files", "clock")),
+)
+# a problem shown somewhere other than its part's pages: where its fix is
+PROBLEM_PAGES = {"settings.placeholder": ("places",), "receiver.same-serial": ("stations", "radio")}
+
+
+def pages_of(code, part):
+    """The pages a problem is shown on (besides Overview and Health, which show them all)."""
+    if code in PROBLEM_PAGES:
+        return list(PROBLEM_PAGES[code])
+    part = (part or "").removeprefix("running: ")
+    return [p.id for p in PAGES if part in p.parts]
+
+
+def board():
+    """The map as the board is sent it."""
+    return {"groups": [{"id": g, "label": label, "pages": [{"id": p.id, "title": p.title, "icon": p.icon} for p in PAGES if p.group == g]}
+                       for g, label in GROUPS],
+            "parts": {part: [p.id for p in PAGES if part in p.parts] for p in PAGES for part in p.parts},
+            "codes": {code: list(pages) for code, pages in PROBLEM_PAGES.items()}}
 
 
 def describe(cfg):
@@ -171,7 +214,7 @@ def describe(cfg):
                               range=list(span) if span else None,
                               value={"set": bool(value)} if st.secret else value,
                               default=None if st.secret else default,
-                              changed=(value != default) if not st.secret else bool(value)))
+                              changed=(value != default) if not st.secret else bool(value), page=st.page or sec.page))
         out.append({"name": sec.name, "label": sec.label, "page": sec.page, "about": sec.about, "settings": items})
     return out
 

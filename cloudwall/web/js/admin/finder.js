@@ -1,10 +1,9 @@
 // The search box at the top of the rail: offers common tasks, finds any setting, and opens its page
 // (and shade) at it.
-import { el, esc, S, TITLES } from "./core.js";
+import { el, esc, S, title } from "./core.js";
 import { icon } from "./icons.js";
-import { APART } from "./words.js";
 
-// each section's settings are on its page (core/schema.py says which); a few live apart (words.js)
+// each setting is on the page core/schema.py says
 const TASKS = [
   ["Change what the wall panel shows", "look", "kiosk.view", "panel kiosk screen card radar layout"],
   ["Dim the wall panel at night", "look", "kiosk.quiet", "quiet hours sleep night dark clock"],
@@ -38,13 +37,12 @@ function entries() {
   const out = TASKS.map(([label, page, target, words]) => ({ label, page, target, words: `${label} ${words}`.toLowerCase(), kind: "task" }));
   for (const sec of S.settings?.sections || []) for (const s of sec.settings) {
     const id = `${sec.name}.${s.key}`;
-    out.push({ label: s.label, sub: sec.label, page: APART[id] || sec.page || "server", target: id, kind: "setting",
+    out.push({ label: s.label, sub: sec.label, page: s.page, target: id, kind: "setting",
                words: `${s.label} ${sec.label} ${s.help} ${sec.name} ${s.key}`.toLowerCase() });
   }
   return out;
 }
 
-const PAGES = TITLES;
 
 export function finder() {
   const box = el(`<div class="finder" role="search">
@@ -66,7 +64,7 @@ export function finder() {
     }
     at = Math.min(at, Math.max(0, hits.length - 1));
     list.innerHTML = (q ? "" : `<li class="finder-head">Common tasks</li>`) + (hits.map((e, i) => `<li role="option" data-i="${i}" aria-selected="${i === at}">
-      ${icon(e.kind === "task" ? "check" : "info")}<span><b>${esc(e.label)}</b><small>${esc(e.sub ? `${e.sub}, on ${PAGES[e.page] || e.page}` : PAGES[e.page] || e.page)}</small></span></li>`).join("") || `<li class="finder-none">Nothing by that name. Every setting is listed on All settings.</li>`);
+      ${icon(e.kind === "task" ? "check" : "info")}<span><b>${esc(e.label)}</b><small>${esc(e.sub ? `${e.sub}, on ${title(e.page)}` : title(e.page))}</small></span></li>`).join("") || `<li class="finder-none">Nothing by that name. Every setting is listed on All settings.</li>`);
     list.hidden = false; input.setAttribute("aria-expanded", "true");
   };
   const choose = (e) => {

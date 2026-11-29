@@ -1,6 +1,6 @@
 // Feeds page: where aircraft positions come from. The feeds in the order they're tried, which one
 // is answering now, and an editor that adds from a short list of free feeds (not typed).
-import { el, esc, S, house, ownFeed, value, save, ago, plural, num, toast, TITLES } from "../core.js";
+import { el, esc, S, house, ownFeed, value, save, ago, plural, num, toast, title } from "../core.js";
 import { icon } from "../icons.js";
 import { head, pageTroubles } from "../parts.js";
 import { toggle, cards, stepper, group, advanced } from "../controls.js";
@@ -80,9 +80,8 @@ function editor(page) {
 }
 
 export default {
-  id: "positions", get title() { return TITLES.positions; }, icon: "feeds",
-  async draw(page) {
-    page.append(head(TITLES.positions, "Where aircraft positions come from: the feeds in the order they're tried, and how often they're asked."));
+  id: "positions", async draw(page) {
+    page.append(head(title("positions"), "Where aircraft positions come from: the feeds in the order they're tried, and how often they're asked."));
     const t = pageTroubles("positions");
     if (t) page.append(t);
     let hero = chain(value("source", "urls") || [], value("source", "merge"));

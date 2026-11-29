@@ -1,6 +1,6 @@
 // The control board (/admin): the rail with each part's state, page routing, sign-in, and the dock
 // of saved settings waiting for a restart.
-import { $, el, esc, S, call, on, leavePage, toast, waiting, restart, loadOverview, loadSettings, whenSignedOut, plural, pageState, save, TITLES } from "./core.js";
+import { $, el, esc, S, call, on, leavePage, toast, waiting, restart, loadOverview, loadSettings, whenSignedOut, plural, pageState, save, title, board } from "./core.js";
 import { say } from "./words.js";
 import { icon } from "./icons.js";
 import { finder, reveal } from "./finder.js";
@@ -18,9 +18,8 @@ import settings from "./pages/settings.js";
 import stations from "./pages/stations.js";
 import radio from "./pages/radio.js";
 
-// null: a gap in the rail
-const RAIL = [home, null, stations, receiver, radio, positions, places, routes, look, access, safekeeping, null, health, settings, server];
-const PAGES = RAIL.filter(Boolean);
+// what draws each page of the board's map (core/schema.py, which orders and names them)
+const PAGES = [home, stations, receiver, radio, positions, places, routes, look, access, safekeeping, health, settings, server];
 // the old pages' addresses, for bookmarks
 const MOVED = { overview: "home", maps: "look", screens: "look", storage: "safekeeping", system: "server", log: "server", problems: "health" };
 
@@ -28,12 +27,11 @@ let current = null;
 
 function rail() {
   const nav = $("#nav");
-  nav.innerHTML = RAIL.map((p) => {
-    if (!p) return `<hr>`;
+  nav.innerHTML = board().groups.map((g) => g.pages.map((p) => {
     const st = p.id === "settings" ? ((S.settings?.strays || []).length + (S.settings?.left_out || []).length ? "warn" : "") : pageState(p.id);
     return `<a href="#${p.id}" class="${current?.id === p.id ? "on" : ""} ${st}" ${current?.id === p.id ? 'aria-current="page"' : ""}>
-      ${icon(p.icon)}<span class="nav-name">${esc(TITLES[p.id])}</span>${st ? `<i class="nav-mark ${st}" title="${st === "fail" ? "Something here has stopped working" : "Something here needs a look"}"></i>` : ""}</a>`;
-  }).join("");
+      ${icon(p.icon)}<span class="nav-name">${esc(p.title)}</span>${st ? `<i class="nav-mark ${st}" title="${st === "fail" ? "Something here has stopped working" : "Something here needs a look"}"></i>` : ""}</a>`;
+  }).join("")).join("<hr>");
   // on a phone the tabs are one scrolling row: keep the open one in view
   if (nav.scrollWidth > nav.clientWidth) nav.querySelector("a.on")?.scrollIntoView({ block: "nearest", inline: "center" });
   $("#version").textContent = S.overview ? `CloudWall ${S.overview.version}` : "";
@@ -76,7 +74,7 @@ async function go() {
     leavePage();
     await page.draw(fresh);
     main.replaceChildren(fresh);
-    document.title = `${TITLES[page.id]}: CloudWall control board`;
+    document.title = `${title(page.id)}: CloudWall control board`;
     if (changed && !target) { main.focus({ preventScroll: true }); scrollTo({ top: 0 }); }
     rail(); dock();
     if (target) requestAnimationFrame(() => reveal(target));
@@ -115,7 +113,8 @@ async function start() {
   if (S.who.role !== "owner") return signIn(S.who);
   document.body.classList.remove("signed-out");
   $("#signout").hidden = !S.who.owner_set;
-  try { S.catalogue = await call("catalogue"); } catch { /* the problems go without their repair names */ }
+  try { S.catalogue = await call("catalogue"); }      // the board's map too: nothing to draw without it
+  catch (e) { if (e.message !== "signed out") $("#main").replaceChildren(el(`<div class="page"><div class="empty bad"><h1>The board couldn't load</h1><p>${esc(e.message)}</p><p><button class="btn" onclick="location.reload()">Try again</button></p></div></div>`)); return; }
   await go();
   clearInterval(start.timer);
   start.timer = setInterval(async () => {          // the rail and the open page keep up by themselves

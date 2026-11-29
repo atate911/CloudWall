@@ -1,6 +1,6 @@
 // Home page: CloudWall as one diagram (sky, feeds, server, what it feeds), each part showing its
 // state and linking to its page. Under it, what needs doing; nothing to set here.
-import { el, esc, S, sky, problems, house, ownFeed, ago, lasted, num, plural, button, runDoctor, call, toast, loadOverview, value, onPage, TITLES } from "../core.js";
+import { el, esc, S, sky, problems, problemsOf, house, ownFeed, ago, lasted, num, plural, button, runDoctor, call, toast, loadOverview, value, onPage } from "../core.js";
 import { setup } from "../words.js";
 import { icon } from "../icons.js";
 import { scope, timeline } from "../draw.js";
@@ -9,11 +9,11 @@ import { head, trouble } from "../parts.js";
 const NODES = ["sky", "receiver", "feeds", "routes", "core", "screens", "logbook", "alerts"];
 const EDGES = [["sky", "receiver"], ["sky", "feeds"], ["receiver", "core"], ["feeds", "core"], ["routes", "core"],
                ["core", "screens"], ["core", "logbook"], ["core", "alerts"]];
-const PARTS = { receiver: ["receiver", "tunnel"], feeds: ["feeds"], routes: ["routes"], core: ["service", "install", "server", "system", "settings", "files", "clock"],
-                screens: ["display", "weather", "home", "access", "caddy"], logbook: ["storage", "cache", "backup"], alerts: [] };
+// the pages whose problems light each tile
+const SHOWS = { receiver: ["receiver"], feeds: ["positions"], routes: ["routes"], core: ["server"], screens: ["look", "places", "access"], logbook: ["safekeeping"] };
 
 function stateOf(id) {
-  const mine = problems().filter((f) => (PARTS[id] || []).includes((f.part || "").replace(/^running: /, "")));
+  const mine = problemsOf(...(SHOWS[id] || []));
   return mine.some((f) => f.state === "fail") ? "fail" : mine.length ? "warn" : null;
 }
 
@@ -89,8 +89,7 @@ function wire(map) {
 }
 
 export default {
-  id: "home", get title() { return TITLES.home; }, icon: "home",
-  async draw(page) {
+  id: "home", async draw(page) {
     const list = problems();
     const major = list.find((f) => f.major && f.state === "fail");
     const p = house() || {};

@@ -1,6 +1,6 @@
 // Location page: the house on a map (drag a ring to set a distance, click to set its position),
 // its airport, the rarely-touched values under a shade, and the other places watched.
-import { el, esc, S, sky, value, save, call, toast, num, plural, loadOverview, TITLES } from "../core.js";
+import { el, esc, S, sky, value, save, call, toast, num, plural, loadOverview, title } from "../core.js";
 import { icon } from "../icons.js";
 import { houseMap } from "../map.js";
 import { distBrg } from "../draw.js";
@@ -60,12 +60,11 @@ function placesList() {
 }
 
 export default {
-  id: "places", get title() { return TITLES.places; }, icon: "places",
-  async draw(page) {
+  id: "places", async draw(page) {
     const st = S.sky || await sky();
     const home = st?.home || { lat: value("home", "lat"), lon: value("home", "lon") };
     const ap = st?.airport;
-    page.append(head(TITLES.places, "The house's position, its airport, the tracking range, and other places watched."));
+    page.append(head(title("places"), "The house's position, its airport, the tracking range, and other places watched."));
     const t = pageTroubles("places");
     if (t) page.append(t);
 

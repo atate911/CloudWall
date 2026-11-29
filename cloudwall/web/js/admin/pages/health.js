@@ -1,6 +1,6 @@
 // Problems and alerts page: open problems, the week's timeline, phone alerts (set up and tested
 // here), the whole machine's check, and the reference of every known problem.
-import { el, esc, S, call, toast, value, button, runDoctor, problems, ago, when, lasted, plural, setting, TITLES } from "../core.js";
+import { el, esc, S, call, loadSettings, toast, value, button, runDoctor, problems, ago, when, lasted, plural, setting, title } from "../core.js";
 import { icon } from "../icons.js";
 import { timeline } from "../draw.js";
 import { head, trouble, copyable } from "../parts.js";
@@ -31,8 +31,6 @@ function alerts(page) {
   box.querySelector(".slot-topic").append(copyable(t, { said: "The topic is copied: paste it into ntfy" }));
   box.querySelector(".slot-use").append(button(`Use ntfy.sh/${esc(t)}`, async () => {
     await call("settings", { section: "health", key: "notify_url", value: `https://ntfy.sh/${t}` });
-    S.secretsSaved.add("health.notify_url");
-    const { loadSettings } = await import("../core.js");
     await loadSettings();
     toast("Saved. Send a test now; real alerts start after a restart.");
     page.redraw();
@@ -73,12 +71,11 @@ function known() {
 }
 
 export default {
-  id: "health", get title() { return TITLES.health; }, icon: "problems",
-  async draw(page) {
+  id: "health", async draw(page) {
     page.redraw = async () => { const fresh = el(`<div class="page page-health"></div>`); await this.draw(fresh); page.replaceWith(fresh); };
     const inc = (await call("incidents")).incidents;
     const open = problems();
-    page.append(head(TITLES.health, "Open problems, the last week, alerts, and a check of the whole machine.",
+    page.append(head(title("health"), "Open problems, the last week, alerts, and a check of the whole machine.",
       `<span class="status ${open.some((f) => f.state === "fail") ? "fail" : open.length ? "warn" : "ok"}">${open.length ? plural(open.length, "open problem") : "Nothing open"}</span>`));
 
     // everything in one place, to paste into a message or an AI and ask for help

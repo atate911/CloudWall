@@ -2,9 +2,9 @@
 // stick hears at once; every station with a stick given to the radio runs rtl_airband from them and
 // sends each call it hears, listed here to play. The picture is the whole airband with the channels
 // on it and the slice each stick hears.
-import { el, esc, call, save, value, plural, ago, problems, TITLES } from "../core.js";
+import { el, esc, call, save, value, plural, ago, title } from "../core.js";
 import { icon } from "../icons.js";
-import { head, trouble } from "../parts.js";
+import { head, pageTroubles } from "../parts.js";
 import { toggle, cards, stepper, group, line, advanced } from "../controls.js";
 
 const LO = 118.0, HI = 137.0;
@@ -174,16 +174,15 @@ function activity(hour) {
 }
 
 export default {
-  id: "radio", get title() { return TITLES.radio; }, icon: "radio",
-  async draw(page) {
+  id: "radio", async draw(page) {
     page.redraw = async () => { log.stop(); const fresh = el(`<div class="page page-radio"></div>`); await this.draw(fresh); page.replaceWith(fresh); };
     const [plan, heard] = await Promise.all([call("radio/plan"), call("radio/calls?limit=1")]);
     const on = value("radio", "enabled");
     const listening = heard.stations.filter((s) => s.running).length;
-    page.append(head(TITLES.radio, "The VHF airband radio: its channels and sticks, and the calls the stations hear.",
+    page.append(head(title("radio"), "The VHF airband radio: its channels and sticks, and the calls the stations hear.",
       !on ? `<span class="status">off</span>` : listening ? `<span class="status ok">listening</span>` : `<span class="status warn">not listening yet</span>`));
-    const mine = problems().filter((f) => /^radio\./.test(f.code) || f.code === "receiver.same-serial");
-    if (mine.length) { const box = el(`<section class="troubles" aria-label="Problems here"></section>`); mine.forEach((f) => box.append(trouble(f))); page.append(box); }
+    const t = pageTroubles("radio");
+    if (t) page.append(t);
 
     page.append(el(`<section class="glass radio-hero">
       <div class="radio-top">${icon("radio", "big-ico")}<div><b>${plan.sticks.length ? plural(plan.sticks.length, "stick") + " given to the radio" : "No stick given to the radio"}</b>

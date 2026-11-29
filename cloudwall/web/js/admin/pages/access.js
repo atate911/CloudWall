@@ -1,11 +1,10 @@
 // Access page: who can see the wall (anyone, or only with its private link), the board's password,
 // and how CloudWall is reached.
-import { el, S, call, toast, value, button, loadSettings, emit, TITLES } from "../core.js";
+import { el, S, call, toast, value, button, loadSettings, emit, title } from "../core.js";
 import { head, pageTroubles, copyable } from "../parts.js";
 import { text, cards, stepper, group, line, advanced } from "../controls.js";
 
-// the key is a secret the board never reads back, so mark it saved by hand
-const changed = async () => { S.secretsSaved.add("server.key"); await loadSettings(); };
+const changed = () => loadSettings();
 
 /** The wall's address with the private link's key, relative to wherever this board is reached. */
 const viewerLink = (key) => `${location.origin}${location.pathname.replace(/\/admin\/?$/, "").replace(/\/k\/[^/]+$/, "")}/k/${key}/`;
@@ -59,9 +58,8 @@ function password() {
 }
 
 export default {
-  id: "access", get title() { return TITLES.access; }, icon: "access",
-  async draw(page) {
-    page.append(head(TITLES.access, "Who can open the wall, who can change CloudWall, and how it's reached."));
+  id: "access", async draw(page) {
+    page.append(head(title("access"), "Who can open the wall, who can change CloudWall, and how it's reached."));
     const t = pageTroubles("access");
     if (t) page.append(t);
 

@@ -1,6 +1,6 @@
 // Display page: how the screens look. A live preview of the wall panel that follows its settings
 // before the restart, quiet hours as a dial, map styles as pictures, radar layers as switches.
-import { el, S, sky, setting, value, num, TITLES } from "../core.js";
+import { el, S, sky, setting, value, num, title } from "../core.js";
 import { icon } from "../icons.js";
 import { tileAt } from "../map.js";
 import { head, pageTroubles } from "../parts.js";
@@ -90,10 +90,9 @@ function quietDial() {
 }
 
 export default {
-  id: "look", get title() { return TITLES.look; }, icon: "look",
-  async draw(page) {
+  id: "look", async draw(page) {
     const home = (S.sky || await sky())?.home;
-    page.append(head(TITLES.look, "The wall panel, the maps under the radar and the route, and the layers drawn on the radar."));
+    page.append(head(title("look"), "The wall panel, the maps under the radar and the route, and the layers drawn on the radar."));
     const t = pageTroubles("look");
     if (t) page.append(t);
 

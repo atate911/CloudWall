@@ -144,7 +144,8 @@ class Admin:
             return {"troubles": {code: {"title": t.title, "means": t.means, "causes": list(t.causes), "steps": list(t.steps),
                                         "major": t.major, "subtle": t.subtle, "repair": t.repair, "auto": t.auto,
                                         "asks": [a.__dict__ for a in t.asks]} for code, t in troubles.CATALOGUE.items()},
-                    "repairs": {k: {"does": v[0], "root": v[1]} for k, v in repair.REPAIRS.items()}}
+                    "repairs": {k: {"does": v[0], "root": v[1]} for k, v in repair.REPAIRS.items()},
+                    "board": schema.board()}
         if method == "POST" and name == "fix":
             return self.fix(body)
         if method == "POST" and name == "repair":
@@ -743,7 +744,7 @@ class Admin:
         url, cov = self.receiver_urls()
         base = url if which == "receiver" else cov
         if not base:
-            return h._send(404, {"error": f"no {which} is set up: see the control board's Your receiver page"})
+            return h._send(404, {"error": f"no {which} is set up: see the control board's ADS-B page"})
         query = urlsplit(h.path).query
         if ".." in rest.split("/") or "://" in rest or rest.startswith("/"):
             return h._send(400, {"error": "not a path"})
@@ -849,18 +850,23 @@ class Admin:
         return max(times) if times else None
 
     def settings(self):
+        """Every setting as saved, each with what CloudWall is running with and whether it waits for a restart."""
         path = self.cfg.get("_path")
         on_disk = config.load(path) if path else self.cfg
         running = {s["name"]: {st["key"]: st["value"] for st in s["settings"]} for s in schema.describe(self.cfg)}
-        for s in schema.describe(on_disk):
-            for st in s["settings"]:       # used as saved: nothing waits for a restart
-                if config.is_live(s["name"], st["key"]):
-                    running[s["name"]][st["key"]] = st["value"]
-            for st in s["settings"]:       # given on the command line: not the file's to change
-                if f'{s["name"]}.{st["key"]}' in self.cfg.get("_cli", []):
-                    running[s["name"]][st["key"]] = st["value"]
-        return {"file": path, "pages": [{"name": n, "label": l} for n, l in schema.PAGES],
-                "sections": schema.describe(on_disk), "live": sorted(LIVE), "running": running,
+        cli = self.cfg.get("_cli", [])
+        sections = schema.describe(on_disk)
+        for s in sections:
+            for st in s["settings"]:
+                name, key = s["name"], st["key"]
+                default = config.DEFAULTS.get(name, {}).get(key)
+                # used as saved, or given on the command line (not the file's to change): nothing waits
+                st["live"] = config.is_live(name, key)
+                asis = st["live"] or f"{name}.{key}" in cli
+                # the raw values, so a secret replaced by another still waits
+                st["waiting"] = not asis and on_disk.get(name, {}).get(key, default) != self.cfg.get(name, {}).get(key, default)
+                st["running"] = st["value"] if asis else running[name][key]
+        return {"file": path, "sections": sections,
                 "strays": [dict(x, value=x["value"] if not re.search(r"key|token|password|secret|url", x["key"]) else "(hidden)")
                            for x in config.strays(path)] if path else [],
                 "left_out": on_disk.get("_problems", [])}

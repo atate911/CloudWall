@@ -1,6 +1,6 @@
 // Routes page: where each flight is going and coming from. With a paid provider, its allowance as
 // a fuel gauge and each day's use; without one, the choice of provider.
-import { el, esc, S, setting, value, num, plural, TITLES } from "../core.js";
+import { el, esc, S, setting, value, num, plural, title } from "../core.js";
 import { icon } from "../icons.js";
 import { fuel, burn } from "../draw.js";
 import { head, pageTroubles, reading } from "../parts.js";
@@ -54,12 +54,11 @@ function chooseHero(page) {
 }
 
 export default {
-  id: "routes", get title() { return TITLES.routes; }, icon: "routes",
-  async draw(page) {
+  id: "routes", async draw(page) {
     page.redraw = async () => { const fresh = el(`<div class="page page-routes"></div>`); await this.draw(fresh); page.replaceWith(fresh); };
     const pr = S.overview.provider, act = active();
     shown = shown || act || "flightradar24";
-    page.append(head(TITLES.routes, "Flight routes: from the free flight-number database, or exact and live from a paid provider."));
+    page.append(head(title("routes"), "Flight routes: from the free flight-number database, or exact and live from a paid provider."));
     const t = pageTroubles("routes");
     if (t) page.append(t);
     if (!act) { page.append(chooseHero(page)); return; }

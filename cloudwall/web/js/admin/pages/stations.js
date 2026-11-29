@@ -2,7 +2,7 @@
 // with both), each joined to this wall and reporting every 20 s. For each, how its machine is,
 // what each of its sticks is for (a choice the station takes at its next report), its name; and
 // how to bring another one on.
-import { el, esc, call, toast, ago, when, plural, ownFeed, TITLES } from "../core.js";
+import { el, esc, call, toast, ago, when, plural, ownFeed, title } from "../core.js";
 import { icon } from "../icons.js";
 import { head, pageTroubles, trouble } from "../parts.js";
 import { group, line, advanced } from "../controls.js";
@@ -92,11 +92,10 @@ function addGroup() {
 }
 
 export default {
-  id: "stations", get title() { return TITLES.stations; }, icon: "stations",
-  async draw(page) {
+  id: "stations", async draw(page) {
     page.redraw = async () => { const fresh = el(`<div class="page page-stations"></div>`); await this.draw(fresh); page.replaceWith(fresh); };
     const got = await call("stations");
-    page.append(head(TITLES.stations, "The machines with antennas: how each is, what each of its sticks is for, and adding another.",
+    page.append(head(title("stations"), "The machines with antennas: how each is, what each of its sticks is for, and adding another.",
       got.stations.length ? `<span class="status ${got.stations.some((s) => !s.seen || got.now - s.seen > SILENT_S) ? "fail" : "ok"}">${plural(got.stations.length, "station")}</span>` : ""));
     const t = pageTroubles("stations");
     if (t) page.append(t);

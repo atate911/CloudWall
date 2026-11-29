@@ -1,6 +1,6 @@
 // Safekeeping page: backups of what can't be downloaded again (logbooks, settings, keys, stations), made daily, the
 // disk as one bar, and where things are kept.
-import { el, esc, S, call, toast, value, button, bytes, ago, when, day, plural, loadOverview, TITLES } from "../core.js";
+import { el, esc, S, call, toast, value, button, bytes, ago, when, day, plural, loadOverview, title } from "../core.js";
 import { icon } from "../icons.js";
 import { diskBar } from "../draw.js";
 import { head, pageTroubles, copyable } from "../parts.js";
@@ -24,12 +24,11 @@ function fileName(name) {
 }
 
 export default {
-  id: "safekeeping", get title() { return TITLES.safekeeping; }, icon: "safekeeping",
-  async draw(page) {
+  id: "safekeeping", async draw(page) {
     const o = S.overview, st = o.storage, b = await call("backups");
     const last = b.backups[0];
     const stale = !last || Date.now() / 1000 - last.made > 14 * 86400;
-    page.append(head(TITLES.safekeeping, "Backups of the settings and logbooks, restoring one, and disk use."));
+    page.append(head(title("safekeeping"), "Backups of the settings and logbooks, restoring one, and disk use."));
     const t = pageTroubles("safekeeping");
     if (t) page.append(t);
 

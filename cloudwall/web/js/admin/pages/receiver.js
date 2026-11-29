@@ -1,7 +1,7 @@
 // ADS-B page: what the antenna hears and how far (reach, message rate, signal against noise), those
 // numbers read in words, its live map and Coverage3D embedded, and how it reaches this server.
 // Without a receiver, the page is the way to connect one.
-import { el, esc, S, call, num, ago, house, ownFeed, value, problems, TITLES } from "../core.js";
+import { el, esc, S, call, num, ago, house, ownFeed, value, problems, title } from "../core.js";
 import { icon } from "../icons.js";
 import { gauge, signalMeter, polar } from "../draw.js";
 import { head, pageTroubles, out, copyable, trouble } from "../parts.js";
@@ -146,13 +146,12 @@ function reaches(r, page) {
 }
 
 export default {
-  id: "receiver", get title() { return TITLES.receiver; }, icon: "receiver",
-  async draw(page) {
+  id: "receiver", async draw(page) {
     const r = S.receiver = await call("receiver");
     page.redraw = async () => { const fresh = el(`<div class="page page-receiver"></div>`); await this.draw(fresh); page.replaceWith(fresh); };
     const rx = ownFeed(house());
     const status = !r.url ? "" : r.reachable ? `<span class="status ok">Answering</span>` : `<span class="status fail">Not answering</span>`;
-    page.append(head(TITLES.receiver, r.url ? "Your ADS-B receiver: reception, range, its live map and Coverage3D, and its connection to this server." : "Your own ADS-B receiver, used alongside the public feeds.", status));
+    page.append(head(title("receiver"), r.url ? "Your ADS-B receiver: reception, range, its live map and Coverage3D, and its connection to this server." : "Your own ADS-B receiver, used alongside the public feeds.", status));
     const t = pageTroubles("receiver");
     if (t) page.append(t);
     // the station's own problems, as soon as it reports them (the watcher raises them within minutes)
