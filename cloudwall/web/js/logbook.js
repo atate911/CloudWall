@@ -1,6 +1,6 @@
 // The Logbook tab: the totals, the day by hour, the type collection, records and recent flyovers,
 // and what the paid route provider has been used for.
-import { $, esc, num } from "./util.js";
+import { $, esc, num, timeOf } from "./util.js";
 import { badges, recordsHtml, shortType } from "./parts.js";
 import { plate, drawn, typeInfo } from "./plate.js";
 import { refresh } from "./fresh.js";
@@ -44,7 +44,7 @@ export async function loadLog(state) {
     <div class="cols"><div>${recordsHtml("Records today", L.records_today)}</div><div>${recordsHtml("Records all time", L.records_all)}</div></div>
     <h2 style="margin-top:.9rem">Recent flyovers</h2>
     ${L.recent.map((s) => `<div class="rec"><span><b>${esc(s.flight || s.callsign || s.reg || s.hex)}</b> <span class="dim">${esc(s.type || "")} ${s.origin ? esc(s.origin) + " → " + esc(s.dest) : ""}</span> ${badges(s.badges)}</span>
-      <span class="dim">${new Date(s.ts * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}, ${num(s.alt_ft)} ft, ${s.min_dist_nm.toFixed(1)} nm from home</span></div>`).join("")}
+      <span class="dim">${timeOf(s.ts)}, ${num(s.alt_ft)} ft, ${s.min_dist_nm.toFixed(1)} nm from home</span></div>`).join("")}
     ${fa && fa.enabled ? `<h2 style="margin-top:1.4rem">Flight data usage</h2><div class="usage">${budgetLine(fa)}</div>` : ""}`;
   $("log-coll").replaceWith(collection(L.types));
 }

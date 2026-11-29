@@ -1,5 +1,5 @@
 // The left-hand panel: the flight card for the aircraft overhead, or a rotating idle display.
-import { $, esc, num, mmss, ident, offset, clamp, tidyName, projected, azEl, POINTS, seatWords, phone, since, dataAge, runwayList, store } from "./util.js";
+import { $, esc, num, mmss, ident, offset, clamp, tidyName, projected, azEl, POINTS, seatWords, phone, since, dataAge, runwayList, store, timeOf } from "./util.js";
 import { plate, kindPlate, renderLineup, drawn, typeInfo } from "./plate.js";
 import { drawing } from "./silhouette.js";
 import { flap, roll } from "./fx.js";
@@ -67,7 +67,7 @@ function heardBy(span, who) {
   span.innerHTML = ico(who);
 }
 
-const clock = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const clock = (t) => timeOf(t);
 
 // The callsign is shown only when it says something the flight number doesn't: BAW21K under
 // BA 285, but not DAL178 under DL 178, nor QXE2162 under AS 2162 (the same number).
@@ -554,7 +554,7 @@ function quietSlide(el, state, dots, changed) {
   if (box._html !== html) box.innerHTML = box._html = html;
 }
 function lastSlide(s) {
-  const when = new Date(s.ts * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const when = timeOf(s.ts);
   return `<div class="dim">Last flyover, ${when}</div><h1>${esc(s.flight || s.callsign || s.reg || s.hex)}</h1>
     <div class="next">${esc([s.airline, s.type_name || s.type].filter(Boolean).join(", "))}</div>
     <div>${s.origin ? `${esc(s.origin)} to ${esc(s.dest)}, ` : ""}${num(s.alt_ft)} ft, ${s.min_dist_nm.toFixed(1)} nm from home</div>

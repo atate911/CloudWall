@@ -62,6 +62,8 @@ def complete_airport(ap, home, radius_nm):
     if not ap.get("iata"):      # no IATA code: its local code (VUO), else its ICAO code
         ap["iata"] = (rec or {}).get("code") or ap["icao"]
     ap.setdefault("city", ap.get("name") or ap["iata"])
+    # the house's time zone, by its airport's: the screens' clocks keep it wherever they are opened
+    ap["tz"] = ap.get("tz") or (rec or {}).get("tz") or None
     if ap.get("elevation_ft") is None:
         ap["elevation_ft"] = airports.elevation_ft(ap["icao"]) or 0
     if "others" not in ap:      # small fields nearby

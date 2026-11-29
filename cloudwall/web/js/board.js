@@ -39,7 +39,7 @@ function routeHtml(a, state) {
 export function boardHtml(state) {
   if (phone()) return `<div class="strip board-strip">${stripHtml(state, { short: true })}</div>` + phoneBoardHtml(state);
   const p = picture(state), g = p.groups, heroHex = state.hero && state.hero.hex, here = esc(state.airport.iata);
-  const row = (a) => `<tr data-hex="${esc(a.hex)}" class="${a.hex === heroHex ? "sel" : ""}">
+  const row = (a) => `<tr data-hex="${esc(a.hex)}" class="${a.hex === heroHex ? "sel" : ""}" tabindex="0" aria-label="${esc(flightName(a))}: show it on the card">
       <td class="b-k">${catIcon(a.activity || "pass", a, 22)}</td>
       <td class="lg">${state.logos && hasLogo(a.airline_iata) ? `<span class="logo-tile tiny"><img class="logo" src="logos/${esc(a.airline_iata)}" alt="${esc(a.airline || "")}"></span>` : ""}</td>
       <td class="fl">${esc(flightName(a))}<small>${esc(a.airline || (a.reg && a.reg !== ident(a) ? a.reg : "") || a.owner || "")}</small></td>

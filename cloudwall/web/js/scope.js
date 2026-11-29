@@ -472,7 +472,7 @@ function radarStatic(state) {
 
 // The Map view's own marks: home, the airport, and a note of what's shown.
 function mapStatic(state) {
-  const k = K(), home = state.home, miles = Math.round(opt.range * 1.15078);
+  const k = K(), home = state.home;
   placeBoxes = [{ x0: -4, x1: 22, y0: -4, y1: 4 }];
   let s = `<g class="map-home"><circle r="3.2"/><circle class="dot" r="1.3"/></g><text class="map-label" x="5" y="1.7">Home</text>`;
   const ap = offset(home, state.airport), ax = ap.x * k, ay = -ap.y * k;
@@ -492,7 +492,7 @@ function mapStatic(state) {
     placeBoxes.push({ x0: hx - 3, x1: hx + 5 + h.name.length * 3, y0: hy - 4, y1: hy + 4 });
   }
   // the note sits just above the buttons along the foot of the panel
-  const note = `Live flights within ${miles} miles of home`, foot = UI.reduce((y, b) => (b.y1 >= MY - 0.5 ? Math.min(y, b.y0) : y), MY);
+  const note = `Live flights within ${opt.range} nm of home`, foot = UI.reduce((y, b) => (b.y1 >= MY - 0.5 ? Math.min(y, b.y0) : y), MY);
   const nx = -MX + 2, ny = foot - 10;
   s += `<g class="map-note"><rect x="${nx}" y="${ny}" width="${note.length * 2.25 + 6}" height="8" rx="2"/>` +
     `<text x="${nx + 3}" y="${ny + 5.4}">${esc(note)}</text></g>`;

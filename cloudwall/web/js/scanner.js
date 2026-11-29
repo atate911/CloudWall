@@ -7,7 +7,7 @@
 //   What it listens to (folded away): every channel, a group, or channels picked by hand.
 // What is worked out (the guesses, the outlines, the sparklines) is the server's (/api/radio);
 // what is this screen's alone (listening, mutes, volume) is kept here.
-import { $, esc, store } from "./util.js";
+import { $, esc, store, timeOf } from "./util.js";
 
 export const SCANNER_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7.2V2.8"/><rect x="6.5" y="7.2" width="11" height="14" rx="2"/><path d="M9.3 10.6h5.4"/><circle cx="12" cy="16.3" r="2.1"/></svg>`;
 const POLL_S = 6, LIVE_POLL_S = 2, STALE_S = 120, FRESH_S = 45;
@@ -24,7 +24,7 @@ const broadcastOnly = () => S && S.channels.filter((c) => c.listening).every((c)
 const listen = { on: false, queue: [], now: null, audio: null, url: null };
 let manual = null;                  // a call played by hand: {id, audio, url}
 
-const clock = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
+const clock = (t) => timeOf(t, { hour: "numeric", minute: "2-digit", second: "2-digit" });
 const ago = (s) => s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`;
 const mutes = () => { try { return new Set(JSON.parse(store("scanMute") || "[]")); } catch { return new Set(); } };
 const volume = () => { const v = parseFloat(store("scanVol")); return Number.isFinite(v) ? v : 0.8; };
@@ -515,7 +515,7 @@ function timeline() {
   }).join("");
   const step = span === 900 ? 300 : 900;
   let ticks = "";
-  for (let t = Math.ceil(start / step) * step; t <= end; t += step) ticks += `<span style="left:${(x(t) / 10).toFixed(1)}%">${new Date(t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>`;
+  for (let t = Math.ceil(start / step) * step; t <= end; t += step) ticks += `<span style="left:${(x(t) / 10).toFixed(1)}%">${timeOf(t)}</span>`;
   return `<div class="sc-tracks">${rows}<div class="sc-axis"><span></span><div>${ticks}<span class="now" style="left:100%">Now</span></div></div></div>${calls()}`;
 }
 

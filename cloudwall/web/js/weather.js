@@ -1,6 +1,6 @@
 // Aviation weather: the Weather tab, and a compact version for the quiet-sky rotation.
 // Charts are SVG at the container's real pixel size, so text stays a fixed size.
-import { $, esc, num, offset, POINTS, degF } from "./util.js";
+import { $, esc, num, offset, POINTS, degF, timeOf, dateOf } from "./util.js";
 import { runwaysFor } from "./map.js";
 import { skyToday, moonSvg } from "./astro.js";
 
@@ -14,8 +14,8 @@ export const catBadge = (n, old) =>
 const hoursAgo = (min) => (min < 90 ? `${min} min ago` : `${Math.round(min / 60)} h ago`);
 const RAD = Math.PI / 180;
 const f = (c) => (c == null ? null : (c * 9) / 5 + 32);
-const clock = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-const hourLabel = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "numeric" });
+const clock = (t) => timeOf(t);
+const hourLabel = (t) => timeOf(t, { hour: "numeric" });
 const compass = (d) => POINTS[Math.round(d / 22.5) % 16];
 
 // ---------- words ----------
@@ -344,7 +344,7 @@ const dayClock = (ms) => {
   const d = new Date(ms), today = new Date().toDateString() === d.toDateString();
   return d.toLocaleString([], today ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" });
 };
-const dateOnly = (ms) => new Date(ms).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+const dateOnly = (ms) => dateOf(new Date(ms));
 const hm = (ms) => { const min = Math.round(ms / 60000); return `${Math.floor(min / 60)} h ${min % 60} min`; };
 
 export function sunMoonPanel(k) {
