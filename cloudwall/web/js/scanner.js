@@ -16,7 +16,11 @@ let S = null, busy = false, err = "", making = false, setupOpen = false;
 let log = [], older = true, filter = "";
 let hero = null, traffic = [];
 let view = store("scanView") === "time" ? "time" : "air", zoom = 3600;
-const ON_AIR_S = 20;              // a call this recent is still "on the air" over the radar
+const ON_AIR_S = 20;
+// ATIS and the weather never stop: the station keeps them only when they are all that is listened to,
+// and the tape, the summary and Listen leave them out
+const BROADCAST = new Set(["atis", "weather"]);
+const broadcastOnly = () => S && S.channels.filter((c) => c.listening).every((c) => BROADCAST.has(c.kind));              // a call this recent is still "on the air" over the radar
 const listen = { on: false, queue: [], now: null, audio: null, url: null };
 let manual = null;                  // a call played by hand: {id, audio, url}
 
@@ -69,8 +73,8 @@ export function setScannerHero(h, aircraft) {
 
 // -- listening ---------------------------------------------------------------------------------------
 function hear(calls) {
-  const muted = mutes();
-  for (const c of [...calls].sort((a, b) => a.id - b.id)) if (!muted.has(c.mhz)) listen.queue.push(c);
+  const muted = mutes(), all = broadcastOnly();
+  for (const c of [...calls].sort((a, b) => a.id - b.id)) if (!muted.has(c.mhz) && (all || !BROADCAST.has(c.kind))) listen.queue.push(c);
   next();
 }
 
@@ -365,7 +369,8 @@ function channels() {
   const rows = S.channels.map((c) => {
     const state = p && p.mhz === c.mhz ? "now" : c.last && now - c.last < FRESH_S ? "fresh" : "";
     const who = whoOn(c.mhz);
-    const ground = !who && (c.kind === "ground" || c.kind === "clearance") && c.listening ? "On the ground: no positions" : "";
+    const ground = BROADCAST.has(c.kind) ? "Kept only when it is chosen alone (Only): it never stops"
+      : !who && (c.kind === "ground" || c.kind === "clearance") && c.listening ? "On the ground: no positions" : "";
     return `<li class="${c.listening ? "" : "off"} ${muted.has(c.mhz) ? "muted" : ""} ${tone(c.mhz, c.kind)} ${state} ${filter === c.mhz ? "picked" : ""}">
       <span class="sc-lamp ${state}"></span>
       <button class="sc-ch" data-filter="${esc(c.mhz)}" title="Show only its calls"><b>${esc(c.mhz)}</b><span>${esc(shortName(c))}</span>
@@ -406,12 +411,17 @@ function airspace() {
     s += `<line class="as-grid" x1="${f(VIEW_W / 2 + nm * k)}" y1="0" x2="${f(VIEW_W / 2 + nm * k)}" y2="${VIEW_H}"/><line class="as-grid" x1="0" y1="${f(VIEW_H / 2 + nm * k)}" x2="${VIEW_W}" y2="${f(VIEW_H / 2 + nm * k)}"/>`;
   }
   // the places, by airport and kind
-  const byPlace = {};
+  // drawn as places: towers, approach and departure, ground, and the common frequency of a field with no
+  // tower; the rest (clearance, ATIS, weather, unicom, ops) listed in the corner
+  const byPlace = {}, listed = [];
+  const towered = new Set(S.channels.filter((c) => c.kind === "tower").map((c) => (m.of || {})[c.mhz] || m.main));
   for (const c of S.channels) {
     if (c.kind === "guard") continue;
     const code = (m.of || {})[c.mhz] || m.main;
     const kind = c.kind === "departure" ? "approach" : c.kind;
-    (byPlace[`${code}|${kind}`] ||= []).push(c);
+    const placed = ["tower", "approach", "ground", "center"].includes(kind) || ((kind === "ctaf" || kind === "unicom") && !towered.has(code));
+    if (placed) (byPlace[`${code}|${kind}`] ||= []).push(c);
+    else listed.push(c);
   }
   let places = "", labels = "";
   const cls = (c) => `as-place ${c.listening ? "" : "off"} ${c.mhz === live ? "on" : ""} ${tone(c.mhz, c.kind)}`;
@@ -473,9 +483,11 @@ function airspace() {
   const guard = S.channels.find((c) => c.kind === "guard");
   const frame = guard ? `<rect class="as-guard ${guard.mhz === live ? "on" : ""}" data-ch="${esc(guard.mhz)}" x="1.5" y="1.5" width="${VIEW_W - 3}" height="${VIEW_H - 3}"/>
     <text class="as-plabel guardlab ${guard.mhz === live ? "on" : ""}" x="14" y="${VIEW_H - 14}"><tspan class="f">${esc(guard.mhz)}</tspan> Guard${guard.mhz === live ? ": a call on the emergency channel" : ", the emergency channel, all around"}</text>` : "";
+  const corner = listed.length ? `<g class="as-list"><text class="as-listhead" x="${VIEW_W - 16}" y="28" text-anchor="end">Also listened to</text>${listed.map((c, i) =>
+    `<text class="as-plabel ${c.mhz === live ? "on" : ""} ${c.listening ? "" : "off"}" x="${VIEW_W - 16}" y="${50 + i * 19}" text-anchor="end"><tspan class="f">${esc(c.mhz)}</tspan> ${esc(shortName(c))}</text>`).join("")}</g>` : "";
   const scale = `<path class="as-scale" d="M${VIEW_W - 24 - 5 * k},${VIEW_H - 22}v-6M${VIEW_W - 24 - 5 * k},${VIEW_H - 25}h${f(5 * k)}M${VIEW_W - 24},${VIEW_H - 22}v-6"/><text class="as-ringlab" x="${f(VIEW_W - 24 - 2.5 * k)}" y="${VIEW_H - 32}" text-anchor="middle">5 nm</text>`;
   return `<svg class="sc-air" viewBox="0 0 ${VIEW_W} ${VIEW_H}" role="img" aria-label="The channels as places around ${esc(m.main || "home")}, and the aircraft with the channel each is probably on">
-    ${s}${base}${places}${labels}${craft}${frame}${scale}</svg>`;
+    ${s}${base}${places}${labels}${craft}${frame}${corner}${scale}</svg>`;
 }
 
 function bracketsAt(x, y, h) {
@@ -505,7 +517,7 @@ function timeline() {
 }
 
 function summary() {
-  const hour = log.filter((c) => c.end >= S.now - 3600);
+  const all = broadcastOnly(), hour = log.filter((c) => c.end >= S.now - 3600 && (all || !BROADCAST.has(c.kind)));
   if (!hour.length) return "No calls in the last hour.";
   const talk = hour.reduce((s, c) => s + (c.end - c.ts), 0), by = {};
   for (const c of hour) by[c.mhz] = (by[c.mhz] || 0) + 1;
@@ -522,7 +534,7 @@ function canvas() {
 
 /** The tape: the latest calls in order, the quiet between them squeezed out. */
 function tape() {
-  const recent = log.slice(0, 14).reverse(), p = playing();
+  const all = broadcastOnly(), recent = log.filter((c) => all || !BROADCAST.has(c.kind)).slice(0, 14).reverse(), p = playing();
   if (!recent.length) return `<section class="sc-tape"><h2>Recent calls</h2><p class="sc-hint">No calls yet. Each appears here a few seconds after it ends.</p></section>`;
   let s = "";
   recent.forEach((c, i) => {

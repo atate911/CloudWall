@@ -203,6 +203,7 @@
 .as-guard.on { stroke: var(--red); stroke-width: 6; animation: sc-breathe 1s ease-in-out infinite; }
 .guardlab .f { fill: var(--red); }
 .as-scale { fill: none; stroke: var(--ink-2); stroke-width: 1.4; }
+.as-listhead { font: 12px var(--sans); fill: var(--slate); }
 .as-glyph { fill: var(--blue); }
 .as-cs { font: 700 12px var(--mono); fill: var(--ink-2); }
 .as-tag { font: 11px var(--sans); fill: var(--blue); font-variant-numeric: tabular-nums; }

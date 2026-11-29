@@ -30,6 +30,7 @@ JOIN_WINDOW_S = 300
 REPORT_BODY = 256 * 1024    # a station's report: its facts, a few kB
 CALL_BODY = 4 * 1024 ** 2   # a radio call: a minute of 8 kHz audio, in base64, is about 1.3 MB
 PRUNE_S = 3600              # old calls are forgotten at most this often
+BROADCAST_KEEP_S = 600      # ATIS and the weather, which never stop: only their last ten minutes are kept
 
 log = logging.getLogger("cloudwall")
 UNDER_SYSTEMD = bool(os.environ.get("INVOCATION_ID"))
@@ -273,6 +274,8 @@ class Admin:
         st = self.stations.public(sid)
         cid = self.calls.add(st["name"] if st else sid, freq, body.get("channel") or "", body.get("kind") or "other",
                              start, max(start, end), level, audio, kind)
+        if str(body.get("kind")) in ("atis", "weather"):     # a broadcast: its last ten minutes are enough
+            self.calls.forget(freq, time.time() - BROADCAST_KEEP_S)
         if time.time() - self.pruned > PRUNE_S:
             self.pruned = time.time()
             self.calls.prune(int((self.saved().get("radio") or {}).get("keep_days") or 7))
@@ -502,7 +505,9 @@ class Admin:
             first = c.name.split()[0].upper() if c.name.split() else ""
             rec = ap.lookup(first) if 2 < len(first) <= 4 and first.isalnum() else None
             code = (rec.get("iata") or rec.get("code") or first) if rec else main
-            if rec:
+            if c.kind in ("approach", "departure", "center"):
+                code = main                    # they serve the area, whichever field's name they carry
+            elif rec:
                 add(code, rec)
             of[format_mhz(c.freq)] = code if code in found else None
         return {"home": {"lat": home.get("lat"), "lon": home.get("lon")}, "main": main, "airports": found, "of": of}

@@ -23,6 +23,7 @@ from pathlib import Path
 from . import airband
 from .channels import format_mhz
 from .listen import listen
+from .plan import CONTINUOUS
 from .segment import voice_band
 
 log = logging.getLogger("cloudwall.radio")
@@ -233,6 +234,10 @@ class Radio:
 
     def on_call(self, tx):
         c = tx.channel
+        # ATIS and the weather never stop: with other channels to hear they would bury them (and send
+        # 1.5 GB a day), so they are kept only when they are all that is listened to
+        if c.kind in CONTINUOUS and any(k.kind not in CONTINUOUS for k in self.labels.values()):
+            return
         if self.voice_filter:
             tx.samples = voice_band(tx.samples, tx.rate)
         self.outbox.put({"freq": c.freq, "channel": c.name, "kind": c.kind, "start": tx.start,

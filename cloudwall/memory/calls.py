@@ -129,6 +129,22 @@ class Calls(Database):
                 out.setdefault(freq, [0] * n)[i] += max(0.0, (end or ts) - ts)
         return {f: [round(v) for v in b] for f, b in out.items()}
 
+    def forget(self, freq, before):
+        """Forget a channel's calls that began before a time (a broadcast's, which nobody goes back over)."""
+        with self.lock:
+            gone = self.db.execute("SELECT id, file FROM calls WHERE freq=? AND ts<?", (int(freq), float(before))).fetchall()
+        for r in gone:
+            self.mem.pop(r["id"], None)
+            if self.folder is not None and r["file"]:
+                try:
+                    (self.folder / r["file"]).unlink()
+                except OSError:
+                    pass
+        if gone:
+            with self.lock, self.db:
+                self.db.executemany("DELETE FROM calls WHERE id=?", [(r["id"],) for r in gone])
+        return len(gone)
+
     def last_heard(self):
         """{freq: when its last call ended}."""
         with self.lock:
