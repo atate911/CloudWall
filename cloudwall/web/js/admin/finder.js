@@ -5,9 +5,9 @@ import { icon } from "./icons.js";
 
 // each setting is on the page core/schema.py says
 const TASKS = [
-  ["Change what the wall panel shows", "look", "kiosk.view", "panel kiosk screen card radar layout"],
-  ["Dim the wall panel at night", "look", "kiosk.quiet", "quiet hours sleep night dark clock"],
-  ["Change the map under the radar", "look", "map.style", "map style satellite chart sectional dark light"],
+  ["Change what the wall panel shows", "panel", "kiosk.view", "panel kiosk screen card radar layout"],
+  ["Dim the wall panel at night", "panel", "kiosk.quiet", "quiet hours sleep night dark clock"],
+  ["Change the map under the radar", "maps", "map.style", "map style satellite chart sectional dark light"],
   ["Make the tracking circle bigger or smaller", "places", "tracking.radius_nm", "radius range distance how far"],
   ["Change what counts as overhead", "places", "tracking.overhead_nm", "overhead flyover logged close"],
   ["Move the house", "places", "", "location position coordinates latitude longitude address"],
@@ -87,7 +87,7 @@ export function finder() {
   return box;
 }
 
-/** Show the setting the address names (#look/kiosk.quiet), opening its shade. */
+/** Show the setting the address names (#panel/kiosk.quiet), opening its shade. */
 export function reveal(target) {
   if (!target) return;
   let node = document.querySelector(`[data-setting="${CSS.escape(target)}"]`);

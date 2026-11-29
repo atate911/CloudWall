@@ -9,7 +9,8 @@ import receiver from "./pages/receiver.js";
 import positions from "./pages/positions.js";
 import places from "./pages/places.js";
 import routes from "./pages/routes.js";
-import look from "./pages/look.js";
+import panel from "./pages/panel.js";
+import maps from "./pages/maps.js";
 import access from "./pages/access.js";
 import safekeeping from "./pages/safekeeping.js";
 import health from "./pages/health.js";
@@ -19,19 +20,19 @@ import stations from "./pages/stations.js";
 import radio from "./pages/radio.js";
 
 // what draws each page of the board's map (core/schema.py, which orders and names them)
-const PAGES = [home, stations, receiver, radio, positions, places, routes, look, access, safekeeping, health, settings, server];
+const PAGES = [home, stations, receiver, radio, positions, places, routes, panel, maps, access, safekeeping, health, settings, server];
 // the old pages' addresses, for bookmarks
-const MOVED = { overview: "home", maps: "look", screens: "look", storage: "safekeeping", system: "server", log: "server", problems: "health" };
+const MOVED = { overview: "home", look: "panel", display: "panel", screens: "panel", storage: "safekeeping", system: "server", log: "server", problems: "health" };
 
 let current = null;
 
 function rail() {
   const nav = $("#nav");
-  nav.innerHTML = board().groups.map((g) => g.pages.map((p) => {
+  nav.innerHTML = board().groups.map((g) => (g.label ? `<h2 class="nav-group">${esc(g.label)}</h2>` : "") + g.pages.map((p) => {
     const st = p.id === "settings" ? ((S.settings?.strays || []).length + (S.settings?.left_out || []).length ? "warn" : "") : pageState(p.id);
     return `<a href="#${p.id}" class="${current?.id === p.id ? "on" : ""} ${st}" ${current?.id === p.id ? 'aria-current="page"' : ""}>
       ${icon(p.icon)}<span class="nav-name">${esc(p.title)}</span>${st ? `<i class="nav-mark ${st}" title="${st === "fail" ? "Something here has stopped working" : "Something here needs a look"}"></i>` : ""}</a>`;
-  }).join("")).join("<hr>");
+  }).join("")).join("");
   // on a phone the tabs are one scrolling row: keep the open one in view
   if (nav.scrollWidth > nav.clientWidth) nav.querySelector("a.on")?.scrollIntoView({ block: "nearest", inline: "center" });
   $("#version").textContent = S.overview ? `CloudWall ${S.overview.version}` : "";

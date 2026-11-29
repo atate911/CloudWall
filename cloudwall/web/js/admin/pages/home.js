@@ -10,7 +10,7 @@ const NODES = ["sky", "receiver", "feeds", "routes", "core", "screens", "logbook
 const EDGES = [["sky", "receiver"], ["sky", "feeds"], ["receiver", "core"], ["feeds", "core"], ["routes", "core"],
                ["core", "screens"], ["core", "logbook"], ["core", "alerts"]];
 // the pages whose problems light each tile
-const SHOWS = { receiver: ["receiver"], feeds: ["positions"], routes: ["routes"], core: ["server"], screens: ["look", "places", "access"], logbook: ["safekeeping"] };
+const SHOWS = { receiver: ["receiver"], feeds: ["positions"], routes: ["routes"], core: ["server"], screens: ["panel", "maps", "places", "access"], logbook: ["safekeeping"] };
 
 function stateOf(id) {
   const mine = problemsOf(...(SHOWS[id] || []));
@@ -42,7 +42,7 @@ function says(id) {
       return [wrong || "ok", `Up ${lasted(Date.now() / 1000 - o.started)}`, `${o.under_systemd ? "as a service" : "started by hand"}, version ${o.version}`, "server"];
     case "screens": {
       const view = value("kiosk", "view");
-      return [wrong || (p.watched ? "ok" : "idle"), p.watched ? "Being watched" : "No screen open", `the wall panel shows ${{ card: "the flight card", radar: "the radar", map: "the map", sky: "the sky" }[view] || view}`, "look"];
+      return [wrong || (p.watched ? "ok" : "idle"), p.watched ? "Being watched" : "No screen open", `the wall panel shows ${{ card: "the flight card", radar: "the radar", map: "the map", sky: "the sky" }[view] || view}`, "panel"];
     }
     case "logbook": {
       const last = o.storage?.last_backup;
@@ -143,7 +143,7 @@ export default {
       doing("logbook", "Back up now", last ? `Last backed up ${ago(last)}` : "Never backed up yet", button("Back up", async () => { const got = await call("backups", {}); toast(got.said); await loadOverview(); this.tick(); }, "small")),
       doing("problems", "Check the whole machine", "The settings, the service, every feed, backups, the tunnel and Caddy", button("Check", runDoctor, "small quiet")),
       doing("screens", "Open the wall", "The board as viewers see it", el(`<a class="btn small quiet" href="./" target="_blank" rel="noopener">Open${icon("open")}</a>`)),
-      doing("look", "Open the wall panel", "The kiosk screen, as set on Display", el(`<a class="btn small quiet" href="kiosk" target="_blank" rel="noopener">Open${icon("open")}</a>`)),
+      doing("look", "Open the wall panel", "The kiosk screen, as set on Wall panel", el(`<a class="btn small quiet" href="kiosk" target="_blank" rel="noopener">Open${icon("open")}</a>`)),
     );
     page.append(lower);
   },

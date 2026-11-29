@@ -637,7 +637,7 @@ const SCENARIOS = {
     out.railMarked = await page.$$eval("#nav a.warn, #nav a.fail", (a) => a.map((x) => x.getAttribute("href").slice(1)));
     out.troubles = await page.$$eval(".needs .trouble", (t) => t.length);
     out.pages = {};
-    for (const p of ["stations", "receiver", "radio", "positions", "places", "routes", "look", "access", "safekeeping", "health", "settings", "server"]) {
+    for (const p of ["stations", "receiver", "radio", "positions", "places", "routes", "panel", "maps", "access", "safekeeping", "health", "settings", "server"]) {
       await page.evaluate((h) => { location.hash = h; }, p);
       await page.waitForSelector(`.page-${p} h1`, { timeout: 8000 });
       out.pages[p] = await page.$$eval(`.page-${p} [data-setting], .page-${p} [data-row]`, (r) => r.length);
@@ -658,7 +658,7 @@ const SCENARIOS = {
     // the finder: a word, Enter, and the setting is shown on its page
     await page.fill(".finder input", "quiet hours");
     await page.keyboard.press("Enter");
-    await page.waitForSelector('.page-look [data-setting="kiosk.quiet"].found', { timeout: 8000 });
+    await page.waitForSelector('.page-panel [data-setting="kiosk.quiet"].found', { timeout: 8000 });
     out.found = await page.evaluate(() => location.hash);
     // every setting has an address that ends at its control: on its page, or (one its page isn't showing) on All settings
     const all = await page.evaluate(async () => (await (await fetch("api/admin/settings")).json()).sections.flatMap((s) => s.settings.map((t) => ({ id: `${s.name}.${t.key}`, page: t.page, label: t.label }))));

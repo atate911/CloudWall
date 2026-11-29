@@ -77,7 +77,7 @@ SECTIONS = (
        S("daily_limit", "Daily cap", "An extra cap per day; 0 for none.", "lookups", "0", advanced=True),
        S("mode", "When to look up", "always or fallback, as for Flightradar24."),
        S("general_aviation", "Private aircraft too", "Also look up private aircraft.", advanced=True)),
-    _s("map", "Maps", "look", "The maps under the radar and behind the flight card's route, downloaded once and cached.",
+    _s("map", "Maps", "maps", "The maps under the radar and behind the flight card's route, downloaded once and cached.",
        S("style", "Radar map", "The chart-style radar's map: dark or light grey streets, satellite, osm, an FAA chart (sectional, terminal, ifr-low, ifr-high), or off."),
        S("opacity", "Map strength", "How strongly the map shows under the radar, 0 to 1.", example="0.45"),
        S("route", "Route map", "The map behind the flight card's route: satellite, light, dark, osm, or off for the plain arc."),
@@ -85,17 +85,17 @@ SECTIONS = (
        S("cache_mb", "Map tile cache limit", "The most disk the downloaded tiles may take, all maps together; the oldest go once a day to stay under it.", "MB", "2000", advanced=True, page="safekeeping"),
        S("url", "Other tile service", "Any raster tile service's URL template ({z} {x} {y}); its key stays on the server.", secret=True, advanced=True),
        S("attribution", "Its credit", "The credit that tile service asks for.", advanced=True)),
-    _s("logos", "Airline logos", "look", "Logos on the flight card, downloaded once per airline.",
+    _s("logos", "Airline logos", "maps", "Logos on the flight card, downloaded once per airline.",
        S("enabled", "Airline logos", "Fetch and show airline logos."),
        S("url", "Logo source", "Where logos come from ({iata} is the airline's code).", advanced=True)),
-    _s("extras", "Radar layers", "look", "Fetched only while a screen is open.",
+    _s("extras", "Radar layers", "maps", "Fetched only while a screen is open.",
        S("military", "Military aircraft", "Military jets nearby that send their altitude but no position."),
        S("military_radius_nm", "Military within", "How far out to list them.", "nm", "40", advanced=True),
        S("military_url", "Military feed", "Where they come from.", advanced=True),
        S("tfr", "Flight restrictions", "Temporary flight restrictions from the FAA, on the radar and the Weather tab."),
        S("tfr_radius_nm", "Restrictions within", "How far out to show them.", "nm", "30", advanced=True),
        S("contrails", "Contrail forecast", "Whether aircraft overhead leave contrails, from upper-air temperature and humidity.")),
-    _s("kiosk", "Wall panel", "look", "The wall panel (/kiosk) has no buttons, so how it looks is set here.",
+    _s("kiosk", "Wall panel", "panel", "The wall panel (/kiosk) has no buttons, so how it looks is set here.",
        S("place", "Place", "Which place it shows: a place's name; empty for the house."),
        S("view", "Layout", "card: the aircraft overhead across the whole screen; radar, map or sky beside it."),
        S("radar", "Radar style", "chart, or atc to draw it like an air traffic control screen."),
@@ -163,25 +163,26 @@ class Page:
 
 # The control board's map: its menu's groups and pages, in order. The board draws its menu, titles
 # and search from this, and keeps no list of its own.
-GROUPS = (("", ""), ("parts", ""), ("whole", ""))
+GROUPS = (("", ""), ("receivers", "Receivers"), ("watching", "Watching"), ("screens", "Screens"), ("upkeep", "Upkeep"))
 P = Page
 PAGES = (
     P("home", "Overview", "", "home"),
-    P("stations", "Stations", "parts", "stations", ("receiver", "tunnel")),
-    P("receiver", "ADS-B", "parts", "receiver", ("receiver", "tunnel", "coverage3d")),
-    P("radio", "Radio", "parts", "radio", ("radio",)),
-    P("positions", "Feeds", "parts", "feeds", ("feeds",)),
-    P("places", "Location", "parts", "places", ("home",)),
-    P("routes", "Routes", "parts", "routes", ("routes",)),
-    P("look", "Display", "parts", "look", ("display", "weather")),
-    P("access", "Access", "parts", "access", ("access", "caddy")),
-    P("safekeeping", "Backups", "parts", "safekeeping", ("storage", "cache", "backup")),
-    P("health", "Health", "whole", "problems"),
-    P("settings", "All settings", "whole", "list"),
-    P("server", "System", "whole", "server", ("service", "install", "server", "system", "settings", "files", "clock")),
+    P("stations", "Stations", "receivers", "stations", ("receiver", "tunnel")),
+    P("receiver", "ADS-B", "receivers", "receiver", ("receiver", "tunnel", "coverage3d")),
+    P("radio", "Radio", "receivers", "radio", ("radio",)),
+    P("places", "Location", "watching", "places", ("home",)),
+    P("positions", "Feeds", "watching", "feeds", ("feeds",)),
+    P("routes", "Routes", "watching", "routes", ("routes",)),
+    P("panel", "Wall panel", "screens", "look", ("display",)),
+    P("maps", "Radar & maps", "screens", "positions", ("weather",)),
+    P("access", "Access", "screens", "access", ("access", "caddy")),
+    P("health", "Health", "upkeep", "problems"),
+    P("safekeeping", "Backups", "upkeep", "safekeeping", ("storage", "cache", "backup")),
+    P("server", "System", "upkeep", "server", ("service", "install", "server", "system", "settings", "files", "clock")),
+    P("settings", "All settings", "upkeep", "list"),
 )
 # a problem shown somewhere other than its part's pages: where its fix is
-PROBLEM_PAGES = {"settings.placeholder": ("places",), "receiver.same-serial": ("stations", "radio")}
+PROBLEM_PAGES = {"settings.placeholder": ("places",), "display.demo": ("positions",), "receiver.same-serial": ("stations", "radio")}
 
 
 def pages_of(code, part):
