@@ -23,6 +23,7 @@ from pathlib import Path
 from . import airband
 from .channels import format_mhz
 from .listen import listen
+from .segment import voice_band
 
 log = logging.getLogger("cloudwall.radio")
 PROGRAM = "rtl_airband"
@@ -108,6 +109,7 @@ class Radio:
         self.lock = threading.Lock()
         self.want = None                 # (config path, its text, {port: channel}) while it should run
         self.labels = {}                 # freq -> Channel, for naming the scan's calls
+        self.voice_filter = True
         self.proc = None
         self.started = None
         self.stops = 0                   # times it stopped by itself since it was last set going
@@ -120,9 +122,10 @@ class Radio:
         self.thread = None
 
     # -- the settings ---------------------------------------------------------------------------------
-    def set(self, conf=None, ports=None, channels=()):
+    def set(self, conf=None, ports=None, channels=(), voice_filter=True):
         """Run from `conf` (its path) with these UDP `ports` ({port: Channel}); None to stop. `channels`:
-        all of them, for naming the scan's calls."""
+        all of them, for naming the scan's calls. `voice_filter`: each call cut to the voice band."""
+        self.voice_filter = voice_filter
         with self.lock:
             self.labels = {c.freq: c for c in channels}
             if conf is None:
@@ -230,6 +233,8 @@ class Radio:
 
     def on_call(self, tx):
         c = tx.channel
+        if self.voice_filter:
+            tx.samples = voice_band(tx.samples, tx.rate)
         self.outbox.put({"freq": c.freq, "channel": c.name, "kind": c.kind, "start": tx.start,
                          "end": tx.start + tx.duration, "level": round(tx.level_db, 1)}, tx.wav())
         self.calls += 1

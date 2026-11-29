@@ -57,6 +57,39 @@ class Transmission:
         return buf.getvalue()
 
 
+def _biquad(samples, b0, b1, b2, a1, a2):
+    out, x1, x2, y1, y2 = array.array("f", bytes(4 * len(samples))), 0.0, 0.0, 0.0, 0.0
+    for i, x in enumerate(samples):
+        y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+        out[i], x2, x1, y2, y1 = y, x1, x, y1, y
+    return out
+
+
+def _pass(kind, f, rate, q=0.707):
+    """A second-order high- or low-pass's coefficients (the Audio EQ Cookbook's), normalised."""
+    w = 2 * math.pi * f / rate
+    cw, alpha = math.cos(w), math.sin(w) / (2 * q)
+    if kind == "low":
+        b = ((1 - cw) / 2, 1 - cw, (1 - cw) / 2)
+    else:
+        b = ((1 + cw) / 2, -(1 + cw), (1 + cw) / 2)
+    a0, a1, a2 = 1 + alpha, -2 * cw, 1 - alpha
+    return (b[0] / a0, b[1] / a0, b[2] / a0, a1 / a0, a2 / a0)
+
+
+VOICE = (300, 3000)
+
+
+def voice_band(samples, rate=RATE, band=VOICE):
+    """The samples with what is below and above the voice band taken off: an AM channel's rumble, hum
+    and the hiss above speech. Twice through each filter, for a steeper edge."""
+    lo, hi = band
+    out = samples
+    for kind, f in (("high", lo), ("high", lo), ("low", min(hi, rate * 0.45)), ("low", min(hi, rate * 0.45))):
+        out = _biquad(out, *_pass(kind, f, rate))
+    return out
+
+
 def decode(payload):
     """A UDP packet's bytes (little-endian float32) into samples."""
     a = array.array("f")

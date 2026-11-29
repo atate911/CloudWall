@@ -191,8 +191,10 @@ export default {
         { value: "scan", title: "Scan", body: "One stick hops through every channel, one at a time: it hears more of them, but misses the start of calls.", icon: "positions" },
       ], saved: () => page.redraw() }),
       states,
-      advanced("gain, frequency correction, how long calls are kept", [
+      toggle("radio", "voice_filter", { label: "Voice filter", on: "On: each call cut to the voice band (300 Hz to 3 kHz), less rumble and hiss.", off: "Off: the audio as received." }),
+      advanced("gain, squelch, frequency correction, how long calls are kept", [
         stepper("radio", "gain", { min: 0, max: 49.6, step: 2 }),
+        stepper("radio", "squelch", { min: 0, max: 40, step: 1, presets: [[0, "Auto"], [12], [15]] }),
         stepper("radio", "ppm", { min: -200, max: 200, step: 1 }),
         stepper("radio", "keep_days", { min: 1, max: 365, step: 1, presets: [[2], [7], [30]] }),
       ]),

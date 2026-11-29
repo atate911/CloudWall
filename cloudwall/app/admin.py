@@ -354,7 +354,8 @@ class Admin:
         """The radio's settings as a station takes them: its channels in hertz, and how to listen."""
         r = self.saved().get("radio") or {}
         return {"enabled": bool(r.get("enabled")), "mode": r.get("mode", "parked"), "gain": r.get("gain"),
-                "ppm": r.get("ppm", 0), "channels": [[c.freq, c.name, c.kind] for c in self.radio_listening()]}
+                "ppm": r.get("ppm", 0), "squelch": r.get("squelch", 0), "voice_filter": r.get("voice_filter", True),
+                "channels": [[c.freq, c.name, c.kind] for c in self.radio_listening()]}
 
     # -- the scanner, as the screens see it and change it (/api/radio) ---------------------------
     def screen_radio(self, h, method, path):
