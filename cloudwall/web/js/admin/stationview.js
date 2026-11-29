@@ -1,6 +1,6 @@
 // A station's machine, drawn the same wherever it appears (the ADS-B page, the Stations page): a
 // row for each part it reports, with its state's dot, and the commands to run on it.
-import { el, esc, num, ago, lasted, bytes, S } from "./core.js";
+import { el, esc, num, ago, lasted, bytes, plural, S } from "./core.js";
 import { line, advanced } from "./controls.js";
 import { copyable } from "./parts.js";
 import { icon } from "./icons.js";
@@ -35,8 +35,22 @@ export function machineRows(f, wallCode) {
   const dec = f.decoder;
   if (dec || f.image || ["readsb", "dump1090-fa", "dump1090-mutability"].some((n) => f.units?.[n])) {
     rows.push(line("ADS-B decoder", dec ? `<span class="line-val">${dot(f.checked - dec.now > 60 ? "fail" : "ok")} ${num(dec.aircraft)} aircraft, ${num(dec.with_pos)} with a position</span>
-        <span class="dim small">${esc(dec.where)}${dec.gain_db != null ? `; gain ${dec.gain_db} dB` : ""}</span>`
+        <span class="dim small">${esc(dec.where)}${dec.gain_db != null ? `; gain ${dec.gain_db} dB${f.gain_control?.auto ? ", automatic" : ""}` : ""}${dec.dropped_pct != null ? `; ${dec.dropped_pct}% of samples dropped in 15 min` : ""}</span>`
       : `<span class="line-val">${dot("off")} No decoder's data on this machine</span>`));
+  }
+  const mlats = (f.sharing || []).filter((s) => s.kind === "mlat");
+  if (dec && (mlats.length || dec.mlat)) {
+    // MLAT places aircraft without ADS-B by timing at several receivers: it needs this one synced with its neighbours
+    const synced = mlats.filter((s) => s.synced === true), known = mlats.filter((s) => s.synced != null);
+    rows.push(line("MLAT", `<span class="line-val">${dot(dec.mlat || synced.length ? "ok" : known.length ? "warn" : "idle")} ${dec.mlat ? `${plural(dec.mlat, "aircraft")} placed by MLAT now` : "None placed by MLAT just now"}</span>
+      <span class="dim small">${known.length ? mlats.filter((s) => s.synced != null).map((s) => `${esc(s.name)}: ${s.synced ? `synced${s.peers ? ` with ${s.peers} receivers` : ""}` : "not synced"}`).join("; ")
+        : `${mlats.length ? `${plural(mlats.length, "service")} doing MLAT. ` : ""}An empty sky (at night) places none; with traffic about and none placed for long, check MLAT in adsb.im.`}</span>`));
+  }
+  const im = f.adsbim;
+  if (im) {
+    rows.push(line("adsb.im", `<span class="line-val">${dot(im.update ? "warn" : "ok")} ${esc(im.version)}${im.update ? `: ${esc(im.latest)} is out` : ""}</span>
+      ${im.update ? `<span class="dim small">Update it from adsb.im's own page, under System${f.lan ? `: <a class="out" href="http://${esc(f.lan)}/" target="_blank" rel="noopener">open adsb.im ${icon("open")}</a> (on your home network)` : ""}.</span>`
+        : `<span class="dim small">${im.latest ? "The newest release." : "Its newest release isn't known yet."}</span>`}`));
   }
   const units = Object.entries(f.units || {}), boxes = Object.entries(f.containers || {});
   if (units.length || boxes.length) {
@@ -49,7 +63,7 @@ export function machineRows(f, wallCode) {
     const say = (c) => c === true ? "connected" : c === false ? "not connected" : "status unknown";
     const up = shared.filter((s) => s.connected === true).length, known = shared.filter((s) => s.connected != null).length;
     const more = shared.length ? `<details class="sharing"><summary>${icon("down", "chev")} Also shared with ${shared.length} other${shared.length === 1 ? "" : "s"}${known ? `: ${up} of ${known} connected` : ""}</summary>
-      <ul>${shared.map((s) => `<li>${dot(s.connected === true ? "ok" : s.connected === false ? "warn" : "idle")} <b>${esc(s.name)}</b>${s.kind === "mlat" ? " <span class=\"dim\">MLAT</span>" : ""} <span class="dim small">${say(s.connected)}</span></li>`).join("")}</ul></details>` : "";
+      <ul>${shared.map((s) => `<li>${dot(s.connected === true ? "ok" : s.connected === false ? "warn" : "idle")} <b>${esc(s.name)}</b>${s.kind === "mlat" ? " <span class=\"dim\">MLAT</span>" : ""} <span class="dim small">${say(s.connected)}${s.synced != null ? (s.synced ? `, synced${s.peers ? ` with ${s.peers}` : ""}` : ", not synced") : ""}</span></li>`).join("")}</ul></details>` : "";
     const change = f.lan ? `<a class="out small" href="http://${esc(f.lan)}/" target="_blank" rel="noopener">Turn them on or off in adsb.im ${icon("open")}</a><span class="dim small">on your home network; under its Setup menu</span>` : "";
     rows.push(line("Sharing", change + fd.map(([n, x]) => `<span class="line-val">${dot(x.connected ? "ok" : "warn")} ${{ flightaware: "FlightAware", flightradar24: "Flightradar24" }[n] || esc(n)}: ${say(x.connected)}</span>`).join("") + more));
   }

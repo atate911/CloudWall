@@ -181,7 +181,7 @@ def sharing(read=_read, ls=_ls, now=time.time, resolve=None):
     processes' own command lines (readsb's --net-connector, mlat-client's --server). None when no
     decoder is found. FlightAware and Flightradar24, which run their own clients, are the feeders'."""
     resolve = resolve or (lambda h: _addresses(h, now()))
-    conns = {}
+    conns, sync = {}, {}
     for pid in ls("/proc") or []:
         if not pid.isdigit():
             continue
@@ -201,6 +201,7 @@ def sharing(read=_read, ls=_ls, now=time.time, resolve=None):
                 host, _, port = server.partition(":")
                 if port.isdigit():
                     targets.append(("mlat", host, int(port)))
+            sync[pid] = _mlat_sync(cmd, pid, read, now())
         if not targets:
             continue
         net = None
@@ -213,6 +214,8 @@ def sharing(read=_read, ls=_ls, now=time.time, resolve=None):
             key = (kind, host)
             if key not in conns or connected:
                 conns[key] = {"name": SHARED.get(host, host), "host": host, "kind": kind, "connected": connected}
+                if kind == "mlat" and sync.get(pid):
+                    conns[key].update(sync[pid])
     if not conns:
         return None
     return sorted(conns.values(), key=lambda s: (s["kind"] != "feed", s["name"].lower()))
@@ -247,6 +250,49 @@ def gain_control(read=_read, ls=_ls):
     if any(ls(d) for d in AUTOGAIN_DIRS):
         return {"auto": True, "how": "adsb.im's autogain", "set": "autogain"}
     return {"auto": None, "how": None, "set": None}
+
+
+def _mlat_sync(cmd, pid, read, now):
+    """How an mlat-client is synced, from the file it writes with --stats-json (read through its process,
+    where it runs in a container): {"peers": n, "synced": bool}, or None where it can't be read."""
+    path = next((cmd[i + 1] if a == "--stats-json" and i + 1 < len(cmd) else a[13:] for i, a in enumerate(cmd)
+                 if a == "--stats-json" or a.startswith("--stats-json=")), None)
+    if not path:
+        return None
+    for where in (f"/proc/{pid}/root{path}", path):
+        try:
+            st = json.loads(read(where) or "")
+        except ValueError:
+            continue
+        if not isinstance(st, dict) or (st.get("now") and now - st["now"] > 300):
+            continue
+        peers = st.get("peer_count")
+        return {"peers": peers, "synced": bool(peers) and not st.get("bad_sync_timeout")}
+    return None
+
+
+ADSBIM_VERSION = ("/opt/adsb/adsb.im.version", "/opt/adsb/feeder-image.version")
+ADSBIM_RELEASES = "https://api.github.com/repos/dirkhh/adsb-feeder-image/releases/latest"
+_latest = [0, None]         # [when asked, adsb.im's newest release]: asked once a day
+
+
+def _version(v):
+    m = re.search(r"(\d+(?:\.\d+)+)", v or "")
+    return tuple(int(x) for x in m.group(1).split(".")) if m else None
+
+
+def adsbim(read=_read, get=_get, now=time.time):
+    """adsb.im's version here and its newest release: {"version", "latest", "update"}, or None if it isn't adsb.im."""
+    version = next((v.strip() for v in (read(p) for p in ADSBIM_VERSION) if v and v.strip()), None)
+    if not version:
+        return None
+    if now() - _latest[0] > 86400:
+        _latest[0] = now()
+        got = get(ADSBIM_RELEASES)
+        if isinstance(got, dict) and got.get("tag_name"):
+            _latest[1] = got["tag_name"]
+    here, newest = _version(version), _version(_latest[1])
+    return {"version": version, "latest": _latest[1], "update": bool(here and newest and newest > here)}
 
 
 def facts(run=_run, read=_read, get=_get, disk=shutil.disk_usage, exists=os.path.exists, now=time.time, ls=_ls,
@@ -358,15 +404,23 @@ def facts(run=_run, read=_read, get=_get, disk=shutil.disk_usage, exists=os.path
     f["feeders"] = feeders
     f["sharing"] = sharing(read, ls)
     f["gain_control"] = gain_control(read, ls)
+    f["adsbim"] = adsbim(read, get, now) if f.get("image") == "adsb.im" else None
     return f
 
 
 def _decoder(where, ac, st):
     last = st.get("last1min") or {}
-    return {"where": where, "now": ac.get("now"), "aircraft": len(ac.get("aircraft") or []),
-            "with_pos": sum(1 for a in ac.get("aircraft") or [] if "lat" in a),
+    local = (st.get("last15min") or {}).get("local") or {}
+    done, dropped = local.get("samples_processed") or 0, (local.get("samples_dropped") or 0) + (local.get("samples_lost") or 0)
+    craft = ac.get("aircraft") or []
+    return {"where": where, "now": ac.get("now"), "aircraft": len(craft),
+            "with_pos": sum(1 for a in craft if "lat" in a),
+            # placed by MLAT (timing at several receivers): the sign MLAT works, whichever service it is with
+            "mlat": sum(1 for a in craft if "lat" in a and (a.get("type") == "mlat" or "lat" in (a.get("mlat") or []))),
             "messages": ac.get("messages"), "messages_min": last.get("messages"),
-            "gain_db": st.get("gain_db")}
+            "gain_db": st.get("gain_db"),
+            # samples the machine couldn't keep up with (USB or CPU), the last 15 minutes
+            "dropped_pct": round(100 * dropped / (done + dropped), 2) if done + dropped else None}
 
 
 # -- what it means ---------------------------------------------------------------------------------------
@@ -460,6 +514,8 @@ def findings(f, now=None, jobs=None, radio=None, wall_code=None, skew=None):
             out.append(health.trouble("receiver.decoder-stuck", f"{host}: the decoder's data is {age / 60:.0f} min old"))
         else:
             out.append(health.ok("receiver", f"decoder answering: {dec['aircraft']} aircraft, {dec['with_pos']} with a position"))
+        if (dec.get("dropped_pct") or 0) >= DROPPED_PCT:
+            out.append(health.trouble("receiver.dropping", f"{host}: {dec['dropped_pct']:.1f}% of what the stick heard was dropped in the last 15 minutes"))
     for name, fd in (f.get("feeders") or {}).items():
         label = {"flightaware": "FlightAware", "flightradar24": "Flightradar24"}.get(name, name)
         out.append(health.ok("receiver", f"{label}: connected") if fd.get("connected")
@@ -473,6 +529,7 @@ def findings(f, now=None, jobs=None, radio=None, wall_code=None, skew=None):
     return out
 
 
+DROPPED_PCT = 1      # of the stick's samples not kept up with: reception is patchy before it looks it
 SKEW_S = 90           # a station's clock this far off the wall's stamps its calls at the wrong time
 STALLED_S = 180      # rtl_airband writes its levels every few seconds: this long without, it has hung
 BUSY = ("usb_claim_interface", "resource busy", "failed to open rtlsdr", "device or resource busy", "unable to open")
