@@ -72,6 +72,14 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 /* ---------- header ---------- */
 header { display: flex; align-items: center; gap: 1.4rem; padding: .7rem 1.4rem .5rem; }
 .brand { font: 700 .95rem var(--sans); display: flex; align-items: baseline; position: relative; }
+/* the maker's mark: the drawing sheet's corner marks round an aircraft and its track (brand/ has
+   the artwork), and the name set like a chart's label. Sized in em, so the phone's and the wall
+   panel's sizes for the brand carry it, down to nothing where the place takes its room. */
+.brand-mark { flex: none; align-self: center; width: 1.6em; height: 1.6em; margin-right: .55em; }
+.brand-mark .bm-frame { fill: none; stroke: currentColor; stroke-width: 4; }
+.brand-mark .bm-craft { fill: var(--magenta); }
+.brand-mark .bm-track { opacity: .8; }
+.brand-name { font: 700 .9em var(--mono); letter-spacing: .16em; margin-right: -.16em; text-transform: uppercase; }
 .brand .station { font: 400 .82rem var(--mono); color: var(--slate);
   margin-left: .6rem; padding: 0 0 0 .6rem; border-left: 1px solid var(--rule); cursor: default; }
 .brand .station:empty { display: none; }
