@@ -189,6 +189,16 @@ class BackupTest(unittest.TestCase):
         self.assertIn("data/stations.json", names)
         self.assertNotIn("data/calls.db", names)
 
+    def test_the_alert_address_and_the_backup_days_work_as_soon_as_saved(self):
+        from cloudwall.app.watch import Watch
+        w = Watch(config.load(self.cfg), [])
+        self.assertEqual(w.notify_url, "")
+        config.write_setting(self.cfg, "health", "notify_url", "https://ntfy.example/cw")
+        config.write_setting(self.cfg, "storage", "backup_days", 3)
+        self.assertEqual(w.notify_url, "https://ntfy.example/cw")
+        self.assertEqual(w.saved("storage")["backup_days"], 3)
+        self.assertNotIn("settings.changed", [f.code for f in w.settings()])     # no restart asked for
+
     def test_the_watcher_makes_the_daily_backup_and_says_when_it_cant(self):
         import time
         from cloudwall.app.watch import Watch

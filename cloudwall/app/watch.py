@@ -69,12 +69,28 @@ class Watch:
         self.deaf = {}              # place id -> checks in a row its receiver has heard almost nothing
         self.watched_since = {}     # place id -> when a screen (or "log") began keeping it fetching
         self.storage_failures = {}  # place id -> checks in a row its logbook couldn't be saved
-        self.notify_url = cfg.get("health", {}).get("notify_url") or ""
+        self._saved = (None, None)
         self.alerted = set()        # keys of the problems whose start was sent
         self.stopped = threading.Event()
         self.station_at, self.station_found, self.station_seen = 0, [], False
         self.backup_tried, self.backup_error, self.backing_up = 0, None, False
         self.calls = None           # the radio's calls (memory/calls.py), trimmed when the disk runs low
+
+    def saved(self, section):
+        """A section as saved in the file (re-read when the file changes), for the settings used as saved."""
+        stamp = self._stamp()
+        if stamp is None:
+            return self.cfg.get(section) or {}
+        if self._saved[0] != stamp:
+            try:
+                self._saved = (stamp, config.load(self.config_path))
+            except Exception:
+                self._saved = (stamp, self.cfg)
+        return self._saved[1].get(section) or {}
+
+    @property
+    def notify_url(self):
+        return self.saved("health").get("notify_url") or ""
 
     def _stamp(self):
         try:
@@ -106,7 +122,7 @@ class Watch:
             try:
                 saved = config.load(self.config_path)
                 # a change only to what is read as saved (the radio, the receiver's addresses) needs no restart
-                if all(saved.get(s) == self.cfg.get(s) for s in config.DEFAULTS if s not in config.LIVE):
+                if all(config.without_live(saved, s) == config.without_live(self.cfg, s) for s in config.DEFAULTS if s not in config.LIVE):
                     self.config_stamp = stamp
                 else:
                     yield health.trouble("settings.changed", f"{self.config_path} changed since CloudWall started")
@@ -176,7 +192,7 @@ class Watch:
         if self.demo or not self.data_dir:
             return
         from ..operate import backup
-        days = self.cfg["storage"].get("backup_days", 1)
+        days = self.saved("storage").get("backup_days", 1)
         folder = backup.default_folder(self.cfg)
         newest = max((p.stat().st_mtime for p in folder.glob("cloudwall-*.tar.gz")), default=None) if folder.is_dir() else None
         age = time.time() - newest if newest else None

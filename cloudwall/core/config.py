@@ -71,8 +71,18 @@ DEFAULTS = {
 }
 
 
-# sections read from the file as saved whenever they're used: a change to them needs no restart
-LIVE = {"receiver", "radio"}
+# sections (and single settings, "section.key") read from the file as saved whenever they're used:
+# a change to them needs no restart
+LIVE = {"receiver", "radio", "health", "storage.backup_days"}
+
+
+def is_live(section, key=None):
+    return section in LIVE or (key is not None and f"{section}.{key}" in LIVE)
+
+
+def without_live(cfg, section):
+    """A section's settings less the ones read as saved, to tell whether a restart is needed."""
+    return {k: v for k, v in (cfg.get(section) or {}).items() if f"{section}.{k}" not in LIVE}
 
 # settings with no default ([airport] isn't checked name by name)
 NUMBER = (int, float)

@@ -1,6 +1,6 @@
 // A station's machine, drawn the same wherever it appears (the ADS-B page, the Stations page): a
 // row for each part it reports, with its state's dot, and the commands to run on it.
-import { el, esc, num, ago, lasted, bytes } from "./core.js";
+import { el, esc, num, ago, lasted, bytes, S } from "./core.js";
 import { line, advanced } from "./controls.js";
 import { copyable } from "./parts.js";
 import { icon } from "./icons.js";
@@ -75,14 +75,22 @@ export function machineGroupRows(f) {
   return [...machineRows(f), advanced(() => "commands to run on this machine", commandRows(f))];
 }
 
-/** The address a station joins this wall at: as this board is reached, with its private link if any. */
-export const wallAddress = () => `${location.origin}${location.pathname.replace(/\/admin\/?$/, "")}`;
+const thisMachine = (h) => h === "localhost" || /^127\./.test(h) || h === "[::1]";
+
+/** The address a station joins this wall at: as this board is reached, with its private link if any;
+ * opened on the wall's own machine (localhost), its name on the internet instead, where one is set. */
+export const wallAddress = () => {
+  const path = location.pathname.replace(/\/admin\/?$/, "");
+  if (thisMachine(location.hostname) && S.overview?.address) return `https://${S.overview.address}${path}`;
+  return `${location.origin}${path}`;
+};
 
 /** The steps that bring a machine onto this wall, with the code the board made. */
 export function joinSteps(code) {
   const box = el(`<ol class="steps big station-steps">
     <li><b>On the Pi</b>, update CloudWall and install the station (a new Pi: clone CloudWall into ~/CloudWall first, as on the others):<div data-copy="cd ~/CloudWall && git pull && sudo python3 -m cloudwall install --role station"></div></li>
-    <li><b>On the Pi</b>, join it to this wall${code ? "" : " (make a code first)"}:<div data-copy="sudo cloudwall station join ${esc(wallAddress())} ${esc(code || "<code>")}"></div></li>
+    <li><b>On the Pi</b>, join it to this wall${code ? "" : " (make a code first)"}:<div data-copy="sudo cloudwall station join ${esc(wallAddress())} ${esc(code || "<code>")}"></div>
+      ${thisMachine(new URL(wallAddress()).hostname) ? `<p class="dim small">This board is open on the wall's own machine, so the address above only works there. Put in the address the Pi reaches the wall at (its https:// name, or its address on the home network), or set it once under Access, <i>Name on the internet</i>.</p>` : ""}</li>
   </ol>`);
   box.querySelectorAll("[data-copy]").forEach((d) => d.replaceWith(copyable(d.dataset.copy)));
   return box;

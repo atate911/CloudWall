@@ -338,14 +338,15 @@ body.explain .set-info { opacity: 1; color: var(--mine); }
 .checklist header h2 { font-size: 1.12rem; } .checklist header button { margin-left: auto; }
 .checklist ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .6rem; }
 .checklist a { display: grid; grid-template-columns: 1.9rem 1fr; gap: .7rem; align-items: start; padding: .7rem .8rem; border-radius: var(--r2);
-  color: inherit; text-decoration: none; box-shadow: inset 0 0 0 1px var(--hair); height: 100%; }
-.checklist a:hover { box-shadow: inset 0 0 0 1px var(--mine); }
-.checklist i { width: 1.9rem; height: 1.9rem; border-radius: 50%; display: grid; place-items: center; background: var(--mine-wash); color: var(--mine); }
+  color: inherit; text-decoration: none; box-shadow: inset 0 0 0 1px var(--glass-line); height: 100%; }
+.checklist a:hover { box-shadow: inset 0 0 0 1px var(--g-mine); background: var(--glass-2); }
+.checklist i { width: 1.9rem; height: 1.9rem; border-radius: 50%; display: grid; place-items: center; background: var(--glass-3); color: var(--g-mine); }
 .checklist i svg { width: 1rem; height: 1rem; }
-.checklist b { display: block; font-weight: 600; } .checklist small { display: block; color: var(--muted); margin-top: .15rem; line-height: 1.35; }
+.checklist b { display: block; font-weight: 600; } .checklist small { display: block; color: var(--g-muted); margin-top: .15rem; line-height: 1.35; }
 .checklist li.done i { background: transparent; color: var(--ok); box-shadow: inset 0 0 0 1.5px var(--ok); }
-.checklist li.done b { color: var(--muted); font-weight: 400; text-decoration: line-through; text-decoration-color: var(--hair); }
+.checklist li.done b { color: var(--g-muted); font-weight: 400; }
 .checklist li.done small { display: none; }
+@media (max-width: 560px) { .checklist ol { grid-template-columns: 1fr; } }
 
 /* ---------- problems ---------- */
 .troubles, .needs { display: flex; flex-direction: column; gap: .8rem; }
@@ -703,7 +704,10 @@ body.explain .set-info { opacity: 1; color: var(--mine); }
   .rail { min-width: 0; position: sticky; z-index: 20; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .6rem .8rem; overflow: visible; }
   .brand small, .rail-foot { display: none; }
   .finder { flex: 1; min-width: 10rem; }
-  #nav { order: 3; flex: 1 0 100%; min-width: 0; flex-direction: row; overflow-x: auto; gap: .3rem; scrollbar-width: none; margin: 0 -.8rem; padding: 0 .8rem .2rem; }
+  #nav { order: 3; flex: 1 0 100%; min-width: 0; flex-direction: row; overflow-x: auto; gap: .3rem; scrollbar-width: none; margin: 0 -.8rem; padding: 0 .8rem .2rem;
+         /* faded at the edges: more tabs scroll in from there */
+         mask-image: linear-gradient(90deg, transparent, #000 .8rem, #000 calc(100% - 2.2rem), transparent); }
+  #nav hr { display: none; }
   #nav a { grid-template-columns: auto auto; padding: .4rem .7rem; flex: none; }
   #nav a.on::before { left: .6rem; right: .6rem; top: auto; bottom: -.15rem; width: auto; height: 3px; border-radius: 3px; }
   #nav .nav-mark { top: .3rem; right: .3rem; }

@@ -853,8 +853,9 @@ class Admin:
         on_disk = config.load(path) if path else self.cfg
         running = {s["name"]: {st["key"]: st["value"] for st in s["settings"]} for s in schema.describe(self.cfg)}
         for s in schema.describe(on_disk):
-            if s["name"] in LIVE:          # used as saved: nothing waits for a restart
-                running[s["name"]] = {st["key"]: st["value"] for st in s["settings"]}
+            for st in s["settings"]:       # used as saved: nothing waits for a restart
+                if config.is_live(s["name"], st["key"]):
+                    running[s["name"]][st["key"]] = st["value"]
             for st in s["settings"]:       # given on the command line: not the file's to change
                 if f'{s["name"]}.{st["key"]}' in self.cfg.get("_cli", []):
                     running[s["name"]][st["key"]] = st["value"]
@@ -911,7 +912,7 @@ class Admin:
         if value is None:                  # back to not set at all
             config.remove_setting(path, section, key)
             self._saved = (0, None)
-            return {"ok": True, "said": f"{st.label} is no longer set"} if section in LIVE else \
+            return {"ok": True, "said": f"{st.label} is no longer set"} if config.is_live(section, key) else \
                 {"ok": True, "said": f"{st.label} is no longer set. Restart CloudWall for it to take effect.", "restart": True}
         kind = config.kind_of(section, key)
         if kind == "bool":
@@ -927,7 +928,7 @@ class Admin:
             raise ValueError(f"the key {keys.problem(value)}")
         config.write_setting(path, section, key, value)
         self._saved = (0, None)
-        if section in LIVE:
+        if config.is_live(section, key):
             return {"ok": True, "said": f"{st.label} saved"}
         return {"ok": True, "said": f"{st.label} saved. Restart CloudWall for it to take effect."
                 + (f" Note: {st.costs}." if st.costs else ""), "restart": True}
