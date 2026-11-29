@@ -23,6 +23,7 @@ import { lineHtml, axisHtml, tickTimeline } from "./timeline.js";
 const KIOSK = /\/kiosk\/?$/.test(location.pathname) || new URLSearchParams(location.search).get("mode") === "kiosk";
 document.documentElement.classList.add(KIOSK ? "kiosk" : "desk");
 document.body.classList.add(KIOSK ? "kiosk" : "desk");
+if (KIOSK) document.querySelector('meta[name="viewport"]')?.setAttribute("content", "width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover");
 
 let state = null, stateAt = 0, stateAtPerf = 0, lastTouch = 0, lastOverhead = null, view = "now", mapFor = null;
 

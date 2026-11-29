@@ -13,7 +13,7 @@ export function phone() {
   return c.contains("phone") ? (c.contains("land") ? "side" : "stack") : null;
 }
 
-export const ident = (a) => a.flight_no || a.callsign || a.reg || a.hex.toUpperCase();
+export const ident = (a) => a.ident || a.flight_no || (a.callsign || "").trim() || a.reg || a.hex.toUpperCase();
 // Seconds since the state's positions were reported (app.js stamps each state with _at).
 export const dataAge = (state) => (state && state._at ? Math.max(0, (Date.now() - state._at) / 1000) : 0);
 // The same for the countdowns, which stop once the data is 20 s old rather than run on with nothing new.

@@ -142,6 +142,7 @@ appears a few seconds after the aircraft does.
 | `airline_iata` | always | The code its airline's logo is served under (`/logos/AS`), or null. |
 | `seats` | always | Seats on board, estimated: `n`, `lo`, `hi` and `basis` ("airline", "type" or "cargo"); or null. |
 | `flight_no` | always | Its flight number as a departure board shows it ("AS512"), or null. |
+| `ident` | always | The name every view gives it: `flight_no` spaced as a board shows it ("AS 512"), else its callsign, registration or hex. |
 | `local` | always | "arriving" at or "departing" the place's airport or a small field nearby, "local" (low over a small field), or null. An aircraft that isn't looked up gets it too, from how it is flying near the airport. |
 | `local_inferred` | when `local` isn't from its route | True if `local` was made out from how it is flying; false if there was nothing to go on. |
 | `local_field` | at a small field | The field: `code`, `name`, `city`. |

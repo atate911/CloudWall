@@ -59,9 +59,11 @@ body.night {
 /* one knob scales everything from a 7" desk screen to a wall monitor */
 html { font-size: clamp(8px, min(1.32vw, 2.25vh), 26px); }
 body { overflow-x: hidden; background: var(--paper); color: var(--ink); font-family: var(--sans); height: 100vh; overflow: hidden;
-  display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); user-select: none; -webkit-tap-highlight-color: transparent;
+  display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); -webkit-tap-highlight-color: transparent;
   cursor: default; -webkit-font-smoothing: antialiased; transition: background-color 1.5s, color 1.5s; }
-button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; }
+/* a panel on the wall is touched, not read closely: no selecting, no zooming (app.js sets its viewport) */
+body.kiosk { user-select: none; }
+button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; user-select: none; }
 button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 /* labels: one that heads a block is bold; one that names a value is not */
 .label, .htitle, h2 { font: 700 .8rem var(--sans); color: var(--slate); }

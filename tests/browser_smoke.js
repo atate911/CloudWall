@@ -530,7 +530,7 @@ const SCENARIOS = {
       const a = state.hero || state.aircraft.find((x) => !x.on_ground) || state.aircraft[0];
       // the same card whichever of the demo's aircraft is overhead: its words, facts and badges fixed
       Object.assign(a, { local: null, local_inferred: false, route_pending: false, medical: false, hospital: null, type: "B738", type_name: "Boeing 737-800",
-        flight_no: "DL178", callsign: "DAL178", reg: "N3765", operated_by: null, badges: [], airline: "Delta Air Lines", airline_iata: "DL", owner: null,
+        flight_no: "DL178", ident: "DL 178", callsign: "DAL178", reg: "N3765", operated_by: null, badges: [], airline: "Delta Air Lines", airline_iata: "DL", owner: null,
         seats: null, modes: [], contrail: null, year: 2014, age: 12, photo: null, coasting: null, gs: 300, dist: 5, cpa_s: 100, cpa_nm: 1,
         route: { flight: "DL178", airline: "Delta", plausible: true, progress: 0.4, origin, dest, flown_nm: 300, left_nm: 400 } }, more);
       state.hero = a;
@@ -548,7 +548,7 @@ const SCENARIOS = {
     });
     const out = {};
     const cases = [["east", "desktop", PDX, JFK, {}], ["west", "desktop", JFK, PDX, { callsign: "DAL21K" }],
-      ["private", "desktop", PDX, JFK, { flight_no: null, callsign: "N3765" }], ["untyped", "desktop", PDX, JFK, { type: null, type_name: null }]];
+      ["private", "desktop", PDX, JFK, { flight_no: null, ident: "N3765", callsign: "N3765" }], ["untyped", "desktop", PDX, JFK, { type: null, type_name: null }]];
     for (const [name, size, o, d, more] of cases) {
       const page = await open(browser, size, "/?density=detailed", errors, pin(o, d, more), fakeTiles());
       await page.waitForSelector("#h-map svg.rm", { state: "attached" });

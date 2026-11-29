@@ -9,7 +9,7 @@ export function renderEmergency(el, state, list, canHide) {
   const v = a.vrate || 0, trend = v > 300 ? "climbing" : v < -300 ? "descending" : "level";
   const who = [a.airline, a.type_name || a.type].filter(Boolean).join(", ");
   const where = r ? `${r.origin.iata} to ${r.dest.iata}` : a.local ? localWords(a, state) : "";
-  const others = list.slice(1).map((o) => `${ident(o)} (${o.emergency_code})`).join(", ");
+  const others = list.slice(1).map((o) => `${boardFlight(ident(o))} (${o.emergency_code})`).join(", ");
   el.className = "panel em-card";
   // drawn again only when it reads differently: a press on its button must find the button still there
   const html = `

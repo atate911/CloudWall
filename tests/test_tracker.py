@@ -207,6 +207,7 @@ class TrackerTest(unittest.TestCase):
         self.assertIsNone(ac["a1"]["gap_s"])
         self.assertEqual(ac["a2"]["gap_s"], ac["a2"]["lands_s"] - ac["a1"]["lands_s"])
         self.assertTrue(60 < ac["a1"]["lands_s"] < 150, ac["a1"]["lands_s"])      # 4 nm at about 130 kt
+        self.assertAlmostEqual(ac["a1"]["landing_est"], time.time() + ac["a1"]["lands_s"], delta=5)   # the card says the same
         self.assertEqual(ac["a6"].get("notable"), "unusual")
         self.assertNotIn("notable", ac["a1"])
         # every aircraft carries a short track, the newest point where it is now

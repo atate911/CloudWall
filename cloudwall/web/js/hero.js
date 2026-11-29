@@ -502,7 +502,7 @@ const NEXT_SKELETON = `
 
 let nextCpa0 = 0;
 function fillNext(state, n) {
-  flap($("nu-flight"), ident(n));
+  flap($("nu-flight"), boardFlight(ident(n)));
   const r = n.route && n.route.plausible ? n.route : null;
   // with a logo showing, the airline's name would only repeat it
   const logoShown = !$("nu-logo").hidden;

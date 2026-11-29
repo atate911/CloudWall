@@ -296,7 +296,7 @@ class Tracker:
             self.hero_hex = self._pick_hero(by_hex)
             self._stored("the heatmap", lambda: self.tracks.remember(airborne, now, beyond))
             self._update_flow(raw, now)
-            self._describe(raw, beyond)       # before the logbook: its MEDICAL badge is worked out here
+            self._describe(raw, beyond, now)       # before the logbook: its MEDICAL badge is worked out here
 
             def log_overhead():
                 for a in airborne:
@@ -311,11 +311,21 @@ class Tracker:
             self.status = {"source": source, "ok": True, "updated": now, "error": None, "storage": self.storage_error,
                            "every": self.every}
 
-    def _describe(self, raw, beyond):
+    def _describe(self, raw, beyond, now=None):
         """situation.describe, plus every aircraft's short "tail" of track for the radar."""
         try:
             situation.describe(raw, self.cfg["airport"], self.flow, self.said)
             iata = self.cfg["airport"].get("iata")
+            now = now or time.time()
+            for a in raw:
+                # the landing order's time (along the runway in use) is the card's too: one answer, not two
+                if a.get("lands_s") is None:
+                    continue
+                r = a.get("route")
+                if r and not r.get("eta") and (r.get("dest") or {}).get("iata") == iata:
+                    a["route"] = dict(r, eta_est=now + a["lands_s"])
+                if a.get("landing_est") is not None:
+                    a["landing_est"] = now + a["lands_s"]
             for a in beyond:
                 a["activity"] = situation.activity(a, iata, self.cfg["airport"].get("elevation_ft") or 0)
         except Exception as e:

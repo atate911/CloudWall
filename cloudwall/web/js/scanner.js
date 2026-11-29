@@ -64,7 +64,7 @@ export async function loadScanner() {
 /** The aircraft the flight card shows, from the app's state: its likely channel is said here. */
 export function setScannerHero(h, aircraft) {
   const was = hero && hero.hex;
-  hero = h ? { hex: h.hex, callsign: (h.callsign || "").trim(), flight: h.route?.flight || "" } : null;
+  hero = h ? { hex: h.hex, callsign: (h.callsign || "").trim(), flight: h.ident || h.route?.flight || "" } : null;
   traffic = aircraft || [];
   if (!$("scan")?.closest(".view.active")) return;
   if ((hero && hero.hex) !== was) paintLive();
@@ -209,14 +209,17 @@ function playByHand(id) {
 const KIND = { tower: "Tower", ground: "Ground", clearance: "Clearance delivery", atis: "ATIS", approach: "Approach", departure: "Departure",
   center: "Center", ctaf: "Common traffic", unicom: "Unicom", weather: "Weather", guard: "Guard", fss: "Flight service" };
 
+// the owner is told what to do; anyone else, only how it stands
 function said() {
-  if (!S.set_up) return "No channels yet: add them on the control board's Radio page.";
+  const owner = S.may_change;
+  if (!S.set_up) return owner ? "No channels yet: add them on the control board's Radio page." : "The scanner isn't set up yet.";
   const run = S.stations.filter((s) => s.running).map((s) => s.station);
-  if (!S.on) return run.length ? "The station stops listening within 20 seconds." : "Turn it on to have the station listen.";
+  if (!S.on) return run.length ? "The station stops listening within 20 seconds." : owner ? "Turn it on to have the station listen." : "The scanner is off.";
   if (run.length) return `On ${run.join(" and ")}, ${S.mode === "scan" ? "hopping between the channels" : "every channel in its slice at once"}.`;
-  if (!S.stations.length) return "No station has a stick given to the radio: the control board's Stations page gives one.";
+  if (!S.stations.length) return owner ? "No station has a stick given to the radio: the control board's Stations page gives one." : "The scanner isn't receiving right now.";
   const st = S.stations[0].state || "starting";
-  return st === "off" || st === "ready, and off" ? "The station starts listening within 20 seconds." : `${S.stations[0].station}: ${st}.`;
+  if (st === "off" || st === "ready, and off") return "The station starts listening within 20 seconds.";
+  return owner ? `${S.stations[0].station}: ${st}.` : "The scanner isn't receiving right now.";
 }
 
 function status() {
@@ -476,7 +479,7 @@ function airspace() {
     craft += `<g class="as-craft ${isHero ? "hero" : ""} ${talk ? "talk" : ""} ${quiet ? "quiet" : ""}">
       <path class="as-glyph" d="M0,-9 L6,7 L0,3.5 L-6,7 Z" transform="translate(${f(x)} ${f(y)}) rotate(${Math.round(a.track || 0)})"/>
       ${talk || isHero ? `<path class="as-brk" d="${bracketsAt(x, y, 14)}"/>` : ""}
-      <text class="as-cs" x="${f(x + 13)}" y="${f(y - 3)}">${esc((a.callsign || a.hex).trim())}</text>
+      <text class="as-cs" x="${f(x + 13)}" y="${f(y - 3)}">${esc(a.ident || (a.callsign || a.hex).trim())}</text>
       ${ch ? `<text class="as-tag" x="${f(x + 13)}" y="${f(y + 12)}">${esc(ch)}</text>` : ""}</g>`;
   }
   // guard: the sheet's frame
@@ -643,7 +646,7 @@ function paintSetup() {
       <div class="sc-acts"><button class="sc-primary">Save the group</button><button type="button" class="sc-tool" data-cancel>Cancel</button></div></form>`
     : can && S.channels.length ? `<button class="sc-tool" data-make>New group</button>` : "";
   const picks = `<div class="sc-ticks">${S.channels.map((c) => `<label><input type="checkbox" data-tick="${esc(c.mhz)}" ${!S.group && S.picked.includes(c.mhz) ? "checked" : ""} ${can ? "" : "disabled"}><b>${esc(c.mhz)}</b> ${esc(c.name)}</label>`).join("")}</div>`;
-  box.innerHTML = `${!S.may_change ? `<p class="sc-hint">Sign in on the control board (/admin) to change the scanner from this screen.</p>` : ""}
+  box.innerHTML = `${!S.may_change ? `<p class="sc-hint">The owner chooses what the scanner listens to, signed in on the control board.</p>` : ""}
     <h3>Groups</h3>${groups ? `<ul class="sc-glist">${groups}</ul>` : `<p class="sc-hint">None yet: a group is a few channels heard together, such as both towers.</p>`}${maker}
     <h3>Or choose channels for now</h3><p class="sc-hint">Ticked channels are scanned in place of a group. None ticked: every channel.</p>${picks}`;
 }
