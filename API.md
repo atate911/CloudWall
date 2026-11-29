@@ -239,8 +239,12 @@ again. Asking counts as a screen looking. Empty of weather until the first repor
 | `fetched` | once a report has arrived | When this was fetched. |
 | `now` | once a report has arrived | The latest [report](#a-weather-report). |
 | `history` | once a report has arrived | The last 24 hours of reports, oldest first. |
-| `taf` | once a report has arrived | The forecast, or null: `raw`, `issued`, `from`, `to` and `periods` (each `from`, `to`, `change`, `becoming_by` (when a BECMG change is complete), `probability`, `wind`, `visibility`, `clouds`, `ceiling`, `category`, `weather`, `wind_shear`). |
+| `taf` | once a report has arrived | The forecast, or null: `raw`, `issued` (when, in seconds), `from`, `to` and `periods` (each `from`, `to`, `change`, `becoming_by` (when a BECMG change is complete), `probability`, `wind`, `visibility`, `visibility_plus` (true when that is "more than"), `clouds`, `ceiling`, `category`, `weather`, `wind_shear`, `words`). |
 | `stale` | always | True when the latest report is over 2.5 hours old; null before the first. |
+| `headline` | once a report has arrived | Two to four sentences: what it's like, what the forecast changes next, whether that turns the landing direction round, gusts to come. |
+| `notes` | once a report has arrived | What changed over the last day and what the forecast changes next, a few hours apart: each `time`, `text` ("LIFR, cloud at 400 ft", "Light rain begins"), `forecast` (true for one still to come). |
+| `landing` | once a report has arrived | The way the airport is landing, as `flow` in the state, or null. |
+| `runway_winds` | once a report has arrived | Each landing direction with the wind now, most headwind first: `runway` ("28L/R"), `names`, `heading` (true), `head` (knots; negative is a tailwind), `cross`, `side` ("left", "right" or null), `gust_head`, `gust_cross` (or null). |
 | `contrails` | always | The forecast in full, or null: as `contrails` in the state, plus `levels` (each `hpa`, `ft`, `temp_c`, `rhi`, `threshold_c`, `state`). |
 | `tfrs` | always | As `tfrs` in the state. |
 
@@ -267,6 +271,7 @@ again. Asking counts as a screen looking. Empty of weather until the first repor
 | `density_alt` | always | Density altitude at the field. |
 | `weather` | always | The weather in words ("light rain, mist"); empty when there is none. |
 | `weather_raw` | always | As coded ("-RA BR"), or null. |
+| `words` | always | The report in words: `summary`, `wind`, `sky`, `visibility`. |
 
 ## `GET /api/logbook`
 

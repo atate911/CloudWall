@@ -10,7 +10,7 @@ import threading
 import time
 from pathlib import Path
 
-from ..gather import contrails, demo, feeds, tfr, weather
+from ..gather import contrails, demo, feeds, tfr, weather, weather_words
 from ..reference import about, aircraft, airports, placing, seats
 from ..core.activity import Activity
 from ..gather.enrich import Enricher
@@ -70,7 +70,14 @@ class Place:
         self.activity.touch()
         full = self.weather_full or {}
         stale = weather.is_stale((full.get("now") or {}).get("time")) if full else None
-        return dict(full, stale=stale, contrails=self.contrails, tfrs=self.tfrs)
+        out = dict(full, stale=stale, contrails=self.contrails, tfrs=self.tfrs)
+        if full.get("now"):
+            # (worked out here: the landing direction is the tracker's, the runways and time zone the place's)
+            ap, flow = self.cfg["airport"], self.tracker.flow
+            out.update(headline=weather_words.headline(full, ap.get("runways"), flow, ap.get("tz"), ap.get("iata") or ap["icao"]),
+                       notes=weather_words.notes(full), landing=flow,
+                       runway_winds=weather_words.runway_winds(full["now"].get("wind"), ap.get("runways")))
+        return out
 
     def heatmap(self):
         return self.tracker.heatmap()

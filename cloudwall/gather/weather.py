@@ -1,10 +1,12 @@
 """Aviation weather for the airport (latest METAR, 24 h of them, the TAF), decoded here into
 plain values and words so the display only draws."""
+import calendar
 import math
 import re
 import time
 
 from ..core.http import get_json
+from . import weather_words
 
 BASE = "https://aviationweather.gov/api/data"
 CEILING_COVERS = ("BKN", "OVC", "OVX", "VV")
@@ -38,6 +40,24 @@ def parse_vis(v):
                 total += float(part)
         return total if parts else None
     except (ValueError, ZeroDivisionError):
+        return None
+
+
+def vertical(vv):
+    """Vertical visibility in feet. The service gives it in hundreds ("VV002" is 2); a value of 100 or
+    more can only be feet already (a sky obscured that high isn't reported)."""
+    if vv is None:
+        return None
+    return vv * 100 if vv < 100 else vv
+
+
+def seconds(iso):
+    """'2026-11-29T11:40:00.000Z' -> Unix seconds; a number passes through."""
+    if iso is None or isinstance(iso, (int, float)):
+        return iso
+    try:
+        return calendar.timegm(time.strptime(str(iso)[:19], "%Y-%m-%dT%H:%M:%S"))
+    except ValueError:
         return None
 
 
@@ -107,8 +127,9 @@ def decode_metar(m, elev_ft):
               for c in m.get("clouds") or []]
     vis = parse_vis(m.get("visib"))
     ceil = ceiling(clouds)
-    if m.get("vertVis") is not None:                     # sky obscured: vertical visibility is the ceiling
-        ceil = min(ceil, m["vertVis"]) if ceil is not None else m["vertVis"]
+    vv = vertical(m.get("vertVis"))
+    if vv is not None:                                   # sky obscured: vertical visibility is the ceiling
+        ceil = min(ceil, vv) if ceil is not None else vv
     cat = m.get("fltCat") if m.get("fltCat") in CATEGORIES else category(ceil, vis)
     t, td = m.get("temp"), m.get("dewp")
     altim = m.get("altim")
@@ -133,26 +154,37 @@ def decode_taf(t):
         clouds = [{"cover": c.get("cover"), "base": c.get("base")} for c in f.get("clouds") or []]
         vis = parse_vis(f.get("visib"))
         ceil = ceiling(clouds)
-        if f.get("vertVis") is not None:
-            ceil = min(ceil, f["vertVis"]) if ceil is not None else f["vertVis"]
+        vv = vertical(f.get("vertVis"))
+        if vv is not None:
+            ceil = min(ceil, vv) if ceil is not None else vv
         cat_ceil, cat_vis = ceil, vis
         if passing:
             start = f.get("timeFrom") or 0
             under = next((p for p in reversed(prevailing) if (p["from"] or 0) <= start), prevailing[-1] if prevailing else None)
             if under:
                 cat_vis = vis if vis is not None else under["visibility"]
-                cat_ceil = ceil if clouds or f.get("vertVis") is not None else under["ceiling"]
+                cat_ceil = ceil if clouds or vv is not None else under["ceiling"]
         period = {
             "from": f.get("timeFrom"), "to": f.get("timeTo"), "change": change, "becoming_by": f.get("timeBec"),
             "probability": f.get("probability"), "wind": _wind(f), "visibility": vis,
+            "visibility_plus": "+" in str(f.get("visib") or "") or str(f.get("visib") or "").upper().startswith("P"),
             "clouds": clouds, "ceiling": ceil, "category": category(cat_ceil, cat_vis),
             "weather": wx_words(f.get("wxString")), "wind_shear": bool(f.get("wshearHgt")),
         }
         periods.append(period)
         if not passing:
             prevailing.append(period)
-    return {"raw": t.get("rawTAF"), "issued": t.get("issueTime"), "from": t.get("validTimeFrom"),
+    return {"raw": t.get("rawTAF"), "issued": seconds(t.get("issueTime")), "from": t.get("validTimeFrom"),
             "to": t.get("validTimeTo"), "periods": periods}
+
+
+def worded(full):
+    """Each report and forecast period with its words (weather_words), for the tab to show as they are."""
+    for rep in [full["now"]] + full["history"]:
+        rep["words"] = weather_words.report(rep)
+    for p in (full.get("taf") or {}).get("periods") or []:
+        p["words"] = weather_words.period(p)
+    return full
 
 
 def is_stale(obs_time, now=None):
@@ -183,7 +215,7 @@ def fetch_all(icao):
     full = {"station": latest.get("icaoId"), "name": latest.get("name"), "elevation_ft": elev_ft,
             "fetched": time.time(), "now": decode_metar(latest, elev_ft),
             "history": [decode_metar(m, elev_ft) for m in metars], "taf": taf}
-    return short, full
+    return short, worded(full)
 
 
 def demo(icao="KPDX", name="Portland Intl, OR, US"):
@@ -223,4 +255,4 @@ def demo(icao="KPDX", name="Portland Intl, OR, US"):
     full = {"station": icao, "name": name, "elevation_ft": elev_ft, "fetched": time.time(),
             "now": decode_metar(latest, elev_ft), "history": [decode_metar(m, elev_ft) for m in metars],
             "taf": decode_taf(taf)}
-    return short, full
+    return short, worded(full)
