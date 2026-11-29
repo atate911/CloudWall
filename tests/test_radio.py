@@ -88,6 +88,12 @@ class Plans(unittest.TestCase):
         self.assertGreater(len(r2.heard), len(one.heard))
         self.assertFalse({c.freq for c in two.slices[0].channels} & {c.freq for c in two.slices[1].channels})
 
+    def test_a_scanner_with_nothing_to_scan_parks(self):
+        atis = [channels.Channel(120_625_000, "PDX ATIS", "atis")]
+        p = plan.make_plan(atis, [], scanner=plan.Receiver())
+        self.assertEqual(([c.freq for c in p.heard], p.scan, p.scanner), ([120_625_000], [], None))
+        self.assertIn('mode = "multichannel";', airband.config(p))       # never a config with no device in it
+
     def test_config(self):
         p = plan.make_plan(self.chans, [plan.Receiver()], scanner=plan.Receiver(index=1))
         text = airband.config(p, gain=28.0)
