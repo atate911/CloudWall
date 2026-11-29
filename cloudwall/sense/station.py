@@ -164,7 +164,7 @@ def facts(run=_run, read=_read, get=_get, disk=shutil.disk_usage, exists=os.path
         if usb is not None:
             f["sdr"] = [{"id": m.group(1).lower(), "name": m.group(2).strip(), "serial": None}
                         for m in re.finditer(r"ID ([0-9a-fA-F]{4}:[0-9a-fA-F]{4})\s*(.*)", usb) if m.group(1).lower() in SDR_IDS]
-    # the VHF radio's programs, where installed (the radio isn't run by CloudWall yet: these say what's ready)
+    # the VHF radio's programs, where installed (the station runs rtl_airband itself while the radio listens)
     f["radio"] = {name: bool(which(name)) for name in ("rtl_airband", "acarsdec", "dumpvdl2")}
     mods = read("/proc/modules")
     f["dvb_driver"] = None if mods is None else bool(re.search(r"^dvb_usb_rtl28xxu\b", mods, re.M))
@@ -242,10 +242,11 @@ def adsb(f, jobs=None):
                 or any(UNITS.get(n) == "decoder" for n in f.get("units") or {}))
 
 
-def findings(f, now=None, jobs=None):
+def findings(f, now=None, jobs=None, radio=None):
     """Health findings from a receiver's facts (part "receiver"): a problem for each thing wrong,
     named from the catalogue, and a line for each thing checked and found well. `jobs`: what each
-    of its sticks is for, where the wall says (a machine for the radio alone needs no decoder)."""
+    of its sticks is for, where the wall says (a machine for the radio alone needs no decoder);
+    `radio`: what the station said of its radio (app/station.py's apply)."""
     if not f:
         return []
     now = now or f.get("checked") or time.time()
@@ -282,6 +283,10 @@ def findings(f, now=None, jobs=None):
             out.append(health.trouble("receiver.no-sdr", f"no USB receiver stick on {host}"))
         else:
             out.append(health.ok("receiver", "USB stick: " + ", ".join(str(s.get("name") or s.get("serial") or s.get("id") or "?") for s in sdr)))
+        serials = [s.get("serial") for s in sdr if s.get("serial")]
+        twice = sorted({x for x in serials if serials.count(x) > 1})
+        if twice:
+            out.append(health.trouble("receiver.same-serial", f"{host}: {len(serials)} sticks, serial {', '.join(twice)} more than once"))
     if f.get("dvb_driver"):
         out.append(health.trouble("receiver.dvb-driver"))
     units = f.get("units") or {}
@@ -306,4 +311,29 @@ def findings(f, now=None, jobs=None):
     tun = units.get("adsb-tunnel")
     if tun and tun != "active":
         out.append(health.trouble("tunnel.down", f"adsb-tunnel.service on {host} is {tun}"))
+    out += radio_findings(radio, host)
+    return out
+
+
+BUSY = ("usb_claim_interface", "resource busy", "failed to open rtlsdr", "no supported devices found",
+        "device or resource busy", "unable to open")
+
+
+def radio_findings(r, host="the station"):
+    """What a station said of its radio, as findings: only while it is set to listen."""
+    if not r or r.get("state") in (None, "off") or "running" not in r:
+        return []
+    said = " ".join(r.get("log") or []).lower()
+    if not r.get("installed"):
+        return [health.trouble("radio.not-installed", f"{host}: rtl_airband not found")]
+    if not r.get("running") and any(b in said for b in BUSY):
+        return [health.trouble("radio.stick-busy", f"{host}: {next(l for l in reversed(r['log']) if any(b in l.lower() for b in BUSY))}")]
+    if not r.get("running") and r.get("stops"):
+        last = (r.get("log") or ["it said nothing"])[-1]
+        return [health.trouble("radio.failing", f"{host}: stopped {r['stops']} times; last said: {last}")]
+    out = []
+    if (r.get("waiting") or 0) >= 20:
+        out.append(health.trouble("radio.not-sending", f"{host}: {r['waiting']} calls waiting to be sent"))
+    if r.get("running"):
+        out.append(health.ok("receiver", f"radio listening: {r.get('calls') or 0} calls heard since it started"))
     return out

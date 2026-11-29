@@ -1,11 +1,11 @@
-// Radio: the VHF airband radio. Not active yet: its channels, how its sticks listen, and the plan of
-// which channels each stick would hear at once are set up here, and every station with a stick
-// given to the radio writes its receiver's config from them, ready for when it is. The picture is
-// the whole airband with the channels on it and the slice each stick would hear.
-import { el, esc, call, save, value, plural, TITLES } from "../core.js";
+// Radio: the VHF airband radio. Its channels, how its sticks listen, and the plan of which channels each
+// stick hears at once; every station with a stick given to the radio runs rtl_airband from them and
+// sends each call it hears, listed here to play. The picture is the whole airband with the channels
+// on it and the slice each stick hears.
+import { el, esc, call, save, value, plural, ago, problems, TITLES } from "../core.js";
 import { icon } from "../icons.js";
-import { head } from "../parts.js";
-import { toggle, cards, group, line, shade } from "../controls.js";
+import { head, trouble } from "../parts.js";
+import { toggle, cards, stepper, group, line, shade, advanced } from "../controls.js";
 
 const LO = 118.0, HI = 137.0;
 
@@ -48,13 +48,86 @@ function channelEditor(page) {
   return box;
 }
 
+const clock = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+/** One call a line, newest first, each with its play button. Plays one at a time. */
+function callLog() {
+  const box = el(`<div class="call-log"><p class="dim">Loading…</p></div>`);
+  let last = 0, player = null, playing = null;
+  const stop = () => {
+    if (player) { player.pause(); URL.revokeObjectURL(player.src); }
+    player = null;
+    box.querySelector(".playing")?.classList.remove("playing");
+    playing = null;
+  };
+  const row = (c) => `<li data-id="${c.id}"><button class="icon-btn play" data-play="${c.id}" title="Play">${icon("play")}${icon("stop")}<span class="sr">Play</span></button>
+    <span class="call-t">${clock(c.ts)}</span><b class="call-f">${esc(c.mhz)}</b><span class="call-ch">${esc(c.channel)}</span>
+    <span class="call-d">${(c.end - c.ts).toFixed(1)} s</span><span class="call-st dim small">${esc(c.station)}${c.level != null ? ` · ${c.level.toFixed(0)} dB` : ""}</span></li>`;
+  box.onclick = async (e) => {
+    const b = e.target.closest("[data-play]");
+    if (!b) return;
+    const id = +b.dataset.play, was = playing;
+    stop();
+    if (was === id) return;
+    playing = id;
+    b.closest("li").classList.add("playing");
+    try {
+      const r = await fetch(`api/admin/radio/calls/${id}`, { credentials: "same-origin" });
+      if (!r.ok) throw new Error(`the board's server said ${r.status}`);
+      if (playing !== id) return;
+      player = document.createElement("audio");
+      player.src = URL.createObjectURL(await r.blob());
+      player.onended = stop;
+      await player.play();
+    } catch (err) { stop(); box.querySelector(".set-error")?.remove(); box.prepend(el(`<p class="set-error" role="alert">Couldn't play it: ${esc(err.message)}</p>`)); }
+  };
+  box.load = async () => {
+    const got = await call(`radio/calls?after=${last}&limit=${last ? 100 : 50}`);
+    if (got.calls.length) {
+      let list = box.querySelector("ol");
+      if (!list) { box.innerHTML = ""; list = el(`<ol class="call-list"></ol>`); box.append(list); }
+      list.insertAdjacentHTML("afterbegin", got.calls.map(row).join(""));
+      while (list.children.length > 200) list.lastElementChild.remove();
+      last = Math.max(last, ...got.calls.map((c) => c.id));
+    } else if (!last) {
+      box.innerHTML = `<p class="dim">${got.kept ? "No calls heard yet. They appear here a few seconds after each one ends." : "Calls aren't kept by this CloudWall: it runs without a logbook folder."}</p>`;
+    }
+    return got;
+  };
+  box.stop = stop;
+  return box;
+}
+
+/** How the radio is on each station with a stick given to it. */
+function stationRows(list) {
+  if (!list.length) return [line("Stations", `<span class="dim">No station has said how its radio is yet: it says so within a minute of a stick being given to the radio.</span>`)];
+  return list.map((r) => {
+    const good = r.running;
+    const said = r.state === "listening" ? `Listening${r.since ? ` for ${ago(r.since).replace(/ ago$/, "")}` : ""}` : r.state ? r.state[0].toUpperCase() + r.state.slice(1) : "Not reported";
+    const tail = [r.calls != null ? plural(r.calls, "call") + " heard since it started" : "", r.last_call ? `last ${ago(r.last_call)}` : "", r.waiting ? `${r.waiting} waiting to be sent` : ""].filter(Boolean).join(" · ");
+    const log = !good && r.log?.length ? `<pre class="radio-said">${esc(r.log.slice(-4).join("\n"))}</pre>` : "";
+    return line(esc(r.station), `<span class="line-val"><span class="dot ${good ? "ok" : r.state === "off" ? "" : "warn"}"></span> ${esc(said)}</span><span class="dim small">${esc(tail)}</span>${log}`);
+  });
+}
+
+/** Each channel's last hour, as a bar of how much of it was talk. */
+function activity(hour) {
+  if (!hour.length) return "";
+  const most = Math.max(...hour.map((h) => h.seconds), 1);
+  return `<ul class="chan-busy">${hour.map((h) => `<li><b>${esc(h.mhz)}</b><span class="bar"><i style="width:${Math.max(2, h.seconds / most * 100)}%"></i></span><span class="dim small">${plural(h.calls, "call")}, ${h.seconds} s</span></li>`).join("")}</ul>`;
+}
+
 export default {
   id: "radio", get title() { return TITLES.radio; }, icon: "radio",
   async draw(page) {
-    page.redraw = async () => { const fresh = el(`<div class="page page-radio"></div>`); await this.draw(fresh); page.replaceWith(fresh); };
-    const plan = await call("radio/plan");
-    page.append(head(TITLES.radio, "The VHF airband radio: not active yet. Its channels and sticks are set up here, ready for when it is.",
-      `<span class="status warn">not active yet</span>`));
+    page.redraw = async () => { log.stop(); const fresh = el(`<div class="page page-radio"></div>`); await this.draw(fresh); page.replaceWith(fresh); };
+    const [plan, heard] = await Promise.all([call("radio/plan"), call("radio/calls?limit=1")]);
+    const on = value("radio", "enabled");
+    const listening = heard.stations.filter((s) => s.running).length;
+    page.append(head(TITLES.radio, "The VHF airband radio: its channels and sticks, and the calls the stations hear.",
+      !on ? `<span class="status">off</span>` : listening ? `<span class="status ok">listening</span>` : `<span class="status warn">not listening yet</span>`));
+    const mine = problems().filter((f) => /^radio\./.test(f.code) || f.code === "receiver.same-serial");
+    if (mine.length) { const box = el(`<section class="troubles" aria-label="Problems here"></section>`); mine.forEach((f) => box.append(trouble(f))); page.append(box); }
 
     page.append(el(`<section class="glass radio-hero">
       <div class="radio-top">${icon("radio", "big-ico")}<div><b>${plan.sticks.length ? plural(plan.sticks.length, "stick") + " given to the radio" : "No stick given to the radio"}</b>
@@ -63,12 +136,23 @@ export default {
       <div class="radio-key"><span class="k heard">Heard at once</span><span class="k other">Scanned or not heard</span></div>
     </section>`));
 
-    page.append(group("Listening", "Each station writes its receiver's config from these", [
-      toggle("radio", "enabled", { label: "Listen", on: "Set to listen: the radio isn't run by this version yet, so nothing is heard until it is.", off: "Off." }),
+    const log = callLog();
+    const busy = el(`<div class="busy-box">${activity(heard.hour)}</div>`);
+    const states = el(`<div></div>`);
+    states.append(...stationRows(heard.stations));
+    page.append(group("Heard lately", "Newest first; tap one to play it", [log, busy]));
+    page.append(group("Listening", "Each station runs its receiver from these", [
+      toggle("radio", "enabled", { label: "Listen", on: "On: each station with a stick given to the radio runs rtl_airband and sends the calls it hears.", off: "Off: the stations' sticks are left alone.", saved: () => page.redraw() }),
       cards("radio", "mode", { label: "How the sticks listen", options: [
         { value: "parked", title: "Parked", body: "Each stick hears the 2 MHz slice holding most of the channels, every one of them at once. Nothing said there is missed.", icon: "radio" },
         { value: "scan", title: "Scan", body: "One stick hops through every channel, one at a time: it hears more of them, but misses the start of calls.", icon: "positions" },
       ], saved: () => page.redraw() }),
+      states,
+      advanced("gain, frequency correction, how long calls are kept", [
+        stepper("radio", "gain", { min: 0, max: 49.6, step: 2 }),
+        stepper("radio", "ppm", { min: -200, max: 200, step: 1 }),
+        stepper("radio", "keep_days", { min: 1, max: 365, step: 1, presets: [[2], [7], [30]] }),
+      ]),
     ]));
 
     page.append(group("Channels", "Frequency in MHz, then its name", [channelEditor(page)]));
@@ -78,10 +162,21 @@ export default {
     if (plan.scanner) rows.push(line("Scanning", `<span class="line-val">${esc(plan.scanner.station || "")} <code>${esc(plan.scanner.serial || "")}</code></span><span class="dim small">${plan.scan.map((c) => `${esc(c.mhz)} ${esc(c.name)}`).join("; ")}</span>`));
     else if (plan.scan.length) rows.push(line("Not heard", `<span class="dim small">${plan.scan.map((c) => `${esc(c.mhz)} ${esc(c.name)}`).join("; ")}: no stick left to scan them</span>`));
     if (!plan.sticks.length) rows.push(line("Sticks", `<span class="line-val"><span class="dot"></span> None given to the radio</span><a class="btn small" href="#stations">Give one on the Stations page</a>`));
-    page.append(group("Sticks", "Which channels each would hear", rows));
+    page.append(group("Sticks", "Which channels each hears", rows));
 
-    page.append(shade("What's next", () => "running the radio, a log of calls, who's talking", [
-      line("Next", `<span class="dim">Running the radio on the stations (RTLSDR-Airband, from the config each writes), a log of calls, then who's talking: the callsign matched to an aircraft on the radar. <code>cloudwall/radio/README.md</code> sets it out.</span>`),
+    page.append(shade("What's next", () => "the wall's Radio tab, who's talking", [
+      line("Next", `<span class="dim">A Radio tab on the wall with the calls and live listening, then who's talking: the callsign matched to an aircraft on the radar. <code>cloudwall/radio/README.md</code> sets it out.</span>`),
     ]));
+
+    await log.load();
+    const timer = setInterval(async () => {
+      if (!page.isConnected) { log.stop(); return clearInterval(timer); }
+      if (document.hidden) return;
+      try {
+        const got = await log.load();
+        busy.innerHTML = activity(got.hour);
+        states.replaceChildren(...stationRows(got.stations));
+      } catch { /* the next try */ }
+    }, 4000);
   },
 };

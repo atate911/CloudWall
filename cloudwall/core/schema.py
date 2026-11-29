@@ -108,14 +108,20 @@ SECTIONS = (
          example="http://127.0.0.1:18095", advanced=True),
        S("home_url", "Its address at home", "The receiver's address on your home network (adsb.im's setup page and its own "
          "maps). The board links to these, for use at home; it never opens them to the internet.", example="http://192.168.3.3")),
-    _s("radio", "Radio", "radio", "The VHF airband radio: not active yet. Set up here, ready for when it is; each station "
-       "with a stick given to the radio writes its receiver's config from these.",
-       S("enabled", "Listen", "Not active in this version: when it is, the sticks given to the radio listen to these channels, "
-         "and the calls heard are kept and shown."),
+    _s("radio", "Radio", "radio", "The VHF airband radio. Each station with a stick given to the radio writes RTLSDR-Airband's "
+       "config from these, runs it while the radio is set to listen, and sends each call it hears here.",
+       S("enabled", "Listen", "On: the sticks given to the radio listen to these channels, and the calls heard are kept "
+         "and listed. Each station needs rtl_airband installed."),
        S("mode", "How the sticks listen", "parked: each stick hears the 2 MHz slice holding most of the channels below, all of "
          "them at once; scan: one stick hops through every channel, hearing one at a time."),
        S("channels", "Channels", "One a line: the frequency in MHz, then its name. Tower and approach first; 121.5 (guard) "
-         "is added by itself.", example="118.700 PDX Tower")),
+         "is added by itself.", example="118.700 PDX Tower"),
+       S("gain", "Gain", "How much the sticks amplify, from 0 to 49.6. Raise it if only nearby aircraft come through; lower "
+         "it if calls are full of noise or other stations bleed in.", "dB", "30", advanced=True),
+       S("ppm", "Frequency correction", "The sticks' own frequency error, in parts per million. 0 for most sticks with a "
+         "TCXO; a cheap stick may need 30 to 60, found with a known signal.", "ppm", "0", advanced=True),
+       S("keep_days", "Keep calls for", "How long the calls heard are kept here. A busy airport's channels take about 50 MB a day.",
+         "days", "7", advanced=True)),
     _s("server", "Network", "access", "Who can reach CloudWall, and how.",
        S("host", "Listen on", "0.0.0.0 for every address (a home network); 127.0.0.1 for this machine only (behind Caddy or a tunnel).", costs="screens may lose it", advanced=True),
        S("port", "Port", "The port screens connect to.", example="5050", costs="every bookmark changes", advanced=True),

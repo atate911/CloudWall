@@ -60,9 +60,11 @@ code to this; [ROADMAP.md](ROADMAP.md) says where it is going).
              health (findings and incidents) and troubles (every known problem, written once)
 ```
 
-The airband radio (`radio/`) is incubating: the board's Radio page and the stations use its plan and
-config writer, and the rest (listening, cutting calls, guessing an aircraft's channel) waits for the
-Radio tab. Its README has the plan.
+The airband radio (`radio/`): each station with a stick given to it writes RTLSDR-Airband's config
+from the plan, runs rtl_airband (`radio/receive.py`), cuts its audio into calls and sends each to the
+wall (`POST /api/stations/<id>/calls`), which keeps them in `calls.db` and `calls/` (`memory/calls.py`)
+for the board's Radio page to list and play. Guessing an aircraft's channel and the wall's Radio tab
+are still to come; its README has the plan.
 
 | Module | What it owns |
 |---|---|

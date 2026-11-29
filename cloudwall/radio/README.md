@@ -1,11 +1,37 @@
-# The airband radio (incubating)
+# The airband radio
 
-Hearing aircraft and ATC through a software-defined radio, for a Radio tab to come. CloudWall's
-hooks for it are in place, though the radio doesn't run yet: the control board's Radio page holds
-its channels and how its sticks listen ([radio] in the settings) and shows the plan of what each
-stick would hear (plan.py); the Stations page gives sticks to it; and each station with a stick
-given to it writes RTLSDR-Airband's config (airband.py) into /var/lib/cloudwall/station/. Running
-rtl_airband from that config, and listen.py's call log, come next.
+Hearing aircraft and ATC through a software-defined radio. The control board's Radio page holds its
+channels and how its sticks listen ([radio] in the settings) and shows the plan of what each stick
+hears (plan.py); the Stations page gives sticks to it. Each station with a stick given to the radio
+writes RTLSDR-Airband's config (airband.py) into /var/lib/cloudwall/station/ and, while the radio is
+set to listen, runs rtl_airband from it (receive.py), cuts its audio into calls (listen.py,
+segment.py) and sends each call to the wall, which keeps them (memory/calls.py) for the Radio page
+to list and play. The wall's own Radio tab, live audio and who's talking come next.
+
+## Setting it up on a station
+
+1. The station's CloudWall: `sudo cloudwall install --role station` (or `sudo cloudwall upgrade` on
+   one already set up, so its service gets the `plugdev` group it needs for the stick), then join
+   it to the wall from the board's Stations page.
+2. rtl_airband, built from source (it has no Raspberry Pi OS package):
+
+   ```bash
+   sudo apt install build-essential cmake pkg-config git librtlsdr-dev libmp3lame-dev libshout3-dev libconfig++-dev libfftw3-dev
+   ```
+
+   ```bash
+   git clone https://github.com/rtl-airband/RTLSDR-Airband.git && cd RTLSDR-Airband && mkdir build && cd build && cmake -DPLATFORM=native ../ && make -j4 && sudo make install
+   ```
+
+   Don't enable its own `rtl_airband.service`: the station runs it from the config the board makes.
+3. On a Pi that also decodes ADS-B, the two sticks need different serial numbers (most leave the
+   factory as 00000001), or either program may open the other's. Stop the decoder, unplug the
+   ADS-B stick, run `rtl_eeprom -s 00000118` on the radio's, replug both and start the decoder
+   again; make sure the decoder is set to its own stick's serial (on adsb.im: Setup, SDR).
+4. On the board: Stations, give the radio's stick the job VHF radio; Radio, add the channels and
+   turn Listen on. Within a minute the station starts rtl_airband, and calls appear on the Radio
+   page a few seconds after each ends. Problems (not installed, the stick taken by another program,
+   it keeps stopping) are said there with what to do.
 
 ## What the hardware does
 
@@ -105,22 +131,26 @@ own; worth doing only if the channel-at-a-time scan proves too slow.
 ## How it fits together
 
 ```
+ on the station (receive.py keeps rtl_airband running while the radio listens)
   receiver ──▶ rtl_airband (config written by airband.py from plan.py's plan)
                  │ multichannel: each channel's audio, UDP to 127.0.0.1:6001…
-                 │ scan:         each call a file named with its frequency
+                 │ scan:         each call an MP3 named with its frequency, in the spool
                  ▼
-               listen.py ──▶ segment.py ──▶ a call: channel, start, end, level, WAV
-                                              │
-          (to come)   a store of calls ◀──────┤──▶ transcription (a worker, optional)
-                      /api/radio for the tab   └──▶ predict.py / matching to the tracker's aircraft
+               listen.py ──▶ segment.py ──▶ a call (WAV, or the scan's MP3) ──▶ the outbox
+                                                                                  │ HTTPS, the station's key
+ on the wall                                                                      ▼
+               memory/calls.py (calls.db, calls/) ◀── POST /api/stations/<id>/calls
+                 │──▶ the board's Radio page: the call log, played
+                 │──▶ (to come) /api/radio, the wall's Radio tab, live audio
+                 └──▶ (to come) transcription, predict.py, matching to the tracker's aircraft
 ```
 
 RTLSDR-Airband does the radio work, in C, because pure Python can't keep up with millions of
 samples a second; CloudWall stays standard-library only and does everything from the audio on.
 
-## Trying it
+## Trying it by hand
 
-With the dongle and antenna on the Pi, RTLSDR-Airband built and installed, and OurAirports'
+Without the station, with RTLSDR-Airband built and installed, and OurAirports'
 [airport-frequencies.csv](https://davidmegginson.github.io/ourairports-data/airport-frequencies.csv)
 downloaded:
 
@@ -129,7 +159,7 @@ python3 -m cloudwall.radio plan KPDX KVUO --frequencies airport-frequencies.csv 
 ```
 
 ```bash
-rtl_airband -f -c rtl_airband.conf
+rtl_airband -F -e -c rtl_airband.conf
 ```
 
 ```bash
@@ -140,16 +170,19 @@ python3 -m cloudwall.radio listen KPDX KVUO --frequencies airport-frequencies.cs
 
 ## To find out on the real hardware
 
-- RTLSDR-Airband's option names (written for version 5): `udp_stream`'s fields and its audio format
-  (taken to be 8 kHz mono float32), and the file output's `split_on_transmission` and `include_freq`.
+- RTLSDR-Airband's options were checked against version 5.0's wiki and config.cpp (an RTL-SDR must
+  have a gain; the sample rate is written in MHz; UDP audio is 8 kHz mono float32, 16 kHz if it was
+  built with NFM; the scan's files are MP3s named <template>_<UTC time>_<Hz>.mp3). Still to see on
+  the real thing: that it starts from the config as written, and the words it logs when another
+  program has the stick (receive.py's findings look for `usb_claim_interface` and the like).
 - The clean share of each receiver's slice (taken as 85%) and the gain that suits the antenna.
 - The dongle's frequency error (`--ppm`), and how wide the squelch gaps between calls really are.
 - Which of the home airport's channels can be heard from the house at all.
 
 ## Then, in the app
 
-A `[radio]` section in the config (receivers, airports, mode); a thread on the Place running the
-listener; calls kept in the store with their channel and the aircraft matched to them;
-`/api/radio` and an audio endpoint; and the Radio tab: the channel list with activity lights, tap
-to listen, several at once to scan, the call log with playback, and, when an aircraft is selected,
-its probable channel.
+Done: the stations run rtl_airband and send their calls; the wall keeps them (`calls.db`, audio in
+`calls/`, [radio] keep_days) and the board's Radio page lists and plays them. Next: `/api/radio`
+and an audio endpoint for the screens, and the wall's Radio tab (the channel list with activity
+lights, tap to listen, the call log with playback, live audio, and, when an aircraft is selected,
+its probable channel).

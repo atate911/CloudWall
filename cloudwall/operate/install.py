@@ -112,13 +112,14 @@ Type=notify
 NotifyAccess=main
 User={USER}
 Group={USER}
-# video: the Pi's firmware (vcgencmd), for its power supply and temperature
-{"SupplementaryGroups=" + " ".join(groups) if groups else "# (no video group here: power and temperature from the kernel's files)"}
+# video: the Pi's firmware (vcgencmd), for its power supply and temperature; plugdev: the USB sticks,
+# for the rtl_airband it runs for the radio
+{"SupplementaryGroups=" + " ".join(groups) if groups else "# (no video or plugdev group here)"}
 ExecStart={BIN} station
 Restart=always
 RestartSec=10
-# it changes nothing on the system: only its own folder (the radio's config) may be written; it
-# answers on 127.0.0.1 only, and reports to its wall over HTTPS
+# it changes nothing on the system: only its own folder (the radio's config and calls) may be written;
+# it answers on 127.0.0.1 only, and reports to its wall over HTTPS
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths={VAR}
@@ -365,8 +366,11 @@ def station(system, opts):
     system.mkdir(VAR, 0o750, USER, USER)              # the station's own folder: what it keeps between reports
     code = put_release(system, opts.source)
     system.write(BIN, COMMAND_TEXT, mode=0o755)
-    got = system.ask(["getent", "group", "video"])
-    groups = ["video"] if (got is not None and got.returncode == 0) or not system.real else []
+    groups = []
+    for g in ("video", "plugdev"):
+        got = system.ask(["getent", "group", g])
+        if (got is not None and got.returncode == 0) or not system.real:
+            groups.append(g)
     unit = system.write(STATION_UNIT, station_unit_text(groups))
     if unit:
         system.run(["systemctl", "daemon-reload"])
