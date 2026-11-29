@@ -134,8 +134,10 @@ def apply(desired, facts, state=None, radio=None):
                 runner.set(None)
             return applied
         gain = radio.get("gain")
+        squelch = float(radio.get("squelch") or 0)
         text = airband.config(p, gain=float(gain) if gain else None, correction=int(radio.get("ppm") or 0),
-                              spool=str(state / "radio" / "spool"), pidfile=str(state / "rtl_airband.pid"))
+                              spool=str(state / "radio" / "spool"), pidfile=str(state / "rtl_airband.pid"),
+                              squelch_snr=squelch if squelch > 0 else None)
         path = state / "rtl_airband.conf"
         try:
             state.mkdir(parents=True, exist_ok=True)
@@ -143,7 +145,7 @@ def apply(desired, facts, state=None, radio=None):
                 path.write_text(text)
             applied["radio"] = {"state": "ready, and off", "config": str(path), "heard": len(p.heard), "scanned": len(p.scan)}
             if radio.get("enabled") and runner is not None:
-                runner.set(path, airband.ports(p), chans)
+                runner.set(path, airband.ports(p), chans, voice_filter=radio.get("voice_filter", True) is not False)
                 applied["radio"].update(runner.state())
             elif runner is not None:
                 runner.set(None)

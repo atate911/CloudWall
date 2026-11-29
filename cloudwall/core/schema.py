@@ -126,6 +126,10 @@ SECTIONS = (
          "it, several to scan them. Empty: every channel. The Scanner tab picks them.", example="118.700"),
        S("gain", "Gain", "How much the sticks amplify, from 0 to 49.6. Raise it if only nearby aircraft come through; lower "
          "it if calls are full of noise or other stations bleed in.", "dB", "30", advanced=True),
+       S("squelch", "Squelch", "How far above the noise a signal must be to be kept as a call, in dB. 0: RTLSDR-Airband's own "
+         "(about 9.5). Raise it (12 to 15) if calls are mostly static; lower it if quiet aircraft are missed.", "dB", "0", advanced=True),
+       S("voice_filter", "Voice filter", "Each call cut to the band voices use (300 Hz to 3 kHz) before it is kept: less rumble, "
+         "hum and hiss. Off: the audio as received."),
        S("ppm", "Frequency correction", "The sticks' own frequency error, in parts per million. 0 for most sticks with a "
          "TCXO; a cheap stick may need 30 to 60, found with a known signal.", "ppm", "0", advanced=True),
        S("keep_days", "Keep calls for", "How long the calls heard are kept here. A busy airport's channels take about 50 MB a day.",

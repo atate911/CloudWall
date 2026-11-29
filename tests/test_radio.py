@@ -88,6 +88,19 @@ class Plans(unittest.TestCase):
         self.assertGreater(len(r2.heard), len(one.heard))
         self.assertFalse({c.freq for c in two.slices[0].channels} & {c.freq for c in two.slices[1].channels})
 
+    def test_the_voice_filter(self):
+        from cloudwall.radio.segment import voice_band
+        rms = lambda a: math.sqrt(sum(x * x for x in a) / len(a))     # noqa: E731
+        for hz, kept in ((50, False), (1000, True), (3900, False)):
+            wave_ = array.array("f", (0.5 * math.sin(2 * math.pi * hz * i / 8000) for i in range(8000)))
+            ratio = rms(voice_band(wave_)[2000:]) / rms(wave_[2000:])
+            self.assertTrue(ratio > 0.9 if kept else ratio < 0.05, (hz, ratio))
+
+    def test_squelch_in_the_config(self):
+        p = plan.make_plan([channels.Channel(118_700_000, "Tower", "tower")], [plan.Receiver()])
+        self.assertIn("squelch_snr_threshold = 13.0;", airband.config(p, squelch_snr=13.0))
+        self.assertNotIn("squelch", airband.config(p))                      # 0: rtl_airband's own
+
     def test_a_scanner_with_nothing_to_scan_parks(self):
         atis = [channels.Channel(120_625_000, "PDX ATIS", "atis")]
         p = plan.make_plan(atis, [], scanner=plan.Receiver())
