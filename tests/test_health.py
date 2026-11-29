@@ -245,6 +245,15 @@ class WatchTest(unittest.TestCase):
         self.assertIn("clock.skew", codes)
         self.assertIn("receiver.lagging", codes)
 
+    def test_only_the_aircraft_near_say_whether_positions_arrive_late(self):
+        place, m = self.merged_place()
+        near = [{"hex": f"b{i}", "lat": 45.6, "lon": -122.6, "seen_pos": 0.4} for i in range(4)]
+        far = [{"hex": f"c{i}", "lat": 47.6, "lon": -120.0, "seen_pos": 40} for i in range(9)]   # heard now and then, far off
+        data = {"now": self.clock(), "aircraft": near + far}
+        m.receiver.vitals.answered(data, feeds.placed_with_times(data, self.clock()), self.clock(), "host", near=(45.6, -122.6, 30))
+        self.assertEqual(m.receiver.vitals.lag_s, 0.4)
+        self.assertNotIn("receiver.lagging", self.codes(watch([place], clock=self.clock)))
+
     def test_a_house_no_aircraft_comes_near(self):
         place = FakePlace(self.clock)
         place.tracker.vitals.update(aircraft=5000, closest_nm=22.0)
