@@ -1,24 +1,21 @@
 // All settings page: the setup said in a paragraph, then every setting on one line, grouped by
 // page; a line opens to change it. Filters: what you've set, what waits for a restart, and the
 // settings file's lines that do nothing (with a fix for each).
-import { el, esc, S, setting, call, toast, loadSettings, plural, onPage, sky, TITLES } from "../core.js";
+import { el, esc, S, setting, call, toast, loadSettings, plural, onPage, sky, title, pagesList, redrawer } from "../core.js";
 import { icon } from "../icons.js";
 import { head } from "../parts.js";
 import { any } from "../controls.js";
-import { say, setup, APART } from "../words.js";
+import { say, setup } from "../words.js";
 
-const ICONS = { receiver: "receiver", radio: "radio", places: "places", positions: "feeds", routes: "routes", look: "look", access: "access", safekeeping: "safekeeping", health: "problems" };
-const PAGE_NAMES = Object.fromEntries(Object.entries(ICONS).map(([p, i]) => [p, [TITLES[p], i]]));
 let filter = "all";
 
-/** [[page, [setting...]]] in the board's order. */
+/** [[page, [setting...]]] in the menu's order. */
 function byPage() {
   const out = {};
   for (const sec of S.settings.sections) for (const s of sec.settings) {
-    const id = `${sec.name}.${s.key}`, page = APART[id] || sec.page;
-    (out[page] = out[page] || []).push(setting(sec.name, s.key));
+    (out[s.page] = out[s.page] || []).push(setting(sec.name, s.key));
   }
-  return Object.keys(PAGE_NAMES).filter((p) => out[p]).map((p) => [p, out[p]]);
+  return pagesList().filter((p) => out[p.id]).map((p) => [p, out[p.id]]);
 }
 
 function rowHtml(st) {
@@ -71,13 +68,12 @@ function sections(items) {
 }
 
 export default {
-  id: "settings", get title() { return TITLES.settings; }, icon: "list",
-  async draw(page) {
+  id: "settings", async draw(page) {
     if (!S.sky) await sky();             // (the airport's name, for the setup in words)
-    page.redraw = async () => { const fresh = el(`<div class="page page-settings"></div>`); await this.draw(fresh); page.replaceWith(fresh); };
+    page.redraw = redrawer(page, this);
     const groups = byPage(), all = groups.flatMap(([, l]) => l);
     const mine = all.filter((st) => st.changed && !st.secret && st.default !== null && st.default !== undefined), wait = all.filter((st) => st.waiting);
-    page.append(head(TITLES.settings, `Every setting with its value, its default where you've changed it, and what's waiting for a restart. ${S.settings.file ? `File: <code>${esc(S.settings.file)}</code>` : "Nothing saved yet: these are the defaults."}`));
+    page.append(head(title("settings"), `Every setting with its value, its default where you've changed it, and what's waiting for a restart. ${S.settings.file ? `File: <code>${esc(S.settings.file)}</code>` : "Nothing saved yet: these are the defaults."}`));
 
     page.append(el(`<section class="setup-said"><h2>Setup</h2>${setup()}<p class="dim small">Underlined values open their setting.</p></section>`));
     const st = strays(page);
@@ -89,8 +85,8 @@ export default {
         ${[["all", `All ${all.length}`], ["mine", `Set by you ${mine.length}`], ["wait", `Waiting ${wait.length}`]].map(([v, l]) => `<button type="button" role="radio" data-f="${v}" aria-checked="${v === filter}">${l}</button>`).join("")}
       </div></div>`);
     page.append(bar);
-    const list = el(`<div class="review">${groups.map(([p, items]) => `<section class="review-page" data-page="${p}">
-        <header><h2>${icon(PAGE_NAMES[p][1])} ${esc(PAGE_NAMES[p][0])}</h2><a href="#${p}">Open the page</a></header>
+    const list = el(`<div class="review">${groups.map(([p, items]) => `<section class="review-page" data-page="${p.id}">
+        <header><h2>${icon(p.icon)} ${esc(p.title)}</h2><a href="#${p.id}">Open the page</a></header>
         ${sections(items)}</section>`).join("")}
       <p class="review-none dim" hidden></p></div>`);
     page.append(list);
@@ -117,9 +113,7 @@ export default {
     bar.querySelector(".seg").onclick = (e) => {
       const b = e.target.closest("[data-f]");
       if (!b) return;
-      filter = b.dataset.f;
-      bar.querySelectorAll("[data-f]").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
-      apply();
+      location.hash = `#settings/${b.dataset.f}`;
     };
     // a line opens to change its setting; one at a time
     list.onclick = (e) => {
@@ -129,11 +123,13 @@ export default {
       list.querySelectorAll(".row-edit:not([hidden])").forEach((x) => { x.hidden = true; x.previousElementSibling.setAttribute("aria-expanded", "false"); x.closest(".row").classList.remove("open"); });
       if (!open) return;
       const [section, key] = row.dataset.row.split(".");
-      if (!edit.firstChild) {
+      if (!edit.firstChild && setting(section, key).by === "scanner") {
+        edit.append(el(`<p class="row-by">${esc(setting(section, key).help)} <a href="./" target="_blank" rel="noopener">Open the wall's Scanner</a></p>`));
+      } else if (!edit.firstChild) {
         const c = any(section, key, { cls: "in-row" });
         c.classList.add("helping");
-        const p = APART[row.dataset.row] || setting(section, key).page;
-        edit.append(c, el(`<a class="row-go" href="#${p}/${row.dataset.row}">See it on ${esc(PAGE_NAMES[p]?.[0] || p)}</a>`));
+        const p = setting(section, key).page;
+        edit.append(c, el(`<a class="row-go" href="#${p}/${row.dataset.row}">See it on ${esc(title(p))}</a>`));
       }
       edit.hidden = false; btn.setAttribute("aria-expanded", "true"); row.classList.add("open");
     };
@@ -153,8 +149,18 @@ export default {
     };
     onPage("settings", repaint);
 
-    // #settings/<section>.<key> (from a "set it again" link): that line, open
+    // #settings/<section>.<key>: that line, open. #settings/mine, #settings/wait: that filter
+    page.show = (target) => {
+      const f = bar.querySelector(`[data-f="${CSS.escape(target)}"]`);
+      if (f) { filter = target; bar.querySelectorAll("[data-f]").forEach((x) => x.setAttribute("aria-checked", String(x === f))); apply(); return true; }
+      const row = list.querySelector(`[data-row="${CSS.escape(target)}"]`);
+      if (!row) return false;
+      if (row.hidden) page.show("all");
+      if (!row.classList.contains("open")) row.querySelector(".row-main").click();
+      row.scrollIntoView({ block: "center" });
+      return true;
+    };
     const target = (location.hash.split("/")[1] || "");
-    if (target) requestAnimationFrame(() => list.querySelector(`[data-row="${CSS.escape(target)}"] .row-main`)?.click());
+    if (target) requestAnimationFrame(() => page.show(target));
   },
 };

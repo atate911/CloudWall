@@ -1,19 +1,18 @@
 // Home page: CloudWall as one diagram (sky, feeds, server, what it feeds), each part showing its
-// state and linking to its page. Under it, what needs doing; nothing to set here.
-import { el, esc, S, sky, problems, house, ownFeed, ago, lasted, num, plural, button, runDoctor, call, toast, loadOverview, value, onPage, TITLES } from "../core.js";
-import { setup } from "../words.js";
+// state and linking to its page, on one screen: its actions in its head, what needs doing under it.
+import { el, esc, S, sky, problems, problemsOf, house, ownFeed, ago, lasted, num, plural, button, runDoctor, call, toast, loadOverview, value } from "../core.js";
 import { icon } from "../icons.js";
-import { scope, timeline } from "../draw.js";
+import { scope } from "../draw.js";
 import { head, trouble } from "../parts.js";
 
-const NODES = ["sky", "receiver", "feeds", "routes", "core", "screens", "logbook", "alerts"];
-const EDGES = [["sky", "receiver"], ["sky", "feeds"], ["receiver", "core"], ["feeds", "core"], ["routes", "core"],
+const NODES = ["sky", "receiver", "radio", "feeds", "routes", "core", "screens", "logbook", "alerts"];
+const EDGES = [["sky", "receiver"], ["sky", "radio"], ["sky", "feeds"], ["receiver", "core"], ["radio", "core"], ["feeds", "core"], ["routes", "core"],
                ["core", "screens"], ["core", "logbook"], ["core", "alerts"]];
-const PARTS = { receiver: ["receiver", "tunnel"], feeds: ["feeds"], routes: ["routes"], core: ["service", "install", "server", "system", "settings", "files", "clock"],
-                screens: ["display", "weather", "home", "access", "caddy"], logbook: ["storage", "cache", "backup"], alerts: [] };
+// the pages whose problems light each tile
+const SHOWS = { receiver: ["adsb"], radio: ["radio"], feeds: ["feeds"], routes: ["routes"], core: ["system"], screens: ["panel", "maps", "location", "access"], logbook: ["backups"] };
 
 function stateOf(id) {
-  const mine = problems().filter((f) => (PARTS[id] || []).includes((f.part || "").replace(/^running: /, "")));
+  const mine = problemsOf(...(SHOWS[id] || []));
   return mine.some((f) => f.state === "fail") ? "fail" : mine.length ? "warn" : null;
 }
 
@@ -24,14 +23,19 @@ function says(id) {
   const wrong = stateOf(id);
   switch (id) {
     case "receiver":
-      if (!rx && S.receiver?.reachable) return [wrong || "idle", "Answering", "but not one of the position feeds", "receiver"];
-      if (!rx) return ["off", "Not connected", "Your own antenna, when there is one", "receiver"];
+      if (!rx && S.receiver?.reachable) return [wrong || "idle", "Answering", "but not one of the position feeds", "adsb"];
+      if (!rx) return ["off", "Not connected", "Your own antenna, when there is one", "adsb"];
       return [wrong || (rx.down_since ? "fail" : "ok"), rx.down_since ? "Not answering" : plural(rx.count, "aircraft"),
-        rx.down_since ? `since ${ago(rx.down_since)}` : rx.lag_s != null ? `${rx.lag_s.toFixed(1)} s behind the sky` : "answering", "receiver"];
+        rx.down_since ? `since ${ago(rx.down_since)}` : rx.lag_s != null ? `${rx.lag_s.toFixed(1)} s behind the sky` : "answering", "adsb"];
+    case "radio": {
+      const n = (value("radio", "channels") || []).length;
+      if (!value("radio", "enabled")) return ["off", "Off", "The VHF airband, when a stick is given to it", "radio"];
+      return [wrong || "ok", "Listening", `${plural(n, "channel")}; the calls heard are on its page`, "radio"];
+    }
     case "feeds": {
-      if (!others.length) return [wrong || (p.status?.ok ? "ok" : "fail"), o.demo ? "Simulated" : p.status?.source || "–", o.demo ? "traffic made up for a demonstration" : "", "positions"];
+      if (!others.length) return [wrong || (p.status?.ok ? "ok" : "fail"), o.demo ? "Simulated" : p.status?.source || "–", o.demo ? "traffic made up for a demonstration" : "", "feeds"];
       const up = others.filter(([, v]) => !v.down_since);
-      return [wrong || (up.length ? "ok" : "fail"), `${up.length} of ${others.length} answering`, others.map(([, v]) => v.host).filter(Boolean).slice(0, 2).join(", "), "positions"];
+      return [wrong || (up.length ? "ok" : "fail"), `${up.length} of ${others.length} answering`, others.map(([, v]) => v.host).filter(Boolean).slice(0, 2).join(", "), "feeds"];
     }
     case "routes": {
       const pr = o.provider;
@@ -39,27 +43,28 @@ function says(id) {
       return [wrong || (pr.problem ? "warn" : "ok"), `${num(pr.used_today)} ${pr.unit} today`, pr.daily_limit != null ? `of ${num(pr.daily_limit)} allowed, ${pr.label}` : pr.label, "routes"];
     }
     case "core":
-      return [wrong || "ok", `Up ${lasted(Date.now() / 1000 - o.started)}`, `${o.under_systemd ? "as a service" : "started by hand"}, version ${o.version}`, "server"];
+      return [wrong || "ok", `Up ${lasted(Date.now() / 1000 - o.started)}`, `${o.under_systemd ? "as a service" : "started by hand"}, version ${o.version}`, "system"];
     case "screens": {
       const view = value("kiosk", "view");
-      return [wrong || (p.watched ? "ok" : "idle"), p.watched ? "Being watched" : "No screen open", `the wall panel shows ${{ card: "the flight card", radar: "the radar", map: "the map", sky: "the sky" }[view] || view}`, "look"];
+      return [wrong || (p.watched ? "ok" : "idle"), p.watched ? "Being watched" : "No screen open", `the wall panel shows ${{ card: "the flight card", radar: "the radar", map: "the map", sky: "the sky" }[view] || view}`, "panel"];
     }
     case "logbook": {
       const last = o.storage?.last_backup;
-      return [wrong || (last ? "ok" : "warn"), plural(p.today || 0, "flyover"), `today; ${last ? `backed up ${ago(last)}` : "never backed up"}`, "safekeeping"];
+      return [wrong || (last ? "ok" : "warn"), plural(p.today || 0, "flyover"), `today; ${last ? `backed up ${ago(last)}` : "never backed up"}`, "backups"];
     }
     case "alerts":
-      return [o.alerts ? "ok" : "off", o.alerts ? "To your phone" : "Not set up", "when something stops working", "health"];
+      return [o.alerts ? "ok" : "off", o.alerts ? "To your phone" : "Not set up", "when something stops working", "health/alerts"];
   }
-  return ["off", "", "", "home"];
+  return ["off", "", "", "overview"];
 }
 
-const NAMES = { receiver: "Receiver", feeds: "Public feeds", routes: "Routes", core: "CloudWall", screens: "Screens", logbook: "Logbook", alerts: "Alerts" };
-const ICONS = { receiver: "receiver", feeds: "feeds", routes: "routes", core: "server", screens: "screens", logbook: "logbook", alerts: "bell" };
+// each tile by the name of the page it opens (CloudWall itself opens System)
+const NAMES = { receiver: "ADS-B", radio: "Radio", feeds: "Feeds", routes: "Routes", core: "CloudWall", screens: "Screens", logbook: "Logbook and backups", alerts: "Alerts" };
+const ICONS = { receiver: "receiver", radio: "radio", feeds: "feeds", routes: "routes", core: "server", screens: "screens", logbook: "logbook", alerts: "bell" };
 
 function node(id) {
   if (id === "sky") {
-    return `<a class="node node-sky" href="#places" style="grid-area:sky" data-area="sky" title="The sky around the house now: the house, its tracking radius and the overhead circle">
+    return `<a class="node node-sky" href="#location" style="grid-area:sky" data-area="sky" title="The sky around the house now: the house, its tracking radius and the overhead circle">
       <span class="node-name">${icon("sky")} Live traffic</span><canvas class="node-scope" aria-hidden="true"></canvas><span class="node-sub sky-say">…</span></a>`;
   }
   const [st, val, sub, page] = says(id);
@@ -89,15 +94,24 @@ function wire(map) {
 }
 
 export default {
-  id: "home", get title() { return TITLES.home; }, icon: "home",
-  async draw(page) {
+  id: "overview", async draw(page) {
     const list = problems();
     const major = list.find((f) => f.major && f.state === "fail");
     const p = house() || {};
     const title = major ? "Not working" : list.length ? plural(list.length, "open problem") : "Everything is working";
     const line = major ? esc(major.summary)
       : `${p.status?.ok ? `${plural(p.aircraft, "aircraft")} in range, from ${esc(p.status.source || "the feeds")} ${ago(p.status.updated)}` : "No positions arriving"}. CloudWall checks itself every 30 seconds.`;
-    page.append(head(title, line));
+    const last = S.overview.storage?.last_backup;
+    const top = head(title, line);
+    const acts = el(`<div class="page-acts"></div>`);
+    acts.append(
+      el(`<a class="btn small quiet" href="./" target="_blank" rel="noopener" title="The board as viewers see it">Open the wall${icon("open")}</a>`),
+      el(`<a class="btn small quiet" href="kiosk" target="_blank" rel="noopener" title="The kiosk screen, as set on Wall panel">Wall panel${icon("open")}</a>`),
+      Object.assign(button("Check the whole machine", runDoctor, "small quiet"), { title: "The settings, the service, every feed, backups, the tunnel and Caddy" }),
+      Object.assign(button("Back up now", async () => { const got = await call("backups", {}); toast(got.said); await loadOverview(); this.tick(); }, "small"), { title: last ? `Last backed up ${ago(last)}` : "Never backed up yet" }),
+    );
+    top.append(acts);
+    page.append(top);
     const steps = checklist();
     if (steps) page.append(steps);
 
@@ -109,8 +123,6 @@ export default {
       if (!st) { say.textContent = "The board's data isn't answering"; return; }
       const n = (st.aircraft || []).filter((a) => !a.on_ground && a.dist <= st.tracking.radius_nm).length;
       say.textContent = `${plural(n, "aircraft")} within ${num(st.tracking.radius_nm, 1)} nm` + (st.hero ? `, ${st.hero.callsign || st.hero.hex} overhead` : "");
-      const said = page.querySelector(".setup-said");
-      if (said && !said.dataset.sky) { said.dataset.sky = "1"; said.innerHTML = `<header><h2>Setup</h2><a href="#settings">All settings</a></header>${setup()}`; }
     };
     update();
     // ask the receiver itself when it's set up but isn't feeding positions (slow, so not awaited)
@@ -130,23 +142,7 @@ export default {
       page.append(needs);
     }
 
-    const said = el(`<section class="setup-said"><header><h2>Setup</h2><a href="#settings">All settings</a></header>${setup()}</section>`);
-    page.append(said);
-    onPage("settings", () => { if (said.isConnected) said.innerHTML = `<header><h2>Setup</h2><a href="#settings">All settings</a></header>${setup()}`; });
-
-    const lower = el(`<section class="home-lower">
-      <div class="panel week"><h2>Last 7 days</h2><div class="week-chart"></div><p class="dim small">Each bar is a problem, from when it started to when it ended. <a href="#health">Health</a></p></div>
-      <div class="panel doings"><h2>Actions</h2><div class="doings-list"></div></div></section>`);
-    lower.querySelector(".week-chart").innerHTML = timeline(S.overview.incidents || [], 7);
-    const doings = lower.querySelector(".doings-list");
-    const last = S.overview.storage?.last_backup;
-    doings.append(
-      doing("logbook", "Back up now", last ? `Last backed up ${ago(last)}` : "Never backed up yet", button("Back up", async () => { const got = await call("backups", {}); toast(got.said); await loadOverview(); this.tick(); }, "small")),
-      doing("problems", "Check the whole machine", "The settings, the service, every feed, backups, the tunnel and Caddy", button("Check", runDoctor, "small quiet")),
-      doing("screens", "Open the wall", "The board as viewers see it", el(`<a class="btn small quiet" href="./" target="_blank" rel="noopener">Open${icon("open")}</a>`)),
-      doing("look", "Open the wall panel", "The kiosk screen, as set on Display", el(`<a class="btn small quiet" href="kiosk" target="_blank" rel="noopener">Open${icon("open")}</a>`)),
-    );
-    page.append(lower);
+    page.append(el(`<p class="home-more dim">The setup in words, and every setting: <a href="#settings">All settings</a>. The last week's problems: <a href="#health">Health</a>.</p>`));
   },
 };
 
@@ -165,10 +161,4 @@ function checklist() {
     box.remove();
   });
   return box;
-}
-
-function doing(ico, title, sub, action) {
-  const d = el(`<div class="doing">${icon(ico)}<div><b>${esc(title)}</b><span>${esc(sub)}</span></div></div>`);
-  d.append(action);
-  return d;
 }

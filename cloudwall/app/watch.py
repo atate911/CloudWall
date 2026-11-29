@@ -69,7 +69,7 @@ class Watch:
         self.deaf = {}              # place id -> checks in a row its receiver has heard almost nothing
         self.watched_since = {}     # place id -> when a screen (or "log") began keeping it fetching
         self.storage_failures = {}  # place id -> checks in a row its logbook couldn't be saved
-        self._saved = (None, None)
+        self._saved = config.Saved(cfg)
         self.alerted = set()        # keys of the problems whose start was sent
         self.stopped = threading.Event()
         self.station_at, self.station_found, self.station_seen = 0, [], False
@@ -78,15 +78,7 @@ class Watch:
 
     def saved(self, section):
         """A section as saved in the file (re-read when the file changes), for the settings used as saved."""
-        stamp = self._stamp()
-        if stamp is None:
-            return self.cfg.get(section) or {}
-        if self._saved[0] != stamp:
-            try:
-                self._saved = (stamp, config.load(self.config_path))
-            except Exception:
-                self._saved = (stamp, self.cfg)
-        return self._saved[1].get(section) or {}
+        return self._saved.section(section)
 
     @property
     def notify_url(self):

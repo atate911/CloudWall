@@ -1,10 +1,10 @@
-// Problems and alerts page: open problems, the week's timeline, phone alerts (set up and tested
-// here), the whole machine's check, and the reference of every known problem.
-import { el, esc, S, call, toast, value, button, runDoctor, problems, ago, when, lasted, plural, setting, TITLES } from "../core.js";
+// Health page, in views: open problems with the week's timeline and the whole machine's check; phone
+// alerts (set up and tested here); every problem recorded; and the reference of every known problem.
+import { el, esc, S, call, loadSettings, toast, value, button, runDoctor, problems, ago, when, lasted, plural, setting, title, redrawer } from "../core.js";
 import { icon } from "../icons.js";
 import { timeline } from "../draw.js";
-import { head, trouble, copyable } from "../parts.js";
-import { secret, shade, group } from "../controls.js";
+import { head, trouble, copyable, views } from "../parts.js";
+import { secret, group } from "../controls.js";
 
 function topic() {
   const a = new Uint8Array(6);
@@ -19,25 +19,23 @@ function alerts(page) {
     box.append(el(`<p class="alerts-state">${icon("bell")}<span><b>Alerts are on.</b> When something stops CloudWall working, or a receiver or the radio stops, a message goes to your alert address once it has lasted two minutes, and another when it's working again.${setting("health", "notify_url").waiting ? " Saved just now: real alerts start once CloudWall restarts; a test works already." : ""}</span></p>`));
     const acts = el(`<div class="alerts-acts"></div>`);
     acts.append(button(`${icon("bell")} Send a test alert`, async () => toast((await call("alert-test", {})).said)));
-    box.append(acts, secret("health", "notify_url", { label: "Alert address", setLabel: "Saved", replace: "Use another address", removeAsk: "Stop sending alerts?", saved: () => page.redraw() }));
+    box.append(acts, secret("health", "notify_url", { setLabel: "Saved", replace: "Use another address", removeAsk: "Stop sending alerts?", saved: () => page.redraw() }));
     return box;
   }
   const t = topic();
   box.append(el(`<ol class="steps big">
     <li><b>Get the ntfy app</b> on your phone (free, for iPhone and Android), and in it subscribe to this topic. It's a private name: anyone who knows it could read your alerts, so keep it to yourself.<div class="slot-topic"></div></li>
     <li><b>Tell CloudWall to use it.</b><div class="slot-use"></div></li>
-    <li><b>Send a test</b> to see it arrive. Real alerts start once CloudWall restarts.</li>
+    <li><b>Send a test</b> to see it arrive.${setting("health", "notify_url").live ? "" : " Real alerts start once CloudWall restarts."}</li>
   </ol>`));
   box.querySelector(".slot-topic").append(copyable(t, { said: "The topic is copied: paste it into ntfy" }));
   box.querySelector(".slot-use").append(button(`Use ntfy.sh/${esc(t)}`, async () => {
     await call("settings", { section: "health", key: "notify_url", value: `https://ntfy.sh/${t}` });
-    S.secretsSaved.add("health.notify_url");
-    const { loadSettings } = await import("../core.js");
     await loadSettings();
-    toast("Saved. Send a test now; real alerts start after a restart.");
+    toast(`Saved. Send a test now${setting("health", "notify_url").live ? "" : "; real alerts start after a restart"}.`);
     page.redraw();
   }));
-  box.append(el(`<p class="dim small">Or any web address that takes a JSON message (a webhook of your own):</p>`), secret("health", "notify_url", { label: "Another alert address", add: "Use an address", saved: () => page.redraw() }));
+  box.append(el(`<p class="dim small">Or any web address that takes a JSON message (a webhook of your own):</p>`), secret("health", "notify_url", { add: "Use an address", saved: () => page.redraw() }));
   return box;
 }
 
@@ -73,12 +71,12 @@ function known() {
 }
 
 export default {
-  id: "health", get title() { return TITLES.health; }, icon: "problems",
+  id: "health", views: [["problems", "Problems"], ["alerts", "Alerts"], ["history", "History"], ["known", "Known problems"]],      // for search; drawn below
   async draw(page) {
-    page.redraw = async () => { const fresh = el(`<div class="page page-health"></div>`); await this.draw(fresh); page.replaceWith(fresh); };
+    page.redraw = redrawer(page, this);
     const inc = (await call("incidents")).incidents;
     const open = problems();
-    page.append(head(TITLES.health, "Open problems, the last week, alerts, and a check of the whole machine.",
+    page.append(head(title("health"), "Open problems, the last week, alerts, and a check of the whole machine.",
       `<span class="status ${open.some((f) => f.state === "fail") ? "fail" : open.length ? "warn" : "ok"}">${open.length ? plural(open.length, "open problem") : "Nothing open"}</span>`));
 
     // everything in one place, to paste into a message or an AI and ask for help
@@ -95,23 +93,22 @@ export default {
       if (!copied) { area.focus(); area.select(); try { copied = document.execCommand("copy"); } catch { copied = false; } }
       toast(copied ? "Copied: paste it into a message or an AI chat" : "Select the report below and copy it");
     }));
-    page.append(rep);
-
     const week = inc.filter((i) => Date.now() / 1000 - (i.ended || Date.now() / 1000) < 7 * 86400);
-    page.append(el(`<section class="glass week-hero"><h2>Last 7 days</h2>${timeline(inc, 7)}
-      <p class="dim small">${week.length ? `${plural(week.length, "problem")}; ${plural(week.filter((i) => i.major).length, "major one")}. Each bar runs from when it started to when it ended; an open one reaches the right-hand edge.` : "Nothing went wrong this week."}</p></section>`));
-
-    if (open.length) {
-      const box = el(`<section class="needs"><h2>Open problems</h2></section>`);
-      open.forEach((f) => box.append(trouble(f, { open: open.length === 1 })));
-      page.append(box);
-    }
-
-    page.append(group("Alerts", "Sent when a problem that stops CloudWall starts, and when it ends", [alerts(page)]));
-    page.append(group("System check", "The install, its files, the service, the feeds, backups, the tunnel and Caddy", [machine()]));
-    page.append(shade("History", () => `${plural(inc.length, "problem")} recorded${inc[0] ? `, the latest ${ago(inc[0].started)}` : ""}`, [
-      el(`<ul class="history">${inc.map((i) => `<li class="${i.ended ? "over" : i.state}"><span class="dot ${i.ended ? "off" : i.state}"></span><span class="h-what">${esc(i.summary)}</span><span class="h-when">${when(i.started)}</span><span class="h-long">${i.ended ? lasted(i.ended - i.started) : "open"}</span></li>`).join("") || `<li class="dim">Nothing yet.</li>`}</ul>`),
-    ]));
-    page.append(shade("Known problems", () => `${Object.keys(S.catalogue?.troubles || {}).length}, each with what it means and what to do`, [known()]));
+    views(page, "health", [
+      { id: "problems", title: open.length ? `Problems ${open.length}` : "Problems", icon: "problems", draw: (body) => {
+        if (open.length) {
+          const box = el(`<section class="needs"><h2>Open problems</h2></section>`);
+          open.forEach((f) => box.append(trouble(f, { open: open.length === 1 })));
+          body.append(box);
+        }
+        body.append(el(`<section class="glass week-hero"><h2>Last 7 days</h2>${timeline(inc, 7)}
+          <p class="dim small">${week.length ? `${plural(week.length, "problem")}; ${plural(week.filter((i) => i.major).length, "major one")}. Each bar runs from when it started to when it ended; an open one reaches the right-hand edge.` : "Nothing went wrong this week."}</p></section>`),
+          group("System check", "The install, its files, the service, the feeds, backups, the tunnel and Caddy", [machine()]), rep);
+      } },
+      { id: "alerts", title: "Alerts", icon: "bell", draw: (body) => body.append(group("Alerts", "Sent when a problem that stops CloudWall starts, and when it ends", [alerts(page)])) },
+      { id: "history", title: "History", icon: "logbook", draw: (body) => body.append(group(`${plural(inc.length, "problem")} recorded`, inc[0] ? `the latest ${ago(inc[0].started)}` : "", [
+        el(`<ul class="history">${inc.map((i) => `<li class="${i.ended ? "over" : i.state}"><span class="dot ${i.ended ? "off" : i.state}"></span><span class="h-what">${esc(i.summary)}</span><span class="h-when">${when(i.started)}</span><span class="h-long">${i.ended ? lasted(i.ended - i.started) : "open"}</span></li>`).join("") || `<li class="dim">Nothing yet.</li>`}</ul>`)])) },
+      { id: "known", title: "Known problems", icon: "info", draw: (body) => body.append(group(`${Object.keys(S.catalogue?.troubles || {}).length} known problems`, "Each with what it means and what to do", [known()])) },
+    ]);
   },
 };

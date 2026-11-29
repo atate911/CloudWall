@@ -1,6 +1,6 @@
 // Safekeeping page: backups of what can't be downloaded again (logbooks, settings, keys, stations), made daily, the
 // disk as one bar, and where things are kept.
-import { el, esc, S, call, toast, value, button, bytes, ago, when, day, plural, loadOverview, TITLES } from "../core.js";
+import { el, esc, S, call, toast, value, button, bytes, ago, when, day, plural, loadOverview, title, redrawer } from "../core.js";
 import { icon } from "../icons.js";
 import { diskBar } from "../draw.js";
 import { head, pageTroubles, copyable } from "../parts.js";
@@ -24,13 +24,12 @@ function fileName(name) {
 }
 
 export default {
-  id: "safekeeping", get title() { return TITLES.safekeeping; }, icon: "safekeeping",
-  async draw(page) {
+  id: "backups", async draw(page) {
     const o = S.overview, st = o.storage, b = await call("backups");
     const last = b.backups[0];
     const stale = !last || Date.now() / 1000 - last.made > 14 * 86400;
-    page.append(head(TITLES.safekeeping, "Backups of the settings and logbooks, restoring one, and disk use."));
-    const t = pageTroubles("safekeeping");
+    page.append(head(title("backups"), "Backups of the settings and logbooks, restoring one, and disk use."));
+    const t = pageTroubles("backups");
     if (t) page.append(t);
 
     const hero = el(`<section class="safe-hero">
@@ -57,14 +56,14 @@ export default {
       ]);
     }
     page.append(hero);
-    page.redraw = async () => { const fresh = el(`<div class="page page-safekeeping"></div>`); await this.draw(fresh); page.replaceWith(fresh); };
+    page.redraw = redrawer(page, this);
 
     const copies = el(`<div class="copies">${b.backups.length ? `<ol class="copy-list">${b.backups.map((x, i) => `<li>
         <span class="copy-when"><b>${day(x.made)}</b> ${new Date(x.made * 1000).toLocaleTimeString([], { timeStyle: "short" })}${i === 0 ? ` <span class="tag">newest</span>` : ""}</span>
         <span class="copy-size">${bytes(x.size)}</span>
         <a class="icon-btn" href="api/admin/backups/${encodeURIComponent(x.name)}" download title="Download ${esc(x.name)}">${icon("download")}<span class="sr">Download</span></a></li>`).join("")}</ol>` : `<p class="dim">None yet. Back up now makes the first, or at the machine: <code>sudo cloudwall backup</code>.</p>`}</div>`);
     page.append(group("Backups", "The last seven are kept; keep a downloaded copy off this disk", [
-      stepper("storage", "backup_days", { label: "Back up by itself every", min: 0, max: 30, step: 1, unitLabel: "days", presets: [[0, "Never"], [1], [7]],
+      stepper("storage", "backup_days", { min: 0, max: 30, step: 1, unitLabel: "days", presets: [[0, "Never"], [1], [7]],
         says: (v) => v ? `A backup is made by itself when the newest is ${plural(v, "day")} old. Download one now and then: a copy on this disk is lost with it.` : "Only when you make one: Back up now, or <code>sudo cloudwall backup</code>." }),
       line("Kept in", `<code>${esc(b.folder)}</code>`),
       line("Copies", copies),
@@ -74,10 +73,10 @@ export default {
     const files = Object.entries(st.files || {}).sort((a, z) => z[1] - a[1]), biggest = Math.max(1, ...files.map((f) => f[1]));
     page.append(group("Storage", "", [
       files.length ? line("Logbooks", el(`<ul class="kept">${files.map(([n, size]) => `<li><span><b>${esc(fileName(n))}</b><code>${esc(n)}</code></span><span class="kept-bar"><i style="width:${Math.max(2, size / biggest * 100)}%"></i></span><span>${bytes(size)}</span></li>`).join("")}</ul>`)) : null,
-      stepper("map", "cache_mb", { label: "Map tile cache limit", step: 250, min: 100, unitLabel: "MB", presets: [[500], [2000], [5000]], says: (v) => `${bytes(st.cache)} used. Past ${v} MB, the oldest tiles are removed once a day.` }),
+      stepper("map", "cache_mb", { step: 250, min: 100, unitLabel: "MB", presets: [[500], [2000], [5000]], says: (v) => `${bytes(st.cache)} used. Past ${v} MB, the oldest tiles are removed once a day.` }),
       advanced(() => value("storage", "db_path") || value("storage", "cache_dir") ? "folders of your own" : "the install's own folders", [
-        text("storage", "db_path", { label: "Logbook file", mono: true, empty: `The install's own: ${st.folder}` }),
-        text("storage", "cache_dir", { label: "Cache folder", mono: true, empty: "The install's own" }),
+        text("storage", "db_path", { mono: true, empty: `The install's own: ${st.folder}` }),
+        text("storage", "cache_dir", { mono: true, empty: "The install's own" }),
       ]),
     ]));
   },

@@ -1,6 +1,6 @@
 // Server page: uptime and how it runs, version, restart, the live log, every setting as the file
 // has it, and what to type at the machine.
-import { el, esc, S, call, toast, restart, lasted, when, plural, button, TITLES } from "../core.js";
+import { el, esc, S, call, toast, restart, lasted, when, plural, button, title } from "../core.js";
 import { icon } from "../icons.js";
 import { head, pageTroubles, copyable } from "../parts.js";
 import { group } from "../controls.js";
@@ -26,11 +26,10 @@ function log() {
 }
 
 export default {
-  id: "server", get title() { return TITLES.server; }, icon: "server",
-  async draw(page) {
+  id: "system", async draw(page) {
     const o = S.overview;
-    page.append(head(TITLES.server, "The service, its log, and the settings file."));
-    const t = pageTroubles("server");
+    page.append(head(title("system"), "The service, its log, and the settings file."));
+    const t = pageTroubles("system");
     if (t) page.append(t);
 
     const hero = el(`<section class="glass server-hero">

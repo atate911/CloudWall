@@ -43,6 +43,10 @@ companion program that runs on the receiver Pi.
 - **A new setting** needs: its default in `config.DEFAULTS` (or `OPTIONAL`), any range in
   `BETWEEN`/`CHOICES`, and its words in `schema.py`. A test fails if the schema lacks one.
 - **A new problem code** needs an entry in `troubles.CATALOGUE` with steps to fix it.
+- **The control board's map is `schema.PAGES`** (groups, pages, which page shows each setting and
+  each problem); the page draws its menu, titles and search from it. A new page needs an entry there
+  and a module in `web/js/admin/pages/`; a setting's label and whether it is advanced are the
+  schema's, not the page's. Words that name a page ("the Feeds page") are checked against it.
 - **Logbook schema changes** are numbered migrations in `memory/store.py`.
 - **`cloudwall/radio` is partly ahead of its use**: the stations run `receive.py`, `listen.py` and
   `segment.py`, and the board uses `plan.py`, `airband.py` and `channels.py`; `predict.py` is the

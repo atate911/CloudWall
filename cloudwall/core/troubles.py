@@ -68,7 +68,8 @@ CATALOGUE = {
         "the settings file changed and isn't in use yet",
         "The new settings take effect when CloudWall restarts.",
         ["the file was edited while CloudWall was running"],
-        ["Restart CloudWall when it suits: `sudo systemctl restart cloudwall`."]),
+        ["Restart CloudWall when it suits: from the control board (the bar along the bottom lists what is waiting), "
+         "or `sudo systemctl restart cloudwall`."]),
     "settings.changed-broken": _t(
         "the settings file was changed and the change can't be used",
         "CloudWall goes on with the settings it started with, but would not start again with this file.",

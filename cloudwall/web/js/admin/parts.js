@@ -63,6 +63,45 @@ export function pageTroubles(page) {
   return box;
 }
 
+/** A page in views: a strip of tabs, each with its address (#page/view). Every view is drawn at once and
+ * hidden, so a setting's address finds it; `lazy` ones (a framed page) are drawn when first shown.
+ * `list`: [{id, title, icon, draw(body), lazy}]. Sets page.show(target). */
+export function views(page, id, list, first) {
+  const want = (location.hash.slice(1).split("/")[1] || "");
+  let at = list.some((v) => v.id === want) ? want : first || list[0].id;
+  const tabs = el(`<div class="tabs" role="tablist">${list.map((v) => `<a role="tab" href="#${id}/${v.id}" data-tab="${v.id}" id="tab-${id}-${v.id}">${v.icon ? icon(v.icon) : ""} ${esc(v.title)}</a>`).join("")}</div>`);
+  const bodies = list.map((v) => el(`<div class="view" role="tabpanel" data-view="${v.id}" aria-labelledby="tab-${id}-${v.id}"></div>`));
+  const drawn = new Set();
+  const show = (to) => {
+    at = to;
+    list.forEach((v, i) => {
+      const on = v.id === at;
+      bodies[i].hidden = !on;
+      tabs.children[i].setAttribute("aria-selected", String(on));
+      if ((on || !v.lazy) && !drawn.has(v.id)) { drawn.add(v.id); v.draw(bodies[i]); }
+    });
+  };
+  show(at);
+  page.view = () => at;
+  page.show = (target) => { if (!list.some((v) => v.id === target)) return false; show(target); scrollTo({ top: 0 }); return true; };
+  page.append(tabs, ...bodies);
+  return { show, at: () => at, body: (vid) => bodies[list.findIndex((v) => v.id === vid)] };
+}
+
+/** A row of links to a page's groups, when it has four or more (in the view that's showing). */
+export function jumps(page) {
+  page.querySelector(".jumps")?.remove();
+  const heads = [...page.querySelectorAll(".group > header h2, .review-page > header h2")].filter((h) => !h.closest("[hidden]"));
+  if (heads.length < 4) return;
+  const row = el(`<nav class="jumps" aria-label="On this page"></nav>`);
+  for (const h of heads) {
+    const b = el(`<button type="button" class="chip">${esc(h.textContent.trim())}</button>`);
+    b.onclick = () => h.closest("section").scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    row.append(b);
+  }
+  (page.querySelector(".review-bar") || page.querySelector(".page-head")).after(row);
+}
+
 export function reading(value, label, opt = {}) {
   return `<div class="reading ${opt.cls || ""}" ${opt.title ? `title="${esc(opt.title)}"` : ""}><b>${value}</b>${opt.unit ? `<small>${esc(opt.unit)}</small>` : ""}<span>${label}</span></div>`;
 }

@@ -10,7 +10,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from cloudwall.core import config, keys
+from cloudwall.core import config, keys, schema
 from cloudwall.gather import demo
 from cloudwall.memory.store import Store
 from cloudwall.operate import helper
@@ -284,6 +284,10 @@ class SavingTest(Served):
         self.assertIn(b"role", c.getresponse().read())
 
 
+def found(settings, section, key):
+    return next(st for sec in settings["sections"] if sec["name"] == section for st in sec["settings"] if st["key"] == key)
+
+
 class BoardPagesTest(Served):
     def test_the_overview_has_what_the_pages_draw(self):
         self.serve()
@@ -304,18 +308,46 @@ class BoardPagesTest(Served):
         code, got = self.call("/api/admin/settings", {"section": "receiver", "key": "home_url", "value": "http://192.0.2.7"})
         self.assertNotIn("restart", got)
         s = self.call("/api/admin/settings")[1]
-        self.assertEqual(s["running"]["receiver"]["home_url"], "http://192.0.2.7")     # nothing waits for a restart
+        self.assertEqual(found(s, "receiver", "home_url")["running"], "http://192.0.2.7")     # nothing waits for a restart
+        self.assertTrue(found(s, "receiver", "home_url")["live"])
+        self.assertFalse(found(s, "receiver", "home_url")["waiting"])
         self.assertEqual(self.call("/api/admin/receiver")[1]["home_url"], "http://192.0.2.7")
         self.call("/api/admin/settings", {"section": "tracking", "key": "radius_nm", "value": 21})
         s = self.call("/api/admin/settings")[1]
-        self.assertNotEqual(s["running"]["tracking"]["radius_nm"], 21)                  # this one does
+        self.assertNotEqual(found(s, "tracking", "radius_nm")["running"], 21)             # this one does
+        self.assertTrue(found(s, "tracking", "radius_nm")["waiting"])
+
+    def test_a_secret_replaced_waits_though_it_is_never_shown(self):
+        self.serve()
+        s = self.call("/api/admin/settings")[1]
+        self.assertFalse(found(s, "flightradar24", "api_key")["waiting"])
+        self.call("/api/admin/settings", {"section": "flightradar24", "key": "api_key", "value": "another-key"})
+        key = found(self.call("/api/admin/settings")[1], "flightradar24", "api_key")
+        self.assertTrue(key["waiting"])
+        self.assertNotIn("another-key", repr(key))
+
+    def test_the_board_is_sent_its_map(self):
+        self.serve()
+        board = self.call("/api/admin/catalogue")[1]["board"]
+        pages = [p["id"] for g in board["groups"] for p in g["pages"]]
+        self.assertEqual(pages, [p.id for p in schema.PAGES])
+        self.assertEqual(found(self.call("/api/admin/settings")[1], "tracking", "poll_seconds")["page"], "feeds")
+
+    def test_the_wall_panels_settings_take_effect_as_saved(self):
+        self.serve()
+        code, got = self.call("/api/admin/settings", {"section": "kiosk", "key": "view", "value": "radar"})
+        self.assertNotIn("restart", got)
+        view = found(self.call("/api/admin/settings")[1], "kiosk", "view")
+        self.assertEqual((view["live"], view["waiting"], view["running"]), (True, False, "radar"))
+        self.assertEqual(self.call("/api/state")[1]["kiosk"]["view"], "radar")       # the panel's next poll has it
 
     def test_what_the_command_line_gave_isnt_a_change_waiting(self):
         srv = self.serve()
         srv.admin.cfg["_cli"] = ["server.port"]                       # as --port leaves it (app/main.py)
         s = self.call("/api/admin/settings")[1]
-        saved = next(st for sec in s["sections"] if sec["name"] == "server" for st in sec["settings"] if st["key"] == "port")
-        self.assertEqual(s["running"]["server"]["port"], saved["value"])
+        saved = found(s, "server", "port")
+        self.assertEqual(saved["running"], saved["value"])
+        self.assertFalse(saved["waiting"])
 
     def test_a_test_alert_goes_to_the_saved_address_before_a_restart(self):
         self.serve()
