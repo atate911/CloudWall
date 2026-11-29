@@ -43,7 +43,7 @@ from .watch import sd_notify
 
 log = logging.getLogger("cloudwall.station")
 CACHE_S = 15            # the facts are gathered at most this often, however often they're asked for
-REPORT_S = 60           # a joined station reports this often
+REPORT_S = 20           # a joined station reports this often: soon after the scanner is switched, it hears it
 SEND_S = 2              # and sends the radio's calls this soon after they're heard
 CONF = Path(os.environ.get("CLOUDWALL_STATION", "/etc/cloudwall/station.toml"))
 STATE = Path(os.environ.get("CLOUDWALL_DATA", "/var/lib/cloudwall")) / "station"
@@ -298,7 +298,7 @@ def main(argv):
         if not (args.wall and args.code):
             raise SystemExit("cloudwall station join <the wall's address> <the code from its Stations page>")
         name = join(args.wall, args.code, args.name)
-        print(f"Joined, as {name}. It reports to {args.wall.rstrip('/')} every minute; its settings are on the "
+        print(f"Joined, as {name}. It reports to {args.wall.rstrip('/')} every 20 seconds; its settings are on the "
               "control board's Stations page.")
         subprocess.run(["systemctl", "try-restart", "cloudwall-station"], check=False, capture_output=True)
         return

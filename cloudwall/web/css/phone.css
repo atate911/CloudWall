@@ -45,9 +45,9 @@ html.phone .chips > .chip:not([hidden]) ~ .chip:not([hidden]):not(.em-chip) { pa
 html.phone .chip { font-size: .82rem; }
 html.phone .em-chip { padding: .35rem .7rem; }
 
-html.phone nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0;
+html.phone nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0;
   padding: 0 max(.25rem, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(.25rem, env(safe-area-inset-left)); }
-html.phone nav button { padding: .95rem .1rem 1rem; font-size: .8rem; white-space: nowrap; }
+html.phone nav button { padding: .95rem .1rem 1rem; font-size: .76rem; white-space: nowrap; }
 html.phone nav button span { margin-left: .3rem; }
 
 /* upright: one column that scrolls, the strip and the tabs staying put */
@@ -70,7 +70,7 @@ html.phone.land main { padding: 0 max(.75rem, env(safe-area-inset-right)) 0 max(
 html.phone.land #view-now { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: .75rem; }
 html.phone.land #hero { overflow-y: auto; scrollbar-width: none; }
 html.phone.land .hero-card > * { flex: none; }
-html.phone.land nav { grid-template-columns: repeat(4, minmax(0, 9rem)); justify-content: center; }
+html.phone.land nav { grid-template-columns: repeat(5, minmax(0, 9rem)); justify-content: center; }
 html.phone.land nav button { padding: .5rem .1rem .6rem; }
 /* height is short: the alerts stay on the status line, between the brand and the buttons */
 html.phone.land .brand { flex: none; }

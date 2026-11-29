@@ -60,7 +60,8 @@ DEFAULTS = {
     "health": {"notify_url": ""},
     # VHF airband radio (cloudwall/radio): each station with a stick given to it runs rtl_airband from these
     # (gain in dB; ppm the sticks' frequency error); the calls they send are kept keep_days
-    "radio": {"enabled": False, "mode": "parked", "channels": [], "gain": 30.0, "ppm": 0, "keep_days": 7},
+    "radio": {"enabled": False, "mode": "parked", "channels": [], "groups": [], "group": "", "gain": 30.0, "ppm": 0,
+              "keep_days": 7},
     # url empty: worked out from [source] urls when merge is on; coverage_url empty: the port after
     # the receiver's; home_url: its home-network address, linked to but never opened to the internet
     "receiver": {"url": "", "coverage_url": "", "station_url": "", "home_url": ""},
@@ -126,6 +127,9 @@ def _fits(v, want):
 
 # an airband channel as the settings write it: its frequency in MHz (118.000 to 136.975), then its name
 CHANNEL = re.compile(r"^\s*1(1[89]|2\d|3[0-6])\.\d{1,3}(\s+\S.*)?$")
+# a group of them: its name, then their frequencies ("Towers: 118.700, 123.775")
+_MHZ = r"1(1[89]|2\d|3[0-6])\.\d{1,3}"
+GROUP = re.compile(rf"^\s*[^:]{{1,40}}:\s*{_MHZ}(\s*,\s*{_MHZ})*\s*$")
 
 
 def check(section, values, problems=None):
@@ -191,6 +195,10 @@ def check(section, values, problems=None):
         bad = [c for c in values["channels"] if not isinstance(c, str) or not CHANNEL.match(c)]
         if bad:
             raise ValueError(f'[radio] channels are written as their frequency in MHz, then their name ("118.700 PDX Tower"), not {bad[0]!r}')
+    if section == "radio" and "groups" in values:
+        bad = [g for g in values["groups"] if not isinstance(g, str) or not GROUP.match(g)]
+        if bad:
+            raise ValueError(f'[radio] groups are written as a name, then their frequencies ("Towers: 118.700, 123.775"), not {bad[0]!r}')
     if section == "source" and "urls" in values and not (values["urls"] and all(isinstance(u, str) for u in values["urls"])):
         raise ValueError("[source] urls must be a list of at least one address, each in quotes")
     return True

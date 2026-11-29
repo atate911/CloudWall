@@ -32,7 +32,12 @@ to list and play. The wall's own Radio tab, live audio and who's talking come ne
 4. On the board: Stations, give the radio's stick the job VHF radio; Radio, **Find channels near
    home** lists every airport within 15, 30 or 60 nm with its frequencies (OurAirports' tables,
    fetched by the server and kept a month): tick the ones to hear, or type others in. Then turn
-   Listen on. Within a minute the station starts rtl_airband, and calls appear on the Radio
+   Listen on.
+5. On the wall's own screen, the **Scanner** tab turns it on and off, chooses the group of channels
+   it listens to (both towers, tower and ground, or all of them), makes and deletes groups by ticking
+   channels, and plays the latest calls. The scanner button beside the settings turns it on or off
+   in one tap. Once the board has an owner, these need the owner signed in on that screen. The
+   stations report every 20 seconds, so a change is heard within about that. Within a minute the station starts rtl_airband, and calls appear on the Radio
    page a few seconds after each ends. Problems (not installed, the stick taken by another program,
    it keeps stopping) are said there with what to do.
 

@@ -126,6 +126,12 @@ def make_server(cfg, places, charts=None, logos=None):
                 else:
                     srv.admin.stations_api(self, path)
                 return True
+            if path.startswith("/api/radio") and method in ("GET", "POST"):
+                if srv.admin is None:
+                    self._send(404, {"error": "the radio isn't running here"})
+                else:
+                    srv.admin.screen_radio(self, method, path)
+                return True
             if not path.startswith("/api/admin/"):
                 return False
             if srv.admin is None:
