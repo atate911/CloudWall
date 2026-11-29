@@ -20,10 +20,11 @@ to list and play. The wall's own Radio tab, live audio and who's talking come ne
    ```
 
    ```bash
-   git clone https://github.com/rtl-airband/RTLSDR-Airband.git && cd RTLSDR-Airband && mkdir build && cd build && cmake -DPLATFORM=native ../ && make -j4 && sudo make install
+   git clone https://github.com/rtl-airband/RTLSDR-Airband.git && cd RTLSDR-Airband && mkdir build && cd build && cmake -DPLATFORM=native -DSOAPYSDR=OFF -DPULSEAUDIO=OFF ../ && make -j4 && sudo make install
    ```
 
-   Don't enable its own `rtl_airband.service`: the station runs it from the config the board makes.
+   SoapySDR (for an Airspy) and PulseAudio are left out: a dongle needs neither. Don't enable its
+   own `rtl_airband.service`: the station runs it from the config the board makes.
 3. On a Pi that also decodes ADS-B, the two sticks need different serial numbers (most leave the
    factory as 00000001), or either program may open the other's. Stop the decoder, unplug the
    ADS-B stick, run `rtl_eeprom -s 00000118` on the radio's, replug both and start the decoder
