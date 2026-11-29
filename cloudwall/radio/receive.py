@@ -30,6 +30,7 @@ log = logging.getLogger("cloudwall.radio")
 PROGRAM = "rtl_airband"
 OUTBOX_BYTES = 200 * 1024 ** 2
 BACKOFF_S = (5, 15, 60, 300)     # waits before starting it again after it stops by itself
+HEALTHY_S = 600                  # running this long, its earlier stops are forgotten (one glitch a week isn't "keeps stopping")
 
 
 class Outbox:
@@ -161,10 +162,14 @@ class Radio:
             if proc is not None and proc.poll() is not None:
                 code = proc.returncode
                 self.proc = None
+                if self.clock() - (self.started or 0) >= HEALTHY_S:
+                    self.stops = 0
                 self.stops += 1
                 self.next_try = self.clock() + BACKOFF_S[min(self.stops, len(BACKOFF_S)) - 1]
                 log.warning("rtl_airband stopped (exit %s); starting it again in %d s", code, self.next_try - self.clock())
                 proc = None
+            if proc is not None and self.stops and self.clock() - (self.started or 0) >= HEALTHY_S:
+                self.stops = 0
             if proc is not None and (want is None or getattr(proc, "conf_text", None) != want[1]):
                 self._stop()
                 proc = None

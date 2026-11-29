@@ -1,8 +1,10 @@
 """Every outbound request goes through fetch: one User-Agent, a timeout, a cap on bytes read
 and optional retries."""
+import base64
 import json
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from .. import __version__
@@ -62,6 +64,24 @@ def post_json(url, body, timeout=12, headers=None, limit=64 * 1024):
                                  headers={"User-Agent": UA, "Content-Type": "application/json", **(headers or {})})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read(limit)
+
+
+def post_alert(url, body, timeout=10):
+    """An alert (body: event, title, means, steps, major...) to [health] notify_url. An ntfy topic
+    shows what it is sent as the message, so it gets words with a title; anything else the JSON."""
+    if "ntfy" not in (urllib.parse.urlsplit(url).hostname or ""):
+        return post_json(url, body, timeout=timeout)
+    title = body.get("title") or "CloudWall"
+    if body.get("event") == "ended":
+        title = f"Working again: {title}"
+    lines = [body.get("means") or ""] + ([f"To fix: {body['steps'][0]}"] if body.get("event") == "started" and body.get("steps") else [])
+    if not title.isascii():
+        title = "=?UTF-8?B?" + base64.b64encode(title.encode()).decode() + "?="
+    req = urllib.request.Request(url, data="\n".join(x for x in lines if x).encode() or b"CloudWall", method="POST", headers={
+        "User-Agent": UA, "Title": title, "Tags": "white_check_mark" if body.get("event") == "ended" else "warning",
+        "Priority": "high" if body.get("major") and body.get("event") == "started" else "default"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read(64 * 1024)
 
 
 PASSED_ON = ("Accept", "Accept-Encoding", "Accept-Language", "If-Modified-Since", "If-None-Match", "Range")

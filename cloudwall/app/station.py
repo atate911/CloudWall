@@ -114,7 +114,9 @@ def apply(desired, facts, state=None, radio=None):
     applied = {"name": desired.get("name"), "jobs": {k: v for k, v in jobs.items() if k in sticks}}
     runner, radio = radio, desired.get("radio") or {}
     vhf = [(i, key) for i, key in enumerate(sticks) if key and jobs.get(key) == "vhf"]
-    if not vhf:
+    if not vhf and "vhf" in jobs.values():
+        applied["radio"] = {"state": "the stick given to the radio isn't plugged in"}
+    elif not vhf:
         applied["radio"] = {"state": "none of this station's sticks is given to the radio"}
     elif not radio.get("channels"):
         applied["radio"] = {"state": "the radio has no channels set"}
@@ -166,6 +168,18 @@ class Reporter:
         self.applied, self.last_error = None, None
         self.stopped = threading.Event()
         self.send_error = None
+        self.saved = None           # desired.json as last written
+
+    def resume(self):
+        """Started with the wall out of reach (a power cut that took the internet too): the radio goes on
+        from the settings it last had, its calls kept in the outbox until they can be sent."""
+        try:
+            desired = json.loads((self.state / "desired.json").read_text())
+        except (OSError, ValueError):
+            return False
+        self.applied = apply(desired, self.station.facts(), self.state, self.radio)
+        log.info("the wall isn't answering: going on with the settings it last gave")
+        return True
 
     def report_once(self):
         facts = self.station.facts()
@@ -173,9 +187,15 @@ class Reporter:
                                    {"facts": facts, "applied": self.applied}, timeout=20,
                                    headers={"Authorization": f"Bearer {self.conf['key']}"}, limit=1 << 20))
         desired = got.get("desired") or {}
+        text = json.dumps(desired, indent=1)
+        path = self.state / "desired.json"
         try:
-            self.state.mkdir(parents=True, exist_ok=True)
-            (self.state / "desired.json").write_text(json.dumps(desired, indent=1))
+            if self.saved is None and path.exists():
+                self.saved = path.read_text()
+            if text != self.saved:              # an SD card: written when it changes, not every report
+                self.state.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+                self.saved = text
         except OSError:
             pass
         self.applied = apply(desired, facts, self.state, self.radio)
@@ -193,6 +213,11 @@ class Reporter:
                 if said != self.last_error:
                     log.warning("couldn't report to %s: %s", self.conf["wall"], e)
                 self.last_error = said
+                if self.applied is None:
+                    try:
+                        self.resume()
+                    except Exception:
+                        log.exception("going on with the last settings failed")
             if self.stopped.wait(REPORT_S):
                 return
 

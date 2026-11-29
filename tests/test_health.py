@@ -1,6 +1,7 @@
 """CloudWall checking itself (core/health.py, core/troubles.py, app/watch.py): each problem found,
 said once, repaired where safe; the subtle ones found from what the data should look like."""
 import ast
+import json
 import os
 import socket
 import tempfile
@@ -358,3 +359,35 @@ class SchemaTest(unittest.TestCase):
         self.assertNotIn("fr24-secret", text)
         [fr] = [s for s in schema.describe(cfg) if s["name"] == "flightradar24"]
         self.assertEqual(fr["settings"][0]["value"], {"set": True})
+
+
+class AlertWordsTest(unittest.TestCase):
+    def test_an_ntfy_topic_gets_words_and_a_webhook_the_json(self):
+        from unittest import mock
+        from cloudwall.core import http
+        got = []
+
+        class Answer:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self, n):
+                return b"ok"
+
+        def urlopen(req, timeout=None):
+            got.append(req)
+            return Answer()
+        body = {"event": "started", "major": False, "title": "Garage Pi hasn't reported for 6 min",
+                "means": "This page can't see the receiver.", "steps": ["Check it's on."]}
+        with mock.patch("urllib.request.urlopen", urlopen):
+            http.post_alert("https://ntfy.sh/my-topic", body)
+            http.post_alert("https://ntfy.sh/my-topic", {**body, "event": "ended", "title": "the receiver is at 81 °C"})
+            http.post_alert("https://hooks.example/cw", body)
+        self.assertEqual(got[0].data.decode(), "This page can't see the receiver.\nTo fix: Check it's on.")
+        self.assertEqual(got[0].get_header("Title"), "Garage Pi hasn't reported for 6 min")
+        self.assertTrue(got[1].get_header("Title").startswith("=?UTF-8?B?"))          # a header is latin-1: said in UTF-8
+        self.assertEqual(got[1].get_header("Tags"), "white_check_mark")
+        self.assertEqual(json.loads(got[2].data)["title"], body["title"])

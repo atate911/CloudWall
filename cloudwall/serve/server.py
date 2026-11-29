@@ -17,6 +17,7 @@ CODE = paths.PACKAGE
 WEB = paths.WEB
 CODE_CHECK_S = 60
 MAX_BODY = 16 * 1024        # bytes: a place to set up is a few dozen
+STATION_OWN = re.compile(r"^(?:/k/[^/?#]*)?(/api/stations/st-[0-9a-f]{8}/(?:report|calls))$")
 # API version (API.md): raised when a key is removed or changes meaning; adding a key doesn't.
 API = 1
 log = logging.getLogger("cloudwall")
@@ -144,6 +145,10 @@ def make_server(cfg, places, charts=None, logos=None):
             """With a key set, answer only under /k/<key>/ (prefix stripped). Every request method
             must come through here first."""
             if not key:
+                return True
+            own = STATION_OWN.match(self.path)
+            if own and self.command == "POST":
+                self.path = own.group(1)        # its own key admits it, so a new link doesn't cut off every station
                 return True
             how, to = access.admit(self.path, key)
             if how == "in":

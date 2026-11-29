@@ -25,6 +25,7 @@ class Trouble:
     repair: str = None          # a repair's name in operate/repair.py
     auto: bool = False          # the repair is made without asking; else by `cloudwall doctor --fix`
     subtle: bool = False        # the screens look right while showing something false
+    alert: bool = False         # not major, but sent to [health] notify_url: a receiver or the radio stopped
     asks: tuple = ()            # Ask
 
 
@@ -265,7 +266,15 @@ CATALOGUE = {
         "Without the USB stick there's nothing to hear: no positions come from your receiver.",
         ["the stick came loose or failed", "a weak power supply made it drop out"],
         ["Check the stick is firmly in, and that the Pi's power supply is the right one.",
-         "Unplug it and plug it back in, then restart the decoder (or the receiver)."]),
+         "Unplug it and plug it back in, then restart the decoder (or the receiver)."], alert=True),
+    "receiver.stick-missing": _t(
+        "a stick given a job isn't plugged in",
+        "The station doesn't see the stick the Stations page gave that job, so what it was for (ADS-B or the radio) has stopped.",
+        ["it came loose, or its cable was knocked", "it lost power: two sticks on one Pi can be more than its USB gives",
+         "it was swapped for another stick, which has a different serial number"],
+        ["Check the stick is firmly in; the station picks it up again within a minute.",
+         "If you swapped sticks, give the new one its job on the board's Stations page.",
+         "If it drops out with nobody touching it, give the sticks a powered USB hub."], alert=True),
     "receiver.dvb-driver": _t(
         "the TV-tuner driver can take the receiver stick",
         "Linux's own TV driver may grab the stick before the decoder does; then the decoder hears nothing.",
@@ -296,7 +305,7 @@ CATALOGUE = {
         ["it was unplugged, or its cable knocked", "it lost power: two sticks on one Pi can be more than its USB gives"],
         ["Check the stick is in. On the station, `rtl_test -t` should list it by its serial; the station starts the "
          "radio again by itself once it is back.",
-         "If it drops out again with nobody touching it, give the sticks a powered USB hub."]),
+         "If it drops out again with nobody touching it, give the sticks a powered USB hub."], alert=True),
     "radio.stick-not-found": _t(
         "rtl_airband can't find the radio's stick",
         "The station's rtl_airband doesn't see the stick given to the radio, so nothing is heard.",
@@ -307,7 +316,7 @@ CATALOGUE = {
          "Give it the stick: `sudo cp ~/rtl-sdr-blog/rtl-sdr.rules /etc/udev/rules.d/ && sudo udevadm control --reload && "
          "sudo udevadm trigger`, then `sudo cloudwall upgrade` (so its service has the plugdev group) and "
          "`sudo systemctl restart cloudwall-station`.",
-         "If the serial number changed, give the stick its job again on the board's Stations page."]),
+         "If the serial number changed, give the stick its job again on the board's Stations page."], alert=True),
     "radio.stick-busy": _t(
         "another program has the radio's stick",
         "rtl_airband couldn't open the stick given to the radio, so nothing is heard.",
@@ -315,37 +324,37 @@ CATALOGUE = {
          "rtl_airband's own service, or another SDR program, is running", "Linux's TV-tuner driver took it"],
         ["Make sure the decoder is set to its own stick's serial (on adsb.im: Setup, SDR), and that the two serials differ.",
          "On the station: `systemctl status rtl_airband` (stop and disable it if it runs), and check nothing else uses the stick.",
-         "If the TV driver took it: `echo blacklist dvb_usb_rtl28xxu | sudo tee /etc/modprobe.d/rtl-sdr-blacklist.conf`, then reboot."]),
+         "If the TV driver took it: `echo blacklist dvb_usb_rtl28xxu | sudo tee /etc/modprobe.d/rtl-sdr-blacklist.conf`, then reboot."], alert=True),
     "radio.failing": _t(
         "rtl_airband keeps stopping",
         "The radio starts and stops again, so few or no calls are heard.",
         ["the stick given to it is missing or failing", "its config has something this version of rtl_airband doesn't take",
          "the station can't reach the USB stick (its service lacks the plugdev group)"],
         ["The last lines it said are on the Radio page; `journalctl -u cloudwall-station -n 50` on the station has more.",
-         "Upgrade the station (`sudo cloudwall upgrade`) so its service has the plugdev group, and check the stick is in."]),
+         "Upgrade the station (`sudo cloudwall upgrade`) so its service has the plugdev group, and check the stick is in."], alert=True),
     "radio.not-sending": _t(
         "the station's calls aren't reaching the wall",
         "Calls are being heard but kept on the station: they appear here when it can send them again.",
         ["the station can't reach the wall", "the wall refuses them (it runs without a logbook folder)"],
-        ["On the station: `journalctl -u cloudwall-station -n 30` says why."]),
+        ["On the station: `journalctl -u cloudwall-station -n 30` says why."], alert=True),
     "receiver.service-failed": _t(
         "a service on the receiver has stopped",
         "The decoder or a feeder isn't running: your receiver's positions, or its data sharing, stop with it.",
         ["it crashed and gave up restarting", "the stick it needs is missing"],
         ["On the receiver: `systemctl status <the service>` and `journalctl -u <the service> -n 50`.",
-         "Restart it: `sudo systemctl restart <the service>` (adsb.im: its setup page restarts its containers)."]),
+         "Restart it: `sudo systemctl restart <the service>` (adsb.im: its setup page restarts its containers)."], alert=True),
     "receiver.no-decoder": _t(
         "no decoder's data on the receiver",
         "Nothing decodes what the stick hears: no positions come from your receiver.",
         ["the decoder (readsb, dump1090-fa, or adsb.im's ultrafeeder) isn't running", "adsb.im's set-up wasn't finished"],
         ["On the receiver: `sudo bash tools/adsb_check.sh` names what is and isn't running.",
-         "adsb.im: open its setup page at home and finish or restart it."]),
+         "adsb.im: open its setup page at home and finish or restart it."], alert=True),
     "receiver.decoder-stuck": _t(
         "the receiver's decoder has stopped updating",
         "Its web server still answers, so it looks alive, but the aircraft in its data are old.",
         ["the decoder hung", "the stick stopped delivering samples"],
         ["Restart the decoder: `sudo systemctl restart readsb` (or dump1090-fa; adsb.im: `sudo docker restart ultrafeeder`)."],
-        subtle=True),
+        subtle=True, alert=True),
     "receiver.feeder-down": _t(
         "a feeder on the receiver isn't connected",
         "Your receiver's data isn't reaching that site: its statistics stop, and so may the free account it gives you.",
@@ -357,7 +366,7 @@ CATALOGUE = {
         "This page can't see the receiver's power, temperature, clock, SD card, stick or feeders any more.",
         ["the station's service stopped", "the tunnel no longer carries its port"],
         ["On the receiver: `systemctl status cloudwall-station`.",
-         "Is the tunnel up? On the receiver: `sudo bash deploy/feed-tunnel/pi-tunnel.sh status`."]),
+         "Is the tunnel up? On the receiver: `sudo bash deploy/feed-tunnel/pi-tunnel.sh status`."], alert=True),
     "tunnel.down": _t(
         "the tunnel from the receiver is down",
         "CloudWall here gets only the public feeds.",
@@ -405,7 +414,7 @@ CATALOGUE = {
          "the receiver is set to a frequency other than 1090 MHz"],
         ["The control board's Receiver page shows its message rate and signal.",
          "Check the antenna's cable at both ends.", "Unplug the SDR and plug it back in, then restart the receiver."],
-        subtle=True),
+        subtle=True, alert=True),
     "receiver.lagging": _t(
         "your receiver's positions are old by the time they arrive",
         "Aircraft from your receiver are drawn where they were seconds ago.",

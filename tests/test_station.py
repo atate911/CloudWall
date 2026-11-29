@@ -369,6 +369,36 @@ class JoiningTest(unittest.TestCase):
         listed = self.admin.stations_list()["stations"][0]
         self.assertEqual((listed["name"], listed["applied"]["jobs"]), ("Radio Pi", {"VHF1": "vhf", "VHF2": "vhf"}))
         self.assertNotIn("receiver.no-decoder", [f["code"] for f in listed["findings"]])   # a radio Pi needs no decoder
+        # the radio's stick pulled out: said as that, not as "none given to the radio"
+        facts["sdr"] = [{"id": "0bda:2838", "serial": "VHF2"}]
+        self.admin.route("POST", f"stations/{sid}", {}, {"jobs": {"VHF1": "vhf", "VHF2": "spare"}})
+        rep.report_once()
+        self.assertEqual(rep.applied["radio"]["state"], "the stick given to the radio isn't plugged in")
+        rep.report_once()
+        found = [f for f in self.admin.stations_list()["stations"][0]["findings"] if f["code"] == "receiver.stick-missing"]
+        self.assertIn("VHF1", found[0]["summary"])
+        # desired.json is written when it changes, not with every report
+        path = self.dir / "state" / "desired.json"
+        stamp = path.stat().st_mtime_ns
+        rep.report_once()
+        self.assertEqual(path.stat().st_mtime_ns, stamp)
+
+    def test_started_with_the_wall_away_it_goes_on_with_the_last_settings(self):
+        from cloudwall.app import station as app
+        state = self.dir / "state"
+        state.mkdir()
+        (state / "desired.json").write_text(json.dumps({"jobs": {"VHF1": "vhf"}, "radio": {
+            "enabled": False, "channels": [[118700000, "PDX Tower", "tower"]]}}))
+        facts = {"format": 1, "host": "radio-pi", "sdr": [{"id": "0bda:2838", "serial": "VHF1"}]}
+
+        def away(*a, **kw):
+            raise OSError("no route to host")
+        rep = app.Reporter({"wall": "http://wall.example", "id": "st-00000000", "key": "k"},
+                           app.Station(gather=lambda: facts), post=away, state=state)
+        rep.stopped.set()
+        rep.run()
+        self.assertEqual(rep.applied["radio"]["state"], "ready, and off")
+        self.assertTrue((state / "rtl_airband.conf").exists())
 
     def test_the_radio_runs_and_its_calls_reach_the_board(self):
         from cloudwall.app import station as app
@@ -485,3 +515,32 @@ class JoinedWatchTest(unittest.TestCase):
         self.assertEqual([f.code for f in w.station()], ["receiver.undervoltage"])
         clock[0] += STATION_SILENT_S + 1
         self.assertEqual([f.code for f in w.station()], ["receiver.station-down"])
+
+    def test_two_stations_down_are_two_problems_and_reach_the_phone_once_they_last(self):
+        from unittest import mock
+        from cloudwall.app.watch import ALERT_HOLD_S, STATION_SILENT_S, Watch
+        from cloudwall.memory.stations import Stations
+        clock = [NOW]
+        reg = Stations(None, clock=lambda: clock[0])
+        for name in ("Garage Pi", "Attic Pi"):
+            reg.join(reg.code()[0], name=name)
+        cfg = config.load(None)
+        cfg["health"]["notify_url"] = "https://ntfy.example/topic"
+        w = Watch(cfg, [], clock=lambda: clock[0], stations=reg)
+        w.monitor.clock = lambda: clock[0]
+        w.checks = w.station
+        sent = []
+        with mock.patch("cloudwall.core.http.post_alert", lambda url, body, timeout=10: sent.append(body)):
+            clock[0] += STATION_SILENT_S + 1
+            w.check_once()
+            self.assertEqual(len(w.monitor.open), 2)
+            self.assertEqual(sent, [])                                   # not yet: it may come straight back
+            clock[0] += ALERT_HOLD_S
+            w.check_once()
+            self.assertEqual(sorted(b["event"] for b in sent), ["started", "started"])
+            w.check_once()
+            self.assertEqual(len(sent), 2)                               # once each
+            for st in reg.all():
+                reg.report(st["id"], {"format": 1, "host": "pi", "checked": clock[0]})
+            w.check_once()
+            self.assertEqual([b["event"] for b in sent[2:]], ["ended", "ended"])

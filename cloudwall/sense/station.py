@@ -387,6 +387,11 @@ def findings(f, now=None, jobs=None, radio=None):
         else:
             out.append(health.ok("receiver", "USB stick: " + ", ".join(str(s.get("name") or s.get("serial") or s.get("id") or "?") for s in sdr)))
         serials = [s.get("serial") for s in sdr if s.get("serial")]
+        here = {s.get("serial") or s.get("id") for s in sdr}
+        for key, job in (jobs or {}).items() if sdr else ():
+            if job in ("adsb", "vhf") and key not in here:
+                out.append(health.trouble("receiver.stick-missing", f"{host}: the stick given to "
+                                          + ("ADS-B" if job == "adsb" else "the VHF radio") + f" ({key}) isn't plugged in"))
         twice = sorted({x for x in serials if serials.count(x) > 1})
         if twice:
             out.append(health.trouble("receiver.same-serial", f"{host}: {len(serials)} sticks, serial {', '.join(twice)} more than once"))

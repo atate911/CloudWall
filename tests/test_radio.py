@@ -273,6 +273,10 @@ class Receiving(unittest.TestCase):
         self.now[0] += 6
         r.tick()
         self.assertEqual(len(self.procs), 3)
+        from cloudwall.radio.receive import HEALTHY_S
+        self.now[0] += HEALTHY_S                                 # a good long run: the earlier stop is forgotten
+        r.tick()
+        self.assertEqual((r.stops, r.state()["state"]), (0, "listening"))
         r.close()
         self.assertTrue(self.procs[2].signals)
         self.assertEqual(r.state()["state"], "off")

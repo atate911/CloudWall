@@ -320,7 +320,7 @@ class BoardPagesTest(Served):
         self.call("/api/admin/settings", {"section": "health", "key": "notify_url", "value": "https://ntfy.example/cw-test"})
         sent = []
         from unittest import mock
-        with mock.patch("cloudwall.core.http.post_json", lambda url, body, timeout=10: sent.append((url, body))):
+        with mock.patch("cloudwall.core.http.post_alert", lambda url, body, timeout=10: sent.append((url, body))):
             code, got = self.call("/api/admin/alert-test", {})
         self.assertEqual(code, 200)
         self.assertEqual(sent[0][0], "https://ntfy.example/cw-test")

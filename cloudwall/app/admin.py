@@ -198,12 +198,12 @@ class Admin:
         return None
 
     def alert_test(self):
-        from ..core.http import post_json
+        from ..core import http
         url = (self.saved().get("health") or {}).get("notify_url")      # as saved: test it before restarting
         if not url:
             raise ValueError("No alert address is saved yet")
         try:
-            post_json(url, {"cloudwall": __version__, "event": "test", "major": False,
+            http.post_alert(url, {"cloudwall": __version__, "event": "test", "major": False,
                             "title": "A test alert from CloudWall's control board",
                             "means": "If this reached you, problems that stop CloudWall working will too."}, timeout=10)
         except Exception as e:
