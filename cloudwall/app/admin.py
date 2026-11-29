@@ -807,13 +807,13 @@ class Admin:
         days = (saved.get("storage") or {}).get("backup_days", 1)
         server = saved.get("server") or {}
         return [
-            {"id": "home", "done": not placeholder, "page": "places", "title": "Put the house where it is",
+            {"id": "home", "done": not placeholder, "page": "location", "title": "Put the house where it is",
              "why": "The board, the overhead circle and the logbook are all worked out from it."},
             {"id": "receiver", "done": receiver, "page": "stations", "title": "Add your own receiver",
              "why": "Optional, but your own antenna sees aircraft every second, and the ones the public feeds miss."},
             {"id": "alerts", "done": bool((saved.get("health") or {}).get("notify_url")), "page": "health", "title": "Get alerts on your phone",
              "why": "So you hear when something stops working, not when you next look."},
-            {"id": "backup", "done": bool(days) and bool(last) and time.time() - last < (days + 2) * 86400, "page": "safekeeping",
+            {"id": "backup", "done": bool(days) and bool(last) and time.time() - last < (days + 2) * 86400, "page": "backups",
              "title": "Keep backups", "why": "The logbooks and keys can't be downloaded again if the disk fails."},
             {"id": "access", "done": bool(server.get("key")) or server.get("host") in ("127.0.0.1", "localhost"), "page": "access",
              "title": "Keep the wall private", "why": "A private link, or answering this machine only behind Caddy, keeps strangers out."},

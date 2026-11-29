@@ -9,7 +9,7 @@ const NODES = ["sky", "receiver", "radio", "feeds", "routes", "core", "screens",
 const EDGES = [["sky", "receiver"], ["sky", "radio"], ["sky", "feeds"], ["receiver", "core"], ["radio", "core"], ["feeds", "core"], ["routes", "core"],
                ["core", "screens"], ["core", "logbook"], ["core", "alerts"]];
 // the pages whose problems light each tile
-const SHOWS = { receiver: ["receiver"], radio: ["radio"], feeds: ["positions"], routes: ["routes"], core: ["server"], screens: ["panel", "maps", "places", "access"], logbook: ["safekeeping"] };
+const SHOWS = { receiver: ["adsb"], radio: ["radio"], feeds: ["feeds"], routes: ["routes"], core: ["system"], screens: ["panel", "maps", "location", "access"], logbook: ["backups"] };
 
 function stateOf(id) {
   const mine = problemsOf(...(SHOWS[id] || []));
@@ -23,19 +23,19 @@ function says(id) {
   const wrong = stateOf(id);
   switch (id) {
     case "receiver":
-      if (!rx && S.receiver?.reachable) return [wrong || "idle", "Answering", "but not one of the position feeds", "receiver"];
-      if (!rx) return ["off", "Not connected", "Your own antenna, when there is one", "receiver"];
+      if (!rx && S.receiver?.reachable) return [wrong || "idle", "Answering", "but not one of the position feeds", "adsb"];
+      if (!rx) return ["off", "Not connected", "Your own antenna, when there is one", "adsb"];
       return [wrong || (rx.down_since ? "fail" : "ok"), rx.down_since ? "Not answering" : plural(rx.count, "aircraft"),
-        rx.down_since ? `since ${ago(rx.down_since)}` : rx.lag_s != null ? `${rx.lag_s.toFixed(1)} s behind the sky` : "answering", "receiver"];
+        rx.down_since ? `since ${ago(rx.down_since)}` : rx.lag_s != null ? `${rx.lag_s.toFixed(1)} s behind the sky` : "answering", "adsb"];
     case "radio": {
       const n = (value("radio", "channels") || []).length;
       if (!value("radio", "enabled")) return ["off", "Off", "The VHF airband, when a stick is given to it", "radio"];
       return [wrong || "ok", "Listening", `${plural(n, "channel")}; the calls heard are on its page`, "radio"];
     }
     case "feeds": {
-      if (!others.length) return [wrong || (p.status?.ok ? "ok" : "fail"), o.demo ? "Simulated" : p.status?.source || "–", o.demo ? "traffic made up for a demonstration" : "", "positions"];
+      if (!others.length) return [wrong || (p.status?.ok ? "ok" : "fail"), o.demo ? "Simulated" : p.status?.source || "–", o.demo ? "traffic made up for a demonstration" : "", "feeds"];
       const up = others.filter(([, v]) => !v.down_since);
-      return [wrong || (up.length ? "ok" : "fail"), `${up.length} of ${others.length} answering`, others.map(([, v]) => v.host).filter(Boolean).slice(0, 2).join(", "), "positions"];
+      return [wrong || (up.length ? "ok" : "fail"), `${up.length} of ${others.length} answering`, others.map(([, v]) => v.host).filter(Boolean).slice(0, 2).join(", "), "feeds"];
     }
     case "routes": {
       const pr = o.provider;
@@ -43,19 +43,19 @@ function says(id) {
       return [wrong || (pr.problem ? "warn" : "ok"), `${num(pr.used_today)} ${pr.unit} today`, pr.daily_limit != null ? `of ${num(pr.daily_limit)} allowed, ${pr.label}` : pr.label, "routes"];
     }
     case "core":
-      return [wrong || "ok", `Up ${lasted(Date.now() / 1000 - o.started)}`, `${o.under_systemd ? "as a service" : "started by hand"}, version ${o.version}`, "server"];
+      return [wrong || "ok", `Up ${lasted(Date.now() / 1000 - o.started)}`, `${o.under_systemd ? "as a service" : "started by hand"}, version ${o.version}`, "system"];
     case "screens": {
       const view = value("kiosk", "view");
       return [wrong || (p.watched ? "ok" : "idle"), p.watched ? "Being watched" : "No screen open", `the wall panel shows ${{ card: "the flight card", radar: "the radar", map: "the map", sky: "the sky" }[view] || view}`, "panel"];
     }
     case "logbook": {
       const last = o.storage?.last_backup;
-      return [wrong || (last ? "ok" : "warn"), plural(p.today || 0, "flyover"), `today; ${last ? `backed up ${ago(last)}` : "never backed up"}`, "safekeeping"];
+      return [wrong || (last ? "ok" : "warn"), plural(p.today || 0, "flyover"), `today; ${last ? `backed up ${ago(last)}` : "never backed up"}`, "backups"];
     }
     case "alerts":
       return [o.alerts ? "ok" : "off", o.alerts ? "To your phone" : "Not set up", "when something stops working", "health/alerts"];
   }
-  return ["off", "", "", "home"];
+  return ["off", "", "", "overview"];
 }
 
 // each tile by the name of the page it opens (CloudWall itself opens System)
@@ -64,7 +64,7 @@ const ICONS = { receiver: "receiver", radio: "radio", feeds: "feeds", routes: "r
 
 function node(id) {
   if (id === "sky") {
-    return `<a class="node node-sky" href="#places" style="grid-area:sky" data-area="sky" title="The sky around the house now: the house, its tracking radius and the overhead circle">
+    return `<a class="node node-sky" href="#location" style="grid-area:sky" data-area="sky" title="The sky around the house now: the house, its tracking radius and the overhead circle">
       <span class="node-name">${icon("sky")} Live traffic</span><canvas class="node-scope" aria-hidden="true"></canvas><span class="node-sub sky-say">…</span></a>`;
   }
   const [st, val, sub, page] = says(id);
@@ -94,7 +94,7 @@ function wire(map) {
 }
 
 export default {
-  id: "home", async draw(page) {
+  id: "overview", async draw(page) {
     const list = problems();
     const major = list.find((f) => f.major && f.state === "fail");
     const p = house() || {};

@@ -315,11 +315,11 @@ class BrowserTest(unittest.TestCase):
     def test_the_control_board(self):
         a = self.scenario("admin")
         self.assertEqual(a["nodes"], 9)                                     # the sky and every part, as one picture
-        self.assertEqual(a["rail"], ["home", "stations", "receiver", "radio", "places", "positions", "routes", "panel", "maps", "access",
-                                     "health", "safekeeping", "server", "settings"])
-        self.assertIn("positions", a["railMarked"])                              # the demo's simulated traffic, said where it shows
+        self.assertEqual(a["rail"], ["overview", "stations", "adsb", "radio", "location", "feeds", "routes", "panel", "maps", "access",
+                                     "health", "backups", "system", "settings"])
+        self.assertIn("feeds", a["railMarked"])                              # the demo's simulated traffic, said where it shows
         self.assertGreaterEqual(a["troubles"], 1)
-        for page in ("positions", "places", "panel", "maps", "access", "safekeeping", "health", "settings", "radio"):
+        for page in ("feeds", "location", "panel", "maps", "access", "backups", "health", "settings", "radio"):
             self.assertGreaterEqual(a["pages"][page], 1, page)              # each with its own controls
         self.assertEqual(a["views"], ["#health/problems false", "#health/alerts true", "#health/history false", "#health/known false"])
         self.assertIn("No calls heard yet", a["callLog"])                  # the radio's calls, kept and listed
@@ -328,6 +328,7 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(a["firsts"], {"radar & maps": "Radar & maps", "radio: channels": "Radio: Channels", "back up now": "Back up now",
                                        "domain name": "Domain name"})      # search: a page, a part of one, a button, a setting
         self.assertEqual(a["found"], "#panel/kiosk.quiet")                   # the finder went straight to it
+        self.assertEqual(a["old"], "#backups")                              # old addresses go to the page's new one
         self.assertEqual(a["lost"], [])                                     # every setting can be found from its address
         self.assertEqual(a["renamed"], [])                                  # and is called there what the schema calls it
         r = a["review"]

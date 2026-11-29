@@ -38,25 +38,25 @@ def _s(name, label, page, about, *settings):
 
 S = Setting
 SECTIONS = (
-    _s("home", "House", "places", "Where the sky is watched from: the board centres on it, and an aircraft over it is logged.",
+    _s("home", "House", "location", "Where the sky is watched from: the board centres on it, and an aircraft over it is logged.",
        S("name", "Name", "What the house is called on the screens and in the menu of places.", example="Home"),
        S("lat", "Latitude", "North of the equator in decimal degrees (negative south). Your house's, to four places is enough.", "°", "45.5900", advanced=True),
        S("lon", "Longitude", "East of Greenwich in decimal degrees (negative west: the Americas).", "°", "-122.4740", advanced=True),
        S("zip", "ZIP code", "Instead of latitude and longitude: the centre of a US ZIP code's area. Used only when lat and lon are left out.", example="98683", advanced=True),
        S("elevation_ft", "Ground elevation", "The ground's height above sea level, for how high aircraft are above the house. Left out: the airport's.", "ft", "100", advanced=True)),
-    _s("airport", "Airport", "places", "Arriving and departing labels, the runways in use, landing order and the weather come from it.",
+    _s("airport", "Airport", "location", "Arriving and departing labels, the runways in use, landing order and the weather come from it.",
        S("icao", "Airport", "Its ICAO code, or auto for the nearest large airport within 30 nm (else the nearest with airline service).", example="KPDX")),
-    _s("tracking", "Tracking", "places", "How far out the board looks, what counts as overhead, and how often the feed is asked.",
+    _s("tracking", "Tracking", "location", "How far out the board looks, what counts as overhead, and how often the feed is asked.",
        S("radius_nm", "Tracking radius", "How far out the board, the flight card and the logbook look. The radar can be set to look further.", "nm", "15"),
        S("overhead_nm", "Overhead within", "An aircraft closer than this takes over the screen and is logged as a flyover.", "nm", "3.5"),
        S("max_overhead_alt_ft", "Overhead below", "Higher than this, an aircraft passing over isn't counted as overhead.", "ft", "45000"),
-       S("poll_seconds", "Ask the feeds every", "How often positions are fetched. The free feeds ask for no less than about 3 seconds.", "s", "5", advanced=True, page="positions"),
+       S("poll_seconds", "Ask the feeds every", "How often positions are fetched. The free feeds ask for no less than about 3 seconds.", "s", "5", advanced=True, page="feeds"),
        S("receiver_seconds", "Ask your receiver every", "With your own receiver merged with the public feeds: how often your "
          "receiver is asked. It has no limit of its own, so its aircraft move on the screens as often as this; the public "
-         "feeds are still asked only as often as above.", "s", "1", advanced=True, page="positions"),
-       S("when_idle", "With no screen open", "pause: ask nothing (the logbook misses flyovers meanwhile); log: keep asking the free feed every 15 s so the logbook stays complete. No paid lookups or weather either way.", page="positions"),
-       S("idle_after_seconds", "No screen open after", "How long without a screen asking before CloudWall counts as unwatched.", "s", "90", advanced=True, page="positions")),
-    _s("source", "Position feeds", "positions", "Where positions come from: readsb-style JSON, tried in order, failing over to the next.",
+         "feeds are still asked only as often as above.", "s", "1", advanced=True, page="feeds"),
+       S("when_idle", "With no screen open", "pause: ask nothing (the logbook misses flyovers meanwhile); log: keep asking the free feed every 15 s so the logbook stays complete. No paid lookups or weather either way.", page="feeds"),
+       S("idle_after_seconds", "No screen open after", "How long without a screen asking before CloudWall counts as unwatched.", "s", "90", advanced=True, page="feeds")),
+    _s("source", "Position feeds", "feeds", "Where positions come from: readsb-style JSON, tried in order, failing over to the next.",
        S("urls", "Feeds", "Addresses with {lat}, {lon} and {radius} filled in, in the order to try. Your own receiver first, with merge on, to combine it with the public feeds.",
          example="http://127.0.0.1:18080/data/aircraft.json"),
        S("merge", "Combine your receiver with the public feeds", "On: the first feed is your receiver, asked every update alongside the public ones, the two combined (your receiver's fresher position where both see an aircraft).")),
@@ -82,7 +82,7 @@ SECTIONS = (
        S("opacity", "Map strength", "How strongly the map shows under the radar, 0 to 1.", example="0.45"),
        S("route", "Route map", "The map behind the flight card's route: satellite, light, dark, osm, or off for the plain arc."),
        S("atc", "ATC radar chart", "A chart under the ATC-style radar (off: a controller's screen has only its video map)."),
-       S("cache_mb", "Map tile cache limit", "The most disk the downloaded tiles may take, all maps together; the oldest go once a day to stay under it.", "MB", "2000", advanced=True, page="safekeeping"),
+       S("cache_mb", "Map tile cache limit", "The most disk the downloaded tiles may take, all maps together; the oldest go once a day to stay under it.", "MB", "2000", advanced=True, page="backups"),
        S("url", "Other tile service", "Any raster tile service's URL template ({z} {x} {y}); its key stays on the server.", secret=True, advanced=True),
        S("attribution", "Its credit", "The credit that tile service asks for.", advanced=True)),
     _s("logos", "Airline logos", "maps", "Logos on the flight card, downloaded once per airline.",
@@ -103,7 +103,7 @@ SECTIONS = (
        S("range_nm", "Radar range", "0 for the tracking radius, or 20 or 30 to see further.", "nm", "0"),
        S("density", "Labels", "simple names the aircraft that matter; detailed every one."),
        S("quiet", "Quiet hours", "Hours when it shows only a dim clock and what's next, waking for something coming over, an emergency or a tap.", example="23:00-06:30")),
-    _s("receiver", "Receiver", "receiver", "Your own ADS-B receiver, its live map and Coverage3D, as the board shows them.",
+    _s("receiver", "Receiver", "adsb", "Your own ADS-B receiver, its live map and Coverage3D, as the board shows them.",
        S("url", "Its web server", "Where your receiver's web server (tar1090) answers from this machine. Empty: worked out from "
          "the first feed when combining is on (the tunnel's http://127.0.0.1:18080).", example="http://127.0.0.1:18080"),
        S("coverage_url", "Coverage3D", "Where Coverage3D answers from this machine. Empty: beside the receiver's (through the "
@@ -142,7 +142,7 @@ SECTIONS = (
        S("key", "Private link", "With a key, CloudWall answers only at <address>/k/<key>/: a password in the address. Make one from Access.", secret=True,
          costs="every screen needs the new link"),
        S("address", "Domain name", "The name Caddy serves it at (cloudwall.example.com), for the links it prints and the address stations join at.", example="cloudwall.example.com")),
-    _s("storage", "Storage", "safekeeping", "Where logbooks and caches live. Left empty, the install's own folders.",
+    _s("storage", "Storage", "backups", "Where logbooks and caches live. Left empty, the install's own folders.",
        S("db_path", "Logbook file", "The house's logbook; each other place's is beside it.", advanced=True),
        S("cache_dir", "Cache folder", "Where map tiles and logos are kept.", advanced=True),
        S("backup_days", "Back up by itself every", "A backup of the settings, keys, stations and logbooks is made by itself this often, the last 7 kept. 0: only when you make one.",
@@ -166,23 +166,23 @@ class Page:
 GROUPS = (("", ""), ("receivers", "Receivers"), ("watching", "Watching"), ("screens", "Screens"), ("upkeep", "Upkeep"))
 P = Page
 PAGES = (
-    P("home", "Overview", "", "home"),
+    P("overview", "Overview", "", "home"),
     P("stations", "Stations", "receivers", "stations", ("receiver", "tunnel")),
-    P("receiver", "ADS-B", "receivers", "receiver", ("receiver", "tunnel", "coverage3d")),
+    P("adsb", "ADS-B", "receivers", "receiver", ("receiver", "tunnel", "coverage3d")),
     P("radio", "Radio", "receivers", "radio", ("radio",)),
-    P("places", "Location", "watching", "places", ("home",)),
-    P("positions", "Feeds", "watching", "feeds", ("feeds",)),
+    P("location", "Location", "watching", "places", ("home",)),
+    P("feeds", "Feeds", "watching", "feeds", ("feeds",)),
     P("routes", "Routes", "watching", "routes", ("routes",)),
     P("panel", "Wall panel", "screens", "look", ("display",)),
     P("maps", "Radar & maps", "screens", "positions", ("weather",)),
     P("access", "Access", "screens", "access", ("access", "caddy")),
     P("health", "Health", "upkeep", "problems"),
-    P("safekeeping", "Backups", "upkeep", "safekeeping", ("storage", "cache", "backup")),
-    P("server", "System", "upkeep", "server", ("service", "install", "server", "system", "settings", "files", "clock")),
+    P("backups", "Backups", "upkeep", "safekeeping", ("storage", "cache", "backup")),
+    P("system", "System", "upkeep", "server", ("service", "install", "server", "system", "settings", "files", "clock")),
     P("settings", "All settings", "upkeep", "list"),
 )
 # a problem shown somewhere other than its part's pages: where its fix is
-PROBLEM_PAGES = {"settings.placeholder": ("places",), "display.demo": ("positions",), "receiver.same-serial": ("stations", "radio")}
+PROBLEM_PAGES = {"settings.placeholder": ("location",), "display.demo": ("feeds",), "receiver.same-serial": ("stations", "radio")}
 
 
 def pages_of(code, part):

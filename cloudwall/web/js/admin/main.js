@@ -5,25 +5,26 @@ import { say } from "./words.js";
 import { icon } from "./icons.js";
 import { finder, reveal } from "./finder.js";
 import { jumps } from "./parts.js";
-import home from "./pages/home.js";
-import receiver from "./pages/receiver.js";
-import positions from "./pages/positions.js";
-import places from "./pages/places.js";
+import overview from "./pages/overview.js";
+import adsb from "./pages/adsb.js";
+import feeds from "./pages/feeds.js";
+import whereabouts from "./pages/location.js";      // not `location`: that is the address bar
 import routes from "./pages/routes.js";
 import panel from "./pages/panel.js";
 import maps from "./pages/maps.js";
 import access from "./pages/access.js";
-import safekeeping from "./pages/safekeeping.js";
+import backups from "./pages/backups.js";
 import health from "./pages/health.js";
-import server from "./pages/server.js";
+import system from "./pages/system.js";
 import settings from "./pages/settings.js";
 import stations from "./pages/stations.js";
 import radio from "./pages/radio.js";
 
 // what draws each page of the board's map (core/schema.py, which orders and names them)
-const PAGES = [home, stations, receiver, radio, positions, places, routes, panel, maps, access, safekeeping, health, settings, server];
+const PAGES = [overview, stations, adsb, radio, whereabouts, feeds, routes, panel, maps, access, health, backups, system, settings];
 // the old pages' addresses, for bookmarks
-const MOVED = { overview: "home", look: "panel", display: "panel", screens: "panel", storage: "safekeeping", system: "server", log: "server", problems: "health" };
+const MOVED = { home: "overview", receiver: "adsb", positions: "feeds", places: "location", safekeeping: "backups", server: "system",
+                look: "panel", display: "panel", screens: "panel", storage: "backups", log: "system", problems: "health" };
 
 let current = null, drawing = 0;
 
@@ -62,9 +63,9 @@ function dock() {
 }
 
 async function go(redo) {
-  const [want, target] = (location.hash || "#home").slice(1).split("/");
+  const [want, target] = (location.hash || "#overview").slice(1).split("/");
   const main = $("#main");
-  let page = home;
+  let page = overview;
   try {
     if (!S.overview) await loadOverview();
     if (!S.settings) await loadSettings();
@@ -72,7 +73,7 @@ async function go(redo) {
     const [sec, key] = (target || "").split("."), at = key && setting(sec, key);
     if (at && want !== at.page && want !== "settings" && PAGES.some((p) => p.id === at.page)) { location.replace(`#${at.page}/${target}`); return; }
     if (MOVED[want]) { location.replace(`#${MOVED[want]}`); return; }
-    page = PAGES.find((p) => p.id === want) || home;
+    page = PAGES.find((p) => p.id === want) || overview;
   } catch (e) {
     if (e.message !== "signed out") main.replaceChildren(el(`<div class="page"><div class="empty bad"><h1>The board couldn't load this page</h1><p>${esc(e.message)}</p><p><button class="btn" onclick="location.reload()">Try again</button></p></div></div>`));
     return;

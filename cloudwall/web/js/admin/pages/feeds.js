@@ -80,9 +80,9 @@ function editor(page) {
 }
 
 export default {
-  id: "positions", async draw(page) {
-    page.append(head(title("positions"), "Where aircraft positions come from: the feeds in the order they're tried, and how often they're asked."));
-    const t = pageTroubles("positions");
+  id: "feeds", async draw(page) {
+    page.append(head(title("feeds"), "Where aircraft positions come from: the feeds in the order they're tried, and how often they're asked."));
+    const t = pageTroubles("feeds");
     if (t) page.append(t);
     let hero = chain(value("source", "urls") || [], value("source", "merge"));
     page.append(hero);

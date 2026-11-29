@@ -637,7 +637,7 @@ const SCENARIOS = {
     out.railMarked = await page.$$eval("#nav a.warn, #nav a.fail", (a) => a.map((x) => x.getAttribute("href").slice(1)));
     out.troubles = await page.$$eval(".needs .trouble", (t) => t.length);
     out.pages = {};
-    for (const p of ["stations", "receiver", "radio", "positions", "places", "routes", "panel", "maps", "access", "safekeeping", "health", "settings", "server"]) {
+    for (const p of ["stations", "adsb", "radio", "feeds", "location", "routes", "panel", "maps", "access", "backups", "health", "settings", "system"]) {
       await page.evaluate((h) => { location.hash = h; }, p);
       await page.waitForSelector(`.page-${p} h1`, { timeout: 8000 });
       out.pages[p] = await page.$$eval(`.page-${p} [data-setting], .page-${p} [data-row]`, (r) => r.length);
@@ -650,8 +650,8 @@ const SCENARIOS = {
     await page.waitForSelector(".page-radio .call-log p", { timeout: 8000 });
     out.callLog = await page.$eval(".page-radio .call-log", (b) => b.textContent.trim());
     // the tracking radius, by its ring on the map: the handle takes the arrow keys
-    await page.evaluate(() => { location.hash = "places"; });
-    await page.waitForSelector(".page-places .ring.track .ring-handle");
+    await page.evaluate(() => { location.hash = "location"; });
+    await page.waitForSelector(".page-location .ring.track .ring-handle");
     out.radiusBefore = await page.$eval('[data-setting="tracking.radius_nm"] input', (i) => i.value);
     await page.focus(".ring.track .ring-handle");
     await page.keyboard.press("ArrowUp");
@@ -671,6 +671,10 @@ const SCENARIOS = {
     await page.keyboard.press("Enter");
     await page.waitForSelector('.page-panel [data-setting="kiosk.quiet"].found', { timeout: 8000 });
     out.found = await page.evaluate(() => location.hash);
+    // an address from before the pages were renamed still arrives
+    await page.evaluate(() => { location.hash = "safekeeping"; });
+    await page.waitForSelector(".page-backups h1", { timeout: 8000 });
+    out.old = await page.evaluate(() => location.hash);
     // every setting has an address that ends at its control: on its page, or (one its page isn't showing) on All settings
     const all = await page.evaluate(async () => (await (await fetch("api/admin/settings")).json()).sections.flatMap((s) => s.settings.map((t) => ({ id: `${s.name}.${t.key}`, page: t.page, label: t.label }))));
     out.lost = [];

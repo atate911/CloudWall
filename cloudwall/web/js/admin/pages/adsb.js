@@ -148,14 +148,14 @@ function reaches(r, page) {
 }
 
 export default {
-  id: "receiver", views: [["reception", "Reception"], ["map", "Live map"], ["coverage", "Coverage3D"], ["connection", "Connection"]],      // for search; drawn below
+  id: "adsb", views: [["reception", "Reception"], ["map", "Live map"], ["coverage", "Coverage3D"], ["connection", "Connection"]],      // for search; drawn below
   async draw(page) {
     const r = S.receiver = await call("receiver");
     page.redraw = redrawer(page, this);
     const rx = ownFeed(house());
     const status = !r.url ? "" : r.reachable ? `<span class="status ok">Answering</span>` : `<span class="status fail">Not answering</span>`;
-    page.append(head(title("receiver"), r.url ? "Your ADS-B receiver: reception, range, its live map and Coverage3D, and its connection to this server." : "Your own ADS-B receiver, used alongside the public feeds.", status));
-    const t = pageTroubles("receiver");
+    page.append(head(title("adsb"), r.url ? "Your ADS-B receiver: reception, range, its live map and Coverage3D, and its connection to this server." : "Your own ADS-B receiver, used alongside the public feeds.", status));
+    const t = pageTroubles("adsb");
     if (t) page.append(t);
     // the station's own problems, as soon as it reports them (the watcher raises them within minutes)
     const known = new Set(problems().map((f) => `${f.code}|${f.summary}`));
@@ -165,7 +165,7 @@ export default {
 
     const empty = (words) => el(`<div class="empty"><p>${words}</p></div>`);
     let reception = null;
-    const v = views(page, "receiver", [
+    const v = views(page, "adsb", [
       { id: "reception", title: "Reception", icon: "receiver", draw: (body) => { reception = body; body.append(r.reachable ? hearing(r) : el(`<div class="empty"><h2>The receiver isn't answering</h2><p>${esc(r.error || "")}</p><p>CloudWall keeps using the public feeds meanwhile. ${rx?.down_since ? `It stopped ${ago(rx.down_since)}.` : ""}</p></div>`)); } },
       { id: "map", title: "Live map", icon: "places", lazy: true, draw: (body) => body.append(r.reachable ? framed("receiver/", "The receiver's live map") : empty("The live map comes from the receiver itself, which isn't answering.")) },
       { id: "coverage", title: "Coverage3D", icon: "positions", lazy: true, draw: (body) => { if (r.coverage) body.append(framed("coverage/", "Coverage3D")); else { const c = coverageSetup(); copies(c); body.append(c); } } },

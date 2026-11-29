@@ -55,7 +55,7 @@ function stationGroup(st, now, page, wallCode) {
   if (Object.values(st.desired?.jobs || {}).includes("adsb") && !ownFeed()) {
     rows.push(line("Positions", `<span class="line-val"><span class="dot warn"></span> Not reaching the wall yet</span>
       <span class="dim small">This station says how the receiver is; its aircraft come through a tunnel of their own.</span>`,
-      [el(`<a class="btn small" href="#receiver">Connect its positions on the ADS-B page</a>`)]));
+      [el(`<a class="btn small" href="#adsb">Connect its positions on the ADS-B page</a>`)]));
   }
   const radio = st.applied?.radio;
   if (radio) rows.push(line("Radio", `<span class="line-val">${esc(radio.state)}</span>${radio.heard != null ? `<span class="dim small">${plural(radio.heard, "channel")} heard at once, ${radio.scanned} scanned; its receiver's config: <code>${esc(radio.config)}</code></span>` : ""}`));

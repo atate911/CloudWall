@@ -62,12 +62,12 @@ function placesList() {
 }
 
 export default {
-  id: "places", async draw(page) {
+  id: "location", async draw(page) {
     const st = S.sky || await sky();
     const home = st?.home || { lat: value("home", "lat"), lon: value("home", "lon") };
     const ap = st?.airport;
-    page.append(head(title("places"), "The house's position, its airport, the tracking range, and other places watched."));
-    const t = pageTroubles("places");
+    page.append(head(title("location"), "The house's position, its airport, the tracking range, and other places watched."));
+    const t = pageTroubles("location");
     if (t) page.append(t);
 
     const radius = value("tracking", "radius_nm"), overhead = value("tracking", "overhead_nm");

@@ -331,7 +331,7 @@ class BoardPagesTest(Served):
         board = self.call("/api/admin/catalogue")[1]["board"]
         pages = [p["id"] for g in board["groups"] for p in g["pages"]]
         self.assertEqual(pages, [p.id for p in schema.PAGES])
-        self.assertEqual(found(self.call("/api/admin/settings")[1], "tracking", "poll_seconds")["page"], "positions")
+        self.assertEqual(found(self.call("/api/admin/settings")[1], "tracking", "poll_seconds")["page"], "feeds")
 
     def test_the_wall_panels_settings_take_effect_as_saved(self):
         self.serve()

@@ -210,6 +210,6 @@ export const title = (id) => pagesList().find((p) => p.id === id)?.title || id;
 export const pagesOf = (f) => board().codes[f.code] || board().parts[(f.part || "").replace(/^running: /, "")] || [];
 export const problemsOf = (...pages) => problems().filter((f) => pagesOf(f).some((p) => pages.includes(p)));
 export function pageState(page) {
-  const mine = page === "home" ? problems() : problemsOf(page);
+  const mine = page === "overview" ? problems() : problemsOf(page);
   return mine.some((f) => f.state === "fail") ? "fail" : mine.length ? "warn" : "";
 }

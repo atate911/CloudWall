@@ -26,10 +26,10 @@ function log() {
 }
 
 export default {
-  id: "server", async draw(page) {
+  id: "system", async draw(page) {
     const o = S.overview;
-    page.append(head(title("server"), "The service, its log, and the settings file."));
-    const t = pageTroubles("server");
+    page.append(head(title("system"), "The service, its log, and the settings file."));
+    const t = pageTroubles("system");
     if (t) page.append(t);
 
     const hero = el(`<section class="glass server-hero">

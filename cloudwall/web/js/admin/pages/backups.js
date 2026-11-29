@@ -24,12 +24,12 @@ function fileName(name) {
 }
 
 export default {
-  id: "safekeeping", async draw(page) {
+  id: "backups", async draw(page) {
     const o = S.overview, st = o.storage, b = await call("backups");
     const last = b.backups[0];
     const stale = !last || Date.now() / 1000 - last.made > 14 * 86400;
-    page.append(head(title("safekeeping"), "Backups of the settings and logbooks, restoring one, and disk use."));
-    const t = pageTroubles("safekeeping");
+    page.append(head(title("backups"), "Backups of the settings and logbooks, restoring one, and disk use."));
+    const t = pageTroubles("backups");
     if (t) page.append(t);
 
     const hero = el(`<section class="safe-hero">
