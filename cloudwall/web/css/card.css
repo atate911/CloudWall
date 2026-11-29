@@ -108,8 +108,9 @@ body.night .rm-tiles.light { filter: invert(1) hue-rotate(180deg) brightness(.8)
 .rm .rm-craft path { stroke: none; }
 .rm .rm-craft .edge { fill: #fff; }
 .rm .rm-craft .body { fill: var(--magenta); }
-.rm-ring { fill: none; stroke: var(--magenta); opacity: .8; transform-box: fill-box; transform-origin: center; animation: rm-ping 2.4s ease-out infinite; }
-@keyframes rm-ping { from { transform: scale(.5); opacity: .9; } to { transform: scale(1.6); opacity: 0; } }
+.rm path.rm-ring { fill: none; stroke: var(--magenta); stroke-width: 1.8; stroke-linecap: square; stroke-linejoin: miter; transform-box: fill-box; transform-origin: center; animation: rm-ping 2.4s ease-in-out infinite; }
+/* the brackets breathe in and out round the aircraft, never leaving it */
+@keyframes rm-ping { 0%, 100% { transform: scale(1); opacity: .95; } 50% { transform: scale(1.18); opacity: .6; } }
 @media (prefers-reduced-motion: reduce) { .rm-ring { animation: none; } }
 .rm-scale { position: absolute; left: .5rem; bottom: .4rem; box-sizing: border-box; height: 1rem; border: solid rgb(255 255 255 / .9); border-width: 0 1.5px 1.5px;
   font: 700 .58rem/.72rem var(--sans); color: rgb(255 255 255 / .95); text-align: center; white-space: nowrap; text-shadow: 0 0 2px #000, 0 0 3px #000; pointer-events: none;

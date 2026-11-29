@@ -2,7 +2,7 @@
 // to 6), with borders, place names, a scale bar and the aircraft where it is now.
 // Everything is in Web Mercator "world units": the world is 256 units square, a tile at zoom z is
 // 256 / 2^z across, and the SVG's viewBox is in those units.
-import { clamp, esc } from "./util.js";
+import { clamp, esc, brackets } from "./util.js";
 
 const RAD = Math.PI / 180, MAXZ = 6;
 const wx = (lon) => ((lon + 180) / 360) * 256;
@@ -332,7 +332,7 @@ export function drawRouteMap(box, r, layer, here) {
       <circle class="rm-apt from ${cls(r.origin)}" cx="${ox}" cy="${oy}" r="${3.4 * px}" stroke-width="${1.6 * px}"/>
       <circle class="rm-apt to ${cls(r.dest)}" cx="${dx}" cy="${dy}" r="${3.4 * px}" stroke-width="${1.4 * px}"/>
       ${label(ox, oy, dx, r.origin.iata || "", cls(r.origin))}${label(dx, dy, ox, r.dest.iata || "", cls(r.dest))}
-      <circle class="rm-ring" r="${10 * px}" stroke-width="${1.2 * px}"/>
+      <g class="rm-at"><path class="rm-ring" d="${brackets(15 * px)}"/></g>
       <g class="rm-craft"><path class="edge" d="M0,-8.5L5.6,6L0,3.2L-5.6,6Z" transform="translate(0 0.5) scale(1.42)"/><path class="body" d="M0,-8.5L5.6,6L0,3.2L-5.6,6Z"/></g>
     </svg><div class="rm-scale" style="width:${barPx.toFixed(1)}px">${barNm.toLocaleString("en-US")} nm<i>${Math.round(barNm * 1.15078).toLocaleString("en-US")} mi</i></div>${layer && layer.enabled ? `<div class="rm-credit">${esc(layer.attribution)}</div>` : ""}`;
   box._rm.at = at;
@@ -347,7 +347,7 @@ export function moveRouteMap(box, progress) {
   m.progress = progress;
   const svg = box.querySelector("svg.rm");
   if (!svg || !m.at) return;
-  const done = svg.querySelector(".rm-done"), craft = svg.querySelector(".rm-craft"), ring = svg.querySelector(".rm-ring");
+  const done = svg.querySelector(".rm-done"), craft = svg.querySelector(".rm-craft"), ring = svg.querySelector(".rm-at");
   if (progress == null) {
     done.setAttribute("d", "");
     craft.style.display = ring.style.display = "none";
@@ -361,5 +361,5 @@ export function moveRouteMap(box, progress) {
   const [[ax, ay], , [bx, by]] = pathPoints(m.at, Math.max(0, p - 0.01), Math.min(1, p + 0.01), 2);      // the route's direction here
   craft.style.display = ring.style.display = "";
   craft.setAttribute("transform", `translate(${x} ${y}) rotate(${(Math.atan2(bx - ax, ay - by) / RAD).toFixed(1)}) scale(${m.px})`);
-  ring.setAttribute("cx", x); ring.setAttribute("cy", y);
+  ring.setAttribute("transform", `translate(${x} ${y})`);
 }

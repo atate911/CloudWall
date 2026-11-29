@@ -2,7 +2,7 @@
 // dome: centre straight up, the edge the horizon).
 // Two layers: the static layer is rebuilt only when the data or mode changes; the aircraft layer is
 // persistent elements moved every frame, dead-reckoned from the last report and eased to each new one.
-import { esc, num, ident, projected, offset, azEl, clamp, POINTS } from "./util.js";
+import { esc, num, ident, projected, offset, azEl, clamp, POINTS, brackets } from "./util.js";
 import { sky } from "./sky.js";
 import { moonPosition, moonPhase, moonGlyph } from "./astro.js";
 import { map, tileLayout, runwaysFor } from "./map.js";
@@ -650,7 +650,7 @@ function craftFor(svg, hex) {
   if (c) return c;
   const g = el("g", { "data-hex": hex, class: "craft entering" }, svg.querySelector("#s-craft"));
   el("circle", { r: 10, fill: "transparent" }, g);                    // generous touch target
-  const ring = el("circle", { class: "sel-ring", style: "display:none" }, g);      // chart style: the selected aircraft
+  const ring = el("path", { class: "sel-ring", style: "display:none" }, g);        // chart style: the selected aircraft, in the mark's brackets
   const vec = el("line", { class: "vec" }, g);                         // where it will be in a minute
   const leader = el("line", { class: "leader" }, g);                   // ATC style: target to data block
   const glow = el("circle", { class: "glow" }, g);                     // a soft ring, once, for something new
@@ -996,7 +996,7 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
     c.pri = isHero || a.hex === nextHex ? 0 : act === "arr" ? 1 + (a.seq || 50) / 100 : act === "dep" ? 2 : act === "pass" ? 2.5 : 3 + a.dist / 100;
     const ringed = isHero && !opt.atc && !opt.map;
     c.ring.style.display = ringed ? "" : "none";
-    if (ringed) c.ring.setAttribute("r", ((c.reach || 4) + 2.2).toFixed(2));
+    if (ringed) { const h = (c.reach || 4) + 2.2; if (c.ringH !== h) { c.ringH = h; c.ring.setAttribute("d", brackets(h)); } }
     let text, line0 = "", seqtag = false;
     c.full = null;              // Detailed's whole label, while an arrival shows only its landing number
     c.seqNum = !opt.atc && !opt.map && !opt.sky && act === "arr" ? a.seq || null : null;
