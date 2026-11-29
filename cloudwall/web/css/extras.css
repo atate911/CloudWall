@@ -51,20 +51,8 @@ body.emergency .em-chip { background: #fff6f2; color: #8a1712; }
 /* red on the red takeover would vanish: use its light ink instead */
 body.emergency #scope:not(.atc) #radar :is(.heard-note, .tfr-label) { fill: var(--ink-2); }
 
-/* ===================== weather tab: sun and moon, contrails, airspace ===================== */
-.wx-more { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr) minmax(0, 1fr); gap: 2rem;
-  border-top: 1px solid var(--rule); padding-top: 1.2rem; }
-.wx-more h2, .wx-more h3 { margin: 0 0 .6rem; }
-.wx-more h3 { display: flex; align-items: center; gap: .8rem; font: 700 .8rem var(--sans); color: var(--ink-2); }
-.wx-more h3::after { content: ""; flex: 1; border-top: 1px solid var(--rule); }
-.wx-more .sum { font-size: 1rem; margin-bottom: .6rem; }
-.wx-more .dim { font-size: .76rem; color: var(--slate); line-height: 1.45; }
-.panel-raw { grid-column: 1 / -1; }
-.sm-sun { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; margin-bottom: .3rem; }
-.sm-sun dd { font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* ===================== weather tab: the moon, contrails, restrictions (weather.css has the rest) ===================== */
 .sm-moon { display: flex; align-items: center; gap: .9rem; margin-top: .7rem; }
-.sm-moon > div { display: flex; flex-direction: column; gap: .1rem; font-size: .84rem; }
-.sm-moon b { font-size: 1rem; }
 .moon { flex: none; }
 .moon .moon-dark { fill: color-mix(in srgb, var(--ink) 18%, var(--sheet)); }
 .moon .moon-lit { fill: #efe9d2; stroke: color-mix(in srgb, var(--ink) 25%, transparent); stroke-width: .5; }
@@ -88,15 +76,6 @@ body.night .moon .moon-lit { fill: #f3eedb; }
 .tfr-item details { margin-top: .3rem; font-size: .78rem; }
 .tfr-item summary { cursor: pointer; color: var(--blue); }
 .notam { font: .72rem/1.45 var(--mono); color: var(--ink-2); max-height: 12rem; overflow: auto; margin-top: .3rem; overflow-wrap: anywhere; }
-@media (max-aspect-ratio: 1/1) { .wx-more { grid-template-columns: 1fr; } }
-@media (max-width: 1100px) and (min-aspect-ratio: 1/1) { .wx-more { grid-template-columns: 1fr 1fr; } .wx-more .panel-airspace { grid-column: 1 / -1; } }
-/* a desktop wide enough (tabs.css): the third column, one panel under another */
-@media (min-aspect-ratio: 4/3) and (min-width: 1000px) {
-  html:not(.phone) .wx-more { grid-column: auto; display: flex; flex-direction: column; gap: 1.1rem; border-top: 0; padding: 0 0 0 1.6rem; border-left: 1px solid var(--rule); }
-  html:not(.phone) .wx-more .sm-sun { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: .5rem; }
-  html:not(.phone) .wx-more .sum { font-size: .9rem; }
-  html:not(.phone) .panel-raw { margin-top: auto; }
-}
 
 /* ===================== idle slides and board ===================== */
 .mil-row { display: flex; justify-content: space-between; gap: 1rem; font-size: 1.15rem; padding: .5rem 0; border-top: 1px solid var(--rule); }

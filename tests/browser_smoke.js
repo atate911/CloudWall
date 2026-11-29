@@ -83,9 +83,20 @@ const SCENARIOS = {
     out.heardRows = await count(page, "table.board tbody.heard tr");
     await tab(page, "wx");
     await page.waitForSelector(".wx-head h1");
-    out.weather = { headline: await text(page, ".wx-head h1"), charts: await count(page, ".hchart"), rose: await count(page, "#fig-wind svg.rose"),
-      clouds: await count(page, "#fig-clouds svg"), forecast: await count(page, ".taf-list li"), panels: await count(page, ".wx-more h2"),
-      restrictions: await count(page, ".tfr-item") };
+    out.weather = { headline: await text(page, ".wx-head h1"), days: await count(page, ".wx-days svg.wd"), rows: await count(page, ".wx-days [data-v]"),
+      rose: await count(page, "#fig-wind svg.rose"), ladder: await count(page, "#fig-clouds svg.ladder"), forecast: await count(page, ".taf-list li"),
+      panels: await count(page, ".wx-side h2"), restrictions: await count(page, ".tfr-item") };
+    // the cursor on the forecast side of the 48 hours reads the forecast out
+    const days = await page.locator(".wx-days svg.wd").boundingBox();
+    await page.mouse.move(days.x + days.width * 0.9, days.y + days.height / 2);
+    out.weather.readout = await text(page, "#wx-readout");
+    // the other view: the airports around on a map and in a table, the sky over the airport, the air aloft
+    await page.click('[data-wxview="around"]');
+    await page.waitForSelector("#wa-map svg.wa-map");
+    out.around = { airports: await count(page, "#wa-map .wa-stn"), rows: await count(page, "table.wa-table tbody tr"), sky: await count(page, "#wa-sky svg.wsky"),
+      aloft: await count(page, "#wa-aloft svg.wa-aloft"), hazards: await count(page, "#wa-hazards article") };
+    await page.click('[data-wxview="now"]');
+    await page.waitForSelector(".wx-days svg.wd");
     await tab(page, "log");
     await page.waitForSelector("#log .stats");
     out.logbook = { stats: await count(page, "#log .stat"), hours: await count(page, "#log .hours i") };

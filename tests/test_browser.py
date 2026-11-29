@@ -106,10 +106,16 @@ class BrowserTest(unittest.TestCase):
         self.assertGreaterEqual(d["heardRows"], 2)                           # the heading and the demo's fighters
         wx = d["weather"]
         self.assertTrue(wx["headline"])
-        self.assertEqual((wx["rose"], wx["clouds"], wx["panels"]), (1, 1, 3))
-        self.assertGreaterEqual(wx["charts"], 4)                             # category, temperature, wind, ceiling, visibility
+        self.assertEqual((wx["days"], wx["rose"], wx["ladder"], wx["panels"]), (1, 1, 1, 3))
+        self.assertGreaterEqual(wx["rows"], 5)                               # temperature, wind, ceiling, visibility, altimeter (and the category)
         self.assertGreaterEqual(wx["forecast"], 1)
         self.assertGreaterEqual(wx["restrictions"], 1)
+        self.assertTrue(wx["readout"].startswith("Forecast for"), wx["readout"])
+        ar = d["around"]                                                     # Around and aloft
+        self.assertGreaterEqual(ar["airports"], 5)
+        self.assertGreaterEqual(ar["rows"], 3)
+        self.assertEqual((ar["sky"], ar["aloft"]), (1, 1))
+        self.assertGreaterEqual(ar["hazards"], 2)                            # the demo's restriction, and its icing
         self.assertEqual((d["logbook"]["stats"], d["logbook"]["hours"]), (6, 24))
         self.assertIn("No channels yet", d["scanner"]["said"])             # the Scanner tab, with no radio set up
         self.assertTrue(d["scanner"]["button"])                           # and no scanner button for it
