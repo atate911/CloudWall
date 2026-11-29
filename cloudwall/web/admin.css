@@ -332,6 +332,21 @@ body.explain .set-info { opacity: 1; color: var(--mine); }
                           background: var(--mine-wash); color: var(--mine); font-weight: 700; font-size: .9rem; }
 .steps.big > li > .copy, .steps.big > li > .set, .steps.big > li > div { margin-top: .55rem; }
 
+/* ---------- the first-run checklist (Overview) ---------- */
+.checklist { padding: 1.1rem 1.3rem; }
+.checklist header { display: flex; align-items: baseline; gap: .8rem; margin-bottom: .6rem; }
+.checklist header h2 { font-size: 1.12rem; } .checklist header button { margin-left: auto; }
+.checklist ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .6rem; }
+.checklist a { display: grid; grid-template-columns: 1.9rem 1fr; gap: .7rem; align-items: start; padding: .7rem .8rem; border-radius: var(--r2);
+  color: inherit; text-decoration: none; box-shadow: inset 0 0 0 1px var(--hair); height: 100%; }
+.checklist a:hover { box-shadow: inset 0 0 0 1px var(--mine); }
+.checklist i { width: 1.9rem; height: 1.9rem; border-radius: 50%; display: grid; place-items: center; background: var(--mine-wash); color: var(--mine); }
+.checklist i svg { width: 1rem; height: 1rem; }
+.checklist b { display: block; font-weight: 600; } .checklist small { display: block; color: var(--muted); margin-top: .15rem; line-height: 1.35; }
+.checklist li.done i { background: transparent; color: var(--ok); box-shadow: inset 0 0 0 1.5px var(--ok); }
+.checklist li.done b { color: var(--muted); font-weight: 400; text-decoration: line-through; text-decoration-color: var(--hair); }
+.checklist li.done small { display: none; }
+
 /* ---------- problems ---------- */
 .troubles, .needs { display: flex; flex-direction: column; gap: .8rem; }
 .needs > h2 { font-size: 1.12rem; margin-bottom: .1rem; }

@@ -98,6 +98,8 @@ export default {
     const line = major ? esc(major.summary)
       : `${p.status?.ok ? `${plural(p.aircraft, "aircraft")} in range, from ${esc(p.status.source || "the feeds")} ${ago(p.status.updated)}` : "No positions arriving"}. CloudWall checks itself every 30 seconds.`;
     page.append(head(title, line));
+    const steps = checklist();
+    if (steps) page.append(steps);
 
     const map = el(`<section class="system" aria-label="Every part of CloudWall">${NODES.map(node).join("")}<svg class="wires" aria-hidden="true"></svg></section>`);
     page.append(map);
@@ -147,6 +149,23 @@ export default {
     page.append(lower);
   },
 };
+
+/** The things every wall should have done once; gone when they all are, or when put away. */
+function checklist() {
+  const list = S.overview.checklist || [], left = list.filter((c) => !c.done).length;
+  let away = false;
+  try { away = localStorage.getItem("cw-checklist-away") === "1"; } catch { /* private window */ }
+  if (!left || away || S.overview.demo) return null;
+  const box = el(`<section class="glass checklist" aria-label="Setting up">
+    <header><h2>Setting up</h2><span class="dim">${list.length - left} of ${list.length} done</span><button type="button" class="btn small quiet" data-away>Put this away</button></header>
+    <ol>${list.map((c) => `<li class="${c.done ? "done" : ""}"><a href="#${esc(c.page)}"><i aria-hidden="true">${icon(c.done ? "check" : "plus")}</i>
+      <span><b>${esc(c.title)}</b><small>${esc(c.why)}</small></span><span class="sr">${c.done ? "done" : "not done yet"}</span></a></li>`).join("")}</ol></section>`);
+  box.querySelector("[data-away]").addEventListener("click", () => {
+    try { localStorage.setItem("cw-checklist-away", "1"); } catch { /* it comes back next time */ }
+    box.remove();
+  });
+  return box;
+}
 
 function doing(ico, title, sub, action) {
   const d = el(`<div class="doing">${icon(ico)}<div><b>${esc(title)}</b><span>${esc(sub)}</span></div></div>`);

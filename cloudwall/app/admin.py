@@ -800,7 +800,31 @@ class Admin:
                 "tracking": {k: self.cfg["tracking"][k] for k in ("radius_nm", "overhead_nm", "when_idle")},
                 "map": {"style": self.cfg["map"]["style"], "cache_mb": self.cfg["map"]["cache_mb"]},
                 "alerts": bool(self.cfg.get("health", {}).get("notify_url")),
-                "address": self.cfg["server"].get("address") or None}
+                "address": self.cfg["server"].get("address") or None, "checklist": self.checklist()}
+
+    def checklist(self):
+        """The few things every wall should have done once, each done or not, with the page that does it."""
+        saved = self.saved()
+        home = saved.get("home") or {}
+        placeholder = (home.get("lat"), home.get("lon")) == (config.DEFAULTS["home"]["lat"], config.DEFAULTS["home"]["lon"])
+        rec = saved.get("receiver") or {}
+        receiver = bool(self.stations and self.stations.all()) or bool(rec.get("url")) or any(
+            "18080" in u or "127.0.0.1" in u or "localhost" in u for u in (saved.get("source") or {}).get("urls") or [])
+        last = self.last_backup()
+        days = (saved.get("storage") or {}).get("backup_days", 1)
+        server = saved.get("server") or {}
+        return [
+            {"id": "home", "done": not placeholder, "page": "places", "title": "Put the house where it is",
+             "why": "The board, the overhead circle and the logbook are all worked out from it."},
+            {"id": "receiver", "done": receiver, "page": "stations", "title": "Add your own receiver",
+             "why": "Optional, but your own antenna sees aircraft every second, and the ones the public feeds miss."},
+            {"id": "alerts", "done": bool((saved.get("health") or {}).get("notify_url")), "page": "health", "title": "Get alerts on your phone",
+             "why": "So you hear when something stops working, not when you next look."},
+            {"id": "backup", "done": bool(days) and bool(last) and time.time() - last < (days + 2) * 86400, "page": "safekeeping",
+             "title": "Keep backups", "why": "The logbooks and keys can't be downloaded again if the disk fails."},
+            {"id": "access", "done": bool(server.get("key")) or server.get("host") in ("127.0.0.1", "localhost"), "page": "access",
+             "title": "Keep the wall private", "why": "A private link, or answering this machine only behind Caddy, keeps strangers out."},
+        ]
 
     def cache_size(self):
         """The map tiles' and logos' size on disk (cached ten minutes: it walks a folder)."""
