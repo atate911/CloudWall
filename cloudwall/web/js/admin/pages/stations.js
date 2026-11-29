@@ -1,5 +1,5 @@
 // Stations: the machines with antennas (a Pi with the ADS-B stick, another with the VHF sticks, or one
-// with both), each joined to this wall and reporting every minute. For each, how its machine is,
+// with both), each joined to this wall and reporting every 20 seconds. For each, how its machine is,
 // what each of its sticks is for (a choice the station takes at its next report), its name; and
 // how to bring another one on.
 import { el, esc, call, toast, ago, when, plural, TITLES } from "../core.js";
@@ -100,7 +100,7 @@ export default {
     }
     if (!got.stations.length) {
       page.append(el(`<section class="glass choose-hero"><div class="choose-now">${icon("stations", "big-ico")}<div><b>No stations yet</b>
-        <p>A station is CloudWall on a machine with antennas: a Raspberry Pi with the ADS-B stick, another with VHF sticks for the radio, or one with both. Joined to this wall, it reports how it is every minute (power, temperature, clock, SD card, sticks, decoder, feeders), its problems reach Overview and your alerts, and what each of its sticks is for is set here.</p></div></div></section>`));
+        <p>A station is CloudWall on a machine with antennas: a Raspberry Pi with the ADS-B stick, another with VHF sticks for the radio, or one with both. Joined to this wall, it reports how it is every 20 seconds (power, temperature, clock, SD card, sticks, decoder, feeders), its problems reach Overview and your alerts, and what each of its sticks is for is set here.</p></div></div></section>`));
     }
     for (const st of got.stations) page.append(stationGroup(st, got.now, page));
     page.append(addGroup());

@@ -25,7 +25,9 @@ Decisions already made by the owner:
 
 Steps 0 and 1 are done: the plan, the style guide and the corrections; then the engine, the layout,
 the navigation with all 77 pages as titled stubs, the three generated pages (every setting, every
-problem, the command line) and the tests. Next is step 2, the three calibration pages.
+problem, the command line) and the tests. Step 2, the three calibration pages, is written and has
+passed an accuracy review by a fresh reader; it waits for the owner's review before the style
+guide is revised and step 3 starts.
 
 ## What the research found
 

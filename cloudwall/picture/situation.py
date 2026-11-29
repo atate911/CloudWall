@@ -15,6 +15,10 @@ TAIL_S = 120                # seconds of every aircraft's recent track a screen 
 TAIL_POINTS = 16            # at most this many points of it
 FINAL_LATERAL_NM = 2.5      # this close to the extended centreline, and pointing down it, is on final
 FINAL_JOIN_NM = 6           # an arrival not yet on final is reckoned to join it this far out
+FINAL_ALIGN_DEG = 40        # pointing within this of the runway's direction counts as pointing down it
+APPROACH_SHARE = 0.85       # an arrival's speed over what is left is reckoned at this share of its ground speed,
+APPROACH_FLOOR_KT = 60      # but never less than this,
+APPROACH_ASSUMED_KT = 140   # and this when its speed is unknown
 
 
 def activity(a, iata, field_ft=0):
@@ -79,7 +83,7 @@ def _to_runway(a, ways):
         along = -(px * ux + py * uy)                                          # nm out from the threshold
         lateral = abs(px * uy - py * ux)
         track = a.get("track")
-        aligned = track is not None and off(track, hdg) < 40
+        aligned = track is not None and off(track, hdg) < FINAL_ALIGN_DEG
         if along > 0 and lateral < FINAL_LATERAL_NM and aligned:
             cost, togo = lateral, along
         else:
@@ -99,7 +103,7 @@ def sequence(arrivals, airport, flow):
         return
     for a in arrivals:
         a["rwy"], togo = _to_runway(a, ways)
-        a["lands_s"] = round(togo / max((a.get("gs") or 140) * 0.85, 60) * 3600)
+        a["lands_s"] = round(togo / max((a.get("gs") or APPROACH_ASSUMED_KT) * APPROACH_SHARE, APPROACH_FLOOR_KT) * 3600)
     arrivals.sort(key=lambda a: a["lands_s"])
     for i, a in enumerate(arrivals):
         a["seq"] = i + 1

@@ -168,7 +168,9 @@ def render(text, resolve=None):
                     else:
                         break
                 tag = "ol" if ordered else "ul"
-                parts.append(f"<{tag}>" + "".join(f"<li>{inline(' '.join(it), resolve, out.hrefs)}</li>" for it in items) + f"</{tag}>")
+                first = int(_ITEM.match(line).group(2)) if ordered else 1
+                start = f' start="{first}"' if first != 1 else ""
+                parts.append(f"<{tag}{start}>" + "".join(f"<li>{inline(' '.join(it), resolve, out.hrefs)}</li>" for it in items) + f"</{tag}>")
                 i = j; continue
             if re.match(r"^\s+(?:-|\d+\.) ", line):
                 raise MarkdownError(f"lists don't nest: {stripped[:60]}")

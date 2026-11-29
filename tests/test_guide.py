@@ -60,6 +60,11 @@ class MarkdownTest(unittest.TestCase):
         self.assertEqual([h[1] for h in r.headings], ["t", "overview", "custom"])
         self.assertEqual(r.hrefs, ["x/y#z"])
 
+    def test_a_numbered_list_keeps_its_first_number(self):
+        r = markdown.render("3. third\n4. fourth\n\ntext\n\n1. one\n")
+        self.assertIn('<ol start="3"><li>third</li><li>fourth</li></ol>', r.html)
+        self.assertIn("<ol><li>one</li></ol>", r.html)
+
     def test_text_is_escaped(self):
         r = markdown.render("A <script>alert(1)</script> & more.")
         self.assertNotIn("<script>", r.html)
@@ -209,6 +214,32 @@ class FactsTest(unittest.TestCase):
                     "{=default tracking.radius_nm|nohow}"):
             with self.assertRaises(guidebook.Missing, msg=bad):
                 guidebook.facts(bad)
+
+
+class LabelsTest(unittest.TestCase):
+    """What a page puts in bold is what a screen says, word for word: when a screen's words change, the
+    page that quotes them fails until it agrees."""
+
+    @classmethod
+    def setUpClass(cls):
+        web = paths.WEB
+        cls.wall = "".join(f.read_text() for f in [web / "index.html", *web.glob("js/*.js"), *web.glob("css/*.css")])
+        cls.every = cls.wall + "".join(f.read_text() for f in [web / "admin.html", *web.glob("js/admin/**/*.js")]) \
+            + (paths.PACKAGE / "core" / "schema.py").read_text()
+
+    def test_bold_is_what_the_screen_says(self):
+        guide = guidebook.Guide()
+        seen = 0
+        for p in guide.nav()[2]:
+            if p.stub or p.generated:
+                continue
+            for phrase in re.findall(r"\*\*([^*]+)\*\*", guide.text(p)):
+                if phrase.rstrip(".") == "Example":
+                    continue
+                seen += 1
+                self.assertTrue(phrase in (self.wall if p.who == "wall" else self.every),
+                                f"{p.slug}: **{phrase}** isn't on any screen")
+        self.assertGreater(seen, 0)
 
 
 class StyleTest(unittest.TestCase):

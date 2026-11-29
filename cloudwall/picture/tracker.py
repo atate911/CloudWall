@@ -34,6 +34,16 @@ RANGE_HOLD_S = 90           # keep fetching a longer range this long after a scr
 PIN_HOLD_S = 15             # a followed flight counts as wanted this long after its screen last asked
 PIN_GRACE_S = 30            # and is coasted from its last report this long when the feed leaves it out
 FLOW_KEEP_S = 60 * 60       # the runways in use are forgotten when nothing has landed for this long
+FLOW_CEILING_FT = 4000      # an aircraft shows the runways in use if it is no higher than this above the field,
+FLOW_DESCENT_FPM = 200      # descending at least this fast,
+FLOW_MIN_KT = 110           # at least this fast,
+FLOW_NM = 12                # within this of the airport,
+FLOW_ALIGN_DEG = 25         # and pointing within this of a landing direction
+PARALLEL_DEG = 10           # runways pointing within this of each other are in use together
+GROUND_KT = 45              # slower than this, and GROUND_FT above the field at most, is on the ground
+GROUND_FT = 400
+HELI_GROUND_KT = 10         # a helicopter flies slowly on purpose, so it must be slower and lower
+HELI_GROUND_FT = 100
 
 
 def emergency_code(a):
@@ -87,8 +97,8 @@ class Tracker:
         if alt is None or gs is None:
             return False
         if a.get("category") == "A7":
-            return gs < 10 and alt < field + 100
-        return gs < 45 and alt < field + 400
+            return gs < HELI_GROUND_KT and alt < field + HELI_GROUND_FT
+        return gs < GROUND_KT and alt < field + GROUND_FT
 
     def _derive(self, a):
         h = self.home
@@ -156,16 +166,16 @@ class Tracker:
         off = lambda a, b: abs((a - b + 180) % 360 - 180)
         field = ap.get("elevation_ft") or 0        # heights here are above the airport
         for a in aircraft:
-            if (a["on_ground"] or a["alt"] is None or a["alt"] - field > 4000 or a.get("track") is None
-                    or (a.get("vrate") or 0) > -200 or (a.get("gs") or 0) < 110):
+            if (a["on_ground"] or a["alt"] is None or a["alt"] - field > FLOW_CEILING_FT or a.get("track") is None
+                    or (a.get("vrate") or 0) > -FLOW_DESCENT_FPM or (a.get("gs") or 0) < FLOW_MIN_KT):
                 continue
-            if geo.haversine_nm(ap["lat"], ap["lon"], a["lat"], a["lon"]) > 12:
+            if geo.haversine_nm(ap["lat"], ap["lon"], a["lat"], a["lon"]) > FLOW_NM:
                 continue
             name, hdg = min(ways, key=lambda w: off(a["track"], w[1]))
-            if off(a["track"], hdg) >= 25:
+            if off(a["track"], hdg) >= FLOW_ALIGN_DEG:
                 continue
             word = ("north", "east", "south", "west")[round(hdg / 90) % 4]
-            in_use = sorted(n for n, h in ways if off(h, hdg) < 10)      # the parallels landing the same way
+            in_use = sorted(n for n, h in ways if off(h, hdg) < PARALLEL_DEG)      # the parallels landing the same way
             self.flow = {"dir": word, "label": f"{word.capitalize()} flow", "runways": " / ".join(in_use)}
             self.flow_at = now
 

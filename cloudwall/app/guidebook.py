@@ -30,7 +30,7 @@ FAMILIES = {"settings": "The settings file", "storage": "Disk and logbooks", "fe
             "home": "The house", "backup": "Backups", "cache": "The cache"}
 
 # modules whose constants a page may quote with {=const module.NAME}
-CONSTANTS = {"watch": "cloudwall.app.watch", "station": "cloudwall.app.station", "admin": "cloudwall.app.admin",
+CONSTANTS = {"geo": "cloudwall.core.geo", "watch": "cloudwall.app.watch", "station": "cloudwall.app.station", "sensed": "cloudwall.sense.station", "admin": "cloudwall.app.admin",
              "tracker": "cloudwall.picture.tracker", "situation": "cloudwall.picture.situation",
              "details": "cloudwall.picture.details", "feeds": "cloudwall.gather.feeds",
              "stations": "cloudwall.memory.stations", "backup": "cloudwall.operate.backup",

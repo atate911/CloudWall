@@ -9,6 +9,17 @@ from ..core import geo
 from ..reference import aircraft, airlines
 from ..reference.seats import seats as seat_estimate
 
+NEAR_NM = 18                # with no route to go by, an aircraft this near the airport may be arriving or leaving
+NEAR_CEILING_FT = 6000      # ...if it is no higher than this above the field
+STEEP_FPM = 300             # climbing or descending faster than this counts as doing so
+TOWARD_DEG = 35             # pointing within this of the airport is heading for it
+CLOSE_NM = 2.5              # a descent this close to the airport is an arrival whatever its heading
+AWAY_DEG = 120              # pointing further than this from the airport is leaving it
+FIELD_NM = 3                # light aircraft this close to a small field, and nearer it than the airport, are its
+FIELD_CEILING_FT = 2000     # ...no higher than this above it
+STALE_CEILING_FT = 7000     # a route that misses the airport is doubted this low above it
+STALE_NM = 20               # ...and this near it
+
 
 class Details:
     def __init__(self, cfg, enricher):
@@ -87,21 +98,21 @@ class Details:
     def infer_local(self, a):
         """"arriving", "departing", "local" or None, from how the aircraft flies near the airport."""
         ap = self.cfg["airport"]
-        if (a["on_ground"] or a["alt"] is None or a["alt"] - (ap.get("elevation_ft") or 0) > 6000 or a.get("track") is None
+        if (a["on_ground"] or a["alt"] is None or a["alt"] - (ap.get("elevation_ft") or 0) > NEAR_CEILING_FT or a.get("track") is None
                 or a.get("category") == "A7"):
             return None
         d = geo.haversine_nm(a["lat"], a["lon"], ap["lat"], ap["lon"])
         field = self._small_field(a, d)
         if field:
             return field
-        if d > 18:
+        if d > NEAR_NM:
             return None
         to_ap = geo.bearing_deg(a["lat"], a["lon"], ap["lat"], ap["lon"])
         off = abs((a["track"] - to_ap + 180) % 360 - 180)          # 0 = heading straight at it
         v = a.get("vrate") or 0
-        if v < -300 and (off < 35 or d < 2.5):
+        if v < -STEEP_FPM and (off < TOWARD_DEG or d < CLOSE_NM):
             return "arriving"
-        if v > 300 and off > 120:
+        if v > STEEP_FPM and off > AWAY_DEG:
             return "departing"
         return None
 
@@ -111,11 +122,11 @@ class Details:
             return None
         for f in self.cfg["airport"].get("others") or []:
             d = geo.haversine_nm(a["lat"], a["lon"], f["lat"], f["lon"])
-            if d > 3 or d > d_main or a["alt"] - f.get("elevation_ft", 0) > 2000:
+            if d > FIELD_NM or d > d_main or a["alt"] - f.get("elevation_ft", 0) > FIELD_CEILING_FT:
                 continue
             v = a.get("vrate") or 0
             a["local_field"] = {"code": f["code"], "name": f["name"], "city": f.get("city")}
-            return "arriving" if v < -300 else "departing" if v > 300 else "local"
+            return "arriving" if v < -STEEP_FPM else "departing" if v > STEEP_FPM else "local"
         return None
 
     def _with_geometry(self, a, route):
@@ -144,8 +155,8 @@ class Details:
         left = geo.haversine_nm(a["lat"], a["lon"], d["lat"], d["lon"])
         plausible = geo.route_plausible(o["lat"], o["lon"], d["lat"], d["lon"], a["lat"], a["lon"])
         # low and close to the local airport, yet the route doesn't touch it: the database is stale
-        if (ap["iata"] not in (o["iata"], d["iata"]) and a["alt"] is not None and a["alt"] - (ap.get("elevation_ft") or 0) < 7000
-                and geo.haversine_nm(ap["lat"], ap["lon"], a["lat"], a["lon"]) < 20):
+        if (ap["iata"] not in (o["iata"], d["iata"]) and a["alt"] is not None and a["alt"] - (ap.get("elevation_ft") or 0) < STALE_CEILING_FT
+                and geo.haversine_nm(ap["lat"], ap["lon"], a["lat"], a["lon"]) < STALE_NM):
             plausible = False
         return dict(route, flown_nm=flown, left_nm=left, progress=flown / max(flown + left, 1),
                     plausible=plausible, eta_est=self._eta_estimate(a, left))

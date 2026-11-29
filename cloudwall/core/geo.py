@@ -47,8 +47,12 @@ def cpa(home_lat, home_lon, lat, lon, track, gs):
     return int(t * 3600), math.hypot(x + vx * t, y + vy * t)
 
 
+PLAUSIBLE_DETOUR = 1.25     # a route is believed if flying via the aircraft is at most this times the direct way
+PLAUSIBLE_SLACK_NM = 120    # plus this
+
+
 def route_plausible(o_lat, o_lon, d_lat, d_lon, lat, lon):
     """Is the aircraft roughly between origin and destination? (Callsign->route databases go stale.)"""
     direct = haversine_nm(o_lat, o_lon, d_lat, d_lon)
     via = haversine_nm(o_lat, o_lon, lat, lon) + haversine_nm(lat, lon, d_lat, d_lon)
-    return via <= direct * 1.25 + 120
+    return via <= direct * PLAUSIBLE_DETOUR + PLAUSIBLE_SLACK_NM

@@ -111,7 +111,7 @@ class Watch:
 
     def station(self):
         """The machines with antennas, as their CloudWall stations report them (sense/station.py).
-        Stations joined to this wall report every minute: each one's problems, and one silent for
+        Stations joined to this wall report every 20 seconds: each one's problems, and one silent for
         STATION_SILENT_S, are said. Without any joined, a station the tunnel carries is asked every
         STATION_S; one that answered before and stops is a problem, one never set up isn't."""
         from ..sense import station
