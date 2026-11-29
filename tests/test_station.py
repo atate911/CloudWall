@@ -117,6 +117,48 @@ class FactsTest(unittest.TestCase):
         well.files["/proc/mounts"] = "/dev/root / ext4 rw,noatime 0 0\n"
         self.assertEqual((well.facts()["root_readonly"], well.facts()["fs_errors"]), (False, None))
 
+    def test_whether_the_gain_is_automatic(self):
+        from cloudwall.sense.station import gain_control
+        def pi(files, dirs=None):
+            d = {"/proc": ["1", "812"], **(dirs or {})}
+            return gain_control(read=files.get, ls=d.get)
+        readsb = lambda *args: "\0".join(["/usr/local/bin/readsb", "--device-type", "rtlsdr", *args]) + "\0"
+        self.assertTrue(pi({"/proc/812/cmdline": readsb("--gain=auto")})["auto"])
+        self.assertTrue(pi({"/proc/812/cmdline": readsb("--gain", "49.6", "--adaptive-range")})["auto"])
+        self.assertEqual(pi({"/proc/812/cmdline": readsb("--gain", "-10")})["how"], "the stick's own AGC")
+        fixed = {"/proc/812/cmdline": readsb("--gain", "40.2")}
+        self.assertEqual(pi(fixed)["auto"], None)                                       # a number: maybe ultrafeeder's autogain set it
+        self.assertTrue(pi(fixed, {"/opt/adsb/ultrafeeder/globe_history/autogain": ["gain"]})["auto"])
+        self.assertTrue(pi({**fixed, "/opt/adsb/config/.env": "FEEDER_READSB_GAIN=autogain\n"})["auto"])
+        self.assertEqual(pi({**fixed, "/opt/adsb/config/.env": 'FEEDER_READSB_GAIN="40.2"\n'}), {"auto": False, "how": "a fixed gain in adsb.im", "set": "40.2"})
+
+    def test_dropped_samples_mlat_and_adsbim_updates(self):
+        from cloudwall.sense import station as st
+        ac = {"now": NOW, "aircraft": [{"hex": "a", "lat": 1, "type": "adsb_icao"}, {"hex": "b", "lat": 2, "type": "mlat"},
+                                       {"hex": "c", "lat": 3, "mlat": ["lat", "lon"]}, {"hex": "d"}]}
+        dec = st._decoder("x", ac, {"last15min": {"local": {"samples_processed": 970, "samples_dropped": 20, "samples_lost": 10}}})
+        self.assertEqual((dec["mlat"], dec["dropped_pct"]), (2, 3.0))
+        found = {x.code for x in st.findings({"host": "pi", "decoder": dict(dec, now=NOW)}, now=NOW)}
+        self.assertIn("receiver.dropping", found)
+        self.assertIsNone(st._decoder("x", ac, {})["dropped_pct"])
+        # an mlat-client's own sync, read through its process (it runs in a container)
+        cmd = "\0".join(["/usr/bin/python3", "/usr/bin/mlat-client", "--server", "feed.adsb.fi:31090", "--stats-json", "/run/mlat/fi.json"])
+        files = {"/proc/77/cmdline": cmd, "/proc/77/root/run/mlat/fi.json": json.dumps({"now": NOW, "peer_count": 14, "bad_sync_timeout": 0})}
+        got = st.sharing(read=files.get, ls={"/proc": ["77"]}.get, now=lambda: NOW, resolve=lambda h: set())
+        self.assertEqual((got[0]["kind"], got[0]["peers"], got[0]["synced"]), ("mlat", 14, True))
+        # adsb.im's version against its newest release, asked once a day
+        st._latest[:] = [0, None]
+        asked = []
+        def get(url):
+            asked.append(url)
+            return {"tag_name": "v2.3.4"}
+        older = st.adsbim(read={"/opt/adsb/adsb.im.version": "v2.3.1(stable)\n"}.get, get=get, now=lambda: NOW)
+        self.assertEqual(older, {"version": "v2.3.1(stable)", "latest": "v2.3.4", "update": True})
+        same = st.adsbim(read={"/opt/adsb/adsb.im.version": "v2.3.4"}.get, get=get, now=lambda: NOW + 60)
+        self.assertFalse(same["update"])
+        self.assertEqual(len(asked), 1)
+        self.assertIsNone(st.adsbim(read={}.get, get=get, now=lambda: NOW))
+
     def test_under_voltage_since_it_started_is_worth_a_look_not_a_failure(self):
         pi = Pi()
         pi.cmds[("vcgencmd", "get_throttled")] = None

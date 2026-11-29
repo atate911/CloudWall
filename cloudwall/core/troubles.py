@@ -264,6 +264,14 @@ CATALOGUE = {
         ["Back up what you want from it now, and get a new, good card (a known brand, \"high endurance\" if you can).",
          "Install the receiver's image on it, then CloudWall and the station again, and join it to the wall.",
          "Use the Pi's own power supply, and shut it down (`sudo poweroff`) before pulling the power."], alert=True),
+    "receiver.dropping": _t(
+        "the receiver can't keep up with its stick",
+        "The decoder is dropping part of what the stick hears, so messages are lost: aircraft flicker, and far ones go missing.",
+        ["the Pi is too busy (too many feeders or other programs, or slowed down by heat or power)",
+         "a USB problem: a long or poor cable, a hub without its own power, or the stick on the same bus as a busy device"],
+        ["On the Stations page check the Pi's load, temperature and power.",
+         "Plug the stick straight into the Pi (a USB 2 port on a Pi 4) or into a powered hub, with a short cable.",
+         "If it goes on, turn off feeders you don't need in adsb.im, or use a faster Pi."]),
     "receiver.clock-off": _t(
         "a station's clock is wrong",
         "The radio's calls are stamped with the station's clock, so they are filed at the wrong time (or kept too long, "

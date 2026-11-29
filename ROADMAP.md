@@ -43,7 +43,9 @@ per-user setup.
    `rssi`, `nac_p`, `seen_pos`, `alt_geom` and the source type; no recording until the Pi's clock is
    synchronised), so the tunnel isn't needed for positions; one `[station]` (position, ground
    elevation, antenna height), which `[home]` may point at; sharing set up as an on-demand owner
-   tool with a one-time token, never a standing root web server.
+   tool with a one-time token, never a standing root web server. A second receiver is expected
+   (the owner plans one): a 978 MHz UAT stick (dump978, as adsb.im runs it) reported like the 1090
+   decoder, its traffic merged, and a feeder that keeps restarting counted, not just seen connected.
 8. **Coverage** folded in: sampling on the station, `coverage.db`, store-and-forward over the
    link; `coverage3d/` and its installer deleted.
 9. **Radio** (`cloudwall/radio`, incubating: its README has the plan in order). Two goals: a
