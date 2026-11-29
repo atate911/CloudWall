@@ -265,6 +265,11 @@ class InstallTest(MachineTest):
         upgrade(self.system(), say=self.said.append)
         self.assertIn("Found: this receiver's CloudWall station", self.said)
         self.assertFalse(self.at(inst.UNIT).exists() or self.at(inst.CONFIG).exists())
+        self.assertTrue(any("join it there" in x for x in self.said))                 # not joined yet: says how
+        self.at(inst.ETC + "/station.toml").write_text('wall = "https://wall.example"\n')
+        self.said.clear()
+        upgrade(self.system(), say=self.said.append)
+        self.assertFalse(any("join it there" in x for x in self.said))                # joined: not told to join again
 
     def test_doctor_on_a_receiver_checks_the_receiver_not_a_walls_settings(self):
         inst.install(inst.Options("station"), self.system())
