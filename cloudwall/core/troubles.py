@@ -271,6 +271,45 @@ CATALOGUE = {
         "Linux's own TV driver may grab the stick before the decoder does; then the decoder hears nothing.",
         ["the driver isn't blacklisted on this system"],
         ["On the receiver: `echo blacklist dvb_usb_rtl28xxu | sudo tee /etc/modprobe.d/rtl-sdr-blacklist.conf`, then reboot."]),
+    "receiver.same-serial": _t(
+        "two of the receiver's sticks have the same serial number",
+        "Sticks are told apart by their serial numbers, so with two the same the board can't give one to ADS-B and the "
+        "other to the radio, and either program may open the wrong one.",
+        ["most sticks leave the factory with serial 00000001"],
+        ["On the receiver, stop what uses the sticks (the decoder: `sudo systemctl stop readsb`, or on adsb.im its "
+         "containers), and unplug every stick but the one for the radio.",
+         "Give it its own serial: `rtl_eeprom -s 00000118`, answer y, then unplug it and plug it back in.",
+         "Plug the others back in and start the decoder again; on the Stations page give the stick 00000118 to VHF radio."]),
+    "radio.not-installed": _t(
+        "rtl_airband isn't installed on the station",
+        "The radio is set to listen, but the program that hears it isn't on the station, so nothing is heard.",
+        ["it hasn't been built yet: it comes as source code, not a package"],
+        ["On the station: `sudo apt install build-essential cmake pkg-config git librtlsdr-dev libmp3lame-dev "
+         "libshout3-dev libconfig++-dev libfftw3-dev`.",
+         "Then `git clone https://github.com/rtl-airband/RTLSDR-Airband.git && cd RTLSDR-Airband && mkdir build && cd build "
+         "&& cmake -DPLATFORM=native ../ && make -j4 && sudo make install`.",
+         "Don't enable its own rtl_airband.service: the station runs it from the config the board makes. It is found "
+         "within a minute."]),
+    "radio.stick-busy": _t(
+        "another program has the radio's stick",
+        "rtl_airband couldn't open the stick given to the radio, so nothing is heard.",
+        ["the ADS-B decoder opened it (it takes the first stick it finds unless told which serial to use)",
+         "rtl_airband's own service, or another SDR program, is running", "Linux's TV-tuner driver took it"],
+        ["Make sure the decoder is set to its own stick's serial (on adsb.im: Setup, SDR), and that the two serials differ.",
+         "On the station: `systemctl status rtl_airband` (stop and disable it if it runs), and check nothing else uses the stick.",
+         "If the TV driver took it: `echo blacklist dvb_usb_rtl28xxu | sudo tee /etc/modprobe.d/rtl-sdr-blacklist.conf`, then reboot."]),
+    "radio.failing": _t(
+        "rtl_airband keeps stopping",
+        "The radio starts and stops again, so few or no calls are heard.",
+        ["the stick given to it is missing or failing", "its config has something this version of rtl_airband doesn't take",
+         "the station can't reach the USB stick (its service lacks the plugdev group)"],
+        ["The last lines it said are on the Radio page; `journalctl -u cloudwall-station -n 50` on the station has more.",
+         "Upgrade the station (`sudo cloudwall upgrade`) so its service has the plugdev group, and check the stick is in."]),
+    "radio.not-sending": _t(
+        "the station's calls aren't reaching the wall",
+        "Calls are being heard but kept on the station: they appear here when it can send them again.",
+        ["the station can't reach the wall", "the wall refuses them (it runs without a logbook folder)"],
+        ["On the station: `journalctl -u cloudwall-station -n 30` says why."]),
     "receiver.service-failed": _t(
         "a service on the receiver has stopped",
         "The decoder or a feeder isn't running: your receiver's positions, or its data sharing, stop with it.",

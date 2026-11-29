@@ -318,6 +318,7 @@ class BrowserTest(unittest.TestCase):
         self.assertGreaterEqual(a["troubles"], 1)
         for page in ("positions", "places", "look", "access", "safekeeping", "health", "settings", "radio"):
             self.assertGreaterEqual(a["pages"][page], 1, page)              # each with its own controls
+        self.assertIn("No calls heard yet", a["callLog"])                  # the radio's calls, kept and listed
         self.assertEqual(float(a["radiusAfter"]), float(a["radiusBefore"]) + 1)   # two steps of half a mile on the ring
         self.assertIn("tracking radius", a["dock"])                         # saved, and waiting for a restart
         self.assertEqual(a["found"], "#look/kiosk.quiet")                   # the finder went straight to it

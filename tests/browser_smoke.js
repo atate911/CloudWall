@@ -639,6 +639,9 @@ const SCENARIOS = {
       await page.waitForSelector(`.page-${p} h1`, { timeout: 8000 });
       out.pages[p] = await page.$$eval(`.page-${p} [data-setting], .page-${p} [data-row]`, (r) => r.length);
     }
+    await page.evaluate(() => { location.hash = "radio"; });
+    await page.waitForSelector(".page-radio .call-log p", { timeout: 8000 });
+    out.callLog = await page.$eval(".page-radio .call-log", (b) => b.textContent.trim());
     // the tracking radius, by its ring on the map: the handle takes the arrow keys
     await page.evaluate(() => { location.hash = "places"; });
     await page.waitForSelector(".page-places .ring.track .ring-handle");

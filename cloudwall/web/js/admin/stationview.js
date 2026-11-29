@@ -41,7 +41,7 @@ export function machineRows(f) {
   if (fd.length) rows.push(line("Feeders", fd.map(([n, x]) => `<span class="line-val">${dot(x.connected ? "ok" : "warn")} ${{ flightaware: "FlightAware", flightradar24: "Flightradar24" }[n] || esc(n)}: ${x.connected ? "connected" : "not connected"}</span>`).join("")));
   if (f.units?.["adsb-tunnel"]) rows.push(line("Tunnel", `<span class="line-val">${dot(f.units["adsb-tunnel"] === "active" ? "ok" : "fail")} adsb-tunnel ${esc(f.units["adsb-tunnel"])}</span>`));
   const progs = Object.entries(f.radio || {}).filter(([, v]) => v);
-  if (progs.length) rows.push(line("Radio programs", `<span class="line-val">${progs.map(([n]) => esc(n)).join(", ")} installed</span><span class="dim small">The radio isn't run by CloudWall yet.</span>`));
+  if (progs.length) rows.push(line("Radio programs", `<span class="line-val">${progs.map(([n]) => esc(n)).join(", ")} installed</span><span class="dim small">rtl_airband is run by the station while the radio listens (the Radio page).</span>`));
   return rows;
 }
 

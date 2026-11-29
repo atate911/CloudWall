@@ -1,10 +1,12 @@
 """A receiver's CloudWall station (sense/station.py, app/station.py): what it reads from a Pi, what
 the wall makes of it, and how it is installed, updated, checked and watched. The Pi is a stand-in:
 its commands, files and web pages are answered here."""
+import array
 import json
 import shutil
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -159,7 +161,7 @@ class InstallTest(MachineTest):
     def test_a_station_is_set_up_and_needs_no_settings(self):
         s = inst.install(inst.Options("station"), self.system())
         unit = self.at(inst.STATION_UNIT).read_text()
-        for line in ("ExecStart=/usr/local/bin/cloudwall station", "User=cloudwall", "SupplementaryGroups=video",
+        for line in ("ExecStart=/usr/local/bin/cloudwall station", "User=cloudwall", "SupplementaryGroups=video plugdev",
                      "ProtectSystem=strict", "Type=notify", "Restart=always"):
             self.assertIn(line, unit)
         self.assertTrue(self.at("/opt/cloudwall/current/cloudwall/sense/station.py").exists())
@@ -308,7 +310,8 @@ class JoiningTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.dir)
         cfg = config.load(None)
         cfg["radio"]["channels"] = ["118.700 PDX Tower", "119.000 Approach", "120.100 Departure", "124.350 Approach", "133.000 Center"]
-        self.admin = Admin(cfg, [], stations=Stations(self.dir / "stations.json"))
+        from cloudwall.memory.calls import Calls
+        self.admin = Admin(cfg, [], stations=Stations(self.dir / "stations.json"), calls=Calls(self.dir / "calls.db"))
 
     def wall(self, path, body, key=None):
         h = FakeRequest(body, key)
@@ -347,6 +350,79 @@ class JoiningTest(unittest.TestCase):
         listed = self.admin.stations_list()["stations"][0]
         self.assertEqual((listed["name"], listed["applied"]["jobs"]), ("Radio Pi", {"VHF1": "vhf", "VHF2": "vhf"}))
         self.assertNotIn("receiver.no-decoder", [f["code"] for f in listed["findings"]])   # a radio Pi needs no decoder
+
+    def test_the_radio_runs_and_its_calls_reach_the_board(self):
+        from cloudwall.app import station as app
+        from cloudwall.radio.receive import Radio
+        from cloudwall.radio.segment import Transmission
+        from cloudwall.radio import channels as ch
+        sid, key = self.admin.stations.join(self.admin.stations.code()[0], name="Radio Pi")
+        self.admin.stations.update(sid, jobs={"VHF1": "vhf"})
+
+        def post(url, body, timeout=20, headers=None, limit=None):
+            code_, got = self.wall(url.split("http://wall.example")[1], json.loads(json.dumps(body)),
+                                   (headers or {}).get("Authorization", "")[7:] or None)
+            if code_ != 200:
+                raise OSError(f"{code_} {got}")
+            return json.dumps(got).encode()
+        started = []
+
+        class Proc:
+            stdout, returncode = None, None
+
+            def __init__(self, cmd, **kw):
+                started.append(cmd)
+
+            def poll(self):
+                return self.returncode
+
+            def send_signal(self, sig):
+                self.returncode = -sig
+
+            def wait(self, timeout=None):
+                return self.returncode
+        radio = Radio(self.dir / "state", which=lambda p: "/usr/local/bin/rtl_airband", popen=Proc)
+        self.addCleanup(radio.close)
+        facts = {"format": 1, "host": "radio-pi", "sdr": [{"id": "0bda:2838", "serial": "VHF1"}]}
+        rep = app.Reporter({"wall": "http://wall.example", "id": sid, "key": key}, app.Station(gather=lambda: facts),
+                           post=post, state=self.dir / "state", radio=radio)
+        rep.report_once()
+        self.assertEqual(rep.applied["radio"]["state"], "ready, and off")
+        self.admin.cfg["radio"]["enabled"] = True
+        rep.report_once()
+        radio.tick()
+        self.assertEqual(started[0][-1], str(self.dir / "state" / "rtl_airband.conf"))
+        self.assertIn("gain = 30.0;", (self.dir / "state" / "rtl_airband.conf").read_text())
+        radio.on_call(Transmission(ch.Channel(118_700_000, "PDX Tower", "tower"), time.time(),
+                                   samples=array.array("f", [0.25] * 8000)))
+        self.assertEqual(rep.send_calls(), 1)
+        self.assertEqual(radio.outbox.pending(), [])
+        rep.report_once()
+        rep.report_once()                    # what it applied reaches the wall with its next report
+        got = self.admin.route("GET", "radio/calls", {}, {})
+        self.assertEqual([(c["mhz"], c["channel"], c["station"]) for c in got["calls"]], [("118.700", "PDX Tower", "Radio Pi")])
+        self.assertEqual(got["stations"][0]["state"], "listening")
+        kind, audio, ctype = self.admin.route("GET", f"radio/calls/{got['calls'][0]['id']}", {}, {})
+        self.assertEqual((kind, audio[:4], ctype), ("audio", b"RIFF", "audio/wav"))
+        self.assertIsNone(self.admin.route("GET", "radio/calls/999", {}, {}))
+        self.assertEqual(self.wall(f"/api/stations/{sid}/calls", {"freq": 1, "start": 1, "type": "wav", "audio": "bm90IGEgd2F2"}, key)[0], 400)
+        self.assertEqual(self.wall(f"/api/stations/{sid}/calls", {"freq": 1}, "wrong")[0], 401)
+        self.admin.cfg["radio"]["enabled"] = False
+        rep.report_once()
+        self.assertEqual(radio.state()["state"], "off")
+
+    def test_what_the_radio_says_becomes_its_problems(self):
+        rf = station.radio_findings
+        self.assertEqual(rf({"state": "ready, and off"}), [])
+        self.assertEqual([f.code for f in rf({"state": "x", "running": False, "installed": False})], ["radio.not-installed"])
+        busy = {"state": "rtl_airband keeps stopping", "running": False, "installed": True, "stops": 2,
+                "log": ["Found 2 device(s)", "usb_claim_interface error -6", "Failed to open rtlsdr device #0"]}
+        self.assertEqual([f.code for f in rf(busy)], ["radio.stick-busy"])
+        self.assertEqual([f.code for f in rf({**busy, "log": ["config: syntax error"]})], ["radio.failing"])
+        self.assertEqual([f.code for f in rf({"state": "listening", "running": True, "installed": True, "waiting": 40})],
+                         ["radio.not-sending", None])
+        same = station.findings({"sdr": [{"id": "0bda:2838", "serial": "00000001"}, {"id": "0bda:2838", "serial": "00000001"}]})
+        self.assertIn("receiver.same-serial", [f.code for f in same])
 
     def test_a_wrong_key_or_code_is_refused_and_codes_are_rate_limited(self):
         self.assertEqual(self.wall("/api/stations/st-12345678/report", {"facts": {}}, "nope")[0], 401)

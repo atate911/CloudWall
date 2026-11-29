@@ -39,6 +39,8 @@ const P = {
   undo: '<path d="M9 14 4.5 9.5 9 5"/><path d="M4.5 9.5H15a5 5 0 0 1 0 10h-3"/>',
   stations: '<path d="M12 21V11"/><path d="m8 21 4-10 4 10"/><path d="M9.3 17.5h5.4"/><circle cx="12" cy="9" r="1.4"/><path d="M8.9 5.9a4.4 4.4 0 0 0 0 6.2M15.1 5.9a4.4 4.4 0 0 1 0 6.2"/><rect x="2.5" y="3" width="5" height="4" rx="1"/><rect x="16.5" y="3" width="5" height="4" rx="1"/>',
   radio: '<rect x="3" y="9" width="18" height="11" rx="2"/><path d="M7 9 17 4"/><circle cx="8.5" cy="14.5" r="2.5"/><path d="M14 13h4M14 16h4"/>',
+  play: '<path d="M8 5.5v13l10.5-6.5z"/>',
+  stop: '<rect x="7" y="7" width="10" height="10" rx="1.5"/>',
   logo: '<rect x="4" y="6" width="16" height="12" rx="3"/><path d="M8 14.5 12 9l4 5.5"/>',
 };
 

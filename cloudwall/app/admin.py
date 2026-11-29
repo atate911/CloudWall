@@ -3,6 +3,8 @@
 Everything but whoami and sign-in is the owner's alone (serve/auth.py). A request naming a host
 CloudWall doesn't answer to is refused, and so is one a browser says comes from another site.
 """
+import base64
+import binascii
 import logging
 import os
 import re
@@ -26,15 +28,18 @@ LIVE = {"receiver", "radio"}
 JOIN_TRIES = 5              # wrong join codes from one address in JOIN_WINDOW_S before it waits
 JOIN_WINDOW_S = 300
 REPORT_BODY = 256 * 1024    # a station's report: its facts, a few kB
+CALL_BODY = 4 * 1024 ** 2   # a radio call: a minute of 8 kHz audio, in base64, is about 1.3 MB
+PRUNE_S = 3600              # old calls are forgotten at most this often
 
 log = logging.getLogger("cloudwall")
 UNDER_SYSTEMD = bool(os.environ.get("INVOCATION_ID"))
 
 
 class Admin:
-    def __init__(self, cfg, places, watch=None, store=None, incidents=None, provider=None, demo=False, stations=None):
+    def __init__(self, cfg, places, watch=None, store=None, incidents=None, provider=None, demo=False, stations=None, calls=None):
         self.cfg, self.places, self.watch, self.incidents = cfg, places, watch, incidents
-        self.stations = stations
+        self.stations, self.calls = stations, calls
+        self.pruned = 0
         self.join_tries = {}          # address -> [times of wrong join codes]
         self.provider, self.demo = provider, demo
         self.owner = auth.Owner(cfg, store)
@@ -105,6 +110,8 @@ class Admin:
         if isinstance(got, tuple) and got[0] == "file":
             _, data, ctype, filename = got
             return h._send(200, data, ctype, headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+        if isinstance(got, tuple) and got[0] == "audio":
+            return h._send(200, got[1], got[2], headers={"Cache-Control": "private, max-age=86400"})
         if isinstance(got, tuple) and got[0] == "restart":
             h._send(200, got[1])
             threading.Timer(0.6, os._exit, [0]).start()        # systemd starts it again (Restart=always)
@@ -174,6 +181,12 @@ class Admin:
             return {"ok": True, "station": got, "said": "Saved: the station takes it at its next report, within a minute"}
         if get and name == "radio/plan":
             return self.radio_plan()
+        if get and name == "radio/calls":
+            return self.radio_calls(q)
+        m = re.fullmatch(r"radio/calls/(\d+)", name)
+        if get and m:
+            got = self.calls.audio(int(m.group(1))) if self.calls else None
+            return ("audio", *got) if got else None
         if method == "POST" and name == "alert-test":
             return self.alert_test()
         return None
@@ -197,7 +210,7 @@ class Admin:
         (with its own key), each report answered with the settings held here for it."""
         if self.stations is None:
             return h._send(404, {"error": "stations aren't taken here"})
-        body = h._body(REPORT_BODY)
+        body = h._body(CALL_BODY if path.endswith("/calls") else REPORT_BODY)
         if body is None:
             return h._send(400, {"error": "bad json"})
         # who asked: behind Caddy (on this machine), the address it passes on; anyone else's own address,
@@ -220,7 +233,7 @@ class Admin:
             st = self.stations.public(sid)
             log.info("station %s (%s) joined from %s", st["name"], sid, addr)
             return h._send(200, {"id": sid, "key": key, "name": st["name"]})
-        m = re.fullmatch(r"(st-[0-9a-f]{8})/report", rest)
+        m = re.fullmatch(r"(st-[0-9a-f]{8})/(report|calls)", rest)
         if not m:
             return h._send(404, {"error": "not found"})
         auth_head = h.headers.get("Authorization") or ""
@@ -228,21 +241,53 @@ class Admin:
         if not self.stations.authorized(m.group(1), key):
             time.sleep(0.5)
             return h._send(401, {"error": "this station isn't joined here (or its key was changed): join it again"})
+        if m.group(2) == "calls":
+            try:
+                cid = self.take_call(m.group(1), body)
+            except ValueError as e:
+                return h._send(400, {"error": str(e)})
+            return h._send(200, {"id": cid})
         desired = self.stations.report(m.group(1), body.get("facts"), body.get("applied"), addr)
         desired["radio"] = self.radio_desired()
         return h._send(200, {"desired": desired})
+
+    def take_call(self, sid, body):
+        """A call a station heard: kept with its audio. Returns its id."""
+        if self.calls is None:
+            raise ValueError("calls aren't kept by this CloudWall (it runs without a logbook folder)")
+        kind = body.get("type")
+        try:
+            audio = base64.b64decode(str(body.get("audio") or ""), validate=True)
+            freq, start = int(body["freq"]), float(body["start"])
+            end = float(body.get("end") or start)
+            level = body.get("level")
+            level = None if level is None else float(level)
+        except (KeyError, TypeError, ValueError, binascii.Error):
+            raise ValueError("a call is its freq, start, end, level, type and audio (base64)") from None
+        if kind not in ("wav", "mp3") or not audio:
+            raise ValueError("a call's audio is a WAV or an MP3")
+        if kind == "wav" and audio[:4] != b"RIFF":
+            raise ValueError("that isn't a WAV")
+        st = self.stations.public(sid)
+        cid = self.calls.add(st["name"] if st else sid, freq, body.get("channel") or "", body.get("kind") or "other",
+                             start, max(start, end), level, audio, kind)
+        if time.time() - self.pruned > PRUNE_S:
+            self.pruned = time.time()
+            self.calls.prune(int((self.saved().get("radio") or {}).get("keep_days") or 7))
+        return cid
 
     def stations_list(self):
         if self.stations is None:
             return {"stations": [], "taken": False}
         out = []
         for st in self.stations.all():
-            st["findings"] = [f.to_dict() for f in station.findings(st.get("facts"), now=time.time(), jobs=st["desired"].get("jobs"))] \
+            st["findings"] = [f.to_dict() for f in station.findings(st.get("facts"), now=time.time(), jobs=st["desired"].get("jobs"),
+                                                             radio=(st.get("applied") or {}).get("radio"))] \
                 if st.get("facts") else []
             out.append(st)
         return {"stations": out, "taken": True, "now": time.time()}
 
-    # -- the radio (VHF): not active yet; its settings and its plan -------------------------------
+    # -- the radio (VHF): its settings, its plan, and the calls the stations send ----------------
     def radio_channels(self):
         from ..radio import channels as ch
         out = []
@@ -260,8 +305,33 @@ class Admin:
     def radio_desired(self):
         """The radio's settings as a station takes them: its channels in hertz, and how to listen."""
         r = self.saved().get("radio") or {}
-        return {"enabled": bool(r.get("enabled")), "mode": r.get("mode", "parked"),
-                "channels": [[c.freq, c.name, c.kind] for c in self.radio_channels()]}
+        return {"enabled": bool(r.get("enabled")), "mode": r.get("mode", "parked"), "gain": r.get("gain"),
+                "ppm": r.get("ppm", 0), "channels": [[c.freq, c.name, c.kind] for c in self.radio_channels()]}
+
+    def radio_calls(self, q):
+        """The latest calls (after id `after`), the last hour's activity on each channel, and how the
+        radio is on each station with a stick given to it."""
+        def one(k, default=0):
+            try:
+                return float((q.get(k) or [default])[0])
+            except ValueError:
+                return default
+        now = time.time()
+        calls = self.calls.recent(limit=int(min(200, one("limit", 50))), after=int(one("after")),
+                                  freq=int(one("freq")) or None) if self.calls else []
+        hour = self.calls.activity(now - 3600) if self.calls else {}
+        from ..radio.channels import format_mhz
+        for c in calls:
+            c["mhz"] = format_mhz(c["freq"])
+        on = []
+        for st in (self.stations.all() if self.stations else []):
+            r = (st.get("applied") or {}).get("radio")
+            if r and "vhf" in (st["desired"].get("jobs") or {}).values():
+                on.append({"station": st["name"], "seen": st.get("seen"), **{k: r.get(k) for k in
+                           ("state", "running", "since", "calls", "last_call", "waiting", "log", "installed", "stops")}})
+        return {"kept": self.calls is not None, "now": now, "calls": calls, "stations": on,
+                "hour": [{"mhz": format_mhz(f), "freq": f, "calls": n, "seconds": round(sec), "last": last}
+                         for f, (n, sec, last) in sorted(hour.items())]}
 
     def radio_plan(self):
         """Which channels each stick given to the radio would hear at once (radio/plan.py), and

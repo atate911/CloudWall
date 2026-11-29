@@ -24,6 +24,10 @@ board's Stations page sets what each stick is for (ADS-B, VHF radio, spare). The
 hooks: `[radio]` settings, the Radio page (channels, parked or scan, the plan of what each stick
 hears), and each station writes RTLSDR-Airband's config for its radio sticks.
 
+Stage 9, first part: the stations run rtl_airband from that config while `[radio] enabled`, cut the
+audio into calls and send them to the wall, which keeps them (`memory/calls.py`, `[radio] keep_days`);
+the board's Radio page lists them to play, with each channel's last hour and each station's radio.
+
 Removed since, to be rebuilt if wanted (commit 800894c is the last with them): the receiver-side
 helper scripts (`tools/adsb_check.sh`, `feeder_report.sh`, `coverage3d_facts.sh`,
 `sharing_guide.py`; `sense/station.py` now does their checks) and the one-time move from the old
@@ -46,9 +50,9 @@ per-user setup.
    scanner (park a stick on the busiest slice of the airband and hear every channel in it, or scan
    the channel list; `plan.py` and `airband.py` already write either), and following an aircraft
    across frequencies (`predict.py` guesses its channel from where it is and what it's doing;
-   transcripts then teach the real sectors, and a heard handoff names the next channel). Next: run
-   rtl_airband on the stations from the config they already write, a calls store fed by
-   `listen.py`/`segment.py`, `/api/radio` and a Radio tab with tap-to-listen; then transcription
+   transcripts then teach the real sectors, and a heard handoff names the next channel). Done: the
+   stations run rtl_airband and send their calls, kept on the wall and played on the board. Next:
+   `/api/radio` and a Radio tab on the wall with tap-to-listen and live audio; then transcription
    through a work queue that is a table (`WHERE transcript IS NULL`), callsign matching, and a
    Sensor interface (start, stop, health, settings) that UAT, ACARS/VDL2 and NOAA then follow.
 10. **Docs** rewritten around the new shape, with an extension guide (adding a sensor, source,

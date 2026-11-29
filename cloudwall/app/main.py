@@ -209,7 +209,10 @@ def main():
     watch = Watch(cfg, places, fa, demo=args.demo, code_changed=server.code_changed, incidents=incidents,
                   data_dir=None if db == ":memory:" else Path(db).parent, cache_dir=tiles_dir.parent, stations=stations)
     server.watch = watch
-    server.admin = Admin(cfg, places, watch, store0, incidents, fa, demo=args.demo, stations=stations)
+    # the radio's calls, as the stations send them (memory/calls.py)
+    from ..memory.calls import Calls
+    calls = Calls(":memory:" if db == ":memory:" else str(Path(db).with_name("calls.db")))
+    server.admin = Admin(cfg, places, watch, store0, incidents, fa, demo=args.demo, stations=stations, calls=calls)
     watch.start()
     sd_notify("READY=1")                   # systemd Type=notify
     try:

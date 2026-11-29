@@ -1,4 +1,4 @@
-"""The radio package (incubating, not yet part of the app): frequencies, plans, config, calls, guesses."""
+"""The radio package: frequencies, plans, config, calls, running rtl_airband on a station, guesses."""
 import array
 import io
 import math
@@ -178,3 +178,146 @@ class Guesses(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Config(unittest.TestCase):
+    def test_what_rtl_airband_5_needs(self):
+        chans = [channels.Channel(118_700_000, "Tower", "tower"), channels.Channel(119_000_000, "Approach", "approach")]
+        text = airband.config(plan.make_plan(chans, [plan.Receiver()]), pidfile="/var/lib/cloudwall/station/rtl_airband.pid")
+        self.assertIn("gain = 30.0;", text)                 # an RTL-SDR must be given one
+        self.assertIn("sample_rate = 2.4;", text)           # in MHz, as its examples write it
+        self.assertIn('pidfile = "/var/lib/cloudwall/station/rtl_airband.pid";', text)
+        self.assertIn("gain = 22.5;", airband.config(plan.make_plan(chans, [plan.Receiver()]), gain=22.5))
+        self.assertNotIn("gain =", airband.config(plan.make_plan(chans, [plan.Receiver("airspy-mini")])))
+
+    def test_scan_file_names(self):
+        self.assertEqual(airband.scan_file("scan_20261129_141502_118700000.mp3"), (1795961702, 118_700_000))
+        self.assertIsNone(airband.scan_file("scan_20261129_141502_118700000.mp3.tmp"))
+        self.assertIsNone(airband.scan_file("other.mp3"))
+
+
+class FakeProc:
+    def __init__(self, cmd, **kw):
+        self.cmd, self.returncode, self.stdout = cmd, None, None
+        self.signals = []
+
+    def poll(self):
+        return self.returncode
+
+    def send_signal(self, sig):
+        self.signals.append(sig)
+        self.returncode = -sig
+
+    def wait(self, timeout=None):
+        return self.returncode
+
+    def kill(self):
+        self.returncode = -9
+
+
+class Receiving(unittest.TestCase):
+    def setUp(self):
+        import shutil
+        import tempfile
+        from pathlib import Path
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.now = [1000.0]
+        self.procs = []
+
+    def radio(self, installed=True):
+        from cloudwall.radio.receive import Radio
+
+        def popen(cmd, **kw):
+            self.procs.append(FakeProc(cmd, **kw))
+            return self.procs[-1]
+        return Radio(self.dir, which=lambda p: f"/usr/local/bin/{p}" if installed else None, popen=popen,
+                     clock=lambda: self.now[0])
+
+    def test_kept_going_restarted_on_a_new_config_and_stopped(self):
+        r = self.radio()
+        conf = self.dir / "rtl_airband.conf"
+        conf.write_text("one")
+        r.set(conf)
+        r.tick()
+        self.assertEqual(self.procs[0].cmd, ["/usr/local/bin/rtl_airband", "-F", "-e", "-c", str(conf)])
+        self.assertEqual(r.state()["state"], "listening")
+        r.tick()
+        self.assertEqual(len(self.procs), 1)                     # running: left alone
+        conf.write_text("two")
+        r.set(conf)
+        r.tick()
+        self.assertEqual((len(self.procs), self.procs[0].signals), (2, [15]))
+        self.procs[1].returncode = 1                             # it stops by itself: waits before trying again
+        r.tick()
+        self.assertEqual((len(self.procs), r.state()["state"]), (2, "rtl_airband keeps stopping"))
+        self.now[0] += 6
+        r.tick()
+        self.assertEqual(len(self.procs), 3)
+        r.close()
+        self.assertTrue(self.procs[2].signals)
+        self.assertEqual(r.state()["state"], "off")
+
+    def test_not_installed_is_said(self):
+        r = self.radio(installed=False)
+        conf = self.dir / "rtl_airband.conf"
+        conf.write_text("x")
+        r.set(conf)
+        r.tick()
+        r.close()
+        self.assertEqual(self.procs, [])
+        r.want = (conf, "x", {})
+        self.assertEqual(r.state()["state"], "rtl_airband isn't installed")
+
+    def test_calls_go_to_the_outbox_from_both_modes(self):
+        from cloudwall.radio.segment import Transmission
+        r = self.radio()
+        tower = channels.Channel(118_700_000, "Tower", "tower")
+        tx = Transmission(tower, 2000.0, samples=tone(8000))
+        r.on_call(tx)
+        r.spool.mkdir(parents=True)
+        (r.spool / "scan_20261129_141502_119000000.mp3").write_bytes(b"ID3mp3")
+        (r.spool / "scan_20261129_141503_119000000.mp3.tmp").write_bytes(b"ID3")   # still being written
+        r.labels = {119_000_000: channels.Channel(119_000_000, "Approach", "approach")}
+        r._collect()
+        got = r.outbox.pending()
+        self.assertEqual([(m["channel"], m["type"]) for m, _, _ in got], [("Tower", "wav"), ("Approach", "mp3")])
+        self.assertEqual((got[0][0]["start"], got[0][0]["end"]), (2000.0, 2001.0))
+        self.assertEqual(got[1][1].read_bytes(), b"ID3mp3")
+        self.assertEqual([p.name for p in r.spool.iterdir()], ["scan_20261129_141503_119000000.mp3.tmp"])
+        r.outbox.done(got[0])
+        self.assertEqual(len(r.outbox.pending()), 1)
+
+    def test_the_outbox_keeps_to_its_size(self):
+        from cloudwall.radio.receive import Outbox
+        box = Outbox(self.dir / "out", max_bytes=2500)
+        for i in range(5):
+            box.put({"freq": 118_700_000, "start": i}, b"x" * 1000)
+        self.assertEqual([m["start"] for m, _, _ in box.pending()], [3, 4])
+
+
+class KeptCalls(unittest.TestCase):
+    def test_kept_listed_played_and_forgotten(self):
+        import shutil
+        import tempfile
+        from pathlib import Path
+        from cloudwall.memory.calls import Calls
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d)
+        now = [time.time()]
+        calls = Calls(d / "calls.db", clock=lambda: now[0])
+        a = calls.add("Radio Pi", 118_700_000, "Tower", "tower", now[0] - 9 * 86400, now[0] - 9 * 86400 + 3, -20, b"RIFFold")
+        b = calls.add("Radio Pi", 118_700_000, "Tower", "tower", now[0] - 60, now[0] - 57, -18.5, b"RIFFnew")
+        c = calls.add("Radio Pi", 119_000_000, "Approach", "approach", now[0] - 30, now[0] - 25, None, b"ID3", "mp3")
+        self.assertEqual([x["id"] for x in calls.recent()], [c, b, a])
+        self.assertEqual([x["id"] for x in calls.recent(after=b)], [c])
+        self.assertEqual([x["id"] for x in calls.recent(freq=119_000_000)], [c])
+        self.assertEqual(calls.audio(b), (b"RIFFnew", "audio/wav"))
+        self.assertEqual(calls.audio(c), (b"ID3", "audio/mpeg"))
+        self.assertEqual(calls.activity(now[0] - 3600)[118_700_000][:2], (1, 3.0))
+        self.assertEqual(calls.prune(keep_days=7), 1)
+        self.assertIsNone(calls.audio(a))
+        self.assertEqual(calls.prune(keep_days=7, max_bytes=5), 1)              # the oldest go first
+        self.assertEqual([x["id"] for x in calls.recent()], [c])
+        with self.assertRaises(ValueError):
+            calls.add("Radio Pi", 1, "", "", 0, 0, None, b"", "ogg")

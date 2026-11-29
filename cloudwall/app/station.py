@@ -9,8 +9,9 @@ Joining: the board's Stations page makes a code; on the station,
 HTTPS (it asks; nothing on the wall reaches in, so it works from behind a home router), and each
 answer brings the settings held there for it: its name, what each stick is for (ADS-B, the VHF
 radio, or spare), the radio's channels and how to listen. What it can do with them, it does, and
-says so in its next report: for the radio (not active yet), it writes RTLSDR-Airband's config for
-the sticks given to it (radio/airband.py), ready for when it is.
+says so in its next report: for the radio, it writes RTLSDR-Airband's config for the sticks given to
+it (radio/airband.py) and, while the radio is set to listen, runs rtl_airband from it and sends each
+call it hears to the wall (radio/receive.py).
 
 It also answers GET /station.json on 127.0.0.1:8095, for `--check` and for a wall that reaches it
 through the feed tunnel instead (pi-tunnel.sh --station). It never changes the system; it says
@@ -22,6 +23,7 @@ nothing secret. Installed by `sudo cloudwall install --role station` as cloudwal
   sudo cloudwall station leave                 stop reporting to it
 """
 import argparse
+import base64
 import json
 import logging
 import os
@@ -42,6 +44,7 @@ from .watch import sd_notify
 log = logging.getLogger("cloudwall.station")
 CACHE_S = 15            # the facts are gathered at most this often, however often they're asked for
 REPORT_S = 60           # a joined station reports this often
+SEND_S = 2              # and sends the radio's calls this soon after they're heard
 CONF = Path(os.environ.get("CLOUDWALL_STATION", "/etc/cloudwall/station.toml"))
 STATE = Path(os.environ.get("CLOUDWALL_DATA", "/var/lib/cloudwall")) / "station"
 
@@ -100,15 +103,16 @@ def join(wall, code, name=None, post=post_json, conf_path=None):
 
 # -- reporting, and taking the settings -----------------------------------------------------------------
 
-def apply(desired, facts, state=None):
+def apply(desired, facts, state=None, radio=None):
     """What this station does with its settings from the wall, said back in its next report. Only
-    what's safe and in its own folder: the radio's config, written for the sticks given to it."""
+    what's safe and in its own folder: the radio's config, written for the sticks given to it, and
+    rtl_airband run from it (by `radio`, a radio.receive.Radio) while the radio is set to listen."""
     state = Path(state or STATE)
     jobs = desired.get("jobs") or {}
     # each stick as the wall names it: by its serial number, or by its USB id when it has none
     sticks = [s.get("serial") or s.get("id") for s in (facts or {}).get("sdr") or []]
     applied = {"name": desired.get("name"), "jobs": {k: v for k, v in jobs.items() if k in sticks}}
-    radio = desired.get("radio") or {}
+    runner, radio = radio, desired.get("radio") or {}
     vhf = [(i, key) for i, key in enumerate(sticks) if key and jobs.get(key) == "vhf"]
     if not vhf:
         applied["radio"] = {"state": "none of this station's sticks is given to the radio"}
@@ -124,26 +128,37 @@ def apply(desired, facts, state=None):
         if radio.get("mode") == "scan":
             scanner, receivers = receivers[-1], receivers[:-1]
         p = rp.make_plan(chans, receivers, scanner)
-        text = airband.config(p, spool=str(state / "radio"))
+        gain = radio.get("gain")
+        text = airband.config(p, gain=float(gain) if gain else None, correction=int(radio.get("ppm") or 0),
+                              spool=str(state / "radio" / "spool"), pidfile=str(state / "rtl_airband.pid"))
         path = state / "rtl_airband.conf"
         try:
             state.mkdir(parents=True, exist_ok=True)
             if not path.exists() or path.read_text() != text:
                 path.write_text(text)
-            applied["radio"] = {"state": "ready; the radio isn't run by this version yet" if radio.get("enabled") else "ready, and off",
-                                "config": str(path), "heard": len(p.heard), "scanned": len(p.scan)}
+            applied["radio"] = {"state": "ready, and off", "config": str(path), "heard": len(p.heard), "scanned": len(p.scan)}
+            if radio.get("enabled") and runner is not None:
+                runner.set(path, airband.ports(p), chans)
+                applied["radio"].update(runner.state())
+            elif runner is not None:
+                runner.set(None)
+            return applied
         except OSError as e:
             applied["radio"] = {"state": f"couldn't write its config: {e}"}
+    if runner is not None:
+        runner.set(None)
     return applied
 
 
 class Reporter:
     """Reports to the wall every REPORT_S, and takes the settings each answer brings."""
 
-    def __init__(self, conf, station, post=post_json, state=None):
+    def __init__(self, conf, station, post=post_json, state=None, radio=None):
         self.conf, self.station, self.post, self.state = conf, station, post, Path(state or STATE)
+        self.radio = radio
         self.applied, self.last_error = None, None
         self.stopped = threading.Event()
+        self.send_error = None
 
     def report_once(self):
         facts = self.station.facts()
@@ -156,7 +171,7 @@ class Reporter:
             (self.state / "desired.json").write_text(json.dumps(desired, indent=1))
         except OSError:
             pass
-        self.applied = apply(desired, facts, self.state)
+        self.applied = apply(desired, facts, self.state, self.radio)
         if self.last_error:
             log.info("reporting to %s again", self.conf["wall"])
         self.last_error = None
@@ -174,8 +189,44 @@ class Reporter:
             if self.stopped.wait(REPORT_S):
                 return
 
+    def send_calls(self):
+        """Send the radio's calls waiting in its outbox to the wall, oldest first. How many went."""
+        if self.radio is None:
+            return 0
+        sent = 0
+        for item in self.radio.outbox.pending():
+            meta, audio, _ = item
+            body = {**meta, "audio": base64.b64encode(audio.read_bytes()).decode()}
+            try:
+                self.post(f"{self.conf['wall']}/api/stations/{self.conf['id']}/calls", body, timeout=30,
+                          headers={"Authorization": f"Bearer {self.conf['key']}"})
+            except Exception as e:
+                code = getattr(e, "code", None)
+                if code in (400, 413):          # one the wall will never take: not kept to block the rest
+                    log.warning("the wall refused a call (%s): dropped", e)
+                    self.radio.outbox.done(item)
+                    continue
+                said = str(code or e)
+                if said != self.send_error:
+                    log.warning("couldn't send calls to %s: %s", self.conf["wall"], e)
+                self.send_error = said
+                return sent
+            self.radio.outbox.done(item)
+            self.send_error = None
+            sent += 1
+        return sent
+
+    def run_sending(self):
+        while not self.stopped.wait(SEND_S):
+            try:
+                self.send_calls()
+            except Exception:
+                log.exception("sending the radio's calls failed")
+
     def start(self):
         threading.Thread(target=self.run, daemon=True, name="report").start()
+        if self.radio is not None:
+            threading.Thread(target=self.run_sending, daemon=True, name="send-calls").start()
 
 
 class Station:
@@ -283,7 +334,8 @@ def main(argv):
     conf = read_conf()
     if conf:
         log.info("reporting to %s as %s", conf["wall"], conf.get("name") or conf["id"])
-        Reporter(conf, st).start()
+        from ..radio.receive import Radio
+        Reporter(conf, st, radio=Radio(STATE)).start()
     else:
         log.info("not joined to a wall: `sudo cloudwall station join <wall> <code>` (the wall's Stations page makes the code)")
     sd_notify("READY=1")

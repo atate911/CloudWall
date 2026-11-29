@@ -120,7 +120,8 @@ class Watch:
                     out.append(health.trouble("receiver.station-down", f"{st['name']} hasn't reported "
                                               + (f"for {(self.clock() - st['seen']) / 60:.0f} min" if st.get("seen") else "since it joined")))
                 elif st.get("facts"):                   # joined: a station by definition, whatever it has
-                    out += [f for f in station.findings(st["facts"], now=self.clock(), jobs=st["desired"].get("jobs")) if f.state != OK]
+                    out += [f for f in station.findings(st["facts"], now=self.clock(), jobs=st["desired"].get("jobs"),
+                                                             radio=(st.get("applied") or {}).get("radio")) if f.state != OK]
             return out
         _, _, url = station.urls(self.cfg)
         if not url or self.demo:

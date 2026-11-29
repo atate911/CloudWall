@@ -58,8 +58,9 @@ DEFAULTS = {
     "storage": {"db_path": "", "cache_dir": ""},
     # notify_url: a webhook told when a major problem starts and ends
     "health": {"notify_url": ""},
-    # VHF airband radio (cloudwall/radio): not active yet; each station writes its receiver's config from it
-    "radio": {"enabled": False, "mode": "parked", "channels": []},
+    # VHF airband radio (cloudwall/radio): each station with a stick given to it runs rtl_airband from these
+    # (gain in dB; ppm the sticks' frequency error); the calls they send are kept keep_days
+    "radio": {"enabled": False, "mode": "parked", "channels": [], "gain": 30.0, "ppm": 0, "keep_days": 7},
     # url empty: worked out from [source] urls when merge is on; coverage_url empty: the port after
     # the receiver's; home_url: its home-network address, linked to but never opened to the internet
     "receiver": {"url": "", "coverage_url": "", "station_url": "", "home_url": ""},
@@ -98,8 +99,9 @@ BETWEEN = {("map", "opacity"): (0, 1), ("kiosk", "range_nm"): (0, 30), ("map", "
            ("flightradar24", "monthly_credits"): (0, 10 ** 9), ("flightradar24", "monthly_limit"): (0, 10 ** 9),
            ("flightradar24", "daily_limit"): (0, 10 ** 9), ("flightaware", "monthly_limit"): (0, 10 ** 9),
            ("flightaware", "monthly_credits"): (0, 10 ** 9), ("flightaware", "daily_limit"): (0, 10 ** 9),
-           ("extras", "military_radius_nm"): (0, 250), ("extras", "tfr_radius_nm"): (0, 250)}
-WHOLE = {("flightradar24", "billing_day"), ("flightaware", "billing_day")}
+           ("extras", "military_radius_nm"): (0, 250), ("extras", "tfr_radius_nm"): (0, 250),
+           ("radio", "gain"): (0, 49.6), ("radio", "ppm"): (-200, 200), ("radio", "keep_days"): (1, 365)}
+WHOLE = {("flightradar24", "billing_day"), ("flightaware", "billing_day"), ("radio", "ppm"), ("radio", "keep_days")}
 MORE_THAN_ZERO = {"tracking": ("radius_nm", "overhead_nm", "max_overhead_alt_ft", "poll_seconds", "idle_after_seconds")}
 
 

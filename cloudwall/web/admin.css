@@ -823,6 +823,20 @@ body.explain .row-key { display: block; }
 .radio-key { display: flex; gap: 1.3rem; font-size: .8rem; color: var(--g-muted); margin-top: -.4rem; }
 .radio-key .k::before { content: ""; display: inline-block; width: 2px; height: .8rem; margin-right: .45rem; vertical-align: -.1em; background: var(--g-muted); }
 .radio-key .k.heard::before { background: var(--g-ink); width: 3px; }
+.call-log { display: flex; flex-direction: column; gap: .5rem; }
+.call-list { list-style: none; margin: 0; padding: 0; max-height: 26rem; overflow-y: auto; }
+.call-list li { display: grid; grid-template-columns: auto auto 4.6rem 1fr auto; gap: .2rem .8rem; align-items: center; padding: .35rem 0; border-bottom: 1px solid var(--hair-2); font-variant-numeric: tabular-nums; }
+.call-list .call-f { font-weight: 400; color: var(--mine); } .call-list .call-t { white-space: nowrap; }
+.call-list .call-ch { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.call-list .call-st { grid-column: 3 / -1; margin-top: -.3rem; }
+.call-list .play .ico:last-of-type { display: none; }
+.call-list li.playing { background: var(--sheet-hi); } .call-list li.playing .play .ico:first-of-type { display: none; } .call-list li.playing .play .ico:last-of-type { display: inline; }
+.chan-busy { list-style: none; margin: .4rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .35rem; }
+.chan-busy li { display: grid; grid-template-columns: 5.2rem 1fr 8rem; gap: .8rem; align-items: center; }
+.chan-busy b { font-weight: 400; color: var(--mine); font-variant-numeric: tabular-nums; }
+.chan-busy .bar { height: .45rem; border-radius: 99px; background: var(--hair-2); overflow: hidden; } .chan-busy .bar i { display: block; height: 100%; background: var(--mine); }
+.radio-said { margin: .4rem 0 0; padding: .5rem .7rem; border-radius: var(--r2); background: var(--sheet-hi); font-size: .78rem; white-space: pre-wrap; word-break: break-word; }
+@media (max-width: 560px) { .call-list li { grid-template-columns: auto 4.6rem 1fr auto; } .call-list .call-t { display: none; } .call-list .call-st { grid-column: 2 / -1; } .chan-busy li { grid-template-columns: 4.6rem 1fr; } .chan-busy li > span.small { grid-column: 2; } }
 .chan-edit { display: flex; flex-direction: column; gap: .8rem; }
 .chan-list { list-style: none; margin: 0; padding: 0; }
 .chan-list li { display: grid; grid-template-columns: 5.5rem 1fr auto; gap: 1rem; align-items: center; padding: .45rem 0; border-bottom: 1px solid var(--hair-2); }
