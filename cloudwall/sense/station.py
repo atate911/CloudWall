@@ -322,7 +322,9 @@ def facts(run=_run, read=_read, get=_get, disk=shutil.disk_usage, exists=os.path
     except OSError:
         f["disk"] = None
     # an SD card wearing out: the kernel's count of filesystem errors, and / turned read-only to save it
-    roots = [line.split() for line in (read("/proc/mounts") or "").splitlines() if line.split()[1:2] == ["/"]]
+    # the system's own mounts (PID 1's): the station's service sees / read-only in its own sandbox
+    # (ProtectSystem=strict), so its /proc/mounts would always say so; unreadable, it isn't judged
+    roots = [line.split() for line in (read("/proc/1/mounts") or "").splitlines() if line.split()[1:2] == ["/"]]
     root = roots[-1] if roots else None         # the last mounted on / is the one in use
     f["root_readonly"] = "ro" in root[3].split(",") if root and len(root) > 3 else None
     errors = [read(f"/sys/fs/ext4/{d}/errors_count") for d in (ls("/sys/fs/ext4") or []) if d != "features"]
