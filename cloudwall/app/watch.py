@@ -32,6 +32,7 @@ SUSPECT_AFTER_S = 3 * 3600  # hours of traffic before "none came near" means any
 SUSPECT_NM = 8
 STATION_S = 120             # the receiver's station is asked this often (its findings stand between)
 STATION_SILENT_S = 300      # a joined station that hasn't reported this long is a problem
+BACKUP_RETRY_S = 3600       # a daily backup that failed is tried again this often
 ALERT_HOLD_S = 120          # a problem is sent to the phone once it has lasted this long: one that flickers isn't
 
 
@@ -72,6 +73,7 @@ class Watch:
         self.alerted = set()        # keys of the problems whose start was sent
         self.stopped = threading.Event()
         self.station_at, self.station_found, self.station_seen = 0, [], False
+        self.backup_tried, self.backup_error, self.backing_up = 0, None, False
 
     def _stamp(self):
         try:
@@ -84,7 +86,8 @@ class Watch:
     def checks(self):
         out = []
         for part, fn in (("settings", self.settings), ("storage", self.storage), ("service", self.service),
-                         ("routes", self.routes), ("clock", self.timezone), ("receiver", self.station)):
+                         ("routes", self.routes), ("clock", self.timezone), ("receiver", self.station),
+                         ("backup", self.backups)):
             out += health.run(None, [(part, lambda _ctx, fn=fn: fn())])
         for place in list(self.places):
             out += health.run(None, [("feeds", lambda _ctx, p=place: self.feeds(p))])
@@ -164,6 +167,36 @@ class Watch:
             n = self.storage_failures[place.id] = self.storage_failures.get(place.id, 0) + 1 if err else 0
             if err:
                 yield health.trouble("storage.failing", f"{place.name}: {err}" + (f" ({n} checks running)" if n > 1 else ""))
+
+    def backups(self):
+        """A backup made by itself when the newest is [storage] backup_days old (in a thread: it can
+        take a minute); said when there's none recent, or the last try failed."""
+        if self.demo or not self.data_dir:
+            return
+        from ..operate import backup
+        days = self.cfg["storage"].get("backup_days", 1)
+        folder = backup.default_folder(self.cfg)
+        newest = max((p.stat().st_mtime for p in folder.glob("cloudwall-*.tar.gz")), default=None) if folder.is_dir() else None
+        age = time.time() - newest if newest else None
+        if days and (age is None or age > days * 86400 - 600) and not self.backing_up and time.time() - self.backup_tried > BACKUP_RETRY_S:
+            self.backup_tried, self.backing_up = time.time(), True
+
+            def make():
+                try:
+                    backup.backup(self.cfg.get("_path"), say=lambda *a: None, cfg=self.cfg)
+                    self.backup_error = None
+                except Exception as e:
+                    self.backup_error = str(e)
+                    log.warning("the daily backup failed: %s", e)
+                finally:
+                    self.backing_up = False
+            threading.Thread(target=make, daemon=True, name="backup").start()
+        if self.backup_error:
+            yield health.trouble("backup.none", f"the daily backup failed: {self.backup_error}")
+        elif age is None and not (days and self.backing_up):
+            yield health.trouble("backup.none", "no backup has been made")
+        elif age is not None and age > max(days + 2, 30 if not days else 0) * 86400:
+            yield health.trouble("backup.none", f"the newest backup is {age / 86400:.0f} days old")
 
     def service(self):
         if self.code_changed and self.code_changed():

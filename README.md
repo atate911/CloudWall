@@ -230,7 +230,7 @@ does, and every problem it finds with what to do, fixable from the page.
 | `sudo cloudwall install` | Sets the machine up, or brings it up to date (`--role panel` for a wall panel, `--public NAME` for the internet through Caddy; `--dry-run` says what it would change) |
 | `cloudwall doctor` | Checks every part (settings, storage, the service, the feeds, the receiver, the tunnel, Caddy, backups) and, for anything wrong, says what it means, why it usually happens and what to do |
 | `sudo cloudwall doctor --fix` | Goes through each problem with you: repairs what it can, asks for what only you know, walks you through the rest |
-| `sudo cloudwall backup` | Settings and logbooks into one file (`restore` puts one back) |
+| `sudo cloudwall backup` | Settings, keys, stations and logbooks into one file (`restore` puts one back). One is made by itself every day (`[storage] backup_days`), the last 7 kept: download one from the Backups page now and then to keep a copy off the machine |
 | `cloudwall report` | A report to paste when asking for help, with keys and positions masked |
 | `sudo cloudwall uninstall` | Takes CloudWall off the machine; settings and logbooks are kept unless `--purge` |
 

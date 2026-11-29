@@ -461,8 +461,9 @@ CATALOGUE = {
     "backup.none": _t(
         "there is no recent backup",
         "If this machine's disk failed, the logbooks and settings would be gone.",
-        ["backups have to be made (nothing makes them on a schedule yet)"],
-        ["`sudo cloudwall backup`, and copy the file somewhere else."],
+        ["the daily backup is turned off ([storage] backup_days = 0)", "the daily backup is failing (the disk is full, or its folder isn't writable)"],
+        ["On the control board's Backups page, Back up now (and turn the daily backup on if it is off).",
+         "Download one now and then, to keep a copy off this machine."],
         asks=[Ask("backup", "Make a backup now?", "yes")]),
     "cache.over": _t(
         "the map cache is over its limit",
