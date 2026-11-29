@@ -4,6 +4,7 @@ RTLSDR-Airband writes those) beside it, in calls/<day>/.
 
 Kept for [radio] keep_days, and never more than MAX_BYTES of audio: the oldest go first.
 """
+import json
 import re
 import time
 from pathlib import Path
@@ -24,8 +25,42 @@ def _calls_v1(db):
     """)
 
 
+def _calls_v2(db):
+    """Each call's outline, for the Scanner tab's log: its loudness in PEAKS steps, 0 to 100."""
+    cols = {r["name"] for r in db.execute("PRAGMA table_info(calls)")}
+    if "peaks" not in cols:
+        db.execute("ALTER TABLE calls ADD COLUMN peaks TEXT")
+
+
+PEAKS = 48
+
+
+def peaks(wav, n=PEAKS):
+    """A WAV's loudness in n steps along it, each 0 to 100 (the loudest step 100); None if unreadable."""
+    import array
+    import io
+    import wave
+    try:
+        with wave.open(io.BytesIO(wav)) as w:
+            if w.getsampwidth() != 2:
+                return None
+            pcm = array.array("h", w.readframes(w.getnframes()))
+            step = max(1, w.getnchannels())
+    except (wave.Error, EOFError, ValueError):
+        return None
+    if array.array("h", [1]).tobytes()[0] != 1:
+        pcm.byteswap()
+    pcm = pcm[::step]
+    if not pcm:
+        return None
+    size = max(1, len(pcm) // n)
+    out = [max(abs(x) for x in pcm[i:i + size]) for i in range(0, size * n, size) if pcm[i:i + size]]
+    top = max(out) or 1
+    return [round(100 * v / top) for v in out]
+
+
 class Calls(Database):
-    MIGRATIONS = [(1, _calls_v1)]
+    MIGRATIONS = [(1, _calls_v1), (2, _calls_v2)]
 
     def __init__(self, path, folder=None, clock=time.time):
         super().__init__(path)
@@ -37,11 +72,13 @@ class Calls(Database):
         """Keep a call; returns its id."""
         if fmt not in TYPES:
             raise ValueError(f"a call's audio is one of {', '.join(TYPES)}")
+        outline = peaks(audio) if fmt == "wav" else None
         with self.lock, self.db:
             cid = self.db.execute(
-                "INSERT INTO calls(ts, end, station, freq, channel, kind, level, bytes, fmt) VALUES(?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO calls(ts, end, station, freq, channel, kind, level, bytes, fmt, peaks) VALUES(?,?,?,?,?,?,?,?,?,?)",
                 (float(start), float(end), str(station)[:40], int(freq), str(channel)[:60], str(kind)[:20],
-                 None if level is None else float(level), len(audio), fmt)).lastrowid
+                 None if level is None else float(level), len(audio), fmt,
+                 json.dumps(outline) if outline else None)).lastrowid
         if self.folder is None:
             self.mem[cid] = bytes(audio)
             return cid
@@ -54,19 +91,52 @@ class Calls(Database):
             self.db.execute("UPDATE calls SET file=? WHERE id=?", (rel, cid))
         return cid
 
-    def recent(self, limit=100, after=0, freq=None, since=None):
-        """The latest calls, newest first: those after id `after`, on `freq`, since a time."""
+    def recent(self, limit=100, after=0, freq=None, since=None, before=None):
+        """The latest calls, newest first: those after id `after` (or before id `before`), on `freq`
+        (one, or a list), since a time. Each with its outline (`peaks`, a list, or None)."""
         where, args = ["id > ?"], [int(after)]
+        if before:
+            where.append("id < ?")
+            args.append(int(before))
         if freq:
-            where.append("freq = ?")
-            args.append(int(freq))
+            freqs = [int(f) for f in (freq if isinstance(freq, (list, tuple, set)) else [freq])]
+            where.append(f"freq IN ({','.join('?' * len(freqs))})")
+            args += freqs
         if since:
             where.append("ts >= ?")
             args.append(float(since))
         with self.lock:
-            rows = self.db.execute(f"SELECT id, ts, end, station, freq, channel, kind, level FROM calls "
+            rows = self.db.execute(f"SELECT id, ts, end, station, freq, channel, kind, level, peaks FROM calls "
                                    f"WHERE {' AND '.join(where)} ORDER BY id DESC LIMIT ?", (*args, int(limit))).fetchall()
-        return [dict(r) for r in rows]
+        out = []
+        for r in rows:
+            d = dict(r)
+            try:
+                d["peaks"] = json.loads(d["peaks"]) if d["peaks"] else None
+            except ValueError:
+                d["peaks"] = None
+            out.append(d)
+        return out
+
+    def buckets(self, since, step, n):
+        """{freq: [seconds of talk in each of n spans of step seconds from `since`]}, for the sparklines."""
+        with self.lock:
+            rows = self.db.execute("SELECT freq, ts, end FROM calls WHERE ts >= ?", (float(since),)).fetchall()
+        out = {}
+        for freq, ts, end in rows:
+            i = int((ts - since) // step)
+            if 0 <= i < n:
+                out.setdefault(freq, [0] * n)[i] += max(0.0, (end or ts) - ts)
+        return {f: [round(v) for v in b] for f, b in out.items()}
+
+    def last_heard(self):
+        """{freq: when its last call ended}."""
+        with self.lock:
+            return {r[0]: r[1] for r in self.db.execute("SELECT freq, MAX(end) FROM calls GROUP BY freq")}
+
+    def count(self, since):
+        with self.lock:
+            return self.db.execute("SELECT COUNT(*) FROM calls WHERE ts >= ?", (float(since),)).fetchone()[0]
 
     def activity(self, since):
         """{freq: (calls, seconds, last)} since a time, for each channel heard."""

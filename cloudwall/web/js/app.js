@@ -12,7 +12,7 @@ import { renderKiosk, tickKiosk, kioskNext, forgetKiosk, kioskCaption } from "./
 import { paneDividers } from "./divider.js";
 import { boardHtml, renderMiniBoard } from "./board.js";
 import { loadLog } from "./logbook.js";
-import { startScanner, loadScanner } from "./scanner.js";
+import { startScanner, loadScanner, setScannerHero } from "./scanner.js";
 import { openAbout, aboutContext } from "./about.js";
 import { renderPlace, placeMenu } from "./places.js";
 import { refresh, latest } from "./fresh.js";
@@ -327,6 +327,7 @@ function render() {
     emShown = key;
   }
   if (em.length) state.hero = em[0];            // the radar highlights it
+  if (!KIOSK) setScannerHero(state.hero);
   if (view === "now") {
     keepPlace(() => {
       if (em.length) renderEmergency($("hero"), state, em, !KIOSK);

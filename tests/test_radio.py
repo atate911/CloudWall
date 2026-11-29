@@ -408,3 +408,27 @@ class Finding(unittest.TestCase):
         self.assertEqual(channels.kind_of_name("Portland Approach"), "approach")
         self.assertEqual(channels.kind_of_name("AAA APP"), "approach")
         self.assertEqual(channels.kind_of_name("Something"), "other")
+
+
+class Outlines(unittest.TestCase):
+    def test_outline_sparkline_and_paging(self):
+        from cloudwall.memory.calls import Calls, PEAKS
+        from cloudwall.radio.segment import Transmission
+        now = [10_000.0]
+        calls = Calls(":memory:", clock=lambda: now[0])
+        quiet_then_loud = array.array("f", [0.05] * 4000 + [0.8] * 4000)
+        tx = Transmission("x", 9_700.0, samples=quiet_then_loud)
+        first = calls.add("Pi", 118_700_000, "Tower", "tower", 9_700.0, 9_701.0, -10.0, tx.wav())
+        got = calls.recent()[0]["peaks"]
+        self.assertEqual(len(got), PEAKS)
+        self.assertLess(got[0], 10)                     # quiet first, then the loudest step is 100
+        self.assertEqual(got[-1], 100)
+        mp3 = calls.add("Pi", 121_900_000, "Ground", "ground", 9_900.0, 9_904.0, None, b"ID3", "mp3")
+        self.assertIsNone(calls.recent(freq=121_900_000)[0]["peaks"])
+        spark = calls.buckets(now[0] - 3600, 300, 12)
+        self.assertEqual(spark[118_700_000][11], 1)     # 9,700 s is in the hour's last five minutes, as 9,900 s is
+        self.assertEqual(spark[121_900_000][11], 4)
+        self.assertEqual([c["id"] for c in calls.recent(before=mp3)], [first])
+        self.assertEqual([c["id"] for c in calls.recent(freq=[118_700_000, 121_900_000])], [mp3, first])
+        self.assertEqual(calls.last_heard()[121_900_000], 9_904.0)
+        self.assertEqual(calls.count(9_800.0), 1)

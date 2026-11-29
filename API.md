@@ -376,6 +376,13 @@ one to stay on it, several to scan them; it clears `group`) and `groups` (all of
 board has an owner, unless the owner is signed in. `GET /api/radio/calls/<id>` is a call's audio
 (a WAV, or an MP3 from the scan).
 
+| Parameter | Meaning |
+|---|---|
+| `after` | Only calls newer than this id: a screen listening asks every few seconds for what is new. |
+| `before` | Only calls older than this id: the next page back. |
+| `freq` | Only one channel's calls ("118.700"). |
+| `limit` | At most this many calls (40 if not given, 200 at most). |
+
 <!-- shape: radio -->
 | Key | Present | What it is |
 |---|---|---|
@@ -387,7 +394,10 @@ board has an owner, unless the owner is signed in. `GET /api/radio/calls/<id>` i
 | `groups` | always | Each group: `name`, and `channels`, their frequencies ("118.700"). |
 | `channels` | always | Every channel: [a channel](#a-channel). |
 | `stations` | always | Each station with a stick given to the radio: `station` (its name), `state` (its words for its radio), `running`. |
-| `calls` | always | The latest calls, newest first, at most 40: [a call](#a-call). |
+| `calls` | always | The latest calls, newest first, at most 40 (or as asked): [a call](#a-call). |
+| `today` | always | Calls heard since midnight. |
+| `aircraft` | always | The aircraft in range with a callsign and the channels they are probably on, of those listened to, most likely first (radio/predict.py: from where each is and what it is doing): `hex`, `callsign`, `mhz` (a list). A guess, not a fact: nothing says what frequency an aircraft is tuned to. |
+| `now` | always | The server's time, for "last heard" on a screen whose clock is off. |
 | `may_change` | always | Whether this screen may change the scanner. |
 
 ### A channel
@@ -400,7 +410,9 @@ board has an owner, unless the owner is signed in. `GET /api/radio/calls/<id>` i
 | `kind` | always | "tower", "ground", "approach", "departure", "center", "clearance", "atis", "ctaf", "unicom", "weather", "guard" or "other". |
 | `listening` | always | Whether it is in the group listened to. |
 | `calls` | always | Calls heard on it in the last hour. |
-| `last` | always | When the last of those ended, or null. |
+| `last` | always | When its last call ended (ever), or null. |
+| `spark` | always | Its last hour in twelve five-minute spans, oldest first: the seconds of talk in each. |
+| `likely` | always | The callsigns of the aircraft probably on it now (each counted on its most likely channel only). |
 
 ### A call
 
@@ -413,6 +425,9 @@ board has an owner, unless the owner is signed in. `GET /api/radio/calls/<id>` i
 | `mhz` | always | Its channel's frequency. |
 | `channel` | always | Its channel's name. |
 | `station` | always | The station that heard it. |
+| `kind` | always | Its channel's kind, as on a channel. |
+| `level` | always | How loud it was, in dB below full scale; null for the scan's MP3s. |
+| `peaks` | always | Its outline: its loudness in 48 steps along it, each 0 to 100; null for the scan's MP3s. |
 
 ## The rest
 

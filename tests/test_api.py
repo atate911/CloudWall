@@ -290,6 +290,8 @@ class ShapeTest(unittest.TestCase):
         cfg = config.load(path)
         cfg["server"]["host"], cfg["server"]["port"] = "127.0.0.1", 0
         places = Places(cfg, lambda pc: Place(pc, Store(":memory:"), demo.Demo(), demo=True), None)
+        for pc in placing.places(cfg):
+            places.add_config(pc)
         stations = Stations(d / "stations.json")
         sid, _ = stations.join(stations.code()[0], name="Radio Pi")
         stations.update(sid, jobs={"00000001": "vhf"})
@@ -332,6 +334,21 @@ class ShapeTest(unittest.TestCase):
         self.assertEqual(ask({"picked": ["121.900"]})["group"], "")             # and they a group's
         everything = ask({"group": ""})
         self.assertEqual((everything["group"], everything["picked"]), ("", []))
+        self.assertEqual(everything["today"], 1)
+        self.assertEqual(len(everything["channels"][0]["spark"]), 12)
+        # the aircraft in range and the channel each is probably on: the place's own, as its tracker has them
+        place = places.first
+        with place.tracker.lock:
+            place.tracker.aircraft = [plane("b1", "ASA512 ", 2.0, alt=1500, activity="arr"),
+                                      dict(plane("b2", "N123", 0.5, alt=0, on_ground=True),
+                                           lat=place.cfg["airport"]["lat"], lon=place.cfg["airport"]["lon"])]
+        seen = {a["callsign"]: a["mhz"] for a in ask()["aircraft"]}
+        self.assertEqual(seen["N123"][0], "121.900")                            # on the ground at the airport: ground
+        self.assertIn(seen["ASA512"][0], ("118.700", "123.775"))                # low and close in: the tower
+        tower = next(c for c in ask()["channels"] if c["mhz"] == seen["ASA512"][0])
+        self.assertIn("ASA512", tower["likely"])
+        with urllib.request.urlopen(f"{base}/api/radio?before={cid + 1}&freq=118.700", timeout=5) as answer:
+            self.assertEqual([c["id"] for c in json.loads(answer.read())["calls"]], [cid])
         self.assertEqual(len(srv.admin.radio_desired()["channels"]), 4)          # all three, and guard
         self.assertTrue(everything["on"])
 
