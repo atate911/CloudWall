@@ -144,6 +144,17 @@ class WatchTest(unittest.TestCase):
         place.tracker.status["updated"] = self.clock()
         self.assertNotIn("feeds.no-positions", self.codes(w))
 
+    def test_a_feed_that_refuses_this_server_is_said_with_what_to_do(self):
+        place, m = self.merged_place()
+        place.source = m
+        m.public.state["https://pub/{lat}/{lon}/{radius}"].update(refused=403, rest_until=self.clock() + 900,
+                                                                why="it answers only the addresses that feed it")
+        w = watch([place], clock=self.clock)
+        [found] = [f for f in w.checks() if f.code == "feeds.refused"]
+        self.assertIn("pub refuses this server: it answers only the addresses that feed it", found.summary)
+        m.public.state["https://pub/{lat}/{lon}/{radius}"]["via"] = "station"      # read through the station now: no problem
+        self.assertNotIn("feeds.refused", self.codes(w))
+
     def test_weather_that_stops_arriving_is_said(self):
         place = FakePlace(self.clock)
         place.weather = {"station": "KPDX", "time": self.clock()}

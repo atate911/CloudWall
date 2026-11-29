@@ -321,6 +321,12 @@ class BrowserTest(unittest.TestCase):
         self.assertGreaterEqual(a["troubles"], 1)
         for page in ("feeds", "location", "panel", "maps", "access", "backups", "health", "settings", "radio"):
             self.assertGreaterEqual(a["pages"][page], 1, page)              # each with its own controls
+        f = a["feeds"]
+        self.assertGreaterEqual(f["networks"], 20)                          # every network a receiver can share with
+        self.assertGreaterEqual(f["readable"], 5)
+        self.assertTrue(f["explained"])
+        self.assertEqual(f["check"], "Run the check")
+        self.assertEqual(f["keys"], 3)                                      # adsb.lol's key (on its two cards) and Fly Italy's
         self.assertEqual(a["views"], ["#health/problems false", "#health/alerts true", "#health/history false", "#health/known false"])
         self.assertIn("No calls heard yet", a["callLog"])                  # the radio's calls, kept and listed
         self.assertEqual(float(a["radiusAfter"]), float(a["radiusBefore"]) + 1)   # two steps of half a mile on the ring

@@ -11,6 +11,7 @@ import socket
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 from .. import __version__
 from ..core import config, health, paths
@@ -279,9 +280,17 @@ class Watch:
                 yield health.trouble("clock.skew", f"{place.name}: {label}'s clock is {v.skew_s:+.0f} s from this machine's")
             if mine and merged and v.lag_s is not None and v.lag_s > LAG_S:
                 yield health.trouble("receiver.lagging", f"{place.name}: your receiver's positions are {v.lag_s:.0f} s old on arrival")
+        for feed in parts.values():
+            for url, st in (getattr(feed, "state", None) or {}).items():
+                if st.get("refused") in (401, 403) and st.get("via") != "station" and (st.get("rest_until") or 0) > now:
+                    host = urlparse(url).hostname or url
+                    yield health.trouble("feeds.refused", f"{place.name}: {host} refuses this server: {st.get('why') or 'it said no'}",
+                                         part="feeds")
         if merged:
             rx, pub = parts["your receiver"].vitals, parts["the public feed"].vitals
-            deaf = rx.ok_at and pub.ok_at and now - rx.ok_at < DOWN_AFTER_S and pub.count >= 8 and rx.count < max(1, 0.1 * pub.count)
+            # (unwatched, the public feed isn't asked: its last count is no measure then)
+            deaf = rx.ok_at and pub.ok_at and now - rx.ok_at < DOWN_AFTER_S and now - pub.ok_at < DOWN_AFTER_S \
+                and pub.count >= 8 and rx.count < max(1, 0.1 * pub.count)
             n = self.deaf[place.id] = self.deaf.get(place.id, 0) + 1 if deaf else 0
             if n >= DEAF_CHECKS:
                 yield health.trouble("receiver.deaf", f"{place.name}: your receiver has {rx.count} aircraft, the public feed "

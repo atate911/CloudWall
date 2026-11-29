@@ -17,7 +17,7 @@ CODE = paths.PACKAGE
 WEB = paths.WEB
 CODE_CHECK_S = 60
 MAX_BODY = 16 * 1024        # bytes: a place to set up is a few dozen
-STATION_OWN = re.compile(r"^(?:/k/[^/?#]*)?(/api/stations/st-[0-9a-f]{8}/(?:report|calls))$")
+STATION_OWN = re.compile(r"^(?:/k/[^/?#]*)?(/api/stations/st-[0-9a-f]{8}/(?:report|calls|feeds))$")
 # API version (API.md): raised when a key is removed or changes meaning; adding a key doesn't.
 API = 1
 log = logging.getLogger("cloudwall")

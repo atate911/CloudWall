@@ -586,11 +586,12 @@ returns fixed sample data, so routes will not match what is overhead.
 
 CloudWall makes requests to the flight-data and weather services only while a screen
 has the board open (a hidden browser tab doesn't count). After 90 seconds with no screen,
-`[tracking] when_idle = "pause"` (the default) stops all requests until a screen asks
-again; `"log"` keeps checking the free position feed every 15 seconds so the logbook
-stays complete. Either way, no paid route lookups and no weather requests are made while
-nobody is looking. With several places this holds for each: a place no screen is showing makes
-no requests (or, with `"log"`, only the slow position check).
+`[tracking] when_idle = "pause"` (the default) stops every request but those to your own
+receiver, which cost nothing, so the logbook keeps what it hears (with no receiver, nothing is
+asked); `"log"` also keeps checking the public feed every 15 seconds so the logbook stays
+complete. Either way, no paid route lookups and no weather requests are made while nobody is
+looking. With several places this holds for each: a place no screen is showing asks only your
+receiver (or, with `"log"`, makes the slow position check).
 
 ## Notes
 
@@ -604,6 +605,16 @@ no requests (or, with `"log"`, only the slow position check).
   see one, and every position moved on along its track to the same moment (using each record's
   `seen_pos`), so a public feed running a few seconds behind never pulls an aircraft backwards.
   `deploy/feed-tunnel/` connects a receiver at home to CloudWall on a server elsewhere.
+- The public networks differ in who may read them and how often. CloudWall reads the limits each
+  reports and spaces its requests out so they last the day, leaves one that refuses alone for a
+  while, and goes back to the first (main) feed every few minutes after a standby has stood in.
+  Some networks answer only their feeders, known by the internet address the feed comes from
+  (airplanes.live since autumn 2026): with `[source] via_station = "auto"` (the default) your
+  receiver's station, joined to the wall, asks those for it from your home address. The control
+  board's Feeds page lists every network a receiver can share with, says which yours feeds, and
+  checks them all, from your home address and from the server, beside your receiver, then
+  recommends an order. A feeder's key for adsb.lol (`adsblol_key`) or Fly Italy ADSB
+  (`flyitaly_key`) raises their limits.
 - The radar sits over a real map (Esri's dark grey basemap by default, at `opacity` 0.45; `[map] style`
   can be `light`, `satellite`, `osm` or `off`, or `url` can point at any raster tile service,
   such as CARTO with your own API key:

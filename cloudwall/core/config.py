@@ -29,13 +29,15 @@ DEFAULTS = {
         "max_overhead_alt_ft": 45000,
         "poll_seconds": 5,
         "receiver_seconds": 1,   # your own receiver, merged with the public feeds, is asked this often
-        "when_idle": "pause",          # no screen open: "pause" all requests, or "log" slowly
+        "when_idle": "pause",          # no screen open: "pause" all but your receiver, or "log" slowly
         "idle_after_seconds": 90,
     },
-    # feeds tried in order, failing over; merge: the first is your own receiver, combined with the others
+    # feeds tried in order, failing over; merge: the first is your own receiver, combined with the others;
+    # via_station: which networks your receiver's station asks for this wall, from your home address
+    # (reference/aggregators.py); the keys, for the networks that give feeders one
     "source": {"urls": ["https://opendata.adsb.fi/api/v3/lat/{lat}/lon/{lon}/dist/{radius}",
                         "https://api.adsb.lol/v2/point/{lat}/{lon}/{radius}"],
-               "merge": False},
+               "merge": False, "via_station": "auto", "adsblol_key": "", "flyitaly_key": ""},
     # monthly_credits (FR24) and monthly_limit (FlightAware): either name is taken for either provider
     "flightradar24": {"api_key": "", "monthly_credits": 0, "safety_margin": 0.15, "billing_day": 1,
                       "daily_limit": 0, "mode": "always",
@@ -126,6 +128,7 @@ CHOICES = {
     ("kiosk", "radar"): ("chart", "atc"),
     ("kiosk", "density"): ("simple", "detailed"),
     ("tracking", "when_idle"): ("pause", "log"),
+    ("source", "via_station"): ("auto", "all", "off"),
     ("radio", "mode"): ("parked", "scan"),
     ("flightradar24", "mode"): ("always", "fallback"),
     ("flightaware", "mode"): ("always", "fallback"),

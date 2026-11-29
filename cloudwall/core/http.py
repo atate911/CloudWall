@@ -23,6 +23,11 @@ def fetch(url, timeout=12, headers=None, max_bytes=MAX_BYTES, retries=0):
     """GET url: (bytes, content type). Raises urllib.error.HTTPError for an HTTP error (a 404 too),
     OSError for the network, TooBig past max_bytes. retries: more tries, a second apart, after a
     network error or a 502/503/504."""
+    data, got = _get(url, timeout, headers, max_bytes, retries)
+    return data, got.get("Content-Type", "")
+
+
+def _get(url, timeout, headers, max_bytes, retries):
     req = urllib.request.Request(url, headers={"User-Agent": UA, **(headers or {})})
     for attempt in range(retries + 1):
         try:
@@ -30,7 +35,7 @@ def fetch(url, timeout=12, headers=None, max_bytes=MAX_BYTES, retries=0):
                 data = r.read(max_bytes + 1)
                 if len(data) > max_bytes:
                     raise TooBig(f"{url}: more than {max_bytes // 1024} KB")
-                return data, r.headers.get("Content-Type", "")
+                return data, r.headers
         except urllib.error.HTTPError as e:
             if e.code not in PASSING or attempt == retries:
                 raise
@@ -38,6 +43,13 @@ def fetch(url, timeout=12, headers=None, max_bytes=MAX_BYTES, retries=0):
             if attempt == retries:
                 raise
         time.sleep(1)
+
+
+def get_json_headers(url, timeout=12, headers=None, max_bytes=MAX_BYTES):
+    """As get_json, with the answer's headers: (document, {lower-case name: value}). Every HTTP error
+    is raised, a 404 too; the error carries its headers (a refusal's Retry-After)."""
+    data, got = _get(url, timeout, {"Accept": "application/json", **(headers or {})}, max_bytes, 0)
+    return json.loads(data.decode("utf-8")), {k.lower(): v for k, v in got.items()}
 
 
 def get_json(url, timeout=12, headers=None):

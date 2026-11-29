@@ -54,12 +54,15 @@ SECTIONS = (
        S("receiver_seconds", "Ask your receiver every", "With your own receiver merged with the public feeds: how often your "
          "receiver is asked. It has no limit of its own, so its aircraft move on the screens as often as this; the public "
          "feeds are still asked only as often as above.", "s", "1", advanced=True, page="feeds"),
-       S("when_idle", "With no screen open", "pause: ask nothing (the logbook misses flyovers meanwhile); log: keep asking the free feed every 15 s so the logbook stays complete. No paid lookups or weather either way.", page="feeds"),
+       S("when_idle", "With no screen open", "pause: ask only your own receiver, which costs nothing, so the logbook keeps what it hears (with no receiver, ask nothing); log: keep asking the public feed too, every 15 s, so the logbook is complete. No paid lookups or weather either way.", page="feeds"),
        S("idle_after_seconds", "No screen open after", "How long without a screen asking before CloudWall counts as unwatched.", "s", "90", advanced=True, page="feeds")),
     _s("source", "Position feeds", "feeds", "Where positions come from: readsb-style JSON, tried in order, failing over to the next.",
        S("urls", "Feeds", "Addresses with {lat}, {lon} and {radius} filled in, in the order to try. Your own receiver first, with merge on, to combine it with the public feeds.",
          example="http://127.0.0.1:18080/data/aircraft.json"),
-       S("merge", "Combine your receiver with the public feeds", "On: the first feed is your receiver, asked every update alongside the public ones, the two combined (your receiver's fresher position where both see an aircraft).")),
+       S("merge", "Combine your receiver with the public feeds", "On: the first feed is your receiver, asked every update alongside the public ones, the two combined (your receiver's fresher position where both see an aircraft)."),
+       S("via_station", "Ask through your station", "auto: the networks that answer only their feeders are asked by your receiver's station, from your home address, where they know you; all: every public feed is asked that way; off: everything from this machine. Needs your receiver's station joined to this CloudWall (the Stations page)."),
+       S("adsblol_key", "adsb.lol key", "A feeder's key from adsb.lol (adsb.lol/request): 7,200 requests a day instead of 500, and its feeders' feed from this machine.", secret=True, advanced=True),
+       S("flyitaly_key", "Fly Italy ADSB key", "A key from Fly Italy ADSB, free by email; feeders who switch on its feeder perk may ask far more often.", secret=True, advanced=True)),
     _s("flightradar24", "Flightradar24", "routes", "Accurate live routes for airliners near the house, paid per lookup from a monthly allowance.",
        S("api_key", "API key", "Your Flightradar24 API token. Also taken from CLOUDWALL_FR24_KEY.", secret=True, costs="paid lookups start"),
        S("monthly_credits", "Credits a month", "What your plan includes each month (Explorer: 30000).", "credits", "30000"),

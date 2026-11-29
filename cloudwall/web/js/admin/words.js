@@ -57,7 +57,7 @@ export function setup() {
       closer than ${to("tracking", "overhead_nm", `${num(v("tracking", "overhead_nm"), 1)} nm`)} and below ${to("tracking", "max_overhead_alt_ft", `${num(v("tracking", "max_overhead_alt_ft"))} ft`)} counts as overhead.</p>`,
     `<p>Positions come from ${to("source", "urls", urls.map(hostOf).join(", then ") || "nowhere")}${v("source", "merge") ? `, ${to("source", "merge", "your receiver combined with the public feed")}` : ""},
       asked every ${to("tracking", "poll_seconds", `${v("tracking", "poll_seconds")} s`)}.
-      With no screen open, it ${to("tracking", "when_idle", v("tracking", "when_idle") === "log" ? "keeps the logbook" : "pauses")}.
+      With no screen open, it ${to("tracking", "when_idle", v("tracking", "when_idle") === "log" ? "keeps the logbook" : v("source", "merge") ? "asks only your receiver" : "pauses")}.
       Routes come from ${fr ? to(fr, "api_key", fr === "flightradar24" ? "Flightradar24" : "FlightAware") + (allowance ? `, ${to(fr, fr === "flightradar24" ? "monthly_credits" : "monthly_limit", `${num(allowance)} a month`)} with ${to(fr, "safety_margin", `${Math.round(v(fr, "safety_margin") * 100)}% held back`)}` : "") : to("flightradar24", "api_key", "the free database")}.</p>`,
     `<p>The wall panel shows ${to("kiosk", "view", say(st("kiosk", "view")).toLowerCase())}${quiet ? `, going quiet ${to("kiosk", "quiet", quiet.replace("-", " to "))}` : `, ${to("kiosk", "quiet", "never going quiet")}`};
       ${v("map", "style") === "off" ? `the radar has ${to("map", "style", "no map under it")}` : `the radar is over ${to("map", "style", say(st("map", "style")).toLowerCase())} at ${to("map", "opacity", `${Math.round(v("map", "opacity") * 100)}%`)}`}.

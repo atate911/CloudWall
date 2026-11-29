@@ -23,6 +23,7 @@ from pathlib import Path
 
 from .. import __version__
 from ..core import health, paths
+from ..reference import aggregators
 
 FORMAT = 1
 PORT = 8095                 # the station's port on the receiver
@@ -117,15 +118,7 @@ def sticks(read=_read, ls=_ls):
 
 
 # The services a decoder sends its data to, by the host it connects to: the names they go by.
-SHARED = {"feed1.adsbexchange.com": "ADSBexchange", "feed.adsbexchange.com": "ADSBexchange", "feed.adsb.fi": "adsb.fi",
-          "feed.adsb.lol": "adsb.lol", "feed.airplanes.live": "airplanes.live", "feed.adsb.one": "adsb.one",
-          "feed.planespotters.net": "Planespotters", "feed.theairtraffic.com": "TheAirTraffic", "feed.adsb.win": "adsb.win",
-          "feed.mlat.uk": "MLAT UK", "feed.map.flights": "map.flights", "data.avdelphi.com": "AvDelphi",
-          "feed.skydex.online": "Skydex", "feed.flyoverhead.com": "Fly Overhead", "feed.flyrealtraffic.com": "RealTraffic",
-          "feed.adsbiq.com": "ADSBiq", "feed.planetrack.ai": "PlaneTrack", "feed.tryflightdeck.com": "FlightDeck",
-          "feed.avioadsb.org": "AvioADSB", "skyfeed.hpradar.com": "HPRadar", "adsb.dataero.eu": "Dataero",
-          "adsbitalia.it": "ADSB Italia", "dati.flyitalyadsb.com": "Fly Italy ADSB", "in.adsb.lol": "adsb.lol",
-          "feed.radarplane.com": "RadarPlane", "feed.hpradar.com": "HPRadar"}
+SHARED = aggregators.SHARED
 _resolved = {}                  # host -> (when, {addresses})
 
 
