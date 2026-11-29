@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 
 from .. import __version__
-from ..core import health
+from ..core import health, paths
 
 FORMAT = 1
 PORT = 8095                 # the station's port on the receiver
@@ -221,7 +221,8 @@ def sharing(read=_read, ls=_ls, now=time.time, resolve=None):
 def facts(run=_run, read=_read, get=_get, disk=shutil.disk_usage, exists=os.path.exists, now=time.time, ls=_ls,
           which=shutil.which):
     """Everything the receiver's machine says about itself, read-only, in plain values."""
-    f = {"format": FORMAT, "cloudwall": __version__, "host": socket.gethostname(), "checked": now(), "lan": lan_address()}
+    f = {"format": FORMAT, "cloudwall": __version__, "code": paths.code_id(), "host": socket.gethostname(), "checked": now(),
+         "lan": lan_address()}
     model = (read("/proc/device-tree/model") or "").replace("\0", "").strip()
     f["board"] = model or None
     osr = read("/etc/os-release") or ""
@@ -344,11 +345,12 @@ def adsb(f, jobs=None):
                 or any(UNITS.get(n) == "decoder" for n in f.get("units") or {}))
 
 
-def findings(f, now=None, jobs=None, radio=None):
+def findings(f, now=None, jobs=None, radio=None, wall_code=None):
     """Health findings from a receiver's facts (part "receiver"): a problem for each thing wrong,
     named from the catalogue, and a line for each thing checked and found well. `jobs`: what each
     of its sticks is for, where the wall says (a machine for the radio alone needs no decoder);
-    `radio`: what the station said of its radio (app/station.py's apply)."""
+    `radio`: what the station said of its radio (app/station.py's apply); `wall_code`: the code the
+    wall runs (core/paths.code_id), which a station's should match."""
     if not f:
         return []
     now = now or f.get("checked") or time.time()
@@ -419,6 +421,8 @@ def findings(f, now=None, jobs=None, radio=None):
     if tun and tun != "active":
         out.append(health.trouble("tunnel.down", f"adsb-tunnel.service on {host} is {tun}"))
     out += radio_findings(radio, host)
+    if wall_code and f.get("code") != wall_code:
+        out.append(health.trouble("receiver.other-code", f"{host} runs CloudWall {f.get('code') or 'from before this was reported'}; the wall runs {wall_code}"))
     return out
 
 

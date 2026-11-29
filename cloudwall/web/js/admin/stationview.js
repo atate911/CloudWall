@@ -9,11 +9,16 @@ const dot = (st) => `<span class="dot ${st}"></span>`;
 export const JOBS = [["adsb", "ADS-B"], ["vhf", "VHF radio"], ["spare", "Spare"]];
 
 /** Rows for what a station's machine says about itself (sense/station.py's facts). */
-export function machineRows(f) {
+export function machineRows(f, wallCode) {
   const rows = [];
   const up = f.uptime_s != null ? lasted(f.uptime_s) : null;
   rows.push(line("Machine", `<span class="line-val">${esc(f.board || f.host || "Receiver")}</span>
-    <span class="dim small">${[f.host, f.os, f.image ? `${f.image} image` : "", up ? `up ${up}` : "", f.cloudwall ? `CloudWall ${f.cloudwall}` : ""].filter(Boolean).map(esc).join("; ")}</span>`));
+    <span class="dim small">${[f.host, f.os, f.image ? `${f.image} image` : "", up ? `up ${up}` : "", f.cloudwall && !f.code ? `CloudWall ${f.cloudwall}` : ""].filter(Boolean).map(esc).join("; ")}</span>`));
+  if (wallCode) {
+    const same = f.code === wallCode;
+    rows.push(line("Code", `<span class="line-val">${dot(same ? "ok" : "warn")} ${same ? "The same as the wall's" : f.code ? "Not the wall's" : "From before the code was reported"}</span>
+      <span class="dim small">${f.code ? `<code>${esc(f.code)}</code>` : ""}${same ? "" : `; the wall runs <code>${esc(wallCode)}</code>. On it: <code>cd ~/CloudWall &amp;&amp; git pull</code>, then <code>sudo cloudwall upgrade</code>.`}</span>`));
+  }
   if (f.throttled != null) {
     const now = f.throttled & 0x1, since = f.throttled & 0x10000, slow = f.throttled & 0x4;
     rows.push(line("Power", `<span class="line-val">${dot(now ? "fail" : since ? "warn" : "ok")} ${now ? "Under-voltage now" : since ? "Under-voltage has happened since it started" : "No under-voltage since it started"}</span>

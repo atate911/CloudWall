@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 from .. import __version__
-from ..core import config, health
+from ..core import config, health, paths
 from ..core.health import OK
 from ..core import http
 from ..gather import tiles, weather
@@ -130,7 +130,8 @@ class Watch:
                                             + (f"for {(self.clock() - st['seen']) / 60:.0f} min" if st.get("seen") else "since it joined"))]
                 elif st.get("facts"):                   # joined: a station by definition, whatever it has
                     found = [f for f in station.findings(st["facts"], now=self.clock(), jobs=st["desired"].get("jobs"),
-                                                         radio=(st.get("applied") or {}).get("radio")) if f.state != OK]
+                                                         radio=(st.get("applied") or {}).get("radio"),
+                                                         wall_code=paths.code_id()) if f.state != OK]
                     if len(joined) > 1:
                         for f in found:
                             f.summary = f"{st['name']}: {f.summary}"

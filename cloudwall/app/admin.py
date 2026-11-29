@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from .. import __version__
-from ..core import config, keys, logs, schema, troubles
+from ..core import config, keys, logs, paths, schema, troubles
 from ..operate import backup as backups, doctor as doc, guide, helper, repair
 from ..operate.survey import Machine, installs
 from ..operate.system import System
@@ -290,10 +290,11 @@ class Admin:
         out = []
         for st in self.stations.all():
             st["findings"] = [f.to_dict() for f in station.findings(st.get("facts"), now=time.time(), jobs=st["desired"].get("jobs"),
-                                                             radio=(st.get("applied") or {}).get("radio"))] \
+                                                             radio=(st.get("applied") or {}).get("radio"),
+                                                             wall_code=paths.code_id())] \
                 if st.get("facts") else []
             out.append(st)
-        return {"stations": out, "taken": True, "now": time.time()}
+        return {"stations": out, "taken": True, "now": time.time(), "code": paths.code_id()}
 
     # -- the radio (VHF): its settings, its plan, and the calls the stations send ----------------
     def radio_channels(self):

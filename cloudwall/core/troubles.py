@@ -276,6 +276,13 @@ CATALOGUE = {
         ["Check the stick is firmly in; the station picks it up again within a minute.",
          "If you swapped sticks, give the new one its job on the board's Stations page.",
          "If it drops out with nobody touching it, give the sticks a powered USB hub."], alert=True),
+    "receiver.other-code": _t(
+        "a station runs other code than the wall",
+        "A station on older code may not do what the board asks of it (a setting it doesn't know is left undone), "
+        "and its problems may be said wrongly.",
+        ["the wall was upgraded and the station wasn't (each machine is upgraded on its own)"],
+        ["On the station: `cd ~/CloudWall && git pull`, then `sudo cloudwall upgrade`.",
+         "It reports the new code within a minute; `sudo cloudwall rollback` goes back if it misbehaves."]),
     "receiver.dvb-driver": _t(
         "the TV-tuner driver can take the receiver stick",
         "Linux's own TV driver may grab the stick before the decoder does; then the decoder hears nothing.",

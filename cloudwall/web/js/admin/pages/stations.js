@@ -43,14 +43,14 @@ function nameRow(st, page) {
   return line("Name", form);
 }
 
-function stationGroup(st, now, page) {
+function stationGroup(st, now, page, wallCode) {
   const silent = !st.seen || now - st.seen > SILENT_S;
   const f = st.facts;
   const rows = [];
   for (const fd of (st.findings || []).filter((x) => x.state === "warn" || x.state === "fail")) rows.push(trouble(fd));
   if (silent) rows.push(line("Reporting", `<span class="line-val"><span class="dot fail"></span> ${st.seen ? `Silent for ${Math.round((now - st.seen) / 60)} min` : "Hasn't reported yet"}</span>
     <span class="dim small">On it: <code>systemctl status cloudwall-station</code>, and <code>cloudwall station --check</code>.</span>`));
-  if (f) rows.push(...machineRows(f));
+  if (f) rows.push(...machineRows(f, wallCode));
   rows.push(sticks(st, page));
   const radio = st.applied?.radio;
   if (radio) rows.push(line("Radio", `<span class="line-val">${esc(radio.state)}</span>${radio.heard != null ? `<span class="dim small">${plural(radio.heard, "channel")} heard at once, ${radio.scanned} scanned; its receiver's config: <code>${esc(radio.config)}</code></span>` : ""}`));
@@ -102,7 +102,7 @@ export default {
       page.append(el(`<section class="glass choose-hero"><div class="choose-now">${icon("stations", "big-ico")}<div><b>No stations yet</b>
         <p>A station is CloudWall on a machine with antennas: a Raspberry Pi with the ADS-B stick, another with VHF sticks for the radio, or one with both. Joined to this wall, it reports how it is every 20 seconds (power, temperature, clock, SD card, sticks, decoder, feeders), its problems reach Overview and your alerts, and what each of its sticks is for is set here.</p></div></div></section>`));
     }
-    for (const st of got.stations) page.append(stationGroup(st, got.now, page));
+    for (const st of got.stations) page.append(stationGroup(st, got.now, page, got.code));
     page.append(addGroup());
     // the reports keep coming: the page keeps up while it's open
     const timer = setInterval(() => { if (!page.isConnected) return clearInterval(timer); if (!document.hidden && !page.querySelector(":focus")) page.redraw(); }, 60000);

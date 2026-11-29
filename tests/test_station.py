@@ -511,8 +511,12 @@ class JoinedWatchTest(unittest.TestCase):
         sid, _ = reg.join(reg.code()[0], name="Garage Pi")
         w = Watch(config.load(None), [], clock=lambda: clock[0], stations=reg)
         self.assertEqual(w.station(), [])                                    # just joined: not silent yet
-        reg.report(sid, {"format": 1, "host": "pi", "throttled": 0x1, "checked": NOW})
+        from cloudwall.core import paths
+        reg.report(sid, {"format": 1, "host": "pi", "throttled": 0x1, "checked": NOW, "code": paths.code_id()})
         self.assertEqual([f.code for f in w.station()], ["receiver.undervoltage"])
+        reg.report(sid, {"format": 1, "host": "pi", "checked": NOW, "code": "0.1.0-0123456789"})    # not upgraded with the wall
+        self.assertEqual([f.code for f in w.station()], ["receiver.other-code"])
+        reg.report(sid, {"format": 1, "host": "pi", "throttled": 0x1, "checked": NOW, "code": paths.code_id()})
         clock[0] += STATION_SILENT_S + 1
         self.assertEqual([f.code for f in w.station()], ["receiver.station-down"])
 
