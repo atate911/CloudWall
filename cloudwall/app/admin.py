@@ -253,7 +253,7 @@ class Admin:
             except ValueError as e:
                 return h._send(400, {"error": str(e)})
             return h._send(200, {"id": cid})
-        desired = self.stations.report(m.group(1), body.get("facts"), body.get("applied"), addr)
+        desired = self.stations.report(m.group(1), body.get("facts"), body.get("applied"), addr, body.get("sent"))
         desired["radio"] = self.radio_desired()
         return h._send(200, {"desired": desired})
 
@@ -291,7 +291,7 @@ class Admin:
         for st in self.stations.all():
             st["findings"] = [f.to_dict() for f in station.findings(st.get("facts"), now=time.time(), jobs=st["desired"].get("jobs"),
                                                              radio=(st.get("applied") or {}).get("radio"),
-                                                             wall_code=paths.code_id())] \
+                                                             wall_code=paths.code_id(), skew=st.get("skew"))] \
                 if st.get("facts") else []
             out.append(st)
         return {"stations": out, "taken": True, "now": time.time(), "code": paths.code_id()}
@@ -787,13 +787,14 @@ class Admin:
             disk = {"free": u.free, "total": u.total}
         except OSError:
             pass
-        files = {f.name: f.stat().st_size for f in data.glob("*.db")} if data.is_dir() else {}
+        files = {f.name: f.stat().st_size for f in data.glob("*.db") if f.name != "calls.db"} if data.is_dir() else {}
         return {"version": __version__, "started": self.started, "now": now, "under_systemd": UNDER_SYSTEMD,
                 "demo": self.demo, "settings_file": path, "settings_problems": self.cfg.get("_problems", []),
                 "health": self.watch.report() if self.watch else None,
                 "incidents": self.incidents.recent(20) if self.incidents else [],
                 "places": places, "provider": self.provider.status() if self.provider and self.provider.enabled else None,
                 "storage": {"folder": str(data), "disk": disk, "files": files, "cache": self.cache_size(),
+                            "calls": self.calls.size() if self.calls else 0,
                             "last_backup": self.last_backup()}, "helper": helper.available(),
                 "installs": installs(Machine()), "private_link": bool(self.cfg["server"]["key"]),
                 "home": {k: self.cfg["home"].get(k) for k in ("name", "lat", "lon")},

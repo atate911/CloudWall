@@ -256,6 +256,21 @@ CATALOGUE = {
         ["no network time service running", "the network blocks NTP (UDP port 123)"],
         ["On the receiver: `timedatectl` (it should say \"System clock synchronized: yes\").",
          "`sudo timedatectl set-ntp true`, then wait a few minutes."], subtle=True),
+    "receiver.sd-failing": _t(
+        "a station's SD card is failing",
+        "Linux found errors on the card (or turned it read-only to protect it): the station can stop working at any "
+        "time, and the card may not start again.",
+        ["SD cards wear out with writing", "a weak power supply or pulling the power while it was writing"],
+        ["Back up what you want from it now, and get a new, good card (a known brand, \"high endurance\" if you can).",
+         "Install the receiver's image on it, then CloudWall and the station again, and join it to the wall.",
+         "Use the Pi's own power supply, and shut it down (`sudo poweroff`) before pulling the power."], alert=True),
+    "receiver.clock-off": _t(
+        "a station's clock is wrong",
+        "The radio's calls are stamped with the station's clock, so they are filed at the wrong time (or kept too long, "
+        "or deleted too soon), and MLAT can be wrong.",
+        ["no network time service running (a Pi has no clock of its own when off)", "the network blocks NTP (UDP port 123)"],
+        ["On the station: `timedatectl` (it should say \"System clock synchronized: yes\").",
+         "`sudo timedatectl set-ntp true`, then wait a few minutes; it is said here when it is right again."]),
     "receiver.disk": _t(
         "the receiver's SD card is nearly full",
         "When it fills, the decoder and the feeders can stop, and the card can be corrupted.",

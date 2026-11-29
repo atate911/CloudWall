@@ -244,6 +244,13 @@ def facts(run=_run, read=_read, get=_get, disk=shutil.disk_usage, exists=os.path
         f["disk"] = {"total": u.total, "free": u.free}
     except OSError:
         f["disk"] = None
+    # an SD card wearing out: the kernel's count of filesystem errors, and / turned read-only to save it
+    roots = [line.split() for line in (read("/proc/mounts") or "").splitlines() if line.split()[1:2] == ["/"]]
+    root = roots[-1] if roots else None         # the last mounted on / is the one in use
+    f["root_readonly"] = "ro" in root[3].split(",") if root and len(root) > 3 else None
+    errors = [read(f"/sys/fs/ext4/{d}/errors_count") for d in (ls("/sys/fs/ext4") or []) if d != "features"]
+    counted = [int(e) for e in errors if e and e.strip().isdigit()]
+    f["fs_errors"] = sum(counted) if counted else None
 
     # power and heat: vcgencmd where it answers, else the firmware's and the kernel's own files
     thr = run(["vcgencmd", "get_throttled"]) or read("/sys/devices/platform/soc/soc:firmware/get_throttled")
@@ -345,12 +352,13 @@ def adsb(f, jobs=None):
                 or any(UNITS.get(n) == "decoder" for n in f.get("units") or {}))
 
 
-def findings(f, now=None, jobs=None, radio=None, wall_code=None):
+def findings(f, now=None, jobs=None, radio=None, wall_code=None, skew=None):
     """Health findings from a receiver's facts (part "receiver"): a problem for each thing wrong,
     named from the catalogue, and a line for each thing checked and found well. `jobs`: what each
     of its sticks is for, where the wall says (a machine for the radio alone needs no decoder);
     `radio`: what the station said of its radio (app/station.py's apply); `wall_code`: the code the
-    wall runs (core/paths.code_id), which a station's should match."""
+    wall runs (core/paths.code_id), which a station's should match; `skew`: seconds its clock is ahead
+    of the wall's (behind: negative)."""
     if not f:
         return []
     now = now or f.get("checked") or time.time()
@@ -369,6 +377,9 @@ def findings(f, now=None, jobs=None, radio=None, wall_code=None):
     t = f.get("temp_c")
     if t is not None:
         out.append(health.trouble("receiver.hot", f"{host} is at {t:.0f} °C") if t >= 80 else health.ok("receiver", f"temperature {t:.0f} °C"))
+    if skew is not None and abs(skew) > SKEW_S:
+        out.append(health.trouble("receiver.clock-off", f"{host}'s clock is {_span(abs(skew))} "
+                                  + ("ahead of" if skew > 0 else "behind") + " the wall's"))
     if f.get("clock_synced") is False:
         out.append(health.trouble("receiver.clock", f"{host}'s clock isn't synchronised"))
     elif f.get("clock_synced"):
@@ -381,6 +392,10 @@ def findings(f, now=None, jobs=None, radio=None, wall_code=None):
                                       state=health.FAIL if used >= 97 else health.WARN))
         else:
             out.append(health.ok("receiver", f"SD card {used:.0f}% used"))
+    if f.get("root_readonly") or f.get("fs_errors"):
+        out.append(health.trouble("receiver.sd-failing", f"{host}: " + ("its SD card was turned read-only" if f.get("root_readonly")
+                                  else f"{f['fs_errors']} filesystem errors on its SD card"),
+                                  state=health.FAIL if f.get("root_readonly") else health.WARN))
     sdr = f.get("sdr")
     if sdr is not None:
         if not sdr:
@@ -426,6 +441,7 @@ def findings(f, now=None, jobs=None, radio=None, wall_code=None):
     return out
 
 
+SKEW_S = 90           # a station's clock this far off the wall's stamps its calls at the wrong time
 STALLED_S = 180      # rtl_airband writes its levels every few seconds: this long without, it has hung
 BUSY = ("usb_claim_interface", "resource busy", "failed to open rtlsdr", "device or resource busy", "unable to open")
 
@@ -455,3 +471,7 @@ def radio_findings(r, host="the station"):
     if r.get("running"):
         out.append(health.ok("receiver", f"radio listening: {r.get('calls') or 0} calls heard since it started"))
     return out
+
+
+def _span(s):
+    return f"{s:.0f} s" if s < 120 else f"{s / 60:.0f} min" if s < 7200 else f"{s / 3600:.1f} h" if s < 172800 else f"{s / 86400:.0f} days"

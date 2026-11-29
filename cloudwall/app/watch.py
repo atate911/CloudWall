@@ -74,6 +74,7 @@ class Watch:
         self.stopped = threading.Event()
         self.station_at, self.station_found, self.station_seen = 0, [], False
         self.backup_tried, self.backup_error, self.backing_up = 0, None, False
+        self.calls = None           # the radio's calls (memory/calls.py), trimmed when the disk runs low
 
     def _stamp(self):
         try:
@@ -131,7 +132,7 @@ class Watch:
                 elif st.get("facts"):                   # joined: a station by definition, whatever it has
                     found = [f for f in station.findings(st["facts"], now=self.clock(), jobs=st["desired"].get("jobs"),
                                                          radio=(st.get("applied") or {}).get("radio"),
-                                                         wall_code=paths.code_id()) if f.state != OK]
+                                                         wall_code=paths.code_id(), skew=st.get("skew")) if f.state != OK]
                     if len(joined) > 1:
                         for f in found:
                             f.summary = f"{st['name']}: {f.summary}"
@@ -293,7 +294,16 @@ class Watch:
             limit = self.cfg["map"]["cache_mb"] * 1e6
             target = limit * (0.25 if finding.code == "storage.full" else 0.5) if limit else 500e6
             removed, kept = tiles.sweep(self.cache_dir / "tiles", target)
-            return f"trimmed the map cache: {removed} files removed, {kept / 1e6:.0f} MB kept" if removed else None
+            said = [f"trimmed the map cache: {removed} files removed, {kept / 1e6:.0f} MB kept"] if removed else []
+            calls = self.calls
+            if calls is not None and finding.code != "cache.over":
+                size = calls.size()
+                if size > 50e6:             # the radio's calls, the oldest first: down to half (full) or three quarters
+                    gone = calls.prune(int(self.cfg.get("radio", {}).get("keep_days") or 7),
+                                       max_bytes=int(size * (0.5 if finding.code == "storage.full" else 0.75)))
+                    if gone:
+                        said.append(f"removed the oldest {gone} radio calls")
+            return "; ".join(said) or None
         if finding.code == "storage.failing":
             for place in list(self.places):
                 if place.tracker.storage_error and self.storage_failures.get(place.id, 0) >= 3:

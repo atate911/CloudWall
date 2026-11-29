@@ -34,6 +34,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .. import __version__
 from ..core import health
@@ -82,12 +83,27 @@ def write_conf(conf, path=None):
     os.replace(tmp, path)
 
 
+def at_home(url):
+    """Is this address on the home network (where plain http:// is no risk)?"""
+    import ipaddress
+    host = (urlsplit(url).hostname or "").lower()
+    if host == "localhost" or host.endswith((".local", ".lan", ".home", ".internal")) or "." not in host:
+        return True
+    try:
+        return ipaddress.ip_address(host).is_private
+    except ValueError:
+        return False
+
+
 def join(wall, code, name=None, post=post_json, conf_path=None):
     """Join `wall` (its address, with its private link's /k/<key> if it has one) with a code from its
     control board. Returns the station's name there."""
     wall = wall.rstrip("/")
     if not wall.startswith(("http://", "https://")):
         raise SystemExit("cloudwall station join: give the wall's address as the control board shows it (https://…)")
+    if wall.startswith("http://") and not at_home(wall):
+        print("Careful: this address is plain http://, so the station's key and reports cross the internet unencrypted. "
+              "Use the wall's https:// address if it has one.", file=sys.stderr)
     try:
         got = json.loads(post(f"{wall}/api/stations/join", {"code": code.strip(), "name": name or socket.gethostname(),
                                                              "host": socket.gethostname()}, timeout=20))
@@ -171,6 +187,7 @@ class Reporter:
         self.stopped = threading.Event()
         self.send_error = None
         self.saved = None           # desired.json as last written
+        self.beat = time.monotonic()    # the reporting loop's last turn: the watchdog's sign of life
 
     def resume(self):
         """Started with the wall out of reach (a power cut that took the internet too): the radio goes on
@@ -186,7 +203,7 @@ class Reporter:
     def report_once(self):
         facts = self.station.facts()
         got = json.loads(self.post(f"{self.conf['wall']}/api/stations/{self.conf['id']}/report",
-                                   {"facts": facts, "applied": self.applied}, timeout=20,
+                                   {"facts": facts, "applied": self.applied, "sent": time.time()}, timeout=20,
                                    headers={"Authorization": f"Bearer {self.conf['key']}"}, limit=1 << 20))
         desired = got.get("desired") or {}
         text = json.dumps(desired, indent=1)
@@ -208,6 +225,7 @@ class Reporter:
 
     def run(self):
         while True:
+            self.beat = time.monotonic()
             try:
                 self.report_once()
             except Exception as e:              # the wall away, or this station taken off it: said once, tried again
@@ -256,6 +274,10 @@ class Reporter:
                 self.send_calls()
             except Exception:
                 log.exception("sending the radio's calls failed")
+
+    def alive(self):
+        """Is the reporting loop still turning? (A report can take its 20 s timeout, then the wait.)"""
+        return time.monotonic() - self.beat < 3 * REPORT_S + 60
 
     def start(self):
         threading.Thread(target=self.run, daemon=True, name="report").start()
@@ -366,13 +388,22 @@ def main(argv):
     srv = make_server(args.host, args.port, st)
     log.info("CloudWall station %s answering on http://%s:%d/station.json", __version__, args.host, args.port)
     conf = read_conf()
+    reporter = None
     if conf:
         log.info("reporting to %s as %s", conf["wall"], conf.get("name") or conf["id"])
         from ..radio.receive import Radio
-        Reporter(conf, st, radio=Radio(STATE)).start()
+        reporter = Reporter(conf, st, radio=Radio(STATE))
+        reporter.start()
     else:
         log.info("not joined to a wall: `sudo cloudwall station join <wall> <code>` (the wall's Stations page makes the code)")
     sd_notify("READY=1")
+
+    def watchdog():         # systemd restarts the station if these stop (WatchdogSec in its unit)
+        while True:
+            if reporter is None or reporter.alive():
+                sd_notify("WATCHDOG=1")
+            time.sleep(30)
+    threading.Thread(target=watchdog, daemon=True, name="watchdog").start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

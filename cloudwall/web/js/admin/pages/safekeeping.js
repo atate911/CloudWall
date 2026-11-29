@@ -48,11 +48,12 @@ export default {
       const got = await call("backups", {}); toast(got.said.replace(/^./, (c) => c.toUpperCase())); await loadOverview(); page.redraw();
     }, stale ? "" : "quiet"));
     if (st.disk) {
-      const logbooks = Object.values(st.files || {}).reduce((a, n) => a + n, 0), cache = st.cache || 0;
+      const logbooks = Object.values(st.files || {}).reduce((a, n) => a + n, 0), cache = st.cache || 0, calls = st.calls || 0;
       const used = st.disk.total - st.disk.free;
       hero.querySelector(".disk-slot").innerHTML = diskBar([
         { label: "logbooks", bytes: logbooks, cls: "s-log" }, { label: "map tiles and logos", bytes: cache, cls: "s-cache" },
-        { label: "everything else", bytes: Math.max(0, used - logbooks - cache), cls: "s-other" }, { label: "free", bytes: st.disk.free, cls: "s-free" },
+        ...(calls ? [{ label: "radio calls", bytes: calls, cls: "s-calls" }] : []),
+        { label: "everything else", bytes: Math.max(0, used - logbooks - cache - calls), cls: "s-other" }, { label: "free", bytes: st.disk.free, cls: "s-free" },
       ]);
     }
     page.append(hero);

@@ -45,6 +45,7 @@ class Pi:
                       "http://127.0.0.1:8080/data/stats.json": {"gain_db": 43.9},
                       "http://127.0.0.1:8754/monitor.json": {"feed_status": "connected", "feed_alias": "KPDX229"}}
         self.free = 5
+        self.dirs = {}
         self.__dict__.update(over)
 
     def run(self, cmd):
@@ -61,7 +62,7 @@ class Pi:
 
     def facts(self):
         return station.facts(run=self.run, read=self.read, get=self.get, disk=lambda p: Disk(100, 100 - self.free, self.free),
-                             exists=lambda p: p == "/opt/adsb", now=lambda: NOW, ls=lambda p: None, which=lambda n: None)
+                             exists=lambda p: p == "/opt/adsb", now=lambda: NOW, ls=self.dirs.get, which=lambda n: None)
 
 
 class FactsTest(unittest.TestCase):
@@ -100,6 +101,21 @@ class FactsTest(unittest.TestCase):
         pi.pages["http://127.0.0.1:8080/data/aircraft.json"]["now"] = NOW - 1
         bad = [x for x in station.findings(pi.facts(), now=NOW) if x.state != health.OK]
         self.assertEqual(bad, [])                       # dump1090-fa left installed but stopped: no problem
+
+    def test_a_failing_sd_card_and_a_clock_off_the_walls(self):
+        pi = Pi()
+        pi.files["/proc/mounts"] = "rootfs / rootfs rw 0 0\n/dev/root / ext4 ro,noatime 0 0\n/dev/mmcblk0p1 /boot vfat rw 0 0\n"
+        pi.dirs["/sys/fs/ext4"] = ["features", "mmcblk0p2"]
+        pi.files["/sys/fs/ext4/mmcblk0p2/errors_count"] = "3\n"
+        f = pi.facts()
+        self.assertEqual((f["root_readonly"], f["fs_errors"]), (True, 3))
+        found = {x.code: x for x in station.findings(f, now=NOW, skew=-600)}
+        self.assertEqual(found["receiver.sd-failing"].state, health.FAIL)
+        self.assertIn("10 min behind", found["receiver.clock-off"].summary)
+        self.assertNotIn("receiver.clock-off", {x.code for x in station.findings(f, now=NOW, skew=20)})
+        well = Pi()
+        well.files["/proc/mounts"] = "/dev/root / ext4 rw,noatime 0 0\n"
+        self.assertEqual((well.facts()["root_readonly"], well.facts()["fs_errors"]), (False, None))
 
     def test_under_voltage_since_it_started_is_worth_a_look_not_a_failure(self):
         pi = Pi()
@@ -500,6 +516,15 @@ class JoiningTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             config.check("radio", {"channels": ["99.5 KINK FM"]})
         config.check("radio", {"channels": ["118.700 PDX Tower", "136.975"]})
+
+
+class AtHomeTest(unittest.TestCase):
+    def test_plain_http_is_warned_of_only_off_the_home_network(self):
+        from cloudwall.app.station import at_home
+        for url in ("http://192.168.1.20:5050", "http://10.0.0.5", "http://wall.local:5050", "http://localhost:5050", "http://cloudwall"):
+            self.assertTrue(at_home(url), url)
+        for url in ("http://93.184.216.34", "http://wall.example.com/k/key"):
+            self.assertFalse(at_home(url), url)
 
 
 class JoinedWatchTest(unittest.TestCase):

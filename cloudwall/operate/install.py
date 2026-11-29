@@ -118,6 +118,8 @@ Group={USER}
 ExecStart={BIN} station
 Restart=always
 RestartSec=10
+# restarted if its reporting stops turning (it tells systemd every 30 s while it does)
+WatchdogSec=300
 # it changes nothing on the system: only its own folder (the radio's config and calls) may be written;
 # it answers on 127.0.0.1 only, and reports to its wall over HTTPS
 NoNewPrivileges=yes
