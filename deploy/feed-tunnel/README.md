@@ -257,7 +257,7 @@ These all happened during the first setup; the scripts now catch each one.
 | **The VPS's own hostname used in step 3** (e.g. `ubuntu`) | install: "this Pi can't look up 'ubuntu'" | Use the VPS's public IP or domain; `setup` prints it in the step-3 command |
 | **A step-3 line run on the VPS** (copied from the VPS's own output) | `pi-tunnel.sh: No such file or directory`, or keygen/install stops: not a receiver | Run it on the Pi. Every script's "NEXT:" line names the machine. |
 | **Provider firewall blocks SSH** (set in the provider's web panel, separate from the server, e.g. IONOS Cloud Panel → Network → Firewall Policies) | install: "no SSH answer from …" | Allow TCP 22 (or your SSH port) from your home IP in the panel |
-| **Bad line in the Pi's `/etc/ssh/ssh_config`** (some adsb.im images ship `IPQoS 0x00`) | `Bad IPQoS value: 0x00` … `terminating, 1 bad configuration options` (older `pi-tunnel.sh` only) | Download `pi-tunnel.sh` again: the tunnel now ignores that file. `tools/adsb_check.sh` warns about the line, since it still breaks other ssh commands run from the Pi; to fix it: `sudo sed -i.bak 's/^\(\s*IPQoS\s.*\)/# \1/' /etc/ssh/ssh_config` |
+| **Bad line in the Pi's `/etc/ssh/ssh_config`** (some adsb.im images ship `IPQoS 0x00`) | `Bad IPQoS value: 0x00` … `terminating, 1 bad configuration options` (older `pi-tunnel.sh` only) | Download `pi-tunnel.sh` again: the tunnel now ignores that file. The line still breaks other ssh commands run from the Pi; to fix it: `sudo sed -i.bak 's/^\(\s*IPQoS\s.*\)/# \1/' /etc/ssh/ssh_config` |
 
 ## 10. Troubleshooting
 

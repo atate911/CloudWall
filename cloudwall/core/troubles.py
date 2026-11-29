@@ -57,7 +57,7 @@ CATALOGUE = {
         "the house's position is still the example's",
         "The board shows the sky over Vancouver, WA, not over your house.",
         ["the settings file was started from the example and [home] never set"],
-        ["Set lat and lon (or zip) under [home] in the settings file.", "Restart CloudWall."],
+        ["On the control board's Location page, put in the house's ZIP code or its latitude and longitude."],
         asks=[Ask("home", "Where is the house? A US ZIP code, or its latitude and longitude", "place", "98683, or 45.59, -122.47")]),
     "settings.readable": _t(
         "the settings file holds keys and anyone on this machine can read it",
@@ -135,7 +135,7 @@ CATALOGUE = {
         "a public feed isn't answering",
         "CloudWall moves on to the next feed in [source] urls.",
         ["the community feed is down or has changed its address"],
-        ["Usually passes within the hour.", "If it lasts a day, take it out of [source] urls."]),
+        ["Usually passes within the hour.", "If it lasts a day, take it out on the control board's Feeds page."]),
     "weather.old": _t(
         "the airport's weather isn't arriving",
         "The screens mark the last report as old, and the flight category and wind on them say how it was, not how it is.",
@@ -156,13 +156,13 @@ CATALOGUE = {
         "Routes come from the free database meanwhile, which is sometimes wrong.",
         ["the key was changed or revoked", "the subscription ended"],
         ["Check the key in your Flightradar24 / FlightAware account.",
-         "Put the new key in the settings, and restart CloudWall."],
+         "Put the new key in on the control board's Routes page (it says if CloudWall needs a restart)."],
         asks=[Ask("key", "The new key, from your account (typed unseen; Enter leaves it as it is)", "secret")]),
     "routes.budget-low": _t(
         "the paid lookups will run out before the plan renews",
         "When they do, routes come from the free database until the plan renews.",
         ["more traffic than the budget was set for", "a smaller plan"],
-        ["Raise [flightradar24] safety_margin to spread them thinner, or set mode = \"fallback\"."]),
+        ["On the control board's Routes page, hold back more of the allowance, or choose \"Only when the free route looks wrong\"."]),
 
     # the clock
     "clock.unsynced": _t(
@@ -216,7 +216,8 @@ CATALOGUE = {
         "CloudWall is on the internet with nothing to keep strangers out",
         "Anyone who finds the address can watch, add places and spend paid lookups.",
         ["it listens on every address with no private link, on a machine reachable from the internet"],
-        ["`sudo cloudwall --private-link`, or firewall the port so only Caddy reaches it."]),
+        ["On the control board's Access page, make a private link (or `sudo cloudwall --private-link`).",
+         "Or, on the same page, have it answer this machine only, so only Caddy reaches it."]),
     "access.key-in-log": _t(
         "the private link's key is in the service's old log",
         "Older CloudWall wrote it at every start; anyone who can read the log has the link.",
@@ -347,7 +348,8 @@ CATALOGUE = {
         "no decoder's data on the receiver",
         "Nothing decodes what the stick hears: no positions come from your receiver.",
         ["the decoder (readsb, dump1090-fa, or adsb.im's ultrafeeder) isn't running", "adsb.im's set-up wasn't finished"],
-        ["On the receiver: `sudo bash tools/adsb_check.sh` names what is and isn't running.",
+        ["The control board's Stations page shows which of the receiver's services are running.",
+         "On the receiver: `systemctl status readsb` (or dump1090-fa); adsb.im: `sudo docker ps` should list ultrafeeder.",
          "adsb.im: open its setup page at home and finish or restart it."], alert=True),
     "receiver.decoder-stuck": _t(
         "the receiver's decoder has stopped updating",
@@ -364,9 +366,13 @@ CATALOGUE = {
     "receiver.station-down": _t(
         "the receiver's CloudWall station isn't answering",
         "This page can't see the receiver's power, temperature, clock, SD card, stick or feeders any more.",
-        ["the station's service stopped", "the tunnel no longer carries its port"],
-        ["On the receiver: `systemctl status cloudwall-station`.",
-         "Is the tunnel up? On the receiver: `sudo bash deploy/feed-tunnel/pi-tunnel.sh status`."], alert=True),
+        ["the receiver is off, or its internet is down", "the station's service stopped",
+         "the wall refuses its reports (its key was changed, or a proxy's password covers its address)",
+         "the tunnel no longer carries its port (a station read through the tunnel)"],
+        ["On the receiver: `systemctl status cloudwall-station` and `journalctl -u cloudwall-station -n 30` say why.",
+         "If it says 401: join it again (`sudo cloudwall station join <wall> <code>`, the code from the Stations page); "
+         "behind Caddy, keep its password off /api/stations/*.",
+         "Read through the tunnel? On the receiver: `sudo bash deploy/feed-tunnel/pi-tunnel.sh status`."], alert=True),
     "tunnel.down": _t(
         "the tunnel from the receiver is down",
         "CloudWall here gets only the public feeds.",
@@ -412,7 +418,7 @@ CATALOGUE = {
         "It is up and answering, so nothing looks wrong, but the aircraft on the screens come from the public feeds alone.",
         ["the antenna or its cable is disconnected or damaged", "the SDR failed or its gain is set far too low",
          "the receiver is set to a frequency other than 1090 MHz"],
-        ["The control board's Receiver page shows its message rate and signal.",
+        ["The control board's ADS-B page shows its message rate and signal.",
          "Check the antenna's cable at both ends.", "Unplug the SDR and plug it back in, then restart the receiver."],
         subtle=True, alert=True),
     "receiver.lagging": _t(
@@ -432,7 +438,7 @@ CATALOGUE = {
         "the paid routes are sample data",
         "Origins and destinations on the flight card look real but are Flightradar24's fixed examples.",
         ["[flightradar24] sandbox = true was left on after trying it out"],
-        ["Set sandbox = false (with your real key) and restart CloudWall."], subtle=True),
+        ["On the control board's Routes page, open the advanced settings and turn Sandbox off (with your real key in)."], subtle=True),
     "display.demo": _t(
         "the screens show simulated traffic",
         "Every aircraft on the screens is made up.",
@@ -447,7 +453,8 @@ CATALOGUE = {
         "no aircraft ever comes close to the house",
         "Hours of traffic, and none passed near: the house's position is probably wrong, so nothing is ever overhead or logged.",
         ["[home] lat/lon swapped, mistyped, or left as the example's"],
-        ["Check [home] against a map (lat is about 45 for Portland, lon about -122).", "Restart CloudWall after fixing it."],
+        ["Check the house on the control board's Location page against a map: in North America the latitude is "
+         "positive and the longitude negative.", "Put it right there."],
         subtle=True),
 
     # anticipating

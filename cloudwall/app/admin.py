@@ -619,6 +619,8 @@ class Admin:
         p = rp.make_plan(chans, receivers, scanner) if chans else None
         where = {serial: st["name"] for st, serial in sticks}
         return {"channels": [{"mhz": c.mhz, "name": c.name, "kind": c.kind} for c in chans],
+                "listening": {"group": self.radio_group() or "", "picked": len(self.radio_picked()),
+                              "of": len(self.radio_channels()), "groups": [n for n, _ in self.radio_groups()]},
                 "sticks": [{"station": st["name"], "serial": serial} for st, serial in sticks], "mode": mode,
                 "slices": [{"station": where.get(s.receiver.serial), "serial": s.receiver.serial, "lo": s.lo, "hi": s.hi,
                             "center": s.center, "channels": [{"mhz": c.mhz, "name": c.name} for c in s.channels]}

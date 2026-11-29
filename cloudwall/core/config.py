@@ -57,7 +57,7 @@ DEFAULTS = {
     "server": {"host": "0.0.0.0", "port": 5050, "key": "", "address": ""},
     # db_path empty: <data dir>/cloudwall.db; cache_dir empty: beside it
     "storage": {"db_path": "", "cache_dir": ""},
-    # notify_url: a webhook told when a major problem starts and ends
+    # notify_url: an ntfy topic or a webhook told when a major problem (or a receiver stopping) starts and ends
     "health": {"notify_url": ""},
     # VHF airband radio (cloudwall/radio): each station with a stick given to it runs rtl_airband from these
     # (gain in dB; ppm the sticks' frequency error); the calls they send are kept keep_days

@@ -29,7 +29,7 @@ companion program that runs on the receiver Pi.
 | HTTP routes | `cloudwall/serve/server.py`; the control board's API in `cloudwall/app/admin.py` |
 | Install, upgrade, doctor, backup, the root helper | `cloudwall/operate/` |
 | A receiver's station (on the Pi) and the wall's register of them | `cloudwall/app/station.py`, `sense/station.py`; `memory/stations.py` |
-| The VHF airband radio (stations run rtl_airband and send calls; the wall keeps them, `memory/calls.py`; Radio tab and following an aircraft to come) | `cloudwall/radio/` and its README, which has the plan |
+| The VHF airband radio (stations run rtl_airband and send calls; the wall keeps them, `memory/calls.py`; the wall's Scanner tab is `web/js/scanner.js`; live audio and following an aircraft to come) | `cloudwall/radio/` and its README, which has the plan |
 | The wall page | `cloudwall/web/index.html`, `css/`, `js/` (`app.js` is the entry; `scope.js` the radar) |
 | The control board | `cloudwall/web/admin.html`, `admin.css`, `js/admin/` |
 | Aircraft side-view drawings (large data tables) | `cloudwall/web/js/profiles/`; format in `js/profiles.js` |

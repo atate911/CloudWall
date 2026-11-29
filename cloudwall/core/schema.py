@@ -144,7 +144,7 @@ SECTIONS = (
        S("db_path", "Logbook file", "The house's logbook; each other place's is beside it.", advanced=True),
        S("cache_dir", "Cache folder", "Where map tiles and logos are kept.", advanced=True)),
     _s("health", "Alerts", "health", "CloudWall checks itself every 30 s; a problem that stops it working can also be sent to you.",
-       S("notify_url", "Alert address", "A web address told (a JSON POST) when a major problem starts and ends, such as an ntfy.sh topic.",
+       S("notify_url", "Alert address", "A web address told when a major problem, or a receiver or the radio stopping, starts and ends: an ntfy.sh topic (sent as words), or a webhook (a JSON POST).",
          example="https://ntfy.sh/your-topic", secret=True)),
 )
 

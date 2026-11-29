@@ -5,7 +5,7 @@
 import { el, esc, call, save, value, plural, ago, problems, TITLES } from "../core.js";
 import { icon } from "../icons.js";
 import { head, trouble } from "../parts.js";
-import { toggle, cards, stepper, group, line, shade, advanced } from "../controls.js";
+import { toggle, cards, stepper, group, line, advanced } from "../controls.js";
 
 const LO = 118.0, HI = 137.0;
 
@@ -210,8 +210,12 @@ export default {
     if (!plan.sticks.length) rows.push(line("Sticks", `<span class="line-val"><span class="dot"></span> None given to the radio</span><a class="btn small" href="#stations">Give one on the Stations page</a>`));
     page.append(group("Sticks", "Which channels each hears", rows));
 
-    page.append(shade("What's next", () => "the wall's Radio tab, who's talking", [
-      line("Next", `<span class="dim">A Radio tab on the wall with the calls and live listening, then who's talking: the callsign matched to an aircraft on the radar. <code>cloudwall/radio/README.md</code> sets it out.</span>`),
+    const L = plan.listening;
+    const which = L.group ? `the group <b>${esc(L.group)}</b>: ${plural(plan.channels.length, "channel")}`
+      : L.picked ? `${L.picked} of the ${plural(L.of, "channel")}, picked one by one` : `every channel (${L.of})`;
+    page.append(group("On the wall's Scanner", "What the screens have chosen to hear", [
+      line("Listening to", `<span class="line-val">${which}</span><span class="dim small">${L.groups.length ? `Groups: ${L.groups.map(esc).join(", ")}. ` : ""}Groups and picks are made on the wall's Scanner tab; the channels below are the list they choose from.</span>`,
+        [el(`<a class="btn small" href="${esc(location.pathname.replace(/\/admin\/?$/, ""))}/" target="_blank" rel="noopener">Open the wall</a>`)]),
     ]));
 
     await log.load();

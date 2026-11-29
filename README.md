@@ -262,7 +262,8 @@ Both look for problems in two kinds of way:
 
 A problem that stops CloudWall doing its job is said loudly: a red banner on every screen, the wall
 panel too; an error in the log; `systemctl status cloudwall`; and, with `[health] notify_url` set
-(an [ntfy.sh](https://ntfy.sh) topic, say), on your phone. One the screens can't show is a chip in
+(an [ntfy.sh](https://ntfy.sh) topic, say), on your phone, as does a receiver or the radio
+stopping; each is sent once it has lasted two minutes, so one that flickers isn't. One the screens can't show is a chip in
 the header. Safe repairs are made at once (trimming the map cache when the disk fills, reopening a
 logbook file that stopped saving); systemd restarts CloudWall if it ever hangs. Each problem's start
 and end are kept in the incident log.
@@ -274,8 +275,9 @@ usual causes, and the steps. That is what `doctor`, the screens and the log say.
 
 CloudWall's **station** puts each machine with antennas on the control board: the Pi with the ADS-B
 stick, a Pi with VHF sticks for the radio, or one with both. Joined to the server, it reports every
-minute how it is (power supply, temperature, clock, SD card, sticks, decoder, feeders, tunnel); its
-problems show on the board and reach your alerts like any other; and what each of its sticks is for
+20 seconds how it is (power supply, temperature, clock, SD card, sticks, decoder, feeders, tunnel); its
+problems show on the board, and one that stops it (the station silent, a stick
+unplugged, the radio failing) is sent to your alert address once it has lasted two minutes; and what each of its sticks is for
 (ADS-B, the VHF radio, or spare) is set on the board's **Stations** page. It reports over HTTPS to
 the server's address, the way a browser would: nothing new is opened at home or on the server, and
 any number of stations work the same way.
@@ -438,9 +440,10 @@ The address can override these on any screen: `/kiosk?view=radar&radar=atc&track
 
 ## Watching from outside the house: a private link
 
-CloudWall has no logins. On a home network that is as it should be, but put on the internet (to
-watch from a car's browser, or a phone away from home) it would show anyone who found the address
-where the house is, let them add and remove places, and spend any paid route lookups. A private
+The screens need no login: only the owner, signed in on the control board, can set up places or
+change settings. On a home network that is as it should be, but put on the internet (to watch from
+a car's browser, or a phone away from home) the wall would show anyone who found the address where
+the house is, and spend any paid route lookups as they watched. A private
 link keeps it yours without a password to type each time: the key is part of the address, so a
 bookmark or a favourite carries it.
 
@@ -448,7 +451,8 @@ Run:
 
     sudo cloudwall --private-link
 
-(from a checkout run with `make run`: `.venv/bin/cloudwall --private-link`). It makes a key that is easy to type once on a
+(the control board's Access page does the same; from a checkout run with `make run`, use
+`.venv/bin/cloudwall` in place of `sudo cloudwall` here and below). It makes a key that is easy to type once on a
 touchscreen and hard to guess, sixteen lower-case letters in four groups you can say aloud such
 as `tafo-kemi-luza-nobe`; writes it into the settings under `[server]`; restarts CloudWall's service; and prints the links to open, with this machine's address filled in:
 
@@ -482,7 +486,8 @@ What to know:
   HTTPS, so the key isn't sent in the clear, and no longer needs a password of its own for
   CloudWall's address.
 - **Anyone who has the link has CloudWall.** To take it back, run
-  `.venv/bin/cloudwall --private-link new`: the old link stops working at once.
+  `sudo cloudwall --private-link new`: the old link stops working at once. Joined stations carry
+  on: they prove who they are with their own keys.
 - **A key of your own** must be at least 12 letters and digits (letters, digits and hyphens
   only). Take the key out of the config to go back to an open CloudWall.
 - Anything else that reads CloudWall's data (a Home Assistant card, a script) uses the same
@@ -666,8 +671,8 @@ no requests (or, with `"log"`, only the slow position check).
   An aircraft's airline name comes from its callsign too, so the name, logo and flight number
   always agree (SkyWest's flights as SkyWest's, unless a paid route says whose brand it flies
   under); Horizon, which only ever flies as Alaska, shows as Alaska, "operated by Horizon Air".
-- CloudWall has no logins: it is meant for a home network, not the open internet. It refuses
-  requests to add or remove places that come from another site's page.
+- The screens need no login; setting up places and settings is the owner's, signed in on the
+  control board. Requests to add or remove places that come from another site's page are refused.
 - To watch it from outside the house without a password to type each time, give it a private
   link: see [Watching from outside the house](#watching-from-outside-the-house-a-private-link).
 - Anything else on your network can read what the screens read: [API.md](API.md) lists every
