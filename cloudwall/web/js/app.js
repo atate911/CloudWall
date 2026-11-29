@@ -12,7 +12,7 @@ import { renderKiosk, tickKiosk, kioskNext, forgetKiosk, kioskCaption } from "./
 import { paneDividers } from "./divider.js";
 import { boardHtml, renderMiniBoard } from "./board.js";
 import { loadLog } from "./logbook.js";
-import { startScanner, loadScanner, setScannerHero } from "./scanner.js";
+import { startScanner, loadScanner, setScannerHero, talkingNow } from "./scanner.js";
 import { openAbout, aboutContext } from "./about.js";
 import { renderPlace, placeMenu } from "./places.js";
 import { refresh, latest } from "./fresh.js";
@@ -145,7 +145,7 @@ function drawScopeNow(now = performance.now()) {
     $("scope-attrib").textContent = credit;
   }
   const heading = mode === "sky" && phone() ? facing() : null;
-  drawScope($("radar"), state, now, stateAtPerf, mode, { atc, tracks, range, mapStyle: ms, simple: dens === "simple", wall: KIOSK, heading });
+  drawScope($("radar"), state, now, stateAtPerf, mode, { atc, tracks, range, mapStyle: ms, simple: dens === "simple", wall: KIOSK, heading, talking: KIOSK ? null : talkingNow() });
   compassStatus(mode);
 }
 
@@ -327,7 +327,7 @@ function render() {
     emShown = key;
   }
   if (em.length) state.hero = em[0];            // the radar highlights it
-  if (!KIOSK) setScannerHero(state.hero);
+  if (!KIOSK) setScannerHero(state.hero, state.aircraft);
   if (view === "now") {
     keepPlace(() => {
       if (em.length) renderEmergency($("hero"), state, em, !KIOSK);

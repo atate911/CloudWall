@@ -473,8 +473,38 @@ class Admin:
                 "stations": stations, "today": self.calls.count(midnight) if self.calls else 0,
                 "aircraft": likely, "now": now,
                 "slices": [{"lo": s["lo"], "hi": s["hi"], "station": s["station"]} for s in self.radio_plan()["slices"]],
+                "map": self.scanner_map(self.radio_channels()),
                 "calls": [{"id": c["id"], "ts": c["ts"], "end": c["end"], "mhz": format_mhz(c["freq"]), "channel": c["channel"],
                            "kind": c["kind"], "station": c["station"], "level": c["level"], "peaks": c["peaks"]} for c in calls]}
+
+    def scanner_map(self, chans):
+        """Where the channels are, for the Scanner's airspace: {"home", "main" (the place's airport's code),
+        "airports": {code: {name, lat, lon, runways: [[[lat, lon], [lat, lon]], ...]}}, "of": {mhz: code}}.
+        A channel belongs to the airport its name begins with ("PDX Tower"); one that names none (a
+        "Portland Approach") to the place's own airport."""
+        from ..radio.channels import format_mhz
+        from ..reference import airports as ap
+        place = self.places.first if self.places else None
+        cfg = getattr(place, "cfg", None) or self.cfg
+        home, own = cfg.get("home") or {}, cfg.get("airport") or {}
+        main = own.get("iata") or own.get("icao") or ""
+        found, of = {}, {}
+
+        def add(code, rec):
+            if code not in found and rec and rec.get("lat") is not None:
+                icao = rec.get("icao") or ""
+                found[code] = {"name": rec.get("name") or code, "lat": rec["lat"], "lon": rec["lon"],
+                               "runways": [r["ends"] for r in (ap.runways(icao) if icao else [])][:6]}
+        if main:
+            add(main, own)
+        for c in chans:
+            first = c.name.split()[0].upper() if c.name.split() else ""
+            rec = ap.lookup(first) if 2 < len(first) <= 4 and first.isalnum() else None
+            code = (rec.get("iata") or rec.get("code") or first) if rec else main
+            if rec:
+                add(code, rec)
+            of[format_mhz(c.freq)] = code if code in found else None
+        return {"home": {"lat": home.get("lat"), "lon": home.get("lon")}, "main": main, "airports": found, "of": of}
 
     def scanner_likely(self, listening):
         """The aircraft in range and the channels they are probably on (radio/predict.py), of those listened

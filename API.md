@@ -400,6 +400,7 @@ board has an owner, unless the owner is signed in. `GET /api/radio/calls/<id>` i
 | `aircraft` | always | The aircraft in range with a callsign and the channels they are probably on, of those listened to, most likely first (radio/predict.py: from where each is and what it is doing): `hex`, `callsign`, `mhz` (a list). A guess, not a fact: nothing says what frequency an aircraft is tuned to. |
 | `now` | always | The server's time, for "last heard" on a screen whose clock is off. |
 | `slices` | always | The part of the band each stick given to the radio hears at once (parked): `lo`, `hi` (Hz) and `station`. Empty with no stick. |
+| `map` | always | Where the channels are, for drawing them as places: `home` (`lat`, `lon`), `main` (the place's airport's code), `airports` (by code: `name`, `lat`, `lon`, `runways`, each its two ends `[lat, lon]`) and `of` (each channel's airport code by frequency, or null). A channel belongs to the airport its name begins with ("PDX Tower"); one naming none ("Portland Approach") to the place's own. |
 | `may_change` | always | Whether this screen may change the scanner. |
 
 ### A channel
