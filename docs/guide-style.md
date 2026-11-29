@@ -33,7 +33,7 @@ false alarm").
 
 **Honest about limits.** A limit gets a plain sentence that says what CloudWall cannot do and why.
 "CloudWall can't show an aircraft that sends no position. It lists it as heard, with its type and
-height." Never apologise, never promise a future change.
+height." Never apologize, never promise a future change.
 
 **Warmth comes from exactness.** A concrete detail ("the countdown stops when positions are 20
 seconds old") is friendlier than reassurance ("don't worry"). No jokes for their own sake.
@@ -75,8 +75,9 @@ The code's own names (hero, scope, coasting, density, hush, shelf, drawer) never
 The reader's word is the one on the screen. If the screen says "Position estimated", the guide
 says "Position estimated", not "coasting".
 
-**Spelling follows the app's own words** (colour, centre, grey), because the words on the screen
-are the words the guide quotes.
+**American spelling** (color, center, gray, behavior). Where the screen itself says something
+else, as in "colour" in a few places, the guide quotes the screen exactly, inside bold or
+quotation marks, because the quote is evidence of what the reader will see.
 
 **Aviation and machine terms** a newcomer wouldn't know are defined in the glossary and linked the
 first time they appear on each page. A page never defines a term inline at length: it says what
@@ -103,7 +104,7 @@ agrees.
 
 1. **Title.** A plain noun phrase, the same words as the nav. No colon, no subtitle.
 2. **Overview.** The first sentence states the page's one idea. The second paragraph says what the
-   page covers and names the page that owns each neighbouring topic. A reader can stop here and
+   page covers and names the page that owns each neighboring topic. A reader can stop here and
    know whether they're in the right place.
 3. **Body.** Sections in the order the reader meets things: the screen from top to bottom, or cause
    then effect. Each section opens with a sentence that could stand as its summary. Headings are
@@ -165,7 +166,7 @@ text alone is enough to follow the page without it.
 
 The three calibration pages (written first, in step 2 of the plan) are named here once they exist:
 
-- Overview, for someone at the wall: *What the colours and marks mean*.
+- Overview, for someone at the wall: *What the colors and marks mean*.
 - How-to, at a terminal: *Setting up a station*.
 - In depth, with worked examples and a reasoning section: *What each aircraft is doing*.
 

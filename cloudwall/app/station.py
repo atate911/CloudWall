@@ -286,7 +286,7 @@ def make_server(host, port, station):
     return ThreadingHTTPServer((host, port), Handler)
 
 
-def main(argv):
+def parser():
     ap = argparse.ArgumentParser(prog="cloudwall station",
                                  description="This machine with antennas: how it is (power, temperature, clock, SD card, "
                                              "sticks, decoder, feeders, tunnel), and its place on a wall's control board.")
@@ -298,6 +298,11 @@ def main(argv):
     ap.add_argument("--json", action="store_true", help="print what the station reports, and exit")
     ap.add_argument("--host", default="127.0.0.1", help="where to answer (default: this machine only)")
     ap.add_argument("--port", type=int, default=sensed.PORT, help=f"(default {sensed.PORT})")
+    return ap
+
+
+def main(argv):
+    ap = parser()
     args = ap.parse_args(argv)
     if args.action in ("join", "leave") and os.geteuid() != 0:
         raise SystemExit(f"cloudwall station {args.action} changes this machine's settings: run it with sudo")

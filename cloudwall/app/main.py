@@ -64,14 +64,7 @@ def keep_good(path):
         log.info("config: couldn't keep a copy of the settings that started (%s)", e)
 
 
-def main():
-    if sys.argv[1:2] == ["station"]:          # cloudwall station: a receiver's own state, for the wall
-        from .station import main as station_main
-        station_main(sys.argv[2:])
-        return
-    if cli.is_command(sys.argv[1:]):          # cloudwall install | doctor | backup | ...
-        cli.main(sys.argv[1:])
-        return
+def parser():
     ap = argparse.ArgumentParser(prog="cloudwall", description="Flight board for the sky over your house",
                                  epilog="Setting up and looking after it: cloudwall {%s} --help" % ",".join(cli.COMMANDS + ("station",)))
     ap.add_argument("--config", help="path to config.toml (default: ./config.toml if present)")
@@ -89,6 +82,18 @@ def main():
     ap.add_argument("--init-config", action="store_true",
                     help="write a starter config file (to --config, or the user config dir) and exit")
     ap.add_argument("--version", action="version", version=f"cloudwall {__version__}")
+    return ap
+
+
+def main():
+    if sys.argv[1:2] == ["station"]:          # cloudwall station: a receiver's own state, for the wall
+        from .station import main as station_main
+        station_main(sys.argv[2:])
+        return
+    if cli.is_command(sys.argv[1:]):          # cloudwall install | doctor | backup | ...
+        cli.main(sys.argv[1:])
+        return
+    ap = parser()
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     logs.attach()                          # for the control board's Log page

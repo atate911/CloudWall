@@ -194,6 +194,12 @@ def make_server(cfg, places, charts=None, logos=None):
                 if srv.admin is None:
                     return self._send(404, {"error": "not found"})
                 return srv.admin.relay(self, path)
+            if path == "/guide":
+                return self._redirect("guide/")
+            if path.startswith("/guide/"):
+                if srv.admin is None:
+                    return self._send(404, {"error": "not found"})
+                return srv.admin.serve_guide(self, path)
             q = parse_qs(urlsplit(self.path).query)
             if path == "/api/locate":
                 return self._locate((q.get("q") or [""])[0])

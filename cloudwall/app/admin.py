@@ -20,6 +20,7 @@ from ..operate.survey import Machine, installs
 from ..operate.system import System
 from ..sense import station
 from ..serve import auth
+from . import guidebook
 
 log = logging.getLogger("cloudwall.admin")
 
@@ -44,6 +45,7 @@ class Admin:
         self.join_tries = {}          # address -> [times of wrong join codes]
         self.provider, self.demo = provider, demo
         self.owner = auth.Owner(cfg, store)
+        self.book = guidebook.Guide()
         self.started = time.time()
         self.doctor_cache = (0, None)
         self.lock = threading.Lock()
@@ -753,6 +755,25 @@ class Admin:
         h.send_header("Content-Length", str(len(data)))
         h.end_headers()
         h.wfile.write(data)
+
+    def serve_guide(self, h, path):
+        """/guide/...: the guide, for the owner (the control board's own checks)."""
+        up = "../" * (path[len("/guide/"):].rstrip("/").count("/") + 1)
+        if not self.owner.host_ok(h.headers.get("Host"), self.proxied(h)):
+            return h._send(403, {"error": "The control board answers only to this machine's own names and addresses"})
+        if self.role(h) != "owner":
+            return h._send(401, ("<!doctype html><meta charset=utf-8><p style='font:1rem sans-serif;margin:2rem'>"
+                                 f"Sign in on the <a href='{up}admin'>control board</a> first, then open the guide again.</p>").encode(),
+                           "text/html; charset=utf-8")
+        code, ctype, body, extra = self.book.serve(path)
+        h.send_response(code)
+        h.send_header("Content-Type", ctype)
+        h.send_header("Content-Length", str(len(body)))
+        h.send_header("Cache-Control", "no-store")
+        for k, v in extra.items():
+            h.send_header(k, v)
+        h.end_headers()
+        h.wfile.write(body)
 
     # -- what the board shows --
     def whoami(self, h):

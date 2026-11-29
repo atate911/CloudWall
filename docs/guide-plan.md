@@ -18,6 +18,14 @@ Decisions already made by the owner:
   before the bulk is written.
 - **Access:** owner only, behind the control board's sign-in.
 - **README:** slimmed once the guide covers it; the guide is the one home for each fact.
+- **Spelling:** American English throughout the guide (color, center, gray). Where a screen's own
+  words are British, the guide quotes them exactly inside bold or quotation marks.
+
+## Status
+
+Steps 0 and 1 are done: the plan, the style guide and the corrections; then the engine, the layout,
+the navigation with all 77 pages as titled stubs, the three generated pages (every setting, every
+problem, the command line) and the tests. Next is step 2, the three calibration pages.
 
 ## What the research found
 
@@ -82,7 +90,7 @@ ROADMAP.md and CLAUDE.md; one guide page maps to them.
 **Page shape**
 1. `# Title`: a plain noun phrase, the same words as the nav.
 2. `## Overview`: first sentence states the page's one idea. Second paragraph says what the page
-   covers and which page owns each neighbouring topic. A reader can stop here.
+   covers and which page owns each neighboring topic. A reader can stop here.
 3. Body sections in the order the reader meets things (screen order, or cause then effect). Each
    opens with a sentence that summarizes it.
 4. `## When it looks wrong`, where relevant: symptoms in the reader's words, each linking to its
@@ -104,7 +112,7 @@ ROADMAP.md and CLAUDE.md; one guide page maps to them.
 A page that needs more is two pages. A page that can't reach 250 is a section of another.
 
 **Three calibration pages** set the bar and are named in the style guide as the examples to match:
-*What the colours and marks mean* (at the wall, overview), *Setting up a station* (terminal,
+*What the colors and marks mean* (at the wall, overview), *Setting up a station* (terminal,
 how-to), *What each aircraft is doing* (in depth, with worked examples and a reasoning section).
 
 ## The pages (about 75)
@@ -115,7 +123,7 @@ in one paragraph, then lists its pages.
 **Start here.** What CloudWall is and isn't, the ways in, where to go when something is wrong.
 
 **1. Reading the wall** (at the wall)
-1. What the colours and marks mean
+1. What the colors and marks mean
 2. The headline and the next ten minutes
 3. Simple and Detailed
 4. Desktop, phone and wall panel (incl. quiet hours)
@@ -206,7 +214,7 @@ Owner-only means the guide is served through the control board's code, like the 
   `admin.relay` is (`cloudwall/app/admin.py`), answering "Sign in on the control board first" with
   a link otherwise. All links are written relative to depth so they work under `/k/<key>/` and
   behind Caddy.
-- **Chrome:** plain HTML and one stylesheet using the control board's colours and fonts, light and
+- **Chrome:** plain HTML and one stylesheet using the control board's colors and fonts, light and
   dark. Sidebar from the nav, breadcrumbs, who/depth badges, "On this page", previous and next
   within a section, see-also, "Back to the control board". Works without JavaScript.
 - **Later:** search (server-side; every word must match; titles rank first), and
@@ -243,7 +251,7 @@ check every one.
 
 ## How each section gets written
 
-1. **Fact sheet** from the section's source files: behaviours, numbers, limits, exact labels,
+1. **Fact sheet** from the section's source files: behaviors, numbers, limits, exact labels,
    problem codes. Written from the code, never from the README.
 2. **Outline for the owner:** each page's title, its one-sentence idea, its headings, and what it
    leaves to other pages. Agreed before any prose.
@@ -267,7 +275,7 @@ check every one.
 | 7 | Section 3, Receivers and the radio | " |
 | 8 | Section 4, The control board | " |
 | 9 | Glossary (grown throughout) and How do I…? finished; search; screenshots | |
-| 10 | README slimmed; ARCHITECTURE and CLAUDE.md updated, with the rule "a change in behaviour updates its guide page in the same commit" | |
+| 10 | README slimmed; ARCHITECTURE and CLAUDE.md updated, with the rule "a change in behavior updates its guide page in the same commit" | |
 
 Each step is its own commit or small run of commits on `claude/sleepy-bardeen-2gznnv`.
 
