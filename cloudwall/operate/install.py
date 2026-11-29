@@ -390,9 +390,13 @@ def station(system, opts):
                 log = system.ask(["journalctl", "-u", "cloudwall-station", "-n", "15", "--no-pager", "-o", "cat"])
                 raise SystemExit("cloudwall: the station didn't start. The end of its log:\n"
                                  + "\n".join("  " + l for l in ((log.stdout if log else "") or "(no log)").strip().splitlines()[-15:]))
-    system.say("The station is running: `cloudwall station --check` says how this machine is. To manage it from the "
-               "wall's control board, join it there: make a code on the board's Stations page, then "
-               "`sudo cloudwall station join <the wall's address> <code>`.")
+    if system.exists(f"{ETC}/station.toml"):
+        system.say("The station is running, joined to its wall: it reports there within a minute. "
+                   "`cloudwall station --check` says how this machine is.")
+    else:
+        system.say("The station is running: `cloudwall station --check` says how this machine is. To manage it from the "
+                   "wall's control board, join it there: make a code on the board's Stations page, then "
+                   "`sudo cloudwall station join <the wall's address> <code>`.")
 
 
 def unstation(system, purge=False):
