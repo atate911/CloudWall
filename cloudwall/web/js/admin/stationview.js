@@ -3,6 +3,7 @@
 import { el, esc, num, ago, lasted, bytes } from "./core.js";
 import { line, advanced } from "./controls.js";
 import { copyable } from "./parts.js";
+import { icon } from "./icons.js";
 
 const dot = (st) => `<span class="dot ${st}"></span>`;
 export const JOBS = [["adsb", "ADS-B"], ["vhf", "VHF radio"], ["spare", "Spare"]];
@@ -37,8 +38,15 @@ export function machineRows(f) {
     rows.push(line("Services", `<ul class="chips svc">${units.map(([n, st]) => `<li class="${st === "active" ? "ok" : st === "failed" ? "fail" : "off"}">${esc(n)} <b>${esc(st)}</b></li>`).join("")}
       ${boxes.map(([n, st]) => `<li class="${/^Up/.test(st) ? "ok" : "fail"}">${esc(n)} <b>${esc(st.replace(/\s*\(.*\)/, ""))}</b></li>`).join("")}</ul>`));
   }
-  const fd = Object.entries(f.feeders || {});
-  if (fd.length) rows.push(line("Feeders", fd.map(([n, x]) => `<span class="line-val">${dot(x.connected ? "ok" : "warn")} ${{ flightaware: "FlightAware", flightradar24: "Flightradar24" }[n] || esc(n)}: ${x.connected ? "connected" : "not connected"}</span>`).join("")));
+  const fd = Object.entries(f.feeders || {}), shared = f.sharing || [];
+  if (fd.length || shared.length) {
+    // FlightAware and Flightradar24 first; then everything else the decoder sends to, folded away
+    const say = (c) => c === true ? "connected" : c === false ? "not connected" : "status unknown";
+    const up = shared.filter((s) => s.connected === true).length, known = shared.filter((s) => s.connected != null).length;
+    const more = shared.length ? `<details class="sharing"><summary>${icon("down", "chev")} Also shared with ${shared.length} other${shared.length === 1 ? "" : "s"}${known ? `: ${up} of ${known} connected` : ""}</summary>
+      <ul>${shared.map((s) => `<li>${dot(s.connected === true ? "ok" : s.connected === false ? "warn" : "idle")} <b>${esc(s.name)}</b>${s.kind === "mlat" ? " <span class=\"dim\">MLAT</span>" : ""} <span class="dim small">${say(s.connected)}</span></li>`).join("")}</ul></details>` : "";
+    rows.push(line("Sharing", fd.map(([n, x]) => `<span class="line-val">${dot(x.connected ? "ok" : "warn")} ${{ flightaware: "FlightAware", flightradar24: "Flightradar24" }[n] || esc(n)}: ${say(x.connected)}</span>`).join("") + more));
+  }
   if (f.units?.["adsb-tunnel"]) rows.push(line("Tunnel", `<span class="line-val">${dot(f.units["adsb-tunnel"] === "active" ? "ok" : "fail")} adsb-tunnel ${esc(f.units["adsb-tunnel"])}</span>`));
   const progs = Object.entries(f.radio || {}).filter(([, v]) => v);
   if (progs.length) rows.push(line("Radio programs", `<span class="line-val">${progs.map(([n]) => esc(n)).join(", ")} installed</span><span class="dim small">rtl_airband is run by the station while the radio listens (the Radio page).</span>`));
