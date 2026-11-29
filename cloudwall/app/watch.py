@@ -34,6 +34,7 @@ SUSPECT_NM = 8
 STATION_S = 120             # the receiver's station is asked this often (its findings stand between)
 STATION_SILENT_S = 300      # a joined station that hasn't reported this long is a problem
 BACKUP_RETRY_S = 3600       # a daily backup that failed is tried again this often
+FORGET_EVERY_S = 6 * 3600   # old flyovers and calls are deleted this often
 ALERT_HOLD_S = 120          # a problem is sent to the phone once it has lasted this long: one that flickers isn't
 
 
@@ -76,6 +77,7 @@ class Watch:
         self.station_at, self.station_found, self.station_seen = 0, [], False
         self.backup_tried, self.backup_error, self.backing_up = 0, None, False
         self.calls = None           # the radio's calls (memory/calls.py), trimmed when the disk runs low
+        self.forgot_at = time.time() - FORGET_EVERY_S + 600       # the first deletion ten minutes in
 
     def saved(self, section):
         """A section as saved in the file (re-read when the file changes), for the settings used as saved."""
@@ -97,7 +99,7 @@ class Watch:
         out = []
         for part, fn in (("settings", self.settings), ("storage", self.storage), ("service", self.service),
                          ("routes", self.routes), ("clock", self.timezone), ("receiver", self.station),
-                         ("backup", self.backups)):
+                         ("backup", self.backups), ("storage", self.forget_old)):
             out += health.run(None, [(part, lambda _ctx, fn=fn: fn())])
         for place in list(self.places):
             out += health.run(None, [("feeds", lambda _ctx, p=place: self.feeds(p))])
@@ -208,6 +210,26 @@ class Watch:
             yield health.trouble("backup.none", "no backup has been made")
         elif age is not None and age > max(days + 2, 30 if not days else 0) * 86400:
             yield health.trouble("backup.none", f"the newest backup is {age / 86400:.0f} days old")
+
+    def forget_old(self):
+        """Flyovers older than [storage] keep_days and the radio's calls older than [radio] keep_days
+        deleted, every FORGET_EVERY_S: kept as long as they're of use, not for ever."""
+        now = time.time()
+        if self.demo or now - self.forgot_at < FORGET_EVERY_S:
+            return
+        self.forgot_at = now
+        days = self.saved("storage").get("keep_days", 365)
+        if days:
+            for place in [p for p in list(self.places) if getattr(p, "store", None) is not None]:
+                gone = place.store.forget_before(now - days * 86400)
+                if gone:
+                    log.info("%s: %d flyovers older than %d days deleted from the logbook", place.name, gone, days)
+        if self.calls is not None:
+            keep = int(self.saved("radio").get("keep_days") or 7)
+            gone = self.calls.prune(keep)
+            if gone:
+                log.info("%d radio calls older than %d days deleted", gone, keep)
+        yield from ()
 
     def service(self):
         if self.code_changed and self.code_changed():

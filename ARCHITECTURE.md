@@ -177,7 +177,9 @@ so a snapshot can be serialised without holding it.
 - **No dependencies.** Python standard library on the server, no framework or bundler in the page.
 - **Nothing grows without bound** in a process meant to run for months: finished flyovers leave
   the logbook's working set, lookups in memory are capped, and cached rows past their use are
-  cleared every few hours. Only the logbook itself is kept for good.
+  cleared every few hours. Nor does anything on disk: flyovers older than `[storage] keep_days`
+  (a year unless set) and the radio's calls older than `[radio] keep_days` are deleted by the
+  health watcher every six hours, the logbook's file compacted after a large deletion.
 
 ### HTTP API
 

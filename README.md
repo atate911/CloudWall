@@ -181,7 +181,8 @@ in the address, and `[kiosk] density` sets the wall panel's.
   timeline. A compact version joins the quiet-sky rotation.
 - **Logbook** – every flyover is logged: a drawn type collection (each type with its count
   and first sighting; a new one is marked on the flight card; tap one for its page), airlines, daily and all-time
-  records (highest, lowest, fastest, closest, furthest origin), flyovers by hour.
+  records (highest, lowest, fastest, closest, furthest origin), flyovers by hour. Flyovers are kept
+  for a year (`[storage] keep_days`; 0 keeps them for ever), then deleted.
 
 The display switches to its night chart, dim and dark, when the sun sets at your house;
 the settings button beside the clock forces it on or off, and turns on `Sound`: a soft chime when an

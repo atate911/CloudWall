@@ -155,6 +155,35 @@ class WatchTest(unittest.TestCase):
         m.public.state["https://pub/{lat}/{lon}/{radius}"]["via"] = "station"      # read through the station now: no problem
         self.assertNotIn("feeds.refused", self.codes(w))
 
+    def test_old_flyovers_and_calls_are_deleted_a_few_times_a_day(self):
+        from unittest import mock
+        from cloudwall.app import watch as wmod
+        from cloudwall.memory import store as smod
+        place = FakePlace(self.clock)
+        place.store = smod.Store(":memory:")
+        now = time.time()
+        for age in (400, 366, 10):
+            place.store.add_sighting(ts=now - age * 86400, day="2026-01-01", hex=f"a{age}")
+        pruned = []
+        w = watch([place], clock=self.clock)
+        w.calls = mock.Mock(prune=lambda keep: pruned.append(keep) or 0)
+        w.checks()
+        self.assertEqual(place.store.count("1=1"), 3)                   # not in the first minutes
+        w.forgot_at -= wmod.FORGET_EVERY_S
+        old, smod.COMPACT_AFTER = smod.COMPACT_AFTER, 2                # and the file compacted after
+        try:
+            with self.assertLogs("cloudwall", "INFO") as said:
+                w.checks()
+        finally:
+            smod.COMPACT_AFTER = old
+        self.assertEqual([r["hex"] for r in place.store.query("SELECT hex FROM sightings")], ["a10"])
+        self.assertIn("2 flyovers older than 365 days deleted", said.output[0])
+        self.assertEqual(pruned, [7])                                   # the radio's calls by their own limit
+        w.forgot_at -= wmod.FORGET_EVERY_S
+        w._saved.section = lambda name: {"keep_days": 0} if name == "storage" else {}
+        w.checks()
+        self.assertEqual(place.store.count("1=1"), 1)                   # 0: kept for ever
+
     def test_weather_that_stops_arriving_is_said(self):
         place = FakePlace(self.clock)
         place.weather = {"station": "KPDX", "time": self.clock()}

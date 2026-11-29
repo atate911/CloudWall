@@ -57,9 +57,10 @@ DEFAULTS = {
     # key: when set, CloudWall answers only under /k/<key>/ (access.py, keys.py);
     # address: its name on the internet, for the links it prints
     "server": {"host": "0.0.0.0", "port": 5050, "key": "", "address": ""},
-    # db_path empty: <data dir>/cloudwall.db; cache_dir empty: beside it; backup_days: a backup made by
+    # db_path empty: <data dir>/cloudwall.db; cache_dir empty: beside it; keep_days: flyovers older are
+    # deleted (0: kept for ever); backup_days: a backup made by
     # itself when the newest is this old (0: only by hand)
-    "storage": {"db_path": "", "cache_dir": "", "backup_days": 1},
+    "storage": {"db_path": "", "cache_dir": "", "backup_days": 1, "keep_days": 365},
     # notify_url: an ntfy topic or a webhook told when a major problem (or a receiver stopping) starts and ends
     "health": {"notify_url": ""},
     # VHF airband radio (cloudwall/radio): each station with a stick given to it runs rtl_airband from these
@@ -75,7 +76,7 @@ DEFAULTS = {
 
 # sections (and single settings, "section.key") read from the file as saved whenever they're used:
 # a change to them needs no restart
-LIVE = {"receiver", "radio", "health", "kiosk", "storage.backup_days"}
+LIVE = {"receiver", "radio", "health", "kiosk", "storage.backup_days", "storage.keep_days"}
 
 
 def is_live(section, key=None):
@@ -137,7 +138,7 @@ CHOICES = {
     ("map", "route"): ("satellite", "dark", "light", "streets", "osm", "off"),
     ("map", "atc"): ("off", "ifr-low", "ifr-high", "sectional", "terminal"),
 }
-BETWEEN = {("map", "opacity"): (0, 1), ("storage", "backup_days"): (0, 30), ("kiosk", "range_nm"): (0, 30), ("map", "cache_mb"): (0, 10 ** 6),
+BETWEEN = {("map", "opacity"): (0, 1), ("storage", "backup_days"): (0, 30), ("storage", "keep_days"): (0, 3650), ("kiosk", "range_nm"): (0, 30), ("map", "cache_mb"): (0, 10 ** 6),
            ("flightradar24", "safety_margin"): (0, 0.9), ("flightaware", "safety_margin"): (0, 0.9),
            ("flightradar24", "billing_day"): (1, 28), ("flightaware", "billing_day"): (1, 28),
            ("home", "lat"): (-90, 90), ("home", "lon"): (-180, 180),
@@ -150,7 +151,8 @@ BETWEEN = {("map", "opacity"): (0, 1), ("storage", "backup_days"): (0, 30), ("ki
            ("flightaware", "monthly_credits"): (0, 10 ** 9), ("flightaware", "daily_limit"): (0, 10 ** 9),
            ("extras", "military_radius_nm"): (0, 250), ("extras", "tfr_radius_nm"): (0, 250),
            ("radio", "gain"): (0, 49.6), ("radio", "squelch"): (0, 40), ("radio", "ppm"): (-200, 200), ("radio", "keep_days"): (1, 365)}
-WHOLE = {("flightradar24", "billing_day"), ("flightaware", "billing_day"), ("radio", "ppm"), ("radio", "keep_days")}
+WHOLE = {("flightradar24", "billing_day"), ("flightaware", "billing_day"), ("radio", "ppm"), ("radio", "keep_days"),
+         ("storage", "keep_days")}
 MORE_THAN_ZERO = {"tracking": ("radius_nm", "overhead_nm", "max_overhead_alt_ft", "poll_seconds", "idle_after_seconds")}
 
 

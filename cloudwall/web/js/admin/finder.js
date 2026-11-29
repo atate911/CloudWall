@@ -29,6 +29,7 @@ const TASKS = [
   ["Make a private link for the wall", "access", "", "key password link share secret"],
   ["Change the owner's password", "access", "", "password sign in owner lock"],
   ["Back up now", "backups", "", "backup copy save download restore"],
+  ["Delete old flyovers from the logbook", "backups", "storage.keep_days", "keep old flyovers logbook history delete space disk retention"],
   ["Get alerts on your phone", "health", "health.notify_url", "ntfy notify alert phone push webhook"],
   ["See what went wrong lately", "health", "", "problems incidents history errors"],
   ["Review every setting", "settings", "", "all settings review list changed defaults file config"],
