@@ -110,7 +110,7 @@ class FactsTest(unittest.TestCase):
 
     def test_a_machine_that_isnt_a_receiver_says_nothing_of_what_it_hasnt(self):
         f = station.facts(run=lambda c: None, read=lambda p: None, get=lambda u: None, disk=lambda p: Disk(100, 50, 50),
-                          exists=lambda p: False, now=lambda: NOW)
+                          exists=lambda p: False, now=lambda: NOW, ls=lambda p: None, which=lambda n: None)   # (not this machine's own /sys)
         self.assertFalse(station.is_receiver(f))
         self.assertEqual([x.summary for x in station.findings(f)], ["SD card 50% used"])
 
