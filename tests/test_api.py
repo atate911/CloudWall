@@ -144,7 +144,7 @@ class ShapeTest(unittest.TestCase):
         to_hospital = dict(plane("a8", "LIFE7", 0, gs=80, vrate=-600, track=180, category="A7", type="EC35",
                                  alt=pad["elevation_ft"] + 600), lat=pad["lat"] + 0.012, lon=pad["lon"])
         traffic = [
-            plane("a1", "SKW3400", 1.0, year=2015),             # overhead: a regional partner on a paid route, with a photo
+            plane("a1", "SKW3400", 1.0, year=2015, heard_by="receiver"),   # overhead: a regional partner on a paid route, with a photo; your receiver heard it
             plane("a2", "UAL99", 6.0),                          # its paid route is still being looked up
             at_field,                                           # a light aircraft landing at the small field
             plane("a4", "N999EM", 5.0, squawk="7700"),          # squawking an emergency

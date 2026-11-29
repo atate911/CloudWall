@@ -163,6 +163,7 @@ appears a few seconds after the aircraft does.
 <!-- shape: aircraft.other -->
 | Key | Present | What it is |
 |---|---|---|
+| `heard_by` | with your receiver merged in | "receiver" when your own receiver heard it in the last minute, else "public" (only the public feed had it). |
 | `badges` | once it has come overhead | What is notable about the flyover: "NEW TYPE", "NEW AIRLINE", "RARE TYPE", "HEAVY", "HELICOPTER", "MILITARY", "MEDICAL", "3rd VISIT", an emergency. |
 | `emergency_code` | in `emergency` | "7500", "7600" or "7700". |
 | `emergency_title` | in `emergency` | "Emergency", "Radio failure" or "Hijack code". |

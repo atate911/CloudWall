@@ -284,6 +284,8 @@ class Merged:
                         filled[k] = v
                 if other.get("military"):
                     filled["military"] = True
+            # your receiver among those that heard it: the card says so
+            filled["heard_by"] = "receiver" if any(rank == 0 for _, rank, _ in offered) else "public"
             self.last[hexid] = (at, filled)
             out.append(dict(project(filled, now - at)))      # a copy: downstream changes stay out of `last`
         self.last = {h: v for h, v in self.last.items() if now - v[0] <= MERGE_MAX_AGE_S}
