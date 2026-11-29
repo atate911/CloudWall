@@ -132,6 +132,85 @@ class WeatherWordsTest(unittest.TestCase):
         self.assertEqual(WW.clock(1795969080, "America/Los_Angeles"), "8:18 AM")
 
 
+
+class HazardsTest(unittest.TestCase):
+    HOME = {"lat": 45.5958, "lon": -122.6092}
+
+    def test_near_the_airport_most_serious_first(self):
+        from cloudwall.gather import hazards as HZ
+        out = HZ.near(*HZ.demo(self.HOME), self.HOME["lat"], self.HOME["lon"], 50, fzl="the freezing level (about 5,000 ft)")
+        items = out["items"]
+        self.assertEqual([h["title"] for h in items],
+                         ["Struck by lightning", "Icing: moderate, in cloud and rain", "Low cloud and poor visibility (IFR)", "Light turbulence"])
+        self.assertTrue(items[0]["urgent"])
+        self.assertEqual(items[0]["detail"], "Airbus A330-300 at 13,500 ft, 35 nm S.")
+        self.assertEqual((items[1]["over"], items[1]["source"]), (True, "AIRMET Zulu"))
+        self.assertEqual(items[1]["detail"], "From the freezing level (about 5,000 ft) to FL200.")
+        self.assertFalse(items[2]["over"])
+        self.assertIn("No SIGMETs or center weather advisories", out["clear"])
+        self.assertNotIn("No icing advised or reported", out["clear"])
+        # out of reach, it isn't there; and unfetched advisories aren't said to be clear
+        self.assertEqual(HZ.near(*HZ.demo(self.HOME), 40.0, -110.0, 50)["items"], [])
+        self.assertEqual(HZ.near(None, [], self.HOME["lat"], self.HOME["lon"], 50)["clear"], [])
+
+    def test_pilot_reports_in_words(self):
+        from cloudwall.gather import hazards as HZ
+        lat, lon = self.HOME["lat"], self.HOME["lon"]
+        ice = HZ.pirep({"rawOb": "EUG UA /OV EUG100050/TM 1910/FL160/TP E75L/TA M09/IC MOD RIME", "fltLvl": 160, "acType": "E75L",
+                        "icgInt1": "MOD", "icgType1": "RIME", "temp": -9, "lat": lat - 1.5, "lon": lon, "obsTime": 0}, lat, lon)
+        self.assertEqual((ice["title"], ice["detail"]), ("Moderate rime ice", "Embraer 175 at 16,000 ft, 90 nm S, -9°C outside."))
+        tops = HZ.pirep({"rawOb": "EUG UA /OV EUG/TM 0723/FL005/TP B39M/SK OVC005-TOP015", "fltLvl": 5, "acType": "B39M",
+                         "lat": lat, "lon": lon, "obsTime": 0}, lat, lon, 23)
+        self.assertEqual((tops["title"], tops["detail"]), ("Overcast at 500 ft, tops 1,500 ft", "Boeing 737 MAX 9 on the approach, over the airport."))
+        self.assertIsNone(HZ.pirep({"rawOb": "UA /OV SEA/TB NEG/IC NEG", "tbInt1": "NEG", "lat": lat, "lon": lon}, lat, lon))
+
+    def test_an_area_reaches_by_its_nearest_edge(self):
+        from cloudwall.gather import hazards as HZ
+        square = [[0, 0], [0, 1], [1, 1], [1, 0]]
+        self.assertEqual(HZ.reach(square, 0.5, 0.5), (True, 0.0))
+        over, nm = HZ.reach(square, 0.5, 1.5)
+        self.assertFalse(over)
+        self.assertAlmostEqual(nm, 30, delta=1)                     # half a degree of longitude at the equator
+
+
+class AirportsAroundTest(unittest.TestCase):
+    def test_reports_and_forecasts_nearest_first(self):
+        from unittest import mock
+        from cloudwall.gather import area
+        metars = [{"icaoId": "KTTD", "name": "Portland/Troutdale Arpt, OR, US", "lat": 45.55, "lon": -122.40, "obsTime": 100, "elev": 11,
+                   "visib": "10+", "wdir": 80, "wspd": 17, "wgst": 27, "clouds": [{"cover": "BKN", "base": 9000}], "temp": 9, "dewp": 4},
+                  {"icaoId": "KSLE", "name": "Salem Muni, OR, US", "lat": 44.91, "lon": -123.00, "obsTime": 100, "elev": 65,
+                   "visib": 4, "wxString": "BR", "clouds": [{"cover": "BKN", "base": 800}], "temp": 6, "dewp": 6},
+                  {"icaoId": "KPDX", "name": "Portland Intl", "lat": 45.59, "lon": -122.6, "obsTime": 100},           # the place's own
+                  {"icaoId": "KBLI", "name": "Far away", "lat": 48.8, "lon": -122.5, "obsTime": 100}]
+        tafs = [{"icaoId": "KSLE", "issueTime": "2026-11-29T11:30:00Z", "fcsts": [{"timeFrom": 0, "timeTo": 50, "visib": 4, "clouds": []}]}]
+        with mock.patch.object(area, "get_list", side_effect=lambda url: tafs if "/taf?" in url else metars):
+            got = area.fetch("KPDX", 45.5958, -122.6092, 100)
+        self.assertEqual([(a["icao"], a["name"], a["category"]) for a in got], [("KTTD", "Portland/Troutdale", "VFR"), ("KSLE", "Salem", "IFR")])
+        self.assertIsNone(got[0]["forecast"])
+        self.assertEqual(got[1]["forecast"][0]["category"], "MVFR")
+        self.assertEqual(got[1]["summary"], "Mist, broken at 800 ft, 4 miles visibility")
+
+    def test_demo(self):
+        from cloudwall.gather import area
+        got = area.demo({"lat": 45.5958, "lon": -122.6092}, "KPDX")
+        self.assertTrue(got and all(a["icao"] != "KPDX" for a in got))
+        json.dumps(got)
+
+
+class AloftTest(unittest.TestCase):
+    def test_the_models_levels(self):
+        from cloudwall.gather import aloft
+        h = {"time": ["2026-11-29T12:00", "2026-11-29T13:00"], "freezing_level_height": [1890.0, 1950.0]}
+        for p, z, d, kt, t in ((850, 1500, 150, 28, 0.4), (300, 9150, 230, 104, -46.2)):
+            for v, val in (("geopotential_height", z), ("wind_direction", d), ("wind_speed", kt), ("temperature", t)):
+                h[f"{v}_{p}hPa"] = [val, val]
+        h["temperature_500hPa"] = [None, None]                     # a level the model leaves out
+        got = aloft.parse({"hourly": h}, now=1795953600 + 600)
+        self.assertEqual([(l["ft"], l["dir"], l["kt"]) for l in got["levels"]], [(4900, 150, 28), (30000, 230, 104)])
+        self.assertEqual((got["freezing_ft"], len(got["freezing"])), (6200, 2))
+
+
 class TFRTest(unittest.TestCase):
     XML = """<XNOTAM-Update><Group><Add><Not><NotUid><txtLocalName>261121 Parade Portland, OR DHS - UAS Only</txtLocalName></NotUid>
       <dateEffective>2026-11-21T21:00:00</dateEffective><dateExpire>2026-11-22T04:59:00</dateExpire>

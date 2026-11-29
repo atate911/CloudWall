@@ -247,6 +247,9 @@ again. Asking counts as a screen looking. Empty of weather until the first repor
 | `runway_winds` | once a report has arrived | Each landing direction with the wind now, most headwind first: `runway` ("28L/R"), `names`, `heading` (true), `head` (knots; negative is a tailwind), `cross`, `side` ("left", "right" or null), `gust_head`, `gust_cross` (or null). |
 | `contrails` | always | The forecast in full, or null: as `contrails` in the state, plus `levels` (each `hpa`, `ft`, `temp_c`, `rhi`, `threshold_c`, `state`). |
 | `tfrs` | always | As `tfrs` in the state. |
+| `hazards` | always | Weather hazards near the airport, or null when they're off or not fetched yet: `items`, most serious first (each `kind` ("sigmet", "airmet", "cwa" or "pirep"), `rank`, `title` and `detail` in words, `source` ("AIRMET Zulu", "Urgent pilot report"...), `over` (true over the airport), `nm` to it or to its nearest edge, `until` for an advisory, `poly` its area; a pilot report's `time`, `lat`, `lon`, `ft`, `urgent`), `clear` (what was checked and found clear, in words), `radius_nm`, `checked` (false when the advisories couldn't be fetched). |
+| `airports` | always | The airports around, nearest first, or null when off or not fetched yet: each `icao`, `name`, `lat`, `lon`, `nm`, `bearing`, `time`, `category`, `wind`, `visibility`, `visibility_plus`, `ceiling`, `weather`, `temp_c`, `dew_c`, `raw`, `summary` (in words), `forecast` (its periods' `from`, `to`, `category`, `change`, `probability`; null for an airport with no forecast). |
+| `aloft` | always | Winds and temperatures aloft from the GFS model, or null when off or not fetched yet: `at`, `levels` (lowest first, each `hpa`, `ft`, `dir`, `kt`, `temp_c`), `freezing_ft`, `freezing` (each hour of the next day: `time`, `ft`), `source`. |
 
 ### A weather report
 
