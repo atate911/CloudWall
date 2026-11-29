@@ -158,7 +158,9 @@ def main():
         if args.demo:
             source = demo.Demo()
         elif src.get("merge") and len(src["urls"]) > 1:
-            source = feeds.Merged(src["urls"])
+            # your receiver every receiver_seconds; the public feeds no oftener than poll_seconds
+            source = feeds.Merged(src["urls"], every=cfg["tracking"]["receiver_seconds"],
+                                  public_every=cfg["tracking"]["poll_seconds"])
         else:
             source = feeds.Feeds(src["urls"])
         return Place(pc, store, source, shared, demo=args.demo, named=named)

@@ -290,6 +290,13 @@ CATALOGUE = {
          "&& cmake -DPLATFORM=native -DSOAPYSDR=OFF -DPULSEAUDIO=OFF ../ && make -j4 && sudo make install`.",
          "Don't enable its own rtl_airband.service: the station runs it from the config the board makes. It is found "
          "within a minute."]),
+    "radio.stick-gone": _t(
+        "the radio's stick stopped answering",
+        "rtl_airband lost the stick given to the radio while it was listening, so nothing is heard.",
+        ["it was unplugged, or its cable knocked", "it lost power: two sticks on one Pi can be more than its USB gives"],
+        ["Check the stick is in. On the station, `rtl_test -t` should list it by its serial; the station starts the "
+         "radio again by itself once it is back.",
+         "If it drops out again with nobody touching it, give the sticks a powered USB hub."]),
     "radio.stick-not-found": _t(
         "rtl_airband can't find the radio's stick",
         "The station's rtl_airband doesn't see the stick given to the radio, so nothing is heard.",

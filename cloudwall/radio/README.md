@@ -190,7 +190,25 @@ python3 -m cloudwall.radio listen KPDX KVUO --frequencies airport-frequencies.cs
 ## Then, in the app
 
 Done: the stations run rtl_airband and send their calls; the wall keeps them (`calls.db`, audio in
-`calls/`, [radio] keep_days) and the board's Radio page lists and plays them. Next: `/api/radio`
-and an audio endpoint for the screens, and the wall's Radio tab (the channel list with activity
-lights, tap to listen, the call log with playback, live audio, and, when an aircraft is selected,
-its probable channel).
+`calls/`, [radio] keep_days, each WAV's outline in 48 steps) and the board's Radio page lists and
+plays them. The wall page's **Scanner** tab (`web/js/scanner.js`, from `/api/radio`):
+
+- **Listen**: the screen plays each call as it comes in, in order, a few seconds after it ends,
+  asking for what's new every 2 seconds. Volume and muted channels are the screen's own.
+- **The channels listened to**, each a tile: its light (green after a call, magenta while one of its
+  calls plays), when it was last heard, its last hour in five-minute bars, and the aircraft probably
+  on it now (`predict.py`, run by the server on the place's aircraft). A tap shows only its calls.
+- **The aircraft on the flight card** and the channel it is probably on, to listen to it alone.
+- **The log**: filtered by channel, each call with its outline and level, played or saved, paged back.
+- **What it listens to**, folded away: every channel, a group, or channels picked by hand.
+
+Next, in order:
+
+1. **Live audio.** Calls reach the wall whole, so Listen is a few seconds behind. To hear them as
+   they are said, the station would send each call's audio while it is still open (in pieces of
+   about half a second, on the connection it already makes to the wall) and the wall would pass them
+   to screens listening (a long-held answer per screen). The calls kept stay as they are.
+2. **The flight card**: "probably on PDX Tower 118.700" under an aircraft, with a tap to listen.
+3. **Who's talking** (stage 5 above): transcription and the callsign heard, matched to the radar.
+4. **The FAA's NASR frequencies** for US airports in Find channels, OurAirports kept for the rest.
+5. **Discovery**: a sweep of the band, suggesting the channels really heard from the house.

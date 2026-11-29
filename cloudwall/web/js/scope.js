@@ -906,7 +906,8 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
   const turned = mode === "sky" && options.heading != null ? Math.round(options.heading) % 360 : null;
   const spun = turned !== opt.heading;             // the phone turned: the sky turns with it at once
   opt = { atc: !!options.atc && mode === "radar", map: mode === "map", sky: mode === "sky", heading: turned, tracks: options.tracks !== false,
-    range: options.range || state.tracking.radius_nm, mapStyle: options.mapStyle || "sat", simple: !!options.simple, wall: !!options.wall };
+    range: options.range || state.tracking.radius_nm, mapStyle: options.mapStyle || "sat", simple: !!options.simple, wall: !!options.wall,
+    talking: options.talking || null };
   svg.classList.toggle("simple", opt.simple && !opt.atc && !opt.map && !opt.sky);
   if (!opt.map && svg.getAttribute("viewBox") !== SQUARE_BOX) { svg.setAttribute("viewBox", SQUARE_BOX); MX = MY = SQ; UI = []; }
   const shape = opt.map ? mapShape(svg) : "";
@@ -983,6 +984,9 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
       c.vec.style.display = "";
     } else c.vec.style.display = "none";
     c.g.classList.toggle("hero", isHero);
+    // probably talking on the scanner now: the mark's brackets in chart blue (the hero keeps its magenta)
+    const talk = !!(opt.talking && opt.talking.has(a.hex));
+    c.g.classList.toggle("talk", talk && !isHero);
     c.g.classList.toggle("coasting", !!a.coasting);      // a followed flight the feed left out: where it should be, faded
     c.trk.classList.toggle("hero", isHero);
     c.hist.classList.toggle("hero", isHero);
@@ -994,7 +998,7 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
     const tlClass = `tl c-${act}${isHero ? " hero" : ""}`;
     if (c.tl.getAttribute("class") !== tlClass) c.tl.setAttribute("class", tlClass);
     c.pri = isHero || a.hex === nextHex ? 0 : act === "arr" ? 1 + (a.seq || 50) / 100 : act === "dep" ? 2 : act === "pass" ? 2.5 : 3 + a.dist / 100;
-    const ringed = isHero && !opt.atc && !opt.map;
+    const ringed = (isHero && !opt.atc && !opt.map) || (talk && !isHero && !opt.sky);
     c.ring.style.display = ringed ? "" : "none";
     if (ringed) { const h = (c.reach || 4) + 2.2; if (c.ringH !== h) { c.ringH = h; c.ring.setAttribute("d", brackets(h)); } }
     let text, line0 = "", seqtag = false;

@@ -128,6 +128,11 @@ def apply(desired, facts, state=None, radio=None):
         if radio.get("mode") == "scan":
             scanner, receivers = receivers[-1], receivers[:-1]
         p = rp.make_plan(chans, receivers, scanner)
+        if not p.slices and not (p.scan and p.scanner):
+            applied["radio"] = {"state": "none of these channels can be heard by the sticks given to the radio"}
+            if runner is not None:
+                runner.set(None)
+            return applied
         gain = radio.get("gain")
         text = airband.config(p, gain=float(gain) if gain else None, correction=int(radio.get("ppm") or 0),
                               spool=str(state / "radio" / "spool"), pidfile=str(state / "rtl_airband.pid"))

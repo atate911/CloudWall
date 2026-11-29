@@ -121,6 +121,9 @@ def make_plan(channels, receivers, scanner=None):
         taken = {c.freq for c in s.channels}
         left = [c for c in left if c.freq not in taken]
     scan = sorted((c for c in left if c.kind not in CONTINUOUS), key=lambda c: (-c.worth, c.freq))
+    if scanner is not None and not scan and left:
+        # nothing it may scan (only broadcasts that never stop, such as ATIS): the scanner parks on them instead
+        return make_plan(channels, [*receivers, scanner])
     return Plan(slices, scan, scanner, [c for c in left if c.kind in CONTINUOUS])
 
 

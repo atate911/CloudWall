@@ -422,6 +422,8 @@ class JoiningTest(unittest.TestCase):
         lost = {**busy, "log": ["udp_stream: sending Mono 32-bit float at 8000 Hz to 127.0.0.1:6001",
                                 "RTLSDR device with serial number 00000001 not found"]}
         self.assertEqual([f.code for f in rf(lost)], ["radio.stick-not-found"])
+        gone = {**busy, "log": ["RTLSDR device #0: async read failed, disabling", "All receivers failed, exiting"]}
+        self.assertEqual([f.code for f in rf(gone)], ["radio.stick-gone"])
         self.assertEqual([f.code for f in rf({"state": "listening", "running": True, "installed": True, "waiting": 40})],
                          ["radio.not-sending", None])
         same = station.findings({"sdr": [{"id": "0bda:2838", "serial": "00000001"}, {"id": "0bda:2838", "serial": "00000001"}]})

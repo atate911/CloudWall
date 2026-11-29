@@ -113,6 +113,7 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual((d["logbook"]["stats"], d["logbook"]["hours"]), (6, 24))
         self.assertIn("No channels yet", d["scanner"]["said"])             # the Scanner tab, with no radio set up
         self.assertTrue(d["scanner"]["button"])                           # and no scanner button for it
+        self.assertEqual(d["scanner"]["band"], 1)                         # the band scope, drawn even so
 
     def test_following_a_flight_and_letting_it_go(self):
         f = self.scenario("follow")

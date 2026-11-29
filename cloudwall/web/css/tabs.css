@@ -57,7 +57,7 @@ td.num, th.num { text-align: right; }
   #view-now { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   .cols { grid-template-columns: 1fr; } .stats { grid-template-columns: repeat(2, 1fr); }
 }
-@media (prefers-reduced-motion: reduce) { .flap.flip, .enter > *, .view.active, .noroute.pending { animation: none !important; } .c-fill { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .flaps.changed, .enter > *, .view.active, .noroute.pending { animation: none !important; } .c-fill { transition: none; } }
 
 /* ---------- weather ---------- */
 /* flight categories: validated for colour-blind separation on both themes, always shown with their name */

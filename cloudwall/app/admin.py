@@ -381,7 +381,7 @@ class Admin:
                 self.scanner_set(body)
             except ValueError as e:
                 return h._send(400, {"error": str(e)})
-        return h._send(200, self.scanner(may_change=self.may_change(h)))
+        return h._send(200, self.scanner(may_change=self.may_change(h), q=parse_qs(urlsplit(h.path).query)))
 
     def scanner_set(self, body):
         from ..radio import channels as ch
@@ -419,28 +419,118 @@ class Admin:
                 raise ValueError("The scanner has no channels yet: add them on the control board's Radio page")
             self.set_setting({"section": "radio", "key": "enabled", "value": bool(body["on"])})
 
-    def scanner(self, may_change=False):
-        from ..radio.channels import format_mhz
+    SPARK_STEP, SPARK_N = 300, 12            # each channel's last hour, in five-minute spans
+
+    def scanner(self, may_change=False, q=None):
+        """The scanner for the screens. `q` (the query): `after` (only calls newer than that id: a screen
+        listening asks every few seconds), `before` (older than: the next page), `freq` (one channel's,
+        in MHz), `since` (a time: the last hour's, for its lanes), `limit`."""
+        from ..radio.channels import format_mhz, parse_mhz
+        q = q or {}
+
+        def num(k, default=0):
+            try:
+                return int(float((q.get(k) or [default])[0]))
+            except ValueError:
+                return default
+        freq = None
+        if (q.get("freq") or [""])[0]:
+            try:
+                freq = parse_mhz((q.get("freq") or [""])[0])
+            except ValueError:
+                freq = None
         r = self.saved().get("radio") or {}
         now = time.time()
+        listening = self.radio_listening()
+        heard_at = {c.freq for c in listening}
+        start = now - self.SPARK_STEP * self.SPARK_N
         hour = self.calls.activity(now - 3600) if self.calls else {}
-        calls = self.calls.recent(limit=40) if self.calls else []
-        listening = {c.freq for c in self.radio_listening()}
+        spark = self.calls.buckets(start, self.SPARK_STEP, self.SPARK_N) if self.calls else {}
+        last = self.calls.last_heard() if self.calls else {}
+        since = num("since")
+        calls = self.calls.recent(limit=min(500 if since else 200, num("limit", 40)), after=num("after"), before=num("before"),
+                                  freq=freq, since=since or None) \
+            if self.calls else []
+        midnight = time.mktime(time.localtime(now)[:3] + (0, 0, 0, 0, 0, -1))
         stations = []
         for st in (self.stations.all() if self.stations else []):
             got = (st.get("applied") or {}).get("radio")
             if got and "vhf" in (st["desired"].get("jobs") or {}).values():
                 stations.append({"station": st["name"], "state": got.get("state"), "running": bool(got.get("running"))})
+        likely = self.scanner_likely(listening)
+        on_it = {}
+        for a in likely:
+            for m in a["mhz"][:1]:
+                on_it.setdefault(m, []).append(a["callsign"])
         return {"set_up": bool(self.radio_channels()), "on": bool(r.get("enabled")), "mode": r.get("mode", "parked"),
                 "group": self.radio_group(), "may_change": may_change,
                 "picked": [] if self.radio_group() else [format_mhz(c.freq) for c in self.radio_picked()],
                 "groups": [{"name": n, "channels": [format_mhz(c.freq) for c in chans]} for n, chans in self.radio_groups()],
-                "channels": [{"mhz": format_mhz(c.freq), "name": c.name, "kind": c.kind, "listening": c.freq in listening,
-                              "calls": hour.get(c.freq, (0, 0, None))[0], "last": hour.get(c.freq, (0, 0, None))[2]}
+                "channels": [{"mhz": format_mhz(c.freq), "name": c.name, "kind": c.kind, "listening": c.freq in heard_at,
+                              "calls": hour.get(c.freq, (0, 0, None))[0], "last": last.get(c.freq),
+                              "spark": spark.get(c.freq, [0] * self.SPARK_N), "likely": on_it.get(format_mhz(c.freq), [])}
                              for c in self.radio_channels()],
-                "stations": stations,
+                "stations": stations, "today": self.calls.count(midnight) if self.calls else 0,
+                "aircraft": likely, "now": now,
+                "slices": [{"lo": s["lo"], "hi": s["hi"], "station": s["station"]} for s in self.radio_plan()["slices"]],
+                "map": self.scanner_map(self.radio_channels()),
                 "calls": [{"id": c["id"], "ts": c["ts"], "end": c["end"], "mhz": format_mhz(c["freq"]), "channel": c["channel"],
-                           "station": c["station"]} for c in calls]}
+                           "kind": c["kind"], "station": c["station"], "level": c["level"], "peaks": c["peaks"]} for c in calls]}
+
+    def scanner_map(self, chans):
+        """Where the channels are, for the Scanner's airspace: {"home", "main" (the place's airport's code),
+        "airports": {code: {name, lat, lon, runways: [[[lat, lon], [lat, lon]], ...]}}, "of": {mhz: code}}.
+        A channel belongs to the airport its name begins with ("PDX Tower"); one that names none (a
+        "Portland Approach") to the place's own airport."""
+        from ..radio.channels import format_mhz
+        from ..reference import airports as ap
+        place = self.places.first if self.places else None
+        cfg = getattr(place, "cfg", None) or self.cfg
+        home, own = cfg.get("home") or {}, cfg.get("airport") or {}
+        main = own.get("iata") or own.get("icao") or ""
+        found, of = {}, {}
+
+        def add(code, rec):
+            if code not in found and rec and rec.get("lat") is not None:
+                icao = rec.get("icao") or ""
+                found[code] = {"name": rec.get("name") or code, "lat": rec["lat"], "lon": rec["lon"],
+                               "runways": [r["ends"] for r in (ap.runways(icao) if icao else [])][:6]}
+        if main:
+            add(main, own)
+        for c in chans:
+            first = c.name.split()[0].upper() if c.name.split() else ""
+            rec = ap.lookup(first) if 2 < len(first) <= 4 and first.isalnum() else None
+            code = (rec.get("iata") or rec.get("code") or first) if rec else main
+            if rec:
+                add(code, rec)
+            of[format_mhz(c.freq)] = code if code in found else None
+        return {"home": {"lat": home.get("lat"), "lon": home.get("lon")}, "main": main, "airports": found, "of": of}
+
+    def scanner_likely(self, listening):
+        """The aircraft in range and the channels they are probably on (radio/predict.py), of those listened
+        to, most likely first: [{"hex", "callsign", "mhz": [...]}]. Only aircraft with a callsign, and only
+        the first place's: the one the stations' radio is for."""
+        from ..radio import predict
+        from ..radio.channels import format_mhz
+        place = self.places.first if self.places else None
+        tracker = getattr(place, "tracker", None)
+        if tracker is None or not listening:
+            return []
+        airport = (getattr(place, "cfg", None) or {}).get("airport") or {}
+        if airport.get("lat") is None:
+            return []
+        with tracker.lock:
+            aircraft = [dict(a) for a in tracker.aircraft]
+        towered = any(c.kind == "tower" for c in listening)
+        out = []
+        for a in aircraft:
+            if not a.get("callsign") or a.get("lat") is None:
+                continue
+            a["local"] = {"arr": "arriving", "dep": "departing"}.get(a.get("activity"))
+            got = predict.likely_channels(a, airport, listening, towered=towered)
+            if got:
+                out.append({"hex": a["hex"], "callsign": a["callsign"].strip(), "mhz": [format_mhz(c.freq) for c in got[:3]]})
+        return out
 
     def radio_nearby(self, q):
         """The airband frequencies of the airports near home (gather/frequencies.py), each with the name

@@ -165,7 +165,9 @@ class Place:
                 except Exception as e:      # CloudWall's own fault, not the feed's
                     log.exception("%sthe feed answered, but the board couldn't be worked out from it", self.tag)
                     tracker.failed(self.source.name, e)
-            activity.sleep(1 if self.demo else max(trk["poll_seconds"], 15) if idle else trk["poll_seconds"])
+            every = getattr(self.source, "every", None) or trk["poll_seconds"]
+            tracker.every = every
+            activity.sleep(1 if self.demo else max(trk["poll_seconds"], 15) if idle else every)
 
     def _weather(self):
         fetched = 0.0

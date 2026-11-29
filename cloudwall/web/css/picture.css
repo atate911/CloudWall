@@ -191,6 +191,10 @@ body.night #scope:not(.map, .atc) #radar .basemap:is(.dark, .carto-dark) { filte
 #scope:not(.map, .atc) #radar .craft.c-loc .vec { stroke: var(--c-loc); }
 #scope:not(.map, .atc) #radar .craft.hero .tag { fill: var(--ink); }
 #radar .sel-ring { fill: none; stroke: var(--magenta); stroke-width: 1.1; stroke-linecap: square; }
+#radar .craft.talk .sel-ring { stroke: var(--blue); animation: talk-pulse 1.2s ease-in-out infinite; }
+#scope:is(.map, .atc) #radar .craft.talk .sel-ring { stroke: #fff; }
+@keyframes talk-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { #radar .craft.talk .sel-ring { animation: none; } }
 #radar .tl line { stroke: var(--c-pass); stroke-width: .9; stroke-linecap: round; }
 #radar .tl.c-arr line { stroke: var(--c-arr); } #radar .tl.c-dep line { stroke: var(--c-dep); } #radar .tl.c-loc line { stroke: var(--c-loc); }
 #radar .tl > line { opacity: .6; }

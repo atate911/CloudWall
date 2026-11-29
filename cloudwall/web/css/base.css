@@ -212,7 +212,7 @@ main { min-height: 0; padding: 0 1.4rem; }
 #view-now { grid-template-columns: 1.55fr 1fr; }
 .panel { min-height: 0; min-width: 0; position: relative; overflow: hidden; }
 /* the corner marks are background layers on the frame itself, so they stay put while a sheet scrolls */
-#hero, #board, #log, #wx-tab, #mini-board, .media, .coll, #scope.atc {
+#hero, #board, #log, #wx-tab, #scan, #mini-board, .media, .coll, #scope.atc {
   --mark: .8rem; --mw: 2px;
   border: 1px solid var(--frame); border-radius: 0;
   background:
@@ -238,8 +238,6 @@ nav button.active::after { width: 100%; }
 nav button span { color: var(--slate); font-weight: 400; margin-left: .4rem; }
 
 /* ---------- split-flap letters ---------- */
-.flaps { display: inline-flex; font-family: var(--mono); font-weight: 700; line-height: 1; perspective: 20em; }
-.flap { display: inline-block; min-width: .6em; text-align: center; }
-.flap.sp { min-width: 0; width: .3em; overflow: hidden; }
-.flap.flip { animation: flip .07s ease-in; }
-@keyframes flip { 50% { transform: rotateX(-75deg); opacity: .4; } }
+.flaps { display: inline-flex; font-family: var(--mono); font-weight: 700; line-height: 1; white-space: pre; }
+.flaps.changed { animation: settle .45s ease-out; }
+@keyframes settle { from { opacity: 0; } }

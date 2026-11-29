@@ -28,6 +28,7 @@ DEFAULTS = {
         "overhead_nm": 3.5,     # inside this, an aircraft counts as "overhead" and is logged
         "max_overhead_alt_ft": 45000,
         "poll_seconds": 5,
+        "receiver_seconds": 1,   # your own receiver, merged with the public feeds, is asked this often
         "when_idle": "pause",          # no screen open: "pause" all requests, or "log" slowly
         "idle_after_seconds": 90,
     },
@@ -96,6 +97,7 @@ BETWEEN = {("map", "opacity"): (0, 1), ("kiosk", "range_nm"): (0, 30), ("map", "
            ("home", "lat"): (-90, 90), ("home", "lon"): (-180, 180),
            # the free feeds allow about one request a second and reach 250 nm
            ("tracking", "poll_seconds"): (1, 3600), ("tracking", "radius_nm"): (1, 250),
+           ("tracking", "receiver_seconds"): (0.5, 60),
            ("tracking", "idle_after_seconds"): (10, 86400),
            ("flightradar24", "monthly_credits"): (0, 10 ** 9), ("flightradar24", "monthly_limit"): (0, 10 ** 9),
            ("flightradar24", "daily_limit"): (0, 10 ** 9), ("flightaware", "monthly_limit"): (0, 10 ** 9),
