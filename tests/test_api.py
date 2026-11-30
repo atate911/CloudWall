@@ -6,6 +6,7 @@ import threading
 import time
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -255,6 +256,17 @@ class ShapeTest(unittest.TestCase):
     def test_the_weather(self):
         get = self.serve()
         self.held("weather", [get("/api/weather")])
+
+    def test_a_report_explained_and_an_airport_around(self):
+        get = self.serve()
+        got = get("/api/decode?text=" + urllib.parse.quote("METAR KPDX 291953Z 30006KT 10SM BKN060 07/03 A3002"))
+        self.assertEqual((got["kind"], got["groups"][3]["meaning"]), ("metar", "Wind from 300° (WNW) at 6 kt"))
+        self.assertEqual(set(got["groups"][0]), {"text", "meaning", "part"})
+        self.assertEqual(get("/api/airport?icao=KPDX")["station"], "KPDX")       # the place's own; one of the airports around likewise
+        for path, code in (("/api/airport?icao=KJFK", 404), ("/api/decode?text=hello", 400)):
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                get(path)
+            self.assertEqual(e.exception.code, code)
 
     def test_the_logbook(self):
         get = self.serve()

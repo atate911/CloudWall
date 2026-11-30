@@ -50,7 +50,8 @@ DEFAULTS = {
     "map": {"style": "dark", "opacity": 0.45, "url": "", "attribution": "", "route": "satellite", "atc": "off", "cache_mb": 2000},
     "logos": {"enabled": True, "url": ""},
     "extras": {"military": True, "military_radius_nm": 40, "military_url": "https://opendata.adsb.fi/api/v2/mil",
-               "tfr": True, "tfr_radius_nm": 30, "contrails": True},
+               "tfr": True, "tfr_radius_nm": 30, "contrails": True,
+               "airports": True, "airports_radius_nm": 100, "forecast_temps": True},
     # place: a place's name (empty: the first); range_nm: 0 for the tracking radius;
     # quiet: hours of dim clock only ("23:00-06:30"; "" for none)
     "kiosk": {"place": "", "view": "card", "radar": "chart", "tracks": True, "range_nm": 0, "density": "simple", "quiet": ""},
@@ -150,6 +151,7 @@ BETWEEN = {("map", "opacity"): (0, 1), ("storage", "backup_days"): (0, 30), ("st
            ("flightradar24", "daily_limit"): (0, 10 ** 9), ("flightaware", "monthly_limit"): (0, 10 ** 9),
            ("flightaware", "monthly_credits"): (0, 10 ** 9), ("flightaware", "daily_limit"): (0, 10 ** 9),
            ("extras", "military_radius_nm"): (0, 250), ("extras", "tfr_radius_nm"): (0, 250),
+           ("extras", "airports_radius_nm"): (10, 150),
            ("radio", "gain"): (0, 49.6), ("radio", "squelch"): (0, 40), ("radio", "ppm"): (-200, 200), ("radio", "keep_days"): (1, 365)}
 WHOLE = {("flightradar24", "billing_day"), ("flightaware", "billing_day"), ("radio", "ppm"), ("radio", "keep_days"),
          ("storage", "keep_days")}

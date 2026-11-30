@@ -83,9 +83,34 @@ const SCENARIOS = {
     out.heardRows = await count(page, "table.board tbody.heard tr");
     await tab(page, "wx");
     await page.waitForSelector(".wx-head h1");
-    out.weather = { headline: await text(page, ".wx-head h1"), charts: await count(page, ".hchart"), rose: await count(page, "#fig-wind svg.rose"),
-      clouds: await count(page, "#fig-clouds svg"), forecast: await count(page, ".taf-list li"), panels: await count(page, ".wx-more h2"),
-      restrictions: await count(page, ".tfr-item") };
+    out.weather = { headline: await text(page, ".wx-head h1"), landing: await text(page, ".flow-badge b"), figures: await count(page, ".wx-strip .metric"),
+      days: await count(page, ".wx-days svg.wd"), rows: await count(page, ".wx-days [data-v]"), flows: await count(page, ".wx-days .wd-flow"),
+      rose: await count(page, "#fig-wind svg.rose"), forecast: await count(page, ".taf-list li"), restrictions: await count(page, ".tfr-item") };
+    // the cursor on the forecast side of the 48 hours reads the forecast out
+    const days = await page.locator(".wx-days svg.wd").boundingBox();
+    await page.mouse.move(days.x + days.width * 0.9, days.y + days.height / 2);
+    out.weather.readout = await text(page, "#wx-readout");
+    // the Sky: its picture, moved along by the slider; the almanac
+    await page.click('[data-wxview="sky"]');
+    await page.waitForSelector("#sk-scene svg");
+    const was = await text(page, "#sk-cap");
+    await page.$eval("#sk-time", (r) => { r.value = String(+r.max); r.dispatchEvent(new Event("input")); });
+    out.sky = { picture: await count(page, "#sk-scene svg"), almanac: await count(page, "dl.alm > div"), moved: (await text(page, "#sk-cap")) !== was,
+      forecast: /^Forecast for/.test(await text(page, "#sk-cap")) };
+    // the Reports: the latest decoded group by group, another picked from the day's, an airport around
+    await page.click('[data-wxview="reports"]');
+    await page.waitForSelector("#rp-rep-dec tr");
+    const groups = await count(page, "#rp-rep-dec tr");
+    await page.click("#rp-hist button:nth-child(5)");
+    await page.waitForFunction(() => /The report from/.test(document.querySelector("#rp-rep-title").textContent));
+    const others = await page.$$eval("#rp-airport option", (o) => o.map((x) => x.value));
+    await page.selectOption("#rp-airport", others[1]);
+    await page.waitForFunction((icao) => document.querySelector("#rp-rep-title").textContent.includes(icao), others[1]);
+    out.reports = { groups, forecast: await count(page, "#rp-taf-dec tr.head"), history: await count(page, "#rp-hist button"),
+      airports: others.length, ladder: await count(page, "#fig-clouds svg") };
+    await page.selectOption("#rp-airport", others[0]);
+    await page.click('[data-wxview="now"]');
+    await page.waitForSelector(".wx-days svg.wd");
     await tab(page, "log");
     await page.waitForSelector("#log .stats");
     out.logbook = { stats: await count(page, "#log .stat"), hours: await count(page, "#log .hours i") };

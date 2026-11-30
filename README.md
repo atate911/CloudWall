@@ -172,13 +172,21 @@ in the address, and `[kiosk] density` sets the wall panel's.
   for a few seconds, as it does with low aircraft, CloudWall carries it on along its track for
   up to half a minute rather than letting go. The chime still sounds for a new aircraft overhead
   while you're following another.
-- **Weather** – aviation weather for the airport from aviationweather.gov: flight category,
-  a plain-English summary, temperature and dew point, humidity, altimeter, density
-  altitude and sunset; a windsock seen from above at the middle of a compass of the
-  runways (fully out at 15 kt, swinging in gusts) with headwind and crosswind for the
-  best runway; cloud layers drawn by coverage with the ceiling marked; the last 24 hours
-  of reports as charts (touch one to read that report); and the TAF forecast as a
-  timeline. A compact version joins the quiet-sky rotation.
+- **Weather** – the weather for watching the aircraft, from aviationweather.gov, in three views that
+  each fit a desktop's screen. *Weather*: which way the airport is landing, and a headline in words
+  (the weather until it changes, what it changes to, whether the wind will turn the airport round
+  to land the other way, gusts); wind, cloud, visibility, temperature, dew point, humidity and the
+  altimeter with its trend; a windsock seen from above at the middle of a compass of the runways
+  (fully out at 15 kt, swinging in gusts) with the head- and crosswind on each; the last day and the
+  next on one clock (which way it landed and will probably land, cloud and the flight category,
+  rain, wind and its direction against the runways' headings, temperature and dew point, the
+  altimeter), with what changed written along it (move across it to read any hour); the forecast
+  in words; the sun and moon; restrictions. *Sky*: a picture of the sky over the airport (the cloud
+  at its reported heights, the sun and moon where they are, rain and haze), with a slider and a
+  time-lapse through the two days, and an almanac (day length, golden and blue hour, moonrise, the
+  next full moon, contrails). *Reports*: the latest report and the forecast explained group by
+  group, the day's reports to pick from, a box to paste any METAR or TAF into, and the airports
+  around in a list. A compact version joins the quiet-sky rotation.
 - **Logbook** – every flyover is logged: a drawn type collection (each type with its count
   and first sighting; a new one is marked on the flight card; tap one for its page), airlines, daily and all-time
   records (highest, lowest, fastest, closest, furthest origin), flyovers by hour. Flyovers are kept
@@ -394,9 +402,12 @@ airline's layout; rows for a specific airline win over the typical ones.
   moon's phase, rise and set, and a contrail forecast by altitude from the GFS weather model's
   upper-air temperature and humidity, and a flight card
   says when the aircraft is likely leaving a contrail.
+- **The airports around, the temperature forecast.** The Weather tab's Reports can show any airport
+  within `airports_radius_nm` (100 nm), its day of reports and its forecast explained; and the
+  chart's temperatures go on past now from the GFS model, as an airport's forecast gives none.
 
-These use free services (adsb.fi, tfr.faa.gov, api.open-meteo.com) and pause when no screen is open.
-Turn any of them off in `[extras]`.
+These use free services (adsb.fi, tfr.faa.gov, aviationweather.gov, api.open-meteo.com) and pause
+when no screen is open. Turn any of them off in `[extras]`.
 
 ## A wall panel
 

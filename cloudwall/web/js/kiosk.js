@@ -6,7 +6,7 @@ import { boardFlight, showLogo, localWords, heardGroups, shortType } from "./par
 import { latest, refresh } from "./fresh.js";
 import { flap } from "./fx.js";
 import { medIcon, hospitalWords, arrival, situation, dir8, where, stripHtml, picture } from "./situation.js";
-import { windRose, runwayHeadings, skyWords, sunMoonLine, tfrAlt, tfrWhen } from "./weather.js";
+import { windRose, runwayHeadings, sunMoonLine, tfrAlt, tfrWhen } from "./weather.js";
 import { drawing } from "./silhouette.js";
 import { typeInfo, kindPlate } from "./plate.js";
 import { profileHtml, profileFrom } from "./profile.js";
@@ -165,7 +165,7 @@ function weatherSlideHtml(W, state) {
       <div class="k-kicker">Weather at ${esc(state.airport.iata)}</div>
       <div class="k-cat"><i class="sw big cat-${esc(n.category)}"></i><b>${esc(n.category || "–")}</b></div>
       <div class="k-mid">${degF(n.temp_c)}</div>
-      <div class="k-small">${esc(skyWords(n))}<br>${esc(shortWind(n.wind))}</div>
+      <div class="k-small">${esc(n.words ? n.words.sky : "")}<br>${esc(shortWind(n.wind))}</div>
       <div class="k-small k-dim">${sunMoonLine(state.home, true)}</div>
     </div>
     <div class="k-rose" id="k-rose"></div>

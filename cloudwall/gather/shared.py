@@ -5,12 +5,13 @@ its own.
 import threading
 import time
 
-from . import feeds, tfr, weather
+from . import area, feeds, tfr, weather
 
 # max ages: a little under how often a place asks (place.py), so a lone place always gets a fresh one
 WEATHER_S = 270
 MILITARY_S = 50
 RESTRICTIONS_S = 870
+AIRPORTS_S = 870
 
 
 class Shared:
@@ -34,6 +35,10 @@ class Shared:
     def weather(self, icao):
         """(short, full), as weather.fetch_all gives it."""
         return self.once(("weather", icao), WEATHER_S, lambda: weather.fetch_all(icao))
+
+    def airports(self, icao, lat, lon, radius_nm):
+        """The airports around an airport, their reports and forecasts (area.fetch)."""
+        return self.once(("airports", icao, radius_nm), AIRPORTS_S, lambda: area.fetch(icao, lat, lon, radius_nm))
 
     def military(self, url):
         return self.once(("military", url), MILITARY_S, lambda: feeds.military_unplaced(url))

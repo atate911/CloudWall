@@ -106,10 +106,21 @@ class BrowserTest(unittest.TestCase):
         self.assertGreaterEqual(d["heardRows"], 2)                           # the heading and the demo's fighters
         wx = d["weather"]
         self.assertTrue(wx["headline"])
-        self.assertEqual((wx["rose"], wx["clouds"], wx["panels"]), (1, 1, 3))
-        self.assertGreaterEqual(wx["charts"], 4)                             # category, temperature, wind, ceiling, visibility
+        self.assertRegex(wx["landing"], r"^Landing (west|east|north|south)$")   # the way the demo's arrivals land
+        self.assertEqual((wx["figures"], wx["days"], wx["rose"], wx["rows"]), (7, 1, 1, 7))   # landing, cloud, rain, wind, from, temperature, altimeter
+        self.assertGreaterEqual(wx["flows"], 3)                              # the demo's day: west, east, west, and the forecast's turn
         self.assertGreaterEqual(wx["forecast"], 1)
         self.assertGreaterEqual(wx["restrictions"], 1)
+        self.assertTrue(wx["readout"].startswith("Forecast for"), wx["readout"])
+        sk = d["sky"]
+        self.assertEqual((sk["picture"], sk["moved"], sk["forecast"]), (1, True, True))
+        self.assertGreaterEqual(sk["almanac"], 9)
+        rp = d["reports"]
+        self.assertGreaterEqual(rp["groups"], 10)                            # the latest report, group by group
+        self.assertGreaterEqual(rp["forecast"], 3)                           # the forecast's changes as headings
+        self.assertGreaterEqual(rp["history"], 20)
+        self.assertGreaterEqual(rp["airports"], 3)                           # this airport and those around
+        self.assertEqual(rp["ladder"], 1)
         self.assertEqual((d["logbook"]["stats"], d["logbook"]["hours"]), (6, 24))
         self.assertIn("No channels yet", d["scanner"]["said"])             # the Scanner tab, with no radio set up
         self.assertTrue(d["scanner"]["button"])                           # and no scanner button for it

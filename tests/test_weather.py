@@ -31,7 +31,9 @@ class WeatherTest(unittest.TestCase):
         t = W.decode_taf({"rawTAF": "TAF", "fcsts": [{"timeFrom": 1, "timeTo": 2, "wdir": "VRB", "wspd": 4, "visib": "6+",
                                                       "clouds": [{"cover": "OVC", "base": 4000}]}]})
         p = t["periods"][0]
-        self.assertEqual((p["category"], p["wind"]["variable"], p["visibility"]), ("VFR", True, 6))
+        self.assertEqual((p["category"], p["wind"]["variable"], p["visibility"], p["visibility_plus"]), ("VFR", True, 6, True))
+        t = W.decode_taf({"issueTime": "2026-11-29T11:40:00.000Z", "fcsts": [{"timeFrom": 1, "timeTo": 2, "visib": 6}]})
+        self.assertEqual((t["issued"], t["periods"][0]["visibility_plus"]), (1795952400, False))     # "6SM" is six, not more
 
     def test_a_passing_group_is_judged_with_what_it_leaves_unsaid(self):
         from cloudwall.gather import weather as W
@@ -52,8 +54,11 @@ class WeatherTest(unittest.TestCase):
         self.assertIsNone(W.category(None, None))                # no visibility: clear skies alone aren't VFR
         self.assertIsNone(W.category(5000, None))
         self.assertEqual(W.category(400, None), "LIFR")          # but a low ceiling decides by itself
-        d = W.decode_metar({"visib": 0.06, "vertVis": 100, "clouds": [{"cover": "OVX", "base": None}]}, 0)
+        d = W.decode_metar({"visib": 0.06, "vertVis": 1, "clouds": [{"cover": "OVX", "base": None}]}, 0)
         self.assertEqual((d["ceiling"], d["category"]), (100, "LIFR"))
+        # Redmond's "VV002" as the service sends it: 200 ft, not 2
+        d = W.decode_metar({"visib": "1/2", "vertVis": 2, "clouds": [{"cover": "OVX", "base": 200}]}, 0)
+        self.assertEqual(d["ceiling"], 200)
         self.assertEqual([W.wx_words(w) for w in ("-RADZ", "VCSH", "NSW", "BCFG", "-TSRAGR", "+FC")],
                          ["light rain and drizzle", "nearby showers", "", "patches of fog", "light thunderstorm with rain and hail", "tornado"])
         now = time.time()
@@ -65,6 +70,167 @@ class WeatherTest(unittest.TestCase):
         self.assertEqual(len(full["history"]), 25)
         self.assertTrue(full["taf"]["periods"])
         json.dumps(full)
+
+
+
+class WeatherWordsTest(unittest.TestCase):
+    """The words the Weather tab shows, worked out on the server."""
+    RUNWAYS = [{"name": "10R/28L", "ends": [[45.59515, -122.62151], [45.58051, -122.5839]]},
+               {"name": "10L/28R", "ends": [[45.59654, -122.60006], [45.58343, -122.56644]]},
+               {"name": "03/21", "ends": [[45.58241, -122.61686], [45.59406, -122.60026]]}]
+
+    def rep(self, t, cat, ceil, vis=10, wx="", wind=(300, 6), clouds=None):
+        return {"time": t, "category": cat, "ceiling": ceil, "visibility": vis, "visibility_plus": vis >= 10, "weather": wx,
+                "wind": {"dir": wind[0], "speed": wind[1], "gust": None, "variable": False},
+                "clouds": clouds if clouds is not None else ([{"cover": "OVC", "base": ceil}] if ceil else [])}
+
+    def test_a_report_and_a_forecast_period(self):
+        from cloudwall.gather import weather_words as WW
+        r = WW.report(self.rep(0, "VFR", 9500, wx="light rain", wind=(20, 3)))
+        self.assertEqual(r["summary"], "Light rain, overcast at 9,500 ft, 10+ miles visibility, from 020° (NNE) at 3 kt")
+        self.assertEqual((r["wind"], r["sky"], r["visibility"]), ("From 020° (NNE) at 3 kt", "Overcast at 9,500 ft", "10+ miles visibility"))
+        self.assertEqual(WW.report(self.rep(0, "LIFR", 200, vis=0.5, wind=(0, 0), clouds=[{"cover": "OVX", "base": 200}]))["summary"],
+                         "Obscured at 200 ft, ½ mile visibility, calm wind")
+        p = {"wind": {"dir": 100, "speed": 12, "gust": 22}, "visibility": 6, "visibility_plus": True, "weather": "light rain showers",
+             "clouds": [{"cover": "SCT", "base": 2500}, {"cover": "OVC", "base": 3500}]}
+        self.assertEqual(WW.period(p), "100° 12 gusting 22 kt · 6+ miles in light rain showers · scattered 2,500, overcast 3,500")
+        self.assertEqual(WW.period({"change": "TEMPO", "visibility": 3, "weather": "light rain", "clouds": []}),
+                         "3 miles in light rain")                             # a passing group's silence isn't a clear sky
+
+    def test_each_runways_share_of_the_wind(self):
+        from cloudwall.gather import weather_words as WW
+        w = WW.runway_winds({"dir": 110, "speed": 9, "gust": 20, "variable": False}, self.RUNWAYS)
+        self.assertEqual([e["runway"] for e in w], ["10L/R", "03", "21", "28L/R"])
+        self.assertAlmostEqual(w[0]["head"], 8.9, delta=0.2)
+        self.assertAlmostEqual(w[-1]["head"], -8.9, delta=0.2)                # a tailwind on 28
+        self.assertTrue(w[0]["gust_head"] > w[0]["head"])
+        self.assertEqual({e["head"] for e in WW.runway_winds({"dir": None, "speed": 0}, self.RUNWAYS)}, {0})
+
+    def full(self, now, light=False):
+        """Broken cloud at 6,000 ft and a light west wind, then rain and a south-southeast wind from 10 PM."""
+        return {"now": self.rep(now - 600, "VFR", 6000, clouds=[{"cover": "SCT", "base": 3500}, {"cover": "BKN", "base": 6000}]),
+                "taf": {"periods": [
+                    {"from": now - 3600, "to": now + 8 * 3600, "change": None, "category": "VFR", "ceiling": 6000, "weather": "",
+                     "visibility": 6, "wind": {"dir": 300, "speed": 6}, "clouds": [{"cover": "BKN", "base": 6000}]},
+                    {"from": now + 8 * 3600, "to": now + 24 * 3600, "change": "FM", "category": "MVFR", "ceiling": 2500,
+                     "weather": "light rain", "visibility": 5, "wind": {"dir": 150, "speed": 3 if light else 10, "gust": None if light else 22},
+                     "clouds": [{"cover": "BKN", "base": 2500}]}]}}
+
+    def test_the_headline_says_what_changes(self):
+        from cloudwall.gather import weather_words as WW
+        now = 278 * 3600                                      # 2 PM, UTC
+        h = WW.headline(self.full(now), self.RUNWAYS, {"dir": "west", "runways": "28L / 28R"}, "UTC", "PDX", now=now)
+        self.assertEqual(h, "Dry until 10 PM, broken at 6,000 ft. Then MVFR, light rain, broken at 2,500 ft, and the wind from the "
+                            "south-southeast will probably turn PDX round to land east. Gusts to 22 kt from 10 PM.")
+        self.assertNotIn("turn", WW.headline(self.full(now), self.RUNWAYS, None, "UTC", "PDX", now=now))     # landing unknown: no guess
+
+    def test_which_way_they_will_land(self):
+        from cloudwall.gather import weather_words as WW
+        now = 278 * 3600
+        west = {"dir": "west", "runways": "28L / 28R"}
+        got = WW.flow_ahead(self.full(now), self.RUNWAYS, west, now=now)
+        self.assertEqual([(s["from"] - now, s["to"] - now, s["dir"], s["runways"]) for s in got],
+                         [(0, 8 * 3600, "west", "28L / 28R"), (8 * 3600, 24 * 3600, "east", "10L / 10R")])
+        self.assertEqual([s["dir"] for s in WW.flow_ahead(self.full(now, light=True), self.RUNWAYS, west, now=now)], ["west"])  # 3 kt turns nobody
+        self.assertEqual(WW.flow_ahead(self.full(now), [], west, now=now), [])
+        log = [{"time": now - 30 * 3600, "dir": "west", "runways": "28L / 28R"}, {"time": now - 10 * 3600, "dir": None, "runways": None},
+               {"time": now - 6 * 3600, "dir": "east", "runways": "10L / 10R"}]
+        self.assertEqual([(s["from"] - now, s["to"] - now, s["dir"]) for s in WW.flow_seen(log, now)],
+                         [(-24 * 3600, -10 * 3600, "west"), (-6 * 3600, 0, "east")])         # a day back; the gap left out
+
+    def test_the_barometer(self):
+        from cloudwall.gather import weather_words as WW
+        hist = [{"time": h * 3600, "altimeter_inhg": v} for h, v in ((0, 30.12), (1, 30.10), (2, 30.09), (3, 30.08))]
+        self.assertEqual(WW.pressure(hist), {"change": -0.04, "hours": 3, "words": "falling, 0.04 in 3 h"})
+        self.assertEqual(WW.pressure([dict(r, altimeter_inhg=30.0) for r in hist])["words"], "steady")
+        self.assertIsNone(WW.pressure(hist[-1:]))
+
+    def test_the_notes_along_the_day(self):
+        from cloudwall.gather import weather_words as WW
+        now = 1_000_000
+        hist = [self.rep(now - h * 3600, cat, ceil, wx=wx) for h, cat, ceil, wx in
+                [(20, "MVFR", 2000, ""), (19, "LIFR", 400, ""), (18, "IFR", 600, ""), (15, "VFR", 6000, ""), (6, "VFR", 6000, "light rain")]]
+        texts = [n["text"] for n in WW.notes({"history": hist, "taf": {}}, now=now)]
+        self.assertEqual(texts, ["LIFR, cloud at 400 ft", "VFR again", "Light rain begins"])      # the worst wins a crowd
+        self.assertEqual(WW.clock(43200, "UTC"), "noon")
+        self.assertEqual(WW.clock(1795969080, "America/Los_Angeles"), "8:18 AM")
+
+
+
+class ExplainTest(unittest.TestCase):
+    """A report or forecast pasted into the Reports view, group by group."""
+    NOW = 1795988000                                          # Sunday 29 November 2026, 12:13 PM in Portland
+
+    def meanings(self, text, tz="America/Los_Angeles"):
+        from cloudwall.gather import explain
+        got = explain.explain(text, tz, self.NOW)
+        return got and {g["text"]: (g["meaning"], g["part"]) for g in got["groups"]}
+
+    def test_a_report(self):
+        m = self.meanings("METAR KPDX 291953Z 30006KT 1 1/2SM -RA BR VCSH BKN014 OVC025CB 07/M01 A3002 RMK AO2 PK WND 32025/1915 "
+                          "SLP166 T00671006 57014 RAB05E30 $")
+        self.assertEqual(m["KPDX"][0], "Portland International Airport")
+        self.assertEqual(m["291953Z"][0], "Made Sun 11:53 AM (19:53 UTC on the 29th)")
+        self.assertEqual(m["30006KT"][0], "Wind from 300° (WNW) at 6 kt")
+        self.assertEqual(m["1 1/2SM"][0], "Visibility 1½ miles")
+        self.assertEqual((m["-RA"][0], m["VCSH"][0]), ("Light rain", "Showers nearby"))
+        self.assertEqual(m["OVC025CB"][0], "Overcast at 2,500 ft, thunderstorm cloud: a ceiling")
+        self.assertEqual(m["07/M01"][0], "Temperature 7 °C (45 °F), dew point -1 °C (30 °F)")
+        self.assertEqual(m["A3002"][0], "Altimeter 30.02 inHg")
+        self.assertEqual(m["PK WND 32025/1915"], ("Strongest gust in the last hour: 25 kt from 320°, at :15", "remarks"))
+        self.assertEqual(m["57014"][0], "Pressure over the last 3 hours: falling steadily, by 1.4 hPa")
+        self.assertEqual(m["T00671006"][0], "Temperature 6.7 °C, dew point -0.6 °C, to the tenth")
+        self.assertEqual(m["RAB05E30"][0], "Rain began at :05 and ended at :30")
+
+    def test_a_forecast(self):
+        m = self.meanings("TAF AMD KPDX 291920Z 2918/3024 30006KT P6SM BKN060 FM300400 15010G18KT 5SM -RA BKN025 "
+                          "TEMPO 3006/3010 3SM RA PROB30 TEMPO 3012/3014 2SM BR BECMG 3020/3022 18008KT WS020/24040KT")
+        self.assertEqual(m["2918/3024"][0], "For Sun 10 AM to Mon 4 PM")            # "24": the end of the 30th
+        self.assertEqual(m[""], ("To begin with", "change"))
+        self.assertEqual(m["FM300400"], ("From Sun 8 PM", "change"))
+        self.assertEqual(m["TEMPO 3006/3010"], ("At times, Sun 10 PM to Mon 2 AM", "change"))
+        self.assertEqual(m["PROB30 TEMPO 3012/3014"][0], "A 30% chance at times, Mon 4 AM to Mon 6 AM")
+        self.assertEqual(m["BECMG 3020/3022"][0], "Becoming, between Mon noon and Mon 2 PM")
+        self.assertEqual(m["WS020/24040KT"][0], "Wind shear: at 2,000 ft, the wind is from 240° at 40 kt")
+
+    def test_another_airport_in_its_own_time_and_nonsense(self):
+        m = self.meanings("EGLL 292020Z 24015KT 9999 FEW030 09/04 Q1012 NOSIG")
+        self.assertEqual(m["292020Z"][0], "Made Sun 8:20 PM (20:20 UTC on the 29th)")     # London's clock, not Portland's
+        self.assertEqual((m["9999"][0], m["Q1012"][0]), ("Visibility 10 km or more", "Pressure 1012 hPa"))
+        self.assertIsNone(self.meanings("hello world, how are you"))
+
+
+class AirportsAroundTest(unittest.TestCase):
+    def test_reports_and_forecasts_nearest_first(self):
+        from unittest import mock
+        from cloudwall.gather import area
+        metars = [{"icaoId": "KTTD", "name": "Portland/Troutdale Arpt, OR, US", "lat": 45.55, "lon": -122.40, "obsTime": 100, "elev": 11,
+                   "visib": "10+", "wdir": 80, "wspd": 17, "wgst": 27, "clouds": [{"cover": "BKN", "base": 9000}], "temp": 9, "dewp": 4},
+                  {"icaoId": "KSLE", "name": "Salem Muni, OR, US", "lat": 44.91, "lon": -123.00, "obsTime": 100, "elev": 65,
+                   "visib": 4, "wxString": "BR", "clouds": [{"cover": "BKN", "base": 800}], "temp": 6, "dewp": 6},
+                  {"icaoId": "KPDX", "name": "Portland Intl", "lat": 45.59, "lon": -122.6, "obsTime": 100},           # the place's own
+                  {"icaoId": "KBLI", "name": "Far away", "lat": 48.8, "lon": -122.5, "obsTime": 100}]
+        tafs = [{"icaoId": "KSLE", "issueTime": "2026-11-29T11:30:00Z", "fcsts": [{"timeFrom": 0, "timeTo": 50, "visib": 4, "clouds": []}]}]
+        with mock.patch.object(area, "get_list", side_effect=lambda url: tafs if "/taf?" in url else metars):
+            got = area.fetch("KPDX", 45.5958, -122.6092, 100)
+        self.assertEqual([(a["icao"], a["name"], a["category"]) for a in got], [("KTTD", "Portland/Troutdale", "VFR"), ("KSLE", "Salem", "IFR")])
+        self.assertIsNone(got[0]["forecast"])
+        self.assertEqual(got[1]["forecast"][0]["category"], "MVFR")
+        self.assertEqual(got[1]["summary"], "Mist, broken at 800 ft, 4 miles visibility")
+
+    def test_demo(self):
+        from cloudwall.gather import area
+        got = area.demo({"lat": 45.5958, "lon": -122.6092}, "KPDX")
+        self.assertTrue(got and all(a["icao"] != "KPDX" for a in got))
+        json.dumps(got)
+
+
+class OutlookTest(unittest.TestCase):
+    def test_the_models_temperatures(self):
+        from cloudwall.gather import outlook
+        h = {"time": ["2026-11-29T18:00", "2026-11-29T19:00", "2026-11-29T20:00", "2026-12-01T12:00"], "temperature_2m": [6.0, None, 7.25, 3.0]}
+        got = outlook.parse({"hourly": h}, now=1795975200 + 1800)          # 18:30 UTC
+        self.assertEqual([(t["time"] - 1795975200, t["temp_c"]) for t in got["temps"]], [(0, 6.0), (7200, 7.2)])   # none past 30 h
 
 
 class TFRTest(unittest.TestCase):
