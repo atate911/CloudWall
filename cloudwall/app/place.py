@@ -10,7 +10,7 @@ import threading
 import time
 from pathlib import Path
 
-from ..gather import aloft, area, contrails, demo, feeds, hazards, tfr, weather, weather_words
+from ..gather import area, contrails, demo, explain, feeds, outlook, tfr, weather, weather_words
 from ..reference import about, aircraft, airports, placing, seats
 from ..core import config
 from ..core.activity import Activity
@@ -45,9 +45,8 @@ class Place:
         self.tfrs = []
         self.heard = []             # military aircraft heard nearby with no position
         self.contrails = None
-        self.hazards = None         # (advisories, pilot reports) as the service sends them; worded when asked for
         self.airports = None        # the airports around, their reports and forecasts
-        self.aloft = None           # winds and temperatures aloft, the freezing level
+        self.temps = None           # the model's temperatures for the next day
 
     def summary(self):
         ap = self.cfg["airport"]
@@ -80,17 +79,32 @@ class Place:
             ap, flow = self.cfg["airport"], self.tracker.flow
             out.update(headline=weather_words.headline(full, ap.get("runways"), flow, ap.get("tz"), ap.get("iata") or ap["icao"]),
                        notes=weather_words.notes(full), landing=flow,
-                       runway_winds=weather_words.runway_winds(full["now"].get("wind"), ap.get("runways")))
+                       runway_winds=weather_words.runway_winds(full["now"].get("wind"), ap.get("runways")),
+                       flow={"seen": weather_words.flow_seen(self.tracker.flow_log), "ahead": weather_words.flow_ahead(full, ap.get("runways"), flow)},
+                       pressure=weather_words.pressure(full.get("history")))
         ex = self.cfg["extras"]
-        out["hazards"] = None
-        if ex["hazards"] and self.hazards:
-            fzl = self.aloft and self.aloft.get("freezing_ft")
-            out["hazards"] = hazards.near(*self.hazards, self.cfg["airport"]["lat"], self.cfg["airport"]["lon"], ex["hazards_radius_nm"],
-                                          taf=full.get("taf"), field_ft=full.get("elevation_ft") or 0,
-                                          fzl=fzl and f"the freezing level (about {weather_words.num(fzl)} ft)")
         out["airports"] = self.airports if ex["airports"] else None
-        out["aloft"] = self.aloft if ex["aloft"] else None
+        out["temps"] = self.temps if ex["forecast_temps"] else None
         return out
+
+    def explain(self, text):
+        """A report or forecast pasted in or picked, group by group, in the airport's time zone."""
+        self.activity.touch()
+        return explain.explain(text, self.cfg["airport"].get("tz"))
+
+    def airport_weather(self, icao):
+        """The last day of reports and the forecast at one of the airports around (or this place's own),
+        as the Weather tab has its own; None for an airport that isn't one of them."""
+        self.activity.touch()
+        ap = self.cfg["airport"]
+        near = {a["icao"]: a for a in self.airports or []}
+        if icao != ap["icao"] and icao not in near:
+            return None
+        if icao == ap["icao"]:
+            return self.weather_full or {}
+        if self.demo:
+            return weather.demo(icao, near[icao]["name"])[1]
+        return self.shared.weather(icao)[1] or {}
 
     def heatmap(self):
         return self.tracker.heatmap()
@@ -160,8 +174,12 @@ class Place:
         if self.demo:
             self.weather, self.weather_full = weather.demo(ap["icao"], ap.get("name") or ap.get("city") or ap["icao"])
             self.tfrs, self.contrails = tfr.demo(self.cfg["home"]), contrails.demo()
-            self.hazards, self.aloft = hazards.demo(ap), aloft.demo()
+            self.temps = outlook.demo()
             self.airports = area.demo(ap, ap["icao"], self.cfg["extras"]["airports_radius_nm"])
+            now = time.time()                   # the demo's day: west, east through the showers, west again
+            self.tracker.flow_log = [{"time": now - 30 * 3600, "dir": "west", "runways": "28L / 28R"},
+                                     {"time": now - 14 * 3600, "dir": "east", "runways": "10L / 10R"},
+                                     {"time": now - 5 * 3600, "dir": "west", "runways": "28L / 28R"}]
             self.heard = demo.demo_heard()
         else:
             self._thread(self._weather, "wx")
@@ -225,11 +243,9 @@ class Place:
             (ex["tfr"], 900, "flight restrictions", "tfrs", lambda: shared.restrictions(cfg["home"], ex["tfr_radius_nm"])),
             (ex["contrails"], 3600, "contrail forecast", "contrails",
              lambda: contrails.fetch(cfg["home"]["lat"], cfg["home"]["lon"])),
-            (ex["hazards"], 900, "weather hazards", "hazards",
-             lambda: (shared.advisories(), shared.pireps(cfg["airport"]["icao"], ex["hazards_radius_nm"]))),
             (ex["airports"], 900, "airports around", "airports",
              lambda: shared.airports(cfg["airport"]["icao"], cfg["airport"]["lat"], cfg["airport"]["lon"], ex["airports_radius_nm"])),
-            (ex["aloft"], 3600, "winds aloft", "aloft", lambda: aloft.fetch(cfg["home"]["lat"], cfg["home"]["lon"])),
+            (ex["forecast_temps"], 3600, "temperature forecast", "temps", lambda: outlook.fetch(cfg["home"]["lat"], cfg["home"]["lon"])),
         ]
         due = [0.0] * len(jobs)
         while not self.stopped.is_set():

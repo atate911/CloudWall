@@ -1,4 +1,4 @@
-// Sun and moon for the house: rise and set times, twilight, and the moon's phase.
+// Sun and moon for the house: rise and set times, twilight, golden and blue hour, and the moon's phase.
 // Low-precision formulas (after Meeus, via SunCalc): good to a minute or two.
 import { sunPosition } from "./util.js";
 
@@ -74,9 +74,12 @@ export function skyToday(lat, lon, now = Date.now()) {
   const from = Math.floor((now - shift) / DAY) * DAY + shift, to = from + DAY;
   const sunAlt = (t) => sunPosition(t, lat, lon).el, moonAlt = (t) => moonPosition(t, lat, lon).el;
   const sun = crossings(sunAlt, -0.833, from, to), civil = crossings(sunAlt, -6, from, to);
+  // golden hour: the sun below 6° up and above 4° down; blue hour, from there to 6° down
+  const gold = crossings(sunAlt, 6, from, to), blue = crossings(sunAlt, -4, from, to);
   const moon = crossings(moonAlt, 0.133, from, to), ph = moonPhase(now);
   return {
     sunrise: sun.up, sunset: sun.down, dawn: civil.up, dusk: civil.down,
+    goldenEnds: gold.up, goldenStarts: gold.down, blueEnds: blue.up, blueStarts: blue.down,
     daylight: sun.up && sun.down ? sun.down - sun.up : null,
     moonrise: moon.up, moonset: moon.down, moonUp: moonAlt(now) > 0,
     phase: ph.phase, lit: ph.fraction, phaseName: phaseName(ph.phase),

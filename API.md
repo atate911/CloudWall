@@ -227,8 +227,9 @@ appears a few seconds after the aircraft does.
 
 ## `GET /api/weather`
 
-The airport's weather in full, with the contrail forecast level by level and the restrictions
-again. Asking counts as a screen looking. Empty of weather until the first report has arrived.
+The airport's weather in full, with which way it lands through the day, the contrail forecast level
+by level and the restrictions again. Asking counts as a screen looking. Empty of weather until the
+first report has arrived.
 
 <!-- shape: weather -->
 | Key | Present | What it is |
@@ -241,15 +242,16 @@ again. Asking counts as a screen looking. Empty of weather until the first repor
 | `history` | once a report has arrived | The last 24 hours of reports, oldest first. |
 | `taf` | once a report has arrived | The forecast, or null: `raw`, `issued` (when, in seconds), `from`, `to` and `periods` (each `from`, `to`, `change`, `becoming_by` (when a BECMG change is complete), `probability`, `wind`, `visibility`, `visibility_plus` (true when that is "more than"), `clouds`, `ceiling`, `category`, `weather`, `wind_shear`, `words`). |
 | `stale` | always | True when the latest report is over 2.5 hours old; null before the first. |
-| `headline` | once a report has arrived | Two to four sentences: what it's like, what the forecast changes next, whether that turns the landing direction round, gusts to come. |
+| `headline` | once a report has arrived | Two to four sentences: the weather until the forecast changes it, what it changes to, whether the wind will turn the airport round to land the other way, gusts to come. |
 | `notes` | once a report has arrived | What changed over the last day and what the forecast changes next, a few hours apart: each `time`, `text` ("LIFR, cloud at 400 ft", "Light rain begins"), `forecast` (true for one still to come). |
 | `landing` | once a report has arrived | The way the airport is landing, as `flow` in the state, or null. |
+| `flow` | once a report has arrived | Which way it landed and will probably land: `seen`, as CloudWall saw arrivals over the last day, and `ahead`, as the forecast wind would have it (the runways in use hold until a period gives them more than 4 kt of tailwind and another way a headwind); each a list of `from`, `to`, `dir` ("west"), `runways` ("28L / 28R"). Gaps where nothing was seen landing are left out. |
+| `pressure` | once a report has arrived | The altimeter's change over about three hours, or null: `change` (inches; negative is falling), `hours`, `words` ("falling, 0.04 in 3 h", "steady"). |
 | `runway_winds` | once a report has arrived | Each landing direction with the wind now, most headwind first: `runway` ("28L/R"), `names`, `heading` (true), `head` (knots; negative is a tailwind), `cross`, `side` ("left", "right" or null), `gust_head`, `gust_cross` (or null). |
 | `contrails` | always | The forecast in full, or null: as `contrails` in the state, plus `levels` (each `hpa`, `ft`, `temp_c`, `rhi`, `threshold_c`, `state`). |
 | `tfrs` | always | As `tfrs` in the state. |
-| `hazards` | always | Weather hazards near the airport, or null when they're off or not fetched yet: `items`, most serious first (each `kind` ("sigmet", "airmet", "cwa" or "pirep"), `rank`, `title` and `detail` in words, `source` ("AIRMET Zulu", "Urgent pilot report"...), `over` (true over the airport), `nm` to it or to its nearest edge, `until` for an advisory, `poly` its area; a pilot report's `time`, `lat`, `lon`, `ft`, `urgent`), `clear` (what was checked and found clear, in words), `radius_nm`, `checked` (false when the advisories couldn't be fetched). |
-| `airports` | always | The airports around, nearest first, or null when off or not fetched yet: each `icao`, `name`, `lat`, `lon`, `nm`, `bearing`, `time`, `category`, `wind`, `visibility`, `visibility_plus`, `ceiling`, `weather`, `temp_c`, `dew_c`, `raw`, `summary` (in words), `forecast` (its periods' `from`, `to`, `category`, `change`, `probability`; null for an airport with no forecast). |
-| `aloft` | always | Winds and temperatures aloft from the GFS model, or null when off or not fetched yet: `at`, `levels` (lowest first, each `hpa`, `ft`, `dir`, `kt`, `temp_c`), `freezing_ft`, `freezing` (each hour of the next day: `time`, `ft`), `source`. |
+| `airports` | always | The airports around, nearest first (the Reports view's list; `GET /api/airport` gives one's day in full), or null when off or not fetched yet: each `icao`, `name`, `lat`, `lon`, `nm`, `bearing`, `time`, `category`, `wind`, `visibility`, `visibility_plus`, `ceiling`, `weather`, `temp_c`, `dew_c`, `raw`, `summary` (in words), `forecast` (its periods' `from`, `to`, `category`, `change`, `probability`; null for an airport with no forecast). |
+| `temps` | always | The next day's temperatures at the house from the GFS model (the airport's forecast gives none), or null when off or not fetched yet: `at`, `temps` (each hour: `time`, `temp_c`), `source`. |
 
 ### A weather report
 
@@ -459,6 +461,8 @@ board has an owner, unless the owner is signed in. `GET /api/radio/calls/<id>` i
 |---|---|
 | `GET /api/health` | CloudWall's check of itself in full, every 30 s (app/watch.py): what `health` in the state says, plus `open`, each problem now open as a finding with `since` and `seen` (how many checks running), and `findings`, everything the last check found. A finding: `part`, `state`, `summary`, `detail` (what it means), `fix`, `code` (the known problem, in core/troubles.py), `major`, `subtle` (looks right on the screens but isn't), `steps`, `causes`, `repair`, `auto`, `alert` (sent to the alert address though not major: a receiver or the radio stopped) and `where` (which one, such as a station's id, or null). |
 | `GET /api/heat` | Today's traffic within the tracking radius, as lines: `radius_nm`, `aircraft` (how many flew within it today), `unit` (100: coordinates are in hundredths of a nm), and `paths`, each one flight's line as a flat list `[x0, y0, x1, y1, ...]`, east and north of home, simplified to the points it needs to stay within 0.02 nm of where it went. A gap in the feed of over 90 seconds or 3 nm ends one line and starts another. The page draws them at its screen's own resolution, each pixel coloured by how many flights crossed it. |
+| `GET /api/decode?text=` | A METAR or TAF explained group by group: `kind` ("metar" or "taf"), `station`, `name`, and `groups`, each `text` as written ("30006KT"), `meaning` in words ("Wind from 300° (WNW) at 6 kt"; null for a group it doesn't know) and `part` ("body", "remarks", or "change" for a forecast's change, such as "FM300400": "From Sun 8 PM"). Times are in the station's own time zone. 400 with `error` when the text isn't a report. |
+| `GET /api/airport?icao=` | One of the airports around (`airports` in the weather), or the place's own: its last day of reports and its forecast, as `station`, `name`, `elevation_ft`, `fetched`, `now`, `history` and `taf` in the weather. 404 with `error` for an airport that isn't one of them or has sent nothing in the last day; 502 when the weather service didn't answer. |
 | `GET /api/locate?q=` | Where a US ZIP code ("98683") or coordinates ("45.63, -122.66") are: `lat`, `lon`, `zip`; `auto`, the airport CloudWall would choose; and `airports`, the airline airports nearest (`icao`, `iata`, `name`, `city`, `size`, `dist_nm`). 400 with `error` when it is neither. |
 | `POST /api/places` | Set up a place: a JSON body with `q` (as for locate), and optionally `name` and `airport` (an ICAO code; "auto" when left out). Answers `place`, its summary as in `places`; 400 with `error` in words fit to show. Refused (403) from another site's page. |
 | `DELETE /api/places?id=` | Remove a place set up that way (not one from the config file). Answers `places`. |

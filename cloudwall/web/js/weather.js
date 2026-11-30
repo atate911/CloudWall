@@ -1,11 +1,12 @@
-// Aviation weather: the Weather tab (the weather now and the 48 hours, and the airports around and
-// the air aloft), and a compact version for the quiet-sky rotation. What it says is the server's
-// (gather/weather_words.py, hazards.py); this only draws.
-import { $, esc, num, offset, degF, timeOf, dateOf, store } from "./util.js";
+// The weather for watching the aircraft: the Weather tab in three views (the weather with the last
+// day and the next, the sky with its almanac, the reports decoded), and a compact version for the
+// quiet-sky rotation. What it says is the server's (gather/weather_words.py, explain.py); this only draws.
+import { $, esc, num, offset, degF, timeOf, dateOf, minutesOf, store, POINTS } from "./util.js";
 import { runwaysFor } from "./map.js";
 import { skyToday, moonSvg } from "./astro.js";
-import { drawDays, readAt, drawSky } from "./wxtime.js";
-import { drawMap, airportRows, drawAloft, updated } from "./wxaround.js";
+import { drawDays, readAt, passing } from "./wxtime.js";
+import { skyHtml, drawSky } from "./wxsky.js";
+import { reportsHtml, drawReports } from "./wxreports.js";
 
 const COVER = { FEW: "Few clouds", SCT: "Scattered", BKN: "Broken", OVC: "Overcast", OVX: "Obscured", VV: "Obscured" };
 // A report may have no category; one no longer current (`old`) keeps its category, dimmed.
@@ -13,15 +14,11 @@ export const catBadge = (n, old) =>
   `<div class="cat-badge${old ? " old" : ""}"><i class="sw big cat-${esc(n.category)}"></i><b>${esc(n.category || "–")}</b></div>`;
 const hoursAgo = (min) => (min < 90 ? `${min} min ago` : `${Math.round(min / 60)} h ago`);
 const RAD = Math.PI / 180;
-const clock = (t) => timeOf(t);
+const clock = (t) => { const s = timeOf(t); return s === "12:00 AM" ? "midnight" : s === "12:00 PM" ? "noon" : s; };
 const hourLabel = (t) => timeOf(t, { hour: "numeric" });
-const passing = (p) => p.change === "TEMPO" || p.change === "PROB" || !!p.probability;
-
-// Reports usually start with their kind ("METAR KPDX ..."), so that word becomes the label.
-function rawLine(kind, raw) {
-  const m = /^(METAR|SPECI|TAF(?: AMD| COR)?)\s+/.exec(raw || "");
-  return `<p><b>${m ? m[1] : kind}</b> ${esc(m ? raw.slice(m[0].length) : raw || "")}</p>`;
-}
+const compass = (d) => POINTS[Math.round(d / 22.5) % 16];
+const ARROW_PATH = { west: "M8 24 L22 13 V19.5 H40 V28.5 H22 V35 Z", east: "M40 24 L26 13 V19.5 H8 V28.5 H26 V35 Z",
+  north: "M24 8 L13 22 H19.5 V40 H28.5 V22 H35 Z", south: "M24 40 L13 26 H19.5 V8 H28.5 V26 H35 Z" };
 
 // ---------- wind and runways ----------
 export function runwayHeadings(state) {
@@ -134,44 +131,6 @@ function cloudView(width, height, n) {
   return `<svg class="clouds" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(n.words ? n.words.sky : "The cloud")}">${s}</svg>`;
 }
 
-// ---------- ceiling and visibility on one ladder ----------
-// The four categories are the ladder's rungs, the same height on both sides: the ceiling on the
-// left, the visibility on the right, so whichever is lower is the one that sets the category.
-const RUNGS = [["VFR", 0.4, 3000, 12000, 5, 10], ["MVFR", 0.22, 1000, 3000, 3, 5], ["IFR", 0.19, 500, 1000, 1, 3], ["LIFR", 0.19, 0, 500, 0, 1]];
-function ladder(width, height, n) {
-  const padT = 10, padB = 18, H = height - padT - padB, x0 = 44, tw = 14, xv = width - 50;
-  let top = padT, s = "";
-  const rungs = RUNGS.map(([k, share, c0, c1, v0, v1]) => { const r = { k, y0: top, y1: top + share * H, c0, c1, v0, v1 }; top = r.y1; return r; });
-  const yOf = (v, lo, hi, key) => {
-    const r = rungs.find((q) => v >= q[lo] && v < q[hi]) || (v >= rungs[0][hi] ? rungs[0] : rungs[rungs.length - 1]);
-    const f = key === "c" && r.k === "VFR" ? Math.log(Math.min(v, r.c1) / r.c0) / Math.log(r.c1 / r.c0) : (Math.min(v, r[hi]) - r[lo]) / (r[hi] - r[lo]);
-    return r.y1 - Math.max(0, Math.min(1, f)) * (r.y1 - r.y0);
-  };
-  const yc = (ft) => yOf(ft ?? 12000, "c0", "c1", "c"), yv = (mi) => yOf(mi ?? 10, "v0", "v1", "v");
-  for (const r of rungs) {
-    s += `<rect class="wash-${r.k}" x="${x0}" y="${r.y0}" width="${xv + tw - x0}" height="${r.y1 - r.y0}"/>`;
-    s += `<text class="ld-rung" x="${xv - 5}" y="${r.y0 + 12}" text-anchor="end">${r.k}</text>`;
-  }
-  s += `<rect class="ld-tape" x="${x0}" y="${padT}" width="${tw}" height="${H}"/><rect class="ld-tape" x="${xv}" y="${padT}" width="${tw}" height="${H}"/>`;
-  for (const v of [500, 1000, 3000]) s += `<text class="tick" x="${x0 - 5}" y="${yc(v) + 3.5}" text-anchor="end">${num(v)}</text>`;
-  s += `<text class="tick" x="${x0 - 5}" y="${padT + 9}" text-anchor="end">none</text><text class="ld-head" x="${x0 + tw / 2}" y="${height - 4}" text-anchor="middle">ceiling</text>`;
-  for (const v of [1, 3, 5]) s += `<text class="tick" x="${xv + tw + 5}" y="${yv(v) + 3.5}">${v} mi</text>`;
-  s += `<text class="tick" x="${xv + tw + 5}" y="${padT + 9}">10+</text><text class="ld-head" x="${xv + tw / 2}" y="${height - 4}" text-anchor="middle">visibility</text>`;
-  // the cloud's layers, an eighth of the sky a block, at their heights beside the ceiling's tape
-  const placed = [], room = xv - 8 - (x0 + tw + 70);
-  for (const c of [...n.clouds].filter((q) => q.base != null).sort((a, b) => a.base - b.base)) {
-    const yy = Math.max(padT + 6, yc(c.base)), ceil = c.base === n.ceiling, bw = 5.5;
-    for (let i = 0; i < 8; i++) s += `<rect class="okta${i < c.oktas ? " on" : ""}${ceil ? " ceil" : ""}" x="${x0 + tw + 6 + i * (bw + 1.5)}" y="${yy - 5}" width="${bw}" height="10" rx="2"/>`;
-    const name = room >= 96 ? `${COVER[c.cover] || c.cover} ${num(c.base)}` : room >= 34 ? num(c.base) : "";
-    if (name && !placed.some((p) => Math.abs(p - yy) < 12)) { placed.push(yy); s += `<text class="layer${ceil ? " ceil" : ""}" x="${x0 + tw + 70}" y="${yy + 4}">${esc(name)}</text>`; }
-  }
-  // the readings: the lower of the two sets the category, and is drawn in ink
-  const cy = yc(n.ceiling), vy = yv(n.visibility), byCeil = cy >= vy - 0.5;
-  s += `<path class="ld-ptr${byCeil ? " sets" : ""}" d="M${x0 - 1},${cy} l-7,-5 v10Z"/><line class="ld-mark${byCeil ? " sets" : ""}" x1="${x0}" x2="${x0 + tw}" y1="${cy}" y2="${cy}"/>`;
-  s += `<path class="ld-ptr${byCeil ? "" : " sets"}" d="M${xv + tw + 1},${vy} l7,-5 v10Z"/><line class="ld-mark${byCeil ? "" : " sets"}" x1="${xv}" x2="${xv + tw}" y1="${vy}" y2="${vy}"/>`;
-  return `<svg class="ladder" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc((n.words ? `${n.words.sky}; ${n.words.visibility}` : ""))}">${s}</svg>`;
-}
-
 // ---------- the forecast strip, for the quiet-sky slide ----------
 function tafStrip(width, taf, maxRows = 99) {
   if (!taf || !taf.periods.length) return `<p class="dim">No forecast available.</p>`;
@@ -200,170 +159,142 @@ function forecastRows(taf, maxRows = 99) {
   }).join("");
 }
 
-// ---------- hazards, restrictions first ----------
-// each as [in full, its title alone], so a short column can still list them all
-function hazardItems(W) {
-  const out = (W.tfrs || []).map((t) => {
-    const top = `<div class="tfr-top"><b>${esc(t.name || "Flight restriction")}</b>${t.drones_only ? `<span class="tag">Drones only</span>` : ""}${t.active ? `<span class="tag on">Active</span>` : ""}</div>`;
-    return [`<article class="tfr-item${t.active ? " active" : ""}">${top}
-      <p>${esc(t.kind)}. ${esc(tfrAlt(t))}${t.dist_nm != null ? `, ${t.dist_nm < 0.5 ? "over the house" : `${t.dist_nm} nm away`}` : ""}.</p>
-      <p class="dim">${esc(tfrWhen(t))}. NOTAM ${esc(t.id)}</p>
-      ${t.text ? `<details><summary>Full notice</summary><p class="notam">${esc(t.text)}</p></details>` : ""}
-    </article>`, `<article class="tfr-item brief${t.active ? " active" : ""}">${top}</article>`];
-  });
-  for (const h of (W.hazards && W.hazards.items) || []) {
-    const when = h.until ? `until ${clock(h.until)}` : h.time ? `${clock(h.time)}` : "";
-    const top = `<div class="tfr-top"><b>${esc(h.title)}</b><span class="tag${h.over ? " over" : ""}${h.urgent ? " on" : ""}">${h.over ? "Over the airport" : `${h.nm} nm`}</span></div>`;
-    out.push([`<article class="hz-item hz-${esc(h.kind)}${h.urgent ? " urgent" : ""}">${top}
-      ${h.detail ? `<p>${esc(h.detail)}</p>` : ""}<p class="dim">${esc(h.source)}${when ? `, ${esc(when)}` : ""}</p></article>`,
-      `<article class="hz-item brief hz-${esc(h.kind)}${h.urgent ? " urgent" : ""}">${top}</article>`]);
-  }
-  return out;
-}
-function hazardsHtml(W, items, more = "") {
-  const z = W.hazards;
-  const none = !items.length ? `<p class="sum">${z && z.checked ? "Nothing reported or advised nearby." : "No flight restrictions nearby."}</p>` : "";
-  const clear = z && z.clear && z.clear.length ? `<p class="hz-clear">Checked and clear: ${esc(z.clear.map((c) => c[0].toLowerCase() + c.slice(1)).join("; "))}.</p>` : "";
-  return `${none}${items.map((i) => (Array.isArray(i) ? i[0] : i)).join("")}${more}${clear}`;
-}
-const inner = (el) => { const c = getComputedStyle(el); return [el.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), el.clientHeight - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom)]; };
-
 // ---------- the tab ----------
+const VIEWS = [["now", "Weather"], ["sky", "Sky"], ["reports", "Reports"]];
 let last = null;                       // (el, W, state): drawn again when the view changes
-let days = null;                       // the 48 hours' geometry, for the cursor
 export function renderWeatherTab(el, W, state) {
   if (!W || !W.now) {
     el.innerHTML = `<div class="wx-empty"><h1>Weather</h1><p>Waiting for the latest report from ${esc(state ? state.airport.icao : "the airport")}.</p></div>`;
     return;
   }
   last = [el, W, state];
-  const n = W.now, view = store("wxview") === "around" ? "around" : "now";
-  const age = Math.round((Date.now() / 1000 - n.time) / 60);
+  const busy = document.activeElement;
+  if (busy && el.contains(busy) && busy.matches("textarea, select, input")) return;
+  const v = store("wxview"), view = VIEWS.some(([k]) => k === v) ? v : "now";
+  const n = W.now, age = Math.round((Date.now() / 1000 - n.time) / 60), f = W.landing;
+  const badge = f ? `<div class="flow-badge"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22"/><path d="${ARROW_PATH[f.dir] || ARROW_PATH.west}"/></svg>
+      <div><b>Landing ${esc(f.dir)}</b><span>${esc(f.runways.replace(/ \/ /g, " · "))}</span></div></div>`
+    : `<div class="flow-badge none"><div><b>${esc(n.category || "–")}</b><span>No landings seen lately</span></div></div>`;
   el.innerHTML = `<div class="wx-page">
-    <header class="wx-head">
-      ${catBadge(n, W.stale)}
+    <header class="wx-head">${badge}
       <div class="wx-hl"><h1>${esc(W.headline || (n.words && n.words.summary) || "")}</h1>
         <p class="dim${W.stale ? " old-note" : ""}">${esc(W.station)} ${n.special ? "special report" : "report"} from ${clock(n.time)}, ${age < 1 ? "just now" : hoursAgo(age)}${W.taf && W.taf.issued ? `; forecast from ${clock(W.taf.issued)}` : ""}${W.stale ? ": no newer report has come, so this is how it was, not how it is" : ""}</p></div>
-      <div class="seg wx-views" role="tablist" aria-label="Weather views">
-        <button role="tab" data-wxview="now" class="${view === "now" ? "on" : ""}" aria-selected="${view === "now"}">Weather</button><button role="tab" data-wxview="around" class="${view === "around" ? "on" : ""}" aria-selected="${view === "around"}">Around and aloft</button></div>
+      <div class="seg wx-views" role="tablist" aria-label="Weather views">${VIEWS.map(([k, label]) =>
+        `<button role="tab" data-wxview="${k}" class="${k === view ? "on" : ""}" aria-selected="${k === view}">${label}</button>`).join("")}</div>
     </header>
-    ${view === "now" ? nowHtml(W) : aroundHtml(W)}
+    ${view === "now" ? nowHtml(W) : view === "sky" ? skyHtml(W, state) : reportsHtml(W, state)}
   </div>`;
   el.querySelectorAll("[data-wxview]").forEach((b) => b.addEventListener("click", () => { store("wxview", b.dataset.wxview); renderWeatherTab(...last); }));
   if (view === "now") drawNow(W, state);
-  else drawAround(W, state);
+  else if (view === "sky") drawSky(el, W, state);
+  else drawReports(el, W, state);
+}
+
+// "Straight down 28L/R", from the server's share of the wind on each runway
+function runwayWords(W) {
+  const using = W.landing ? W.landing.runways.split("/").map((r) => r.trim()) : [];
+  const winds = W.runway_winds || [], w = W.now.wind || {};
+  if (!w.speed) return "Calm.";
+  const mine = winds.find((r) => r.names.some((x) => using.includes(x)));
+  if (!mine) return winds[0] ? `Best into the wind: ${winds[0].runway}.` : "";
+  const head = Math.round(mine.head), cross = Math.round(mine.cross);
+  if (head < 0) return `A ${-head} kt tailwind on ${mine.runway}${cross ? `, ${cross} across` : ""}.`;
+  return cross <= 1 ? `Straight down ${mine.runway}.` : `${head} kt down ${mine.runway}, ${cross} across${mine.gust_cross ? ` (gusts ${Math.round(mine.gust_cross)})` : ""}.`;
 }
 
 function nowHtml(W) {
-  const n = W.now;
+  const n = W.now, w = n.wind || {};
   const metric = (label, v, unit, s) => `<div class="metric"><div class="label">${label}</div><div class="v">${v}${unit ? ` <small>${unit}</small>` : ""}</div><div class="s">${s}</div></div>`;
   const deg = (c) => (c == null ? "–" : Math.round((c * 9) / 5 + 32));
-  const spread = n.temp_c == null || n.dew_c == null ? "" : n.temp_c - n.dew_c <= 2 ? "fog or low cloud likely" : `${Math.round((n.temp_c - n.dew_c) * 1.8)}°F above the dew point`;
+  const spread = n.temp_c == null || n.dew_c == null ? "" : n.temp_c - n.dew_c <= 2 ? "fog or low cloud likely" : `${Math.round((n.temp_c - n.dew_c) * 1.8)}° below the temperature`;
+  const layers = (n.clouds || []).filter((c) => c.base != null).map((c) => `${(COVER[c.cover] || c.cover).toLowerCase()} ${num(c.base)}`).join(", ");
+  const vis = n.visibility == null ? "–" : n.visibility_plus || n.visibility >= 10 ? `${n.visibility >= 10 ? 10 : Math.round(n.visibility)}+` : n.visibility;
   const using = W.landing ? W.landing.runways.split("/").map((r) => r.trim()) : [];
   const rows = (W.runway_winds || []).map((r) => {
     const use = r.names.some((x) => using.includes(x)), head = Math.round(r.head);
     return `<tr class="${use ? "use" : ""}"><td><span class="use-dot${use ? "" : " off"}"></span><span class="mono">${esc(r.runway)}</span></td>
-      <td class="r${head < -2 ? " tail" : ""}">${head >= 0 ? `${head} head` : `${-head} tail`}${r.gust_head != null ? `<span class="dim"> (${Math.round(Math.abs(r.gust_head))})</span>` : ""}</td>
-      <td class="r">${Math.round(r.cross)}${r.side ? ` ${r.side}` : ""}${r.gust_cross != null ? `<span class="dim"> (${Math.round(r.gust_cross)})</span>` : ""}</td></tr>`;
+      <td class="r${head < -2 ? " tail" : ""}">${head >= 0 ? `${head} head` : `${-head} tail`}</td><td class="r">${Math.round(r.cross)}${r.gust_cross ? `<span class="dim"> (${Math.round(r.gust_cross)})</span>` : ""}</td></tr>`;
   }).join("");
-  const k = skyToday(last[2].home.lat, last[2].home.lon);
-  const t = (ms) => (ms ? dayClock(ms) : "–");
-  return `<div class="wx-grid">
-    <section class="wx-now">
-      <div class="metrics wx-metrics">
-        ${metric("Temperature", deg(n.temp_c), "°F", `dew point ${degF(n.dew_c)}`)}
-        ${metric("Humidity", n.humidity ?? "–", n.humidity == null ? "" : "%", spread)}
-        ${metric("Altimeter", n.altimeter_inhg ?? "–", "inHg", `${num(n.altimeter_hpa)} hPa`)}
-        ${metric("Density altitude", num(n.density_alt), "ft", `the field is at ${num(W.elevation_ft)} ft`)}
-      </div>
-      <figure class="wx-fig fig-wind" id="fig-wind"><div class="wx-draw" id="wx-rose"></div>
-        <figcaption><p class="cap-main">${esc(n.words ? n.words.wind : "")}</p>
-          ${rows ? `<table class="rw"><thead><tr><th>Landing on</th><th class="r">Head or tail</th><th class="r">Across, kt</th></tr></thead><tbody>${rows}</tbody></table>` : ""}
-          <p class="dim">${W.landing ? `Landing ${esc(W.landing.dir)}, on ${esc(W.landing.runways)}.` : "No landings seen lately to tell the way the airport is landing."}</p></figcaption></figure>
-      <figure class="wx-fig fig-ladder" id="fig-clouds"><div class="wx-draw" id="wx-ladder"></div>
-        <figcaption><p class="cap-main">${esc(n.words ? n.words.sky : "")}</p><p>${esc(n.words && n.words.visibility ? n.words.visibility : "")}</p>
-          <p class="dim">The lower of the two sets the flight category.</p></figcaption></figure>
-    </section>
-    <section class="wx-trend">
-      <h2>The last 24 hours and the forecast</h2>
-      <div class="wx-days" id="wx-days"></div>
-      <div class="hreadout" id="wx-readout"></div>
-    </section>
-    <section class="wx-side">
-      <div class="panel-hazards"><h2>Hazards and restrictions</h2><div id="wx-hazards"></div></div>
-      <div class="panel-forecast"><h2>Forecast</h2>${W.taf ? `<ul class="taf-list">${forecastRows(W.taf)}</ul>
-        <details class="raw-fold"><summary>As issued</summary><div class="raw">${rawLine("TAF", W.taf.raw)}${rawLine("METAR", n.raw)}</div></details>` : `<p class="dim">No forecast available.</p>`}</div>
-      <div class="panel-sky"><h2>Sun, moon and contrails</h2>
-        <p class="sm-line"><span>First light <b>${t(k.dawn)}</b></span><span>Sunrise <b>${t(k.sunrise)}</b></span><span>Sunset <b>${t(k.sunset)}</b></span><span>Last light <b>${t(k.dusk)}</b></span></p>
-        <div class="sm-moon">${moonSvg(30, k.phase, k.lit)}<span><b>${esc(k.phaseName)}</b>, ${Math.round(k.lit * 100)}% lit${k.moonUp ? ", up now" : ""}</span></div>
-        ${contrailStrip(W.contrails)}</div>
-    </section>
+  const seen = ((W.flow || {}).seen || []).slice(-1)[0];
+  const since = W.landing && seen && seen.dir === W.landing.dir && seen.to > Date.now() / 1000 - 3600 ? ` since ${dateOf(seen.from) === dateOf(Date.now() / 1000) ? "" : `${dateOf(seen.from, { weekday: "short" })} `}${clock(seen.from)}` : "";
+  const tfrs = W.tfrs || [];
+  return `<div class="wx-now-view">
+    <div class="metrics wx-strip">
+      ${metric("Wind", w.speed ? w.speed : "Calm", w.speed ? "kt" : "", !w.speed ? "" : w.variable || w.dir == null ? `variable${w.gust ? `, gusting ${w.gust}` : ""}` : `from ${String(w.dir).padStart(3, "0")}° (${compass(w.dir)})${w.gust ? `, gusting ${w.gust}` : ""}`)}
+      ${metric("Cloud", n.ceiling == null ? "None" : num(n.ceiling), n.ceiling == null ? "" : "ft", esc(layers || "clear skies"))}
+      ${metric("Visibility", vis, "mi", `<span class="catchip"><i class="sw cat-${esc(n.category)}"></i>${esc(n.category || "–")}</span>`)}
+      ${metric("Temperature", deg(n.temp_c), "°F", n.temp_c == null ? "" : `${Math.round(n.temp_c)} °C`)}
+      ${metric("Dew point", deg(n.dew_c), "°F", spread)}
+      ${metric("Humidity", n.humidity ?? "–", n.humidity == null ? "" : "%", "relative humidity")}
+      ${metric("Altimeter", n.altimeter_inhg ?? "–", "inHg", esc(W.pressure ? W.pressure.words : n.altimeter_hpa ? `${num(n.altimeter_hpa)} hPa` : ""))}
+    </div>
+    <div class="wx-grid">
+      <section class="wx-runways">
+        <figure class="wx-fig" id="fig-wind"><div class="wx-draw" id="wx-rose"></div>
+          <figcaption><p class="cap-main">${esc(runwayWords(W))}</p>
+            ${rows ? `<table class="rw"><thead><tr><th>Runway</th><th class="r">Head or tail</th><th class="r">Across, kt</th></tr></thead><tbody>${rows}</tbody></table>` : ""}
+            <p class="dim">${W.landing ? `Landing ${esc(W.landing.dir)}${since}.` : "No landings seen lately to tell the way the airport is landing."}</p></figcaption></figure>
+      </section>
+      <section class="wx-trend">
+        <h2>The last day and the next</h2>
+        <div class="wx-days" id="wx-days"></div>
+        <div class="hreadout" id="wx-readout"></div>
+      </section>
+      <section class="wx-side">
+        <div><h2>Coming up</h2>${W.taf ? `<ul class="taf-list ahead">${comingUp(W)}</ul>` : `<p class="dim">No forecast from the airport.</p>`}</div>
+        <div><h2>Sun and moon</h2>${sunAndMoon(last[2].home, W)}</div>
+        ${tfrs.length ? `<div class="panel-tfr"><h2>Restrictions</h2>${tfrs.map((t) => `<article class="tfr-item${t.active ? " active" : ""}">
+          <div class="tfr-top"><b>${esc(t.name || "Flight restriction")}</b>${t.active ? `<span class="tag on">Active</span>` : ""}</div>
+          <p>${esc(t.kind)}. ${esc(tfrAlt(t))}${t.dist_nm != null ? `, ${t.dist_nm < 0.5 ? "over the house" : `${t.dist_nm} nm away`}` : ""}. <span class="dim">${esc(tfrWhen(t))}.</span></p></article>`).join("")}</div>` : ""}
+      </section>
+    </div>
   </div>`;
+}
+
+// each forecast period still to come, with the turn of the runways it probably brings
+function comingUp(W) {
+  const now = Date.now() / 1000, ahead = (W.flow || {}).ahead || [];
+  return W.taf.periods.filter((p) => p.to > now).slice(0, 5).map((p) => {
+    const turn = !passing(p) && ahead.find((s, i) => i > 0 && s.from >= Math.max(p.from, now) - 60 && s.from < p.to && s.dir !== ahead[i - 1].dir);
+    const span = `${clock(p.from)} to ${clock(p.to)}`;
+    const when = p.probability ? `${p.probability}% chance${p.change === "TEMPO" ? " at times" : ""}, ${span}`
+      : p.change === "TEMPO" ? `At times, ${span}` : p.change === "BECMG" && p.becoming_by > now ? `Becoming, ${clock(Math.max(p.from, now))} to ${clock(p.becoming_by)}`
+      : p.from <= now ? `Until ${clock(p.to)}` : `From ${clock(p.from)}`;
+    return `<li><span class="when"><b>${esc(when)}</b>${passing(p) ? "" : `<span class="catchip"><i class="sw cat-${esc(p.category)}"></i>${esc(p.category || "–")}</span>`}</span>
+      <span>${esc(p.words || "")}${turn ? ` <b class="turn">Probably landing ${esc(turn.dir)} from about ${clock(turn.from)}.</b>` : ""}</span></li>`;
+  }).join("");
+}
+
+// today's light: the times, a bar from midnight to midnight, the moon, contrails in a line
+function sunAndMoon(home, W) {
+  const nowMs = Date.now(), k = skyToday(home.lat, home.lon, nowMs);
+  const mid = nowMs - minutesOf(new Date(nowMs)) * 60000, p = (ms) => Math.max(0, Math.min(100, ((ms - mid) / 86400000) * 100));
+  const span = (a, b, cls) => (a && b && b > a ? `<span class="${cls}" style="left:${p(a)}%;width:${p(b) - p(a)}%"></span>` : "");
+  const cell = (label, ms) => `<div>${label}<b>${ms ? esc(timeOf(new Date(ms))) : "–"}</b></div>`;
+  const bar = span(mid, k.dawn, "lb-night") + span(k.dawn, k.sunrise, "lb-blue") + span(k.sunrise, k.goldenEnds, "lb-gold")
+    + span(k.goldenStarts, k.sunset, "lb-gold") + span(k.sunset, k.dusk, "lb-blue") + span(k.dusk, mid + 86400000, "lb-night") + `<em style="left:${p(nowMs)}%"></em>`;
+  return `<div class="sm-times">${cell("Sunrise", k.sunrise)}${cell("Golden hour", k.goldenStarts)}${cell("Sunset", k.sunset)}${cell("Dark", k.dusk)}</div>
+    <div class="lightbar" role="img" aria-label="Today's light: night, blue hour, golden hour and day, with now marked">${bar}</div>
+    <div class="lightkey"><span>6 AM</span><span>noon</span><span>6 PM</span></div>
+    <div class="sm-moon">${moonSvg(26, k.phase, k.lit)}<span><b>${esc(k.phaseName)}</b>, ${Math.round(k.lit * 100)}% lit${k.moonUp ? ", up now" : k.moonrise && k.moonrise > nowMs ? `, rises ${esc(timeOf(new Date(k.moonrise)))}` : ""}</span></div>
+    ${W.contrails ? `<p class="dim">${esc(W.contrails.summary)}.</p>` : ""}`;
 }
 
 function drawNow(W, state) {
   const n = W.now, el = last[0];
   const fit = getComputedStyle(el.querySelector(".wx-grid")).getPropertyValue("--wx-fit").trim() === "1";
-  const rb = $("wx-rose"), lb = $("wx-ladder"), [rw, rh] = inner(rb), [lw, lh] = inner(lb);
-  rb.innerHTML = windRose(Math.max(140, Math.min(rw, fit ? rh : 260, 300)), n.wind, runwayHeadings(state), n.words ? n.words.wind : "Wind");
-  lb.innerHTML = ladder(Math.max(170, lw), fit ? Math.max(150, lh) : 240, n);
-  // the hazards panel takes the column's room: what doesn't fit is on Around and aloft
-  const all = hazardItems(W), hz = $("wx-hazards"), side = el.querySelector(".wx-side");
-  let shown = all.length;
-  hz.innerHTML = hazardsHtml(W, all);
-  while (fit && shown > 1 && side.scrollHeight > side.clientHeight + 1) {
-    shown--;
-    hz.innerHTML = hazardsHtml(W, all.slice(0, shown), `<button class="go hz-more" data-wxview="around">${all.length - shown} more on Around and aloft ›</button>`);
-  }
-  hz.querySelectorAll("[data-wxview]").forEach((b) => b.addEventListener("click", () => { store("wxview", "around"); renderWeatherTab(...last); }));
+  const rb = $("wx-rose"), [rw, rh] = inner(rb);
+  rb.innerHTML = windRose(Math.max(140, Math.min(rw, fit ? rh : 280, 320)), n.wind, runwayHeadings(state), n.words ? n.words.wind : "Wind");
   const box = $("wx-days"), readout = $("wx-readout");
-  days = drawDays(box, W, state.home);
-  readAt(box, readout, W, days, null);
+  const g = drawDays(box, W, state.home);
+  readAt(box, readout, W, g, null);
   let held = false;
-  const tAt = (e) => { const r = box.getBoundingClientRect(), px = e.clientX - r.left; return px < days.px0 ? null : days.t0 + ((px - days.px0) / (days.px1 - days.px0)) * (days.t1 - days.t0); };
-  box.addEventListener("pointermove", (e) => { if (!held || e.pointerType === "mouse") { held = false; readAt(box, readout, W, days, tAt(e)); } });
-  box.addEventListener("pointerdown", (e) => { held = e.pointerType !== "mouse"; readAt(box, readout, W, days, tAt(e)); });
-  box.addEventListener("pointerleave", () => { if (!held) readAt(box, readout, W, days, null); });
+  const tAt = (e) => { const r = box.getBoundingClientRect(), px = e.clientX - r.left; return px < g.px0 ? null : g.t0 + ((Math.min(px, g.px1) - g.px0) / (g.px1 - g.px0)) * (g.t1 - g.t0); };
+  box.addEventListener("pointermove", (e) => { if (!held || e.pointerType === "mouse") { held = false; readAt(box, readout, W, g, tAt(e)); } });
+  box.addEventListener("pointerdown", (e) => { held = e.pointerType !== "mouse"; readAt(box, readout, W, g, tAt(e)); });
+  box.addEventListener("pointerleave", () => { if (!held) readAt(box, readout, W, g, null); });
 }
-
-function aroundHtml(W) {
-  const z = W.hazards, n = (W.airports || []).length;
-  return `<div class="wx-around">
-    <section class="wa-left">
-      <h2>${n ? `${n} airports within ${Math.round(Math.max(...W.airports.map((a) => a.nm)))} nm` : "The airports around"}</h2>
-      <div class="wa-mapbox" id="wa-map"></div>
-      <p class="wa-key"><span><i class="lk wa-ifr"></i>IFR advised</span><span><i class="lk wa-mtn"></i>Mountains hidden</span><span><i class="lk wa-ice"></i>Icing</span><span><i class="lk wa-turb"></i>Turbulence</span><span><i class="lk wa-pirepkey"></i>Pilot report</span></p>
-      <div class="wa-tablebox" id="wa-table"></div>
-    </section>
-    <section class="wa-right">
-      <h2>The sky over the airport</h2>
-      <div class="wa-sky"><div class="wa-skybox" id="wa-sky"></div><div class="wa-aloftbox" id="wa-aloft"></div></div>
-      <p class="wa-key"><span><i class="lk wd-cloudkey"></i>Cloud reported, thicker for more cover</span><span><i class="lk wd-cloudkey fc"></i>forecast</span><span><i class="lk wd-icekey"></i>Icing advised</span><span><i class="lk wd-fzlkey"></i>Freezing level${W.aloft && W.aloft.freezing_ft ? `, ${num(W.aloft.freezing_ft)} ft now (${esc(updated(W.aloft))})` : ""}</span><span><i class="lk wa-pirepkey"></i>Pilot report</span></p>
-      <h2>Hazards and restrictions${z ? ` within ${z.radius_nm} nm` : ""}</h2>
-      <div class="wa-hazards" id="wa-hazards"></div>
-    </section>
-  </div>`;
-}
-
-function drawAround(W, state) {
-  const ap = state.airport, el = last[0];
-  const fit = getComputedStyle(el.querySelector(".wx-around")).getPropertyValue("--wx-fit").trim() === "1";
-  const map = $("wa-map"), table = $("wa-table");
-  // as many airports in the table as fit; the map takes the rest
-  let rows = (W.airports || []).length;
-  const narrow = table.clientWidth < 560;
-  table.innerHTML = airportRows(W, rows, narrow);
-  while (fit && rows > 3 && table.scrollHeight > table.clientHeight + 1) table.innerHTML = airportRows(W, --rows, narrow);
-  drawMap(map, W, ap, () => drawMap(map, W, ap));
-  drawSky($("wa-sky"), W, state.home);
-  drawAloft($("wa-aloft"), W.aloft, W.now);
-  const hz = $("wa-hazards");
-  // all of them here: the last ones by their titles alone if the column is short, then only a count
-  const all = hazardItems(W), over = () => fit && hz.scrollHeight > hz.clientHeight + 1;
-  hz.innerHTML = hazardsHtml(W, all);
-  for (let k = 1; k <= all.length && over(); k++) hz.innerHTML = hazardsHtml(W, all.map((i, j) => (j >= all.length - k ? i[1] : i[0])));
-  for (let shown = all.length - 1; shown >= 1 && over(); shown--) hz.innerHTML = hazardsHtml(W, all.slice(0, shown).map((i) => i[1]), `<p class="hz-clear">${all.length - shown} more don't fit on this screen.</p>`);
-}
+const inner = (el) => { const c = getComputedStyle(el); return [el.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), el.clientHeight - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom)]; };
 
 // ---------- sun and moon, contrails, restrictions ----------
 // "Sunset 4:38 PM, first quarter moon"
@@ -382,17 +313,6 @@ const dayClock = (ms) => {
   const d = new Date(ms);
   return dateOf(d) === dateOf(new Date()) ? timeOf(d) : `${dateOf(d, { weekday: "short" })} ${timeOf(d)}`;
 };
-
-const TRAIL = { persistent: "Long-lasting", short: "Short-lived", none: "None" };
-function contrailStrip(c) {
-  if (!c || !c.levels) return `<p class="dim">Waiting for the upper-air forecast.</p>`;
-  // each level a cell, lowest on the left: solid where trails last, striped where they fade
-  const cells = c.levels.map((l) => `<div class="ct-cell ct-${l.state}" title="${num(l.ft)} ft: ${Math.round(l.temp_c)}°C, ${l.rhi}% humidity over ice. ${TRAIL[l.state]}">
-    <i></i><b>${Math.round(l.ft / 1000)}</b></div>`).join("");
-  return `<p class="ct-sum">${esc(c.summary)}.</p>
-    <div class="ct-strip" role="img" aria-label="${esc(c.levels.map((l) => `${num(l.ft)} ft: ${TRAIL[l.state].toLowerCase()}`).join("; "))}">${cells}</div>
-    <p class="ct-key"><span><i class="ct-persistent"></i>Long-lasting</span><span><i class="ct-short"></i>Short-lived</span><span><i class="ct-none"></i>None</span><span class="dim">thousands of feet</span></p>`;
-}
 
 export function tfrWhen(t) {
   if (!t.start && !t.end) return "Until further notice";

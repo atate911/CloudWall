@@ -1,17 +1,24 @@
 """The weather at the airports around a place: each one's latest report and its forecast's flight
 categories, from the Aviation Weather Center, nearest first."""
+import json
 import math
 import re
 import time
 
 from ..core import geo
+from ..core.http import fetch as http_fetch
 from ..reference import airports
 from . import weather, weather_words
-from .hazards import get_list
 
 BASE = "https://aviationweather.gov/api/data"
 SUFFIX = re.compile(r"\s+(Arpt|Airport|Muni|Rgnl|Intl|Fld|Field|Arpk|Arfld|AAF|Ind|Airpark|Co|Cnty|State)\.?$", re.I)
 TAF_IDS = 40                                   # stations a forecast request asks for at once
+
+
+def get_list(url):
+    """A JSON list; the service answers 204 with no body when there's nothing."""
+    data, _ = http_fetch(url, 15)
+    return json.loads(data) if data.strip() else []
 
 
 def short_name(name, icao):

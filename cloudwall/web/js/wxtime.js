@@ -1,16 +1,18 @@
-// The Weather tab's charts on one clock, the last day and the next: the 48 hours (category, the
-// day's notes, temperature, wind, ceiling, visibility, altimeter), and the sky over the airport
-// through them. Drawn at their box's own pixel size, so lettering stays one size.
-import { esc, num, clamp, timeOf, dateOf, minutesOf } from "./util.js";
+// The Weather view's chart: the last day and the next on one clock, row by row (which way the
+// airport lands, cloud and the flight category, rain, wind and its direction, temperature, the
+// altimeter) with the day's notes. Drawn at its box's own pixel size, so lettering stays one size.
+import { esc, num, clamp, timeOf, dateOf, minutesOf, POINTS } from "./util.js";
 import { skyToday } from "./astro.js";
 
 const F = (c) => (c == null ? null : (c * 9) / 5 + 32);
 const BANDS_CEIL = [[100, 500, "LIFR"], [500, 1000, "IFR"], [1000, 3000, "MVFR"], [3000, 12000, "VFR"]];
-const BANDS_VIS = [[0, 1, "LIFR"], [1, 3, "IFR"], [3, 5, "MVFR"], [5, 10, "VFR"]];
 const short = (t) => timeOf(t, { hour: "numeric" }).replace(" AM", "a").replace(" PM", "p").replace(/^12p$/, "noon");
-const passing = (p) => p.change === "TEMPO" || p.change === "PROB" || !!p.probability;
+export const passing = (p) => p.change === "TEMPO" || p.change === "PROB" || !!p.probability;
+const ARROW = { west: "← West", east: "East →", north: "↑ North", south: "↓ South" };
+const compass = (d) => POINTS[Math.round(d / 22.5) % 16];
+const clock = (t) => { const s = timeOf(t); return s === "12:00 AM" ? "midnight" : s === "12:00 PM" ? "noon" : s; };
 
-/** The clock both charts share: 24 hours back to the end of the forecast (at most 24 ahead). */
+/** The clock both views share: 24 hours back to the end of the forecast (at most 30 ahead). */
 export function span(W, now = Date.now() / 1000) {
   const end = W.taf && W.taf.to ? Math.min(W.taf.to, now + 30 * 3600) : now + 24 * 3600;
   return { t0: now - 24 * 3600, t1: Math.max(end, now + 6 * 3600), now };
@@ -29,8 +31,21 @@ export function at(W, t) {
   return p ? { kind: "forecast", rec: p, t, tempo: (W.taf.periods || []).filter((q) => passing(q) && q.from <= t && t < q.to) } : null;
 }
 
-// night and twilight between t0 and t1, from the sun at the house
-function nights(home, t0, t1) {
+/** Which way the airport landed (or will probably land) at t, or null. */
+export function flowAt(W, t) {
+  const f = W.flow || {};
+  return [...(f.seen || []), ...(f.ahead || [])].find((s) => s.from <= t && t < s.to + 1) || null;
+}
+
+// rain's strength from the words: 0 none, .35 mist or fog, .7 light, 1, 1.4 heavy
+export const wet = (wx) => {
+  const w = (wx || "").toLowerCase();
+  if (!/rain|drizzle|shower|snow|sleet|hail|pellets/.test(w)) return /mist|fog|haze|smoke/.test(w) ? 0.35 : 0;
+  return /heavy/.test(w) ? 1.4 : /light/.test(w) ? 0.7 : 1;
+};
+
+// night between t0 and t1, from the sun at the house
+export function nights(home, t0, t1) {
   const out = [];
   for (let d = -1; d <= 2; d++) {
     const k = skyToday(home.lat, home.lon, (t0 + (d + 1) * 86400) * 1000), n = skyToday(home.lat, home.lon, (t0 + (d + 2) * 86400) * 1000);
@@ -44,24 +59,23 @@ const stepsOf = (pts, end) => pts.length ? pts.map((p, i) => (i ? `H${p[0].toFix
 
 /** The 48 hours, filling box. Returns what the cursor needs. */
 export function drawDays(box, W, home) {
-  const width = box.clientWidth, height = Math.max(300, box.clientHeight);
+  const width = box.clientWidth, height = Math.max(340, box.clientHeight);
   const { t0, t1, now } = span(W);
-  // the rows' names in a column at the left; on a phone, each above its row instead
-  const LW = width < 380 ? 0 : width < 600 ? 98 : 138, TW = LW && LW < 138 ? 36 : 40, PR = 12, axH = 34, gap = LW ? 6 : 17;
+  const LW = width < 560 ? 86 : 118, TW = 30, PR = 40, axH = 30, gap = 9;
   const px0 = LW + TW, px1 = width - PR, x = (t) => px0 + ((clamp(t, t0, t1) - t0) / (t1 - t0)) * (px1 - px0);
-  const rows = [["cat", 0, 24], ["notes", 0, 20], ["temp", 1.25], ["wind", 1], ["ceil", 1.1], ["vis", 0.8], ["press", 0.8]];
+  const rows = [["flow", 0, 18], ["turns", 0, 6], ["sky", 1.3], ["notes", 0, 13], ["rain", 0, 20], ["wind", 0.85], ["dir", 0.8], ["temp", 1], ["press", 0.7]];
   const fixed = rows.reduce((a, r) => a + (r[2] || 0) + gap, 0), share = rows.reduce((a, r) => a + r[1], 0);
-  const unit = Math.max(30, (height - axH - fixed - 18) / share), top = {}, hgt = {};
+  const unit = Math.max(30, (height - axH - fixed - 16) / share), top = {}, hgt = {};
   let y = axH;
   for (const [k, f, h] of rows) { top[k] = y; hgt[k] = h || Math.round(f * unit); y += hgt[k] + gap; }
-  const H = y + 16;
+  const H = y + 10;
   const hist = W.history.filter((m, i) => m.time >= t0 || (W.history[i + 1] && W.history[i + 1].time > t0));
   const base = (W.taf ? W.taf.periods : []).filter((p) => !passing(p) && p.to > now);
-  const last = W.history[W.history.length - 1];
+  const tempo = (W.taf ? W.taf.periods : []).filter((p) => passing(p) && p.to > now);
+  const ends = (list, i, end) => (i < list.length - 1 ? list[i + 1].time : end);
   let s = "", under = "";
 
   for (const [a, b] of nights(home, t0, t1)) under += `<rect class="wd-night" x="${x(a)}" y="${axH}" width="${Math.max(0, x(b) - x(a))}" height="${H - axH - 14}"/>`;
-  // the clock: days at midnight, hours every three (six when narrow)
   const every = px1 - px0 < 560 ? 6 : 3;
   for (let t = Math.ceil(t0 / 3600) * 3600; t <= t1; t += 3600) {
     const hr = Math.round(minutesOf(new Date(t * 1000)) / 60) % 24;
@@ -70,160 +84,161 @@ export function drawDays(box, W, home) {
   }
   s += `<line class="wd-axis" x1="${px0}" x2="${px1}" y1="${axH - 2}" y2="${axH - 2}"/>`;
 
-  // rows' names, and their values at the cursor (filled by the cursor)
-  const label = (k, title) => (LW ? `<text class="wd-title" x="0" y="${top[k] + 11}">${title}</text><text class="wd-val" data-v="${k}" x="0" y="${top[k] + 26}"></text><text class="wd-sub" data-s="${k}" x="0" y="${top[k] + 39}"></text>`
-    : `<text class="wd-title" x="${px0}" y="${top[k] - 5}">${title} <tspan class="wd-val small" data-v="${k}"></tspan></text>`);
-  s += (LW ? label("cat", LW < 138 ? "Category" : "Flight category") : "") + label("temp", "Temperature") + label("wind", "Wind") + label("ceil", "Ceiling") + label("vis", "Visibility") + label("press", "Altimeter");
-  for (const k of ["temp", "wind", "ceil", "vis", "press"]) { const ys = LW ? top[k] - gap / 2 : top[k] - gap + 1; s += `<line class="wd-sep" x1="${LW ? 0 : px0}" x2="${px1}" y1="${ys}" y2="${ys}"/>`; }
+  // each row's name, and its value at the cursor (filled by readAt); the thin rows on one line
+  const label = (k, title) => `<text class="wd-title" x="0" y="${top[k] + 10}">${title}</text><text class="wd-val" data-v="${k}" x="0" y="${top[k] + 26}"></text><text class="wd-sub" data-s="${k}" x="0" y="${top[k] + 39}"></text>`;
+  const line1 = (k, title) => `<text class="wd-title" x="0" y="${top[k] + 13}">${title} <tspan class="wd-val small" data-v="${k}"></tspan></text>`;
+  s += line1("flow", "Landing") + label("sky", "Cloud base") + line1("rain", "Rain") + label("wind", "Wind") + label("dir", "From")
+    + label("temp", "Temperature") + label("press", "Altimeter");
+  for (const k of ["sky", "rain", "wind", "dir", "temp", "press"]) s += `<line class="wd-sep" x1="0" x2="${px1}" y1="${top[k] - gap / 2}" y2="${top[k] - gap / 2}"/>`;
 
-  // flight category: runs of one, the forecast paler, "at times" thin beneath
+  // which way it landed, as CloudWall saw, then the way the forecast wind points to
+  const flows = [...((W.flow || {}).seen || []).map((f) => ({ ...f, fc: false })), ...((W.flow || {}).ahead || []).map((f) => ({ ...f, fc: true }))];
+  for (const f of flows) {
+    const w = x(f.to) - x(f.from) - 1;
+    if (w <= 0) continue;
+    s += `<rect class="wd-flow ${f.dir === "east" || f.dir === "south" ? "b" : "a"}${f.fc ? " fc" : ""}" x="${x(f.from) + 0.5}" y="${top.flow}" width="${w}" height="${hgt.flow}" rx="3"><title>${esc(f.fc ? "Probably landing" : "Landing")} ${esc(f.dir)}, ${esc(f.runways)}</title></rect>`;
+    if (w > 48) s += `<text class="wd-flowtxt${f.fc ? " fc" : ""}" x="${x(f.from) + 6}" y="${top.flow + 12.5}">${ARROW[f.dir] || esc(f.dir)}</text>`;
+  }
+  if (!flows.length) s += `<text class="wd-faint" x="${px0 + 4}" y="${top.flow + 12.5}">No landings seen lately</text>`;
+  let room = -Infinity;
+  flows.forEach((f, i) => {
+    const prev = flows[i - 1];
+    if (f.from <= t0 + 60 || (prev && prev.dir === f.dir && Math.abs(prev.to - f.from) < 120) || (f.fc && f.from <= now + 60)) return;
+    const txt = f.fc ? `about ${clock(f.from)}` : clock(f.from), xx = x(f.from);
+    if (xx < room) return;
+    room = xx + txt.length * 5.6 + 8;
+    s += `<line class="wd-turn${f.fc ? " fc" : ""}" x1="${xx}" x2="${xx}" y1="${top.flow}" y2="${top.turns + hgt.turns + 4}"/><text class="wd-faint halo" x="${xx + 3}" y="${top.turns + hgt.turns + 4}">${esc(txt)}</text>`;
+  });
+
+  // the sky: the category along its top, the cloud base (log) over the categories' washes
+  const cy0 = top.sky + 16, ch = hgt.sky - 16;
   const runs = [];
-  hist.forEach((m, i) => { const to = i < hist.length - 1 ? hist[i + 1].time : now, c = m.category || "none", l = runs[runs.length - 1];
+  hist.forEach((m, i) => { const to = ends(hist, i, now), c = m.category || "none", l = runs[runs.length - 1];
     if (l && l.c === c && !l.fc) l.to = to; else runs.push({ from: Math.max(m.time, t0), to, c }); });
   base.forEach((p) => runs.push({ from: Math.max(p.from, now), to: p.to, c: p.category || "none", fc: true }));
   for (const r of runs) {
     const w = x(r.to) - x(r.from) - 2;
-    if (w > 0) s += `<rect class="cat-fill cat-${esc(r.c)}${r.fc ? " fc" : ""}" x="${x(r.from) + 1}" y="${top.cat}" width="${w}" height="16" rx="3"/>${w > 40 && r.c !== "none" ? `<text class="wd-inbar" x="${x(r.from) + 6}" y="${top.cat + 12}">${r.c}</text>` : ""}`;
+    if (w > 0) s += `<rect class="cat-fill cat-${esc(r.c)}${r.fc ? " fc" : ""}" x="${x(r.from) + 1}" y="${top.sky}" width="${w}" height="12" rx="3"/>${w > 40 && r.c !== "none" ? `<text class="wd-inbar" x="${x(r.from) + 5}" y="${top.sky + 9.5}">${r.c}</text>` : ""}`;
   }
-  (W.taf ? W.taf.periods : []).filter((p) => passing(p) && p.to > now).forEach((p) => {
-    s += `<rect class="cat-fill cat-${esc(p.category || "none")} fc" x="${x(Math.max(p.from, now)) + 1}" y="${top.cat + 18}" width="${Math.max(2, x(p.to) - x(Math.max(p.from, now)) - 2)}" height="5" rx="2"><title>${esc(p.probability ? `${p.probability}% chance` : "At times")}: ${esc(p.words || "")}</title></rect>`;
-  });
+  const lg = (ft) => Math.log(clamp(ft ?? 12000, 100, 12000)), yc = (ft) => cy0 + 3 + (ch - 6) * (1 - (lg(ft) - lg(100)) / (lg(12000) - lg(100)));
+  for (const [a, b, k] of BANDS_CEIL) s += `<rect class="wash-${k}" x="${px0}" y="${yc(b)}" width="${px1 - px0}" height="${yc(a) - yc(b)}"/>`;
+  for (const v of ch < 80 ? [1000, 6000] : [500, 1000, 3000, 6000]) s += `<text class="tick" x="${px0 - 5}" y="${yc(v) + 3.5}" text-anchor="end">${v >= 1000 ? `${v / 1000}k` : v}</text>`;
+  if (yc(6000) - yc(12000) >= 14) s += `<text class="tick" x="${px0 - 5}" y="${yc(12000) + 7}" text-anchor="end">none</text>`;
+  s += `<path class="ln" d="${stepsOf(hist.map((m) => [x(Math.max(m.time, t0)), yc(m.ceiling)]), x(now))}"/><path class="ln fc" d="${stepsOf(base.map((p) => [x(Math.max(p.from, now)), yc(p.ceiling)]), x(t1))}"/>`;
+  for (const p of tempo.filter((q) => q.ceiling != null)) s += `<line class="ln fc thin" x1="${x(Math.max(p.from, now))}" x2="${x(p.to)}" y1="${yc(p.ceiling)}" y2="${yc(p.ceiling)}"><title>${esc(p.probability ? `${p.probability}% chance` : "At times")}: ${esc(p.words || "")}</title></line>`;
 
   // the day's notes, where they happened (one left out where it would run into the last)
-  let room = -Infinity;
+  room = -Infinity;
   for (const n of W.notes || []) {
     if (n.time < t0 || n.time > t1) continue;
-    const nx = x(n.time), wide = n.text.length * 5.9 + 10;
+    const nx = x(n.time);
     if (nx < room) continue;
-    s += `<line class="wd-note${n.forecast ? " fc" : ""}" x1="${nx}" x2="${nx}" y1="${top.cat - 2}" y2="${top.notes + 14}"/><text class="wd-notext" x="${nx + 4}" y="${top.notes + 13}">${esc(n.text)}</text>`;
-    room = nx + wide;
+    room = nx + n.text.length * 5.6 + 10;
+    s += `<line class="wd-note${n.forecast ? " fc" : ""}" x1="${nx}" x2="${nx}" y1="${top.sky}" y2="${top.notes + 12}"/><text class="wd-notext" x="${nx + 4}" y="${top.notes + 11}">${esc(n.text)}</text>`;
   }
 
-  const scale = (k, lo, hi, pad = 5) => (v) => top[k] + pad + (hgt[k] - 2 * pad) * (1 - (v - lo) / Math.max(1e-9, hi - lo));
-  const ticks = (yf, vals, fmt) => vals.map((v) => `<line class="wd-grid" x1="${px0}" x2="${px1}" y1="${yf(v)}" y2="${yf(v)}"/><text class="tick" x="${px0 - 6}" y="${yf(v) + 3.5}" text-anchor="end">${fmt(v)}</text>`).join("");
+  // rain: each report's until the next, the forecast's paler, "at times" thinner
+  const bar = (a, b, v, cls) => { const h = (hgt.rain - 2) * Math.min(1, v / 1.4); return h > 0 && x(b) > x(a) ? `<rect class="wd-rain${cls}" x="${x(a) + 0.5}" y="${top.rain + hgt.rain - h}" width="${Math.max(1, x(b) - x(a) - 1)}" height="${h}"/>` : ""; };
+  hist.forEach((m, i) => { s += bar(Math.max(m.time, t0), ends(hist, i, now), wet(m.weather), wet(m.weather) < 0.5 ? " mist" : ""); });
+  base.forEach((p) => { s += bar(Math.max(p.from, now), p.to, wet(p.weather), " fc"); });
+  tempo.forEach((p) => { s += bar(Math.max(p.from, now), p.to, wet(p.weather), " fc tempo"); });
+  s += `<line class="wd-grid" x1="${px0}" x2="${px1}" y1="${top.rain + hgt.rain}" y2="${top.rain + hgt.rain}"/>`;
 
-  // temperature and dew point (°F): the gap between them shaded, blue where it is 3°F or less (mist, fog)
-  const both = hist.filter((m) => m.temp_c != null && m.dew_c != null);
-  const tv = hist.flatMap((m) => [F(m.temp_c), F(m.dew_c)]).filter((v) => v != null);
+  // wind and gusts (kt), the forecast's as steps
+  const wv = [...hist.map((m) => Math.max(m.wind.speed || 0, m.wind.gust || 0)), ...base.map((p) => Math.max(p.wind.speed || 0, p.wind.gust || 0))];
+  const wmax = Math.ceil(Math.max(15, ...wv) / 10) * 10, yw = (v) => top.wind + 3 + (hgt.wind - 6) * (1 - v / wmax);
+  for (const v of [0, wmax / 2, wmax]) s += `<line class="wd-grid" x1="${px0}" x2="${px1}" y1="${yw(v)}" y2="${yw(v)}"/><text class="tick" x="${px0 - 5}" y="${yw(v) + 3.5}" text-anchor="end">${v}</text>`;
+  s += `<path class="ln" d="${pathOf(hist.map((m) => [x(Math.max(m.time, t0)), yw(m.wind.speed || 0)]))}"/>`;
+  s += hist.filter((m) => m.wind.gust).map((m) => `<circle class="gust" cx="${x(m.time)}" cy="${yw(m.wind.gust)}" r="3"/>`).join("");
+  s += `<path class="ln fc" d="${stepsOf(base.map((p) => [x(Math.max(p.from, now)), yw(p.wind.speed || 0)]), x(t1))}"/>`;
+  s += base.filter((p) => p.wind.gust).map((p) => `<line class="ln fc thin" x1="${x(Math.max(p.from, now))}" x2="${x(p.to)}" y1="${yw(p.wind.gust)}" y2="${yw(p.wind.gust)}"/><text class="wd-faint halo" x="${x(Math.max(p.from, now)) + 4}" y="${yw(p.wind.gust) - 4}">gusts ${p.wind.gust}</text>`).join("");
+  const gusts = hist.filter((m) => m.wind.gust && m.time >= t0);
+  if (gusts.length) { const g = gusts.reduce((a, b) => (b.wind.gust > a.wind.gust ? b : a)); s += `<text class="wd-faint halo" x="${x(g.time)}" y="${yw(g.wind.gust) - 6}" text-anchor="middle">gusts ${g.wind.gust}</text>`; }
+
+  // where it comes from: a dot for each report, the forecast's as steps; the runways' headings marked,
+  // so a wind straight down one is plain to see
+  const yd = (d) => top.dir + 3 + (hgt.dir - 6) * (1 - d / 360);
+  for (const [d, l] of hgt.dir < 56 ? [[0, "N"], [180, "S"], [360, "N"]] : [[0, "N"], [90, "E"], [180, "S"], [270, "W"], [360, "N"]]) s += `<line class="wd-grid${d % 180 ? " faint" : ""}" x1="${px0}" x2="${px1}" y1="${yd(d)}" y2="${yd(d)}"/><text class="tick" x="${px0 - 5}" y="${yd(d) + 3.5}" text-anchor="end">${l}</text>`;
+  const used = new Set(flows.map((f) => f.runways.replace(/ /g, "")));
+  const ways = [...(W.runway_winds || [])].sort((a, b) => used.has(b.names.join("/")) - used.has(a.names.join("/")));
+  const said = [];
+  for (const r of ways) {
+    s += `<line class="wd-rwy" x1="${px0}" x2="${px1}" y1="${yd(r.heading)}" y2="${yd(r.heading)}"/>`;
+    if (said.every((v) => Math.abs(v - yd(r.heading)) >= 11)) { said.push(yd(r.heading)); s += `<text class="wd-rwyt" x="${px1 + 4}" y="${yd(r.heading) + 3.5}">${esc(r.runway)}</text>`; }
+  }
+  s += hist.filter((m) => m.time >= t0 && m.wind.dir != null && m.wind.speed && !m.wind.variable).map((m) => `<circle class="wd-dir" cx="${x(m.time)}" cy="${yd(m.wind.dir)}" r="2.6"><title>${esc(timeOf(m.time))}: ${m.wind.dir}°</title></circle>`).join("");
+  s += base.filter((p) => p.wind.dir != null && p.wind.speed).map((p) => `<line class="ln fc" x1="${x(Math.max(p.from, now))}" x2="${x(p.to)}" y1="${yd(p.wind.dir)}" y2="${yd(p.wind.dir)}"/>`).join("");
+
+  // temperature and dew point (°F), the gap between them shaded, blue where it's 3°F or less (mist, fog);
+  // after now, the model's temperatures
+  const model = ((W.temps || {}).temps || []).filter((p) => p.time >= now - 1800 && p.time <= t1);
+  const tv = [...hist.flatMap((m) => [F(m.temp_c), F(m.dew_c)]), ...model.map((p) => F(p.temp_c))].filter((v) => v != null);
   if (tv.length) {
-    const lo = Math.floor(Math.min(...tv) - 2), hi = Math.ceil(Math.max(...tv) + 2), yt = scale("temp", lo, hi);
-    s += ticks(yt, [...new Set([Math.ceil(lo / 5) * 5, Math.floor(hi / 5) * 5])], (v) => `${v}°`);
-    const band = (pts, cls) => (pts.length > 1 ? `<path class="${cls}" d="M${pts.map((m) => `${x(m.time).toFixed(1)},${yt(F(m.temp_c)).toFixed(1)}`).join(" L")} L${pts.slice().reverse().map((m) => `${x(m.time).toFixed(1)},${yt(F(m.dew_c)).toFixed(1)}`).join(" L")}Z"/>` : "");
+    const lo = Math.floor(Math.min(...tv) - 2), hi = Math.ceil(Math.max(...tv) + 2), yt = (v) => top.temp + 3 + (hgt.temp - 6) * (1 - (v - lo) / Math.max(1, hi - lo));
+    const marks = [...new Set([Math.ceil(lo / 5) * 5, Math.floor(hi / 5) * 5])];
+    for (const v of marks) s += `<line class="wd-grid" x1="${px0}" x2="${px1}" y1="${yt(v)}" y2="${yt(v)}"/><text class="tick" x="${px0 - 5}" y="${yt(v) + 3.5}" text-anchor="end">${v}°</text>`;
+    const both = hist.filter((m) => m.temp_c != null && m.dew_c != null);
+    const band = (pts, cls) => (pts.length > 1 ? `<path class="${cls}" d="M${pts.map((m) => `${x(Math.max(m.time, t0)).toFixed(1)},${yt(F(m.temp_c)).toFixed(1)}`).join(" L")} L${pts.slice().reverse().map((m) => `${x(Math.max(m.time, t0)).toFixed(1)},${yt(F(m.dew_c)).toFixed(1)}`).join(" L")}Z"/>` : "");
     s += band(both, "wd-spread");
     let run = [];
     for (const m of both) { if (m.temp_c - m.dew_c <= 1.7) run.push(m); else { s += band(run, "wd-spread close"); run = []; } }
     s += band(run, "wd-spread close");
-    s += `<path class="ln temp" d="${pathOf(hist.map((m) => [x(Math.max(m.time, t0)), m.temp_c == null ? null : yt(F(m.temp_c))]))}"/>`;
+    s += `<path class="ln" d="${pathOf(hist.map((m) => [x(Math.max(m.time, t0)), m.temp_c == null ? null : yt(F(m.temp_c))]))}"/>`;
     s += `<path class="ln dew" d="${pathOf(hist.map((m) => [x(Math.max(m.time, t0)), m.dew_c == null ? null : yt(F(m.dew_c))]))}"/>`;
-    const room = px1 - x(now) - 8, say = room >= 230 ? "The airport's forecast gives no temperatures" : room >= 125 ? "No forecast temperatures" : "";
-    if (say) s += `<text class="wd-faint" x="${x(now) + 8}" y="${top.temp + hgt.temp / 2 + 4}">${say}</text>`;
+    const firstDew = hist.find((m) => m.dew_c != null && m.time >= t0);
+    if (firstDew) s += `<text class="wd-faint halo" x="${x(firstDew.time) + 4}" y="${Math.min(top.temp + hgt.temp - 2, yt(F(firstDew.dew_c)) + 12)}">dew point</text>`;
+    if (model.length) s += `<path class="ln fc" d="${pathOf(model.map((p) => [x(p.time), yt(F(p.temp_c))]))}"><title>The GFS model's temperatures</title></path>`;
+    else {
+      const left = px1 - x(now) - 8, say = left >= 230 ? "The airport's forecast gives no temperatures" : left >= 125 ? "No forecast temperatures" : "";
+      if (say) s += `<text class="wd-faint" x="${x(now) + 8}" y="${top.temp + hgt.temp / 2 + 4}">${say}</text>`;
+    }
   }
 
-  // wind and gusts (kt), the forecast's as steps
-  const wv = [...hist.map((m) => Math.max(m.wind.speed || 0, m.wind.gust || 0)), ...base.map((p) => Math.max(p.wind.speed || 0, p.wind.gust || 0))];
-  const wmax = Math.ceil(Math.max(15, ...wv) / 10) * 10, yw = scale("wind", 0, wmax);
-  s += ticks(yw, [0, wmax], (v) => v);
-  s += `<path class="ln wind" d="${pathOf(hist.map((m) => [x(Math.max(m.time, t0)), yw(m.wind.speed || 0)]))}"/>`;
-  const gusts = hist.filter((m) => m.wind.gust && m.time >= t0);
-  s += gusts.map((m) => `<circle class="gust" cx="${x(m.time)}" cy="${yw(m.wind.gust)}" r="3.5"/>`).join("");
-  if (gusts.length) { const g = gusts.reduce((a, b) => (b.wind.gust > a.wind.gust ? b : a)); s += `<text class="wd-faint" x="${x(g.time)}" y="${yw(g.wind.gust) - 7}" text-anchor="middle">gust ${g.wind.gust}</text>`; }
-  s += `<path class="ln wind fc" d="${stepsOf(base.map((p) => [x(Math.max(p.from, now)), yw(p.wind.speed || 0)]), x(t1))}"/>`;
-  s += base.filter((p) => p.wind.gust).map((p) => `<line class="ln gustline fc" x1="${x(Math.max(p.from, now))}" x2="${x(p.to)}" y1="${yw(p.wind.gust)}" y2="${yw(p.wind.gust)}"/><text class="wd-faint" x="${x(Math.max(p.from, now)) + 4}" y="${yw(p.wind.gust) - 4}">gusts ${p.wind.gust}</text>`).join("");
-
-  // ceiling (log) and visibility (root) over the category bands, so the limits have room
-  const lg = (ft) => Math.log(clamp(ft ?? 12000, 100, 12000)), yc = (ft) => top.ceil + 3 + (hgt.ceil - 6) * (1 - (lg(ft) - lg(100)) / (lg(12000) - lg(100)));
-  for (const [a, b, k] of BANDS_CEIL) s += `<rect class="wash-${k}" x="${px0}" y="${yc(b)}" width="${px1 - px0}" height="${yc(a) - yc(b)}"/>`;
-  s += [500, 1000, 3000].map((v) => `<text class="tick" x="${px0 - 6}" y="${yc(v) + 3.5}" text-anchor="end">${num(v)}</text>`).join("") + `<text class="tick" x="${px0 - 6}" y="${yc(12000) + 7}" text-anchor="end">none</text>`;
-  s += `<path class="ln ceil" d="${stepsOf(hist.map((m) => [x(Math.max(m.time, t0)), yc(m.ceiling)]), x(now))}"/><path class="ln ceil fc" d="${stepsOf(base.map((p) => [x(Math.max(p.from, now)), yc(p.ceiling)]), x(t1))}"/>`;
-  const yv = (mi) => top.vis + 3 + (hgt.vis - 6) * (1 - Math.sqrt(clamp(mi ?? 10, 0, 10) / 10));
-  for (const [a, b, k] of BANDS_VIS) s += `<rect class="wash-${k}" x="${px0}" y="${yv(b)}" width="${px1 - px0}" height="${yv(a) - yv(b)}"/>`;
-  s += [1, 3, 5].map((v) => `<text class="tick" x="${px0 - 6}" y="${yv(v) + 3.5}" text-anchor="end">${v}</text>`).join("") + `<text class="tick" x="${px0 - 6}" y="${yv(10) + 7}" text-anchor="end">10+</text>`;
-  s += `<path class="ln vis" d="${stepsOf(hist.map((m) => [x(Math.max(m.time, t0)), yv(m.visibility)]), x(now))}"/><path class="ln vis fc" d="${stepsOf(base.map((p) => [x(Math.max(p.from, now)), yv(p.visibility)]), x(t1))}"/>`;
-
-  // altimeter
+  // the altimeter, and which way it's going
   const pv = hist.map((m) => m.altimeter_inhg).filter((v) => v != null);
   if (pv.length) {
-    const lo = Math.min(...pv) - 0.03, hi = Math.max(...pv) + 0.03, yp = scale("press", lo, hi);
-    s += ticks(yp, [...new Set([Math.ceil(lo * 10) / 10, Math.floor(hi * 10) / 10])], (v) => v.toFixed(1));
+    const lo = Math.min(...pv) - 0.03, hi = Math.max(...pv) + 0.03, yp = (v) => top.press + 3 + (hgt.press - 6) * (1 - (v - lo) / (hi - lo));
+    for (const v of [...new Set([Math.ceil(lo * 10) / 10, Math.floor(hi * 10) / 10])]) s += `<line class="wd-grid" x1="${px0}" x2="${px1}" y1="${yp(v)}" y2="${yp(v)}"/><text class="tick" x="${px0 - 5}" y="${yp(v) + 3.5}" text-anchor="end">${v.toFixed(1)}</text>`;
     s += `<path class="ln press" d="${pathOf(hist.map((m) => [x(Math.max(m.time, t0)), m.altimeter_inhg == null ? null : yp(m.altimeter_inhg)]))}"/>`;
+    if (W.pressure) s += `<text class="wd-faint halo" x="${x(now) + 8}" y="${top.press + hgt.press / 2 + 4}">${esc(W.pressure.words === "steady" ? "Steady" : W.pressure.words[0].toUpperCase() + W.pressure.words.slice(1))}</text>`;
   }
 
-  // now, and the cursor's line and tag
-  s += `<line class="wd-now" x1="${x(now)}" x2="${x(now)}" y1="${axH - 6}" y2="${H - 14}"/><text class="wd-nowtag" x="${x(now)}" y="${H - 3}" text-anchor="middle">now</text>`;
-  s += `<text class="wd-faint" x="${x(now) - 18}" y="${H - 3}" text-anchor="end">‹ reported</text><text class="wd-faint" x="${x(now) + 18}" y="${H - 3}">forecast ›</text>`;
+  s += `<line class="wd-now" x1="${x(now)}" x2="${x(now)}" y1="${axH - 6}" y2="${H - 14}"/><text class="wd-nowtag" x="${x(now)}" y="${H - 2}" text-anchor="middle">now</text>`;
+  s += `<text class="wd-faint" x="${x(now) - 18}" y="${H - 2}" text-anchor="end">‹ as it was</text><text class="wd-faint" x="${x(now) + 18}" y="${H - 2}">forecast ›</text>`;
   s += `<g class="wd-cursor" visibility="hidden"><line x1="0" x2="0" y1="${axH - 6}" y2="${H - 14}"/></g>`;
-  box.innerHTML = `<svg class="wd" width="${width}" height="${H}" viewBox="0 0 ${width} ${H}" role="img" aria-label="${esc("The last 24 hours and the forecast: " + (W.headline || ""))}">${under}${s}</svg>`;
-  return { x, px0, px1, t0, t1, now, last };
+  box.innerHTML = `<svg class="wd" width="${width}" height="${H}" viewBox="0 0 ${width} ${H}" role="img" aria-label="${esc("The last day and the next: " + (W.headline || ""))}">${under}${s}</svg>`;
+  return { x, px0, px1, t0, t1, now };
 }
 
 /** The values at time t, in the rows' labels and in the readout beneath. */
 export function readAt(box, readout, W, g, t) {
   const svg = box.querySelector("svg.wd");
   if (!svg) return;
-  const c = at(W, t ?? g.now), r = c && c.rec, rep = c && c.kind === "report";
+  const c = at(W, t ?? g.now - 1), r = c && c.rec, rep = c && c.kind === "report";
   const set = (k, v, sub = "") => { const a = svg.querySelector(`[data-v="${k}"]`), b = svg.querySelector(`[data-s="${k}"]`); if (a) a.textContent = v; if (b) b.textContent = sub; };
   if (!r) return;
-  const w = r.wind || {};
-  set("cat", r.category || "–", rep ? "" : "forecast");
-  set("temp", rep && r.temp_c != null ? `${Math.round(F(r.temp_c))}°F` : "–", rep && r.dew_c != null ? `dew point ${Math.round(F(r.dew_c))}°F` : "");
-  set("wind", w.speed ? `${w.variable || w.dir == null ? "VRB" : String(w.dir).padStart(3, "0") + "°"} ${w.speed} kt` : w.speed === 0 ? "Calm" : "–", w.gust ? `gusting ${w.gust}` : "");
-  set("ceil", r.ceiling == null ? "None" : `${num(r.ceiling)} ft`);
-  set("vis", r.visibility == null ? "–" : r.visibility_plus || r.visibility >= 10 ? `${r.visibility >= 10 ? 10 : Math.round(r.visibility)}+ mi` : `${r.visibility} mi`);
-  set("press", rep && r.altimeter_inhg != null ? r.altimeter_inhg.toFixed(2) : "–");
+  const w = r.wind || {}, f = flowAt(W, t ?? g.now - 1);
+  const vis = r.visibility == null ? "" : r.visibility_plus || r.visibility >= 10 ? `${r.visibility >= 10 ? 10 : Math.round(r.visibility)}+ mi` : `${r.visibility} mi`;
+  set("flow", f ? f.dir : "–");
+  set("sky", r.ceiling == null ? "None" : `${num(r.ceiling)} ft`, [r.category, vis].filter(Boolean).join(", "));
+  set("rain", r.weather || "dry");
+  set("wind", !w.speed ? (w.speed === 0 ? "Calm" : "–") : `${w.speed} kt`, w.gust ? `gusts ${w.gust}` : rep ? "" : "forecast");
+  set("dir", w.speed && w.dir != null && !w.variable ? `${w.dir}°` : w.speed ? "Variable" : "–", w.speed && w.dir != null && !w.variable ? compass(w.dir) : "");
+  const roomy = g.px0 > 130;
+  let temp = rep ? r.temp_c : null, sub = rep && r.dew_c != null ? `dew point ${Math.round(F(r.dew_c))}°F${r.humidity != null && roomy ? `, ${r.humidity}%` : ""}` : "";
+  if (!rep) {
+    const m = ((W.temps || {}).temps || []).reduce((a, p) => (!a || Math.abs(p.time - c.t) < Math.abs(a.time - c.t) ? p : a), null);
+    if (m && Math.abs(m.time - c.t) < 5400) { temp = m.temp_c; sub = "the model's"; }
+  }
+  set("temp", temp == null ? "–" : `${Math.round(F(temp))}°F`, sub);
+  set("press", rep && r.altimeter_inhg != null ? r.altimeter_inhg.toFixed(2) : "–", rep && r.altimeter_inhg != null ? "inHg" : "");
   const cur = svg.querySelector(".wd-cursor");
   if (t == null) cur.setAttribute("visibility", "hidden");
   else { const cx = g.x(c.t); cur.setAttribute("visibility", "visible"); cur.firstElementChild.setAttribute("x1", cx); cur.firstElementChild.setAttribute("x2", cx); }
   if (readout) {
+    const landing = f ? ` ${rep ? "Landing" : "Probably landing"} ${esc(f.dir)}${f.runways ? `, ${esc(f.runways.replace(/ \/ /g, " and "))}` : ""}.` : "";
     readout.innerHTML = rep
-      ? `<b>${t == null ? "Latest report" : "Report"}, ${esc(timeOf(r.time))}:</b> ${esc(r.words ? r.words.summary : "")}. <span class="raw-inline">${esc(r.raw || "")}</span>`
-      : `<b>Forecast for ${esc(dateOf(c.t, { weekday: "short" }))} ${esc(timeOf(c.t))}:</b> ${esc(r.category || "")}, ${esc(r.words || "")}${c.tempo.length ? `; at times ${esc(c.tempo.map((q) => q.words).join("; "))}` : ""}.`;
+      ? `<b>${t == null ? "Latest report" : "Report"}, ${esc(timeOf(r.time))}:</b> ${esc(r.words ? r.words.summary : "")}.${landing} <span class="raw-inline">${esc(r.raw || "")}</span>`
+      : `<b>Forecast for ${esc(dateOf(c.t, { weekday: "short" }))} ${esc(timeOf(c.t))}:</b> ${esc(r.category || "")}, ${esc(r.words || "")}${c.tempo.length ? `; at times ${esc(c.tempo.map((q) => q.words).join("; "))}` : ""}.${landing}`;
   }
-}
-
-/** The sky over the airport through the 48 hours: cloud reported and forecast, the freezing level,
- * icing advised, pilot reports at their time and height. Heights on a root scale, so low cloud has room. */
-export function drawSky(box, W, home) {
-  const width = box.clientWidth, height = Math.max(220, box.clientHeight);
-  const { t0, t1, now } = span(W);
-  const TW = 46, PR = 10, axH = 18, padB = 22, TOP = 20000;
-  const px0 = TW, px1 = width - PR, x = (t) => px0 + ((clamp(t, t0, t1) - t0) / (t1 - t0)) * (px1 - px0);
-  const y = (ft) => axH + (height - axH - padB) * (1 - Math.sqrt(clamp(ft, 0, TOP) / TOP));
-  let s = "", under = "";
-  for (const [a, b] of nights(home, t0, t1)) under += `<rect class="wd-night" x="${x(a)}" y="${axH}" width="${Math.max(0, x(b) - x(a))}" height="${height - axH - padB}"/>`;
-  for (const ft of [500, 1000, 3000, 6000, 10000, 15000, TOP]) s += `<line class="wd-grid" x1="${px0}" x2="${px1}" y1="${y(ft)}" y2="${y(ft)}"/><text class="tick" x="${px0 - 6}" y="${y(ft) + 3.5}" text-anchor="end">${ft >= 18000 ? `FL${ft / 100}` : ft >= 1000 ? `${ft / 1000}k` : ft}</text>`;
-  for (const [v, k] of [[500, "LIFR"], [1000, "IFR"], [3000, "MVFR"]]) s += `<line class="wd-limit lim-${k}" x1="${px0}" x2="${px1}" y1="${y(v)}" y2="${y(v)}"/>`;
-  s += `<line class="clouds ground" x1="${px0}" x2="${px1}" y1="${y(0)}" y2="${y(0)}"/>`;
-  // icing advised over the airport, from the freezing level up
-  const ice = (W.hazards ? W.hazards.items : []).find((h) => h.kind === "airmet" && /icing/i.test(h.title) && h.over);
-  const fz = W.aloft && W.aloft.freezing && W.aloft.freezing.length ? W.aloft.freezing : null;
-  if (ice) {
-    const until = ice.until ? Math.min(ice.until, t1) : t1, base = fz ? fz[0].ft : 4000;
-    under += `<rect class="wd-ice" x="${x(now - 1800)}" y="${y(TOP)}" width="${Math.max(4, x(until) - x(now - 1800))}" height="${y(base) - y(TOP)}"/>`;
-    const name = px1 - x(now - 1800) - 8 >= ice.title.length * 5.4 ? ice.title : "Icing";
-    s += `<text class="wd-faint halo" x="${x(now - 1800) + 4}" y="${y(TOP) + 12}">${esc(name)}</text>`;
-  }
-  // cloud, each report's layers held until the next, the forecast's lighter; thicker for more cover
-  const layer = (from, to, c, fc) => {
-    if (c.base == null) return "";
-    const ok = { FEW: 2, SCT: 4, BKN: 6, OVC: 8, OVX: 8, VV: 8 }[c.cover] || 2, th = 2 + ok * 0.9;
-    return `<rect class="wd-cloud${["BKN", "OVC", "OVX", "VV"].includes(c.cover) ? " deck" : ""}${fc ? " fc" : ""}" x="${x(from)}" y="${y(c.base) - th}" width="${Math.max(1, x(to) - x(from))}" height="${th}"/>`;
-  };
-  W.history.forEach((m, i) => { const to = i < W.history.length - 1 ? W.history[i + 1].time : now; if (to > t0) for (const c of m.clouds) s += layer(Math.max(m.time, t0), to, c, false);
-    if (/rain|drizzle|shower|snow/.test(m.weather || "") && m.clouds.length) s += `<rect class="wd-rain" x="${x(Math.max(m.time, t0))}" y="${y(Math.min(...m.clouds.map((c) => c.base ?? 1e9)))}" width="${Math.max(1, x(to) - x(Math.max(m.time, t0)))}" height="${y(0) - y(Math.min(...m.clouds.map((c) => c.base ?? 1e9)))}"/>`; });
-  (W.taf ? W.taf.periods : []).filter((p) => !passing(p) && p.to > now).forEach((p) => {
-    for (const c of p.clouds) s += layer(Math.max(p.from, now), p.to, c, true);
-    const lowest = Math.min(...p.clouds.map((c) => c.base ?? 1e9));
-    if (/rain|drizzle|shower|snow/.test(p.weather || "") && lowest < 1e9) s += `<rect class="wd-rain fc" x="${x(Math.max(p.from, now))}" y="${y(lowest)}" width="${x(p.to) - x(Math.max(p.from, now))}" height="${y(0) - y(lowest)}"/>`;
-  });
-  // the freezing level ahead (the model's)
-  if (fz) s += `<path class="wd-fzl" d="${pathOf(fz.map((f) => [x(f.time), y(f.ft)]))}"/><text class="wd-fzltext halo" x="${x(fz[fz.length - 1].time) - 2}" y="${y(fz[fz.length - 1].ft) - 6}" text-anchor="end">0 °C</text>`;
-  // pilot reports, at their time and height
-  for (const h of (W.hazards ? W.hazards.items : []).filter((q) => q.kind === "pirep" && q.ft != null && q.time > t0)) {
-    const px = x(h.time), py = y(Math.min(h.ft, TOP));
-    s += `<g class="wa-pirep${h.urgent ? " urgent" : ""}"><path d="M${px},${py - 6} L${px + 6},${py} L${px},${py + 6} L${px - 6},${py}Z"/><title>${esc(h.title)}: ${esc(h.detail)}</title></g>`;
-  }
-  s += `<line class="wd-now" x1="${x(now)}" x2="${x(now)}" y1="${axH - 4}" y2="${y(0)}"/>`;
-  for (let t = Math.ceil(t0 / 21600) * 21600; t <= t1; t += 21600) s += `<text class="tick" x="${x(t)}" y="${height - 6}" text-anchor="middle">${short(t)}</text>`;
-  s += `<text class="wd-faint" x="${x(now) - 6}" y="${axH - 6}" text-anchor="end">reported</text><text class="wd-faint" x="${x(now) + 6}" y="${axH - 6}">forecast</text>`;
-  box.innerHTML = `<svg class="wsky" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="The sky over the airport through the last day and the next">${under}${s}</svg>`;
 }

@@ -218,6 +218,17 @@ def fetch_all(icao):
     return short, worded(full)
 
 
+def _demo_raw(icao, m):
+    """A demo report written out as the airport would send it, so the Reports view has one to decode."""
+    tc = lambda v: f"{'M' if round(v) < 0 else ''}{abs(round(v)):02d}"
+    tenth = lambda v: f"{1 if v < 0 else 0}{abs(round(v * 10)):03d}"
+    wind = f"{m['wdir']:03d}{m['wspd']:02d}{'G%02d' % m['wgst'] if m['wgst'] else ''}KT"
+    sky = " ".join(f"{c['cover']}{c['base'] // 100:03d}" for c in m["clouds"])
+    return (f"METAR {icao} {time.strftime('%d%H%M', time.gmtime(m['obsTime']))}Z {wind} {'10' if m['visib'] == '10+' else m['visib']}SM"
+            f"{' ' + m['wxString'] if m['wxString'] else ''} {sky} {tc(m['temp'])}/{tc(m['dewp'])} A{round(m['altim'] / 33.8639 * 100)}"
+            f" RMK AO2 SLP{round(m['altim'] * 10) % 1000:03d} T{tenth(m['temp'])}{tenth(m['dewp'])}")
+
+
 def demo(icao="KPDX", name="Portland Intl, OR, US"):
     """Demo weather (showers clearing, with a TAF) under the given airport's code and name."""
     now = int(time.time()) // 3600 * 3600
@@ -231,12 +242,16 @@ def demo(icao="KPDX", name="Portland Intl, OR, US"):
         metars.append({"icaoId": icao, "name": name, "elev": 7, "obsTime": t,
                        "temp": round(temp, 1), "dewp": round(temp - (1.0 if rainy else 3.5), 1),
                        "wdir": 150 if rainy else 300, "wspd": 12 if rainy else 6, "wgst": 21 if 8 <= h <= 11 else None,
-                       "visib": 4 if 9 <= h <= 11 else "10+", "altim": 1012.0 + 0.4 * (24 - h) / 2,
-                       "clouds": clouds, "wxString": "-SHRA" if 8 <= h <= 12 else None, "metarType": "METAR",
-                       "rawOb": f"METAR {icao} {time.strftime('%d%H%M', time.gmtime(t))}Z 30006KT 10SM SCT035 BKN060 11/07 A3002"})
+                       # (the barometer rises behind the showers, then starts to fall before the next rain)
+                       "visib": 4 if 9 <= h <= 11 else "10+", "altim": round(1010 + (24 - h) * 8 / 18 if h >= 6 else 1018 - (6 - h) * 0.25, 1),
+                       "clouds": clouds, "wxString": "-SHRA" if 8 <= h <= 12 else None, "metarType": "METAR"})
     for m in metars:
         m["fltCat"] = category(ceiling(m["clouds"]), parse_vis(m["visib"]))
-    taf = {"rawTAF": f"TAF {icao} 170305Z 1703/1724 30006KT P6SM SCT035 BKN060 FM171200 15010G18KT 5SM -RA BKN025 OVC045 TEMPO 1714/1718 3SM -RA BKN012 FM171900 18008KT P6SM BKN040",
+        m["rawOb"] = _demo_raw(icao, m)
+    z = lambda t, f: time.strftime(f, time.gmtime(t))
+    taf = {"rawTAF": f"TAF {icao} {z(now, '%d%H%M')}Z {z(now, '%d%H')}/{z(now + 86400, '%d%H')} 30006KT P6SM SCT035 BKN060 "
+                     f"FM{z(now + 8 * 3600, '%d%H%M')} 15010G18KT 5SM -RA BKN025 OVC045 TEMPO {z(now + 10 * 3600, '%d%H')}/{z(now + 14 * 3600, '%d%H')} "
+                     f"3SM -RA BKN012 FM{z(now + 16 * 3600, '%d%H%M')} 18008KT P6SM BKN040",
            "issueTime": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)), "validTimeFrom": now, "validTimeTo": now + 24 * 3600,
            "fcsts": [
                {"timeFrom": now, "timeTo": now + 8 * 3600, "fcstChange": None, "wdir": 300, "wspd": 6, "visib": "6+",

@@ -221,6 +221,19 @@ def make_server(cfg, places, charts=None, logos=None):
                 return self._send(200, srv.watch.report() if srv.watch else dict(QUIET, open=[], findings=[]))
             if path == "/api/weather":
                 return self._send(200, place.weather_report())
+            if path == "/api/decode":
+                text = (q.get("text") or [""])[0]
+                got = place.explain(text) if 0 < len(text) <= 4000 else None
+                return self._send(200, got) if got else self._send(400, {"error": "Paste a METAR or TAF, as the airport sent it."})
+            if path == "/api/airport":
+                icao = (q.get("icao") or [""])[0].strip().upper()
+                try:
+                    got = place.airport_weather(icao) if re.fullmatch(r"[A-Z0-9]{3,4}", icao) else None
+                except Exception:
+                    return self._send(502, {"error": f"The weather service didn't answer for {icao}; try again in a minute."})
+                if got is None:
+                    return self._send(404, {"error": f"{icao or 'That'} isn't one of the airports around."})
+                return self._send(200, got) if got.get("now") else self._send(404, {"error": f"No reports from {icao} in the last day."})
             if path == "/api/heat":
                 return self._send(200, place.heatmap())
             if path == "/api/logbook":

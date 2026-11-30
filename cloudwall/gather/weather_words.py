@@ -1,5 +1,6 @@
 """The weather in words, worked out here so the page only draws: each report and forecast period,
-each runway's share of the wind, the headline and the notes along the day."""
+each runway's share of the wind, which way the airport lands through the day, the barometer's trend,
+the headline and the notes along the day."""
 import datetime
 import math
 import time
@@ -16,6 +17,8 @@ LONG = ["north", "north-northeast", "northeast", "east-northeast", "east", "east
         "south", "south-southwest", "southwest", "west-southwest", "west", "west-northwest", "northwest", "north-northwest"]
 FRACTION = {0.25: "¼", 0.5: "½", 0.75: "¾"}
 NOTE_GAP_S = 2.5 * 3600       # notes along the day closer than this crowd each other: the weightier one stays
+TAILWIND_KT = 4               # more tailwind than this on the runways in use, and the airport turns round
+TURN_WIND_KT = 5              # a lighter wind than this leaves the runways as they are
 
 
 def cap(text):
@@ -166,45 +169,115 @@ def _in_use(flow):
     return [n.strip() for n in (flow or {}).get("runways", "").split("/") if n.strip()]
 
 
+def landing_word(heading):
+    """The way an aircraft lands on a runway heading, as the tracker says it: 'west'."""
+    return ("north", "east", "south", "west")[round(heading / 90) % 4]
+
+
+def flow_ahead(full, runways, flow, now=None):
+    """Which way the forecast wind would have the airport land, period by period: [{from, to, dir,
+    runways}]. The runways in use hold until a period's wind gives them more than TAILWIND_KT of
+    tailwind while another way has a headwind; with no landing seen, the way most into the wind."""
+    now = now or time.time()
+    ways = directions(runways)
+    if not ways:
+        return []
+    using = set(_in_use(flow))
+    cur = next((d for d in ways if set(d["names"]) & using), None)
+    out = []
+    for p in (full.get("taf") or {}).get("periods") or []:
+        if passing(p) or (p.get("to") or 0) <= now:
+            continue
+        w = p.get("wind") or {}
+        if (w.get("speed") or 0) >= TURN_WIND_KT and w.get("dir") is not None and not w.get("variable"):
+            winds = runway_winds(w, runways)
+            mine = cur and next((e for e in winds if set(e["names"]) == set(cur["names"])), None)
+            if mine is None or (mine["head"] < -TAILWIND_KT and winds[0]["head"] > 0):
+                cur = next(d for d in ways if sorted(d["names"]) == winds[0]["names"])
+        if cur is None:
+            continue
+        seg = {"from": max(p["from"], now), "to": p["to"], "dir": landing_word(cur["heading"]), "runways": " / ".join(sorted(cur["names"]))}
+        if out and (out[-1]["dir"], out[-1]["runways"]) == (seg["dir"], seg["runways"]) and out[-1]["to"] >= seg["from"] - 60:
+            out[-1]["to"] = seg["to"]
+        else:
+            out.append(seg)
+    return out
+
+
+def flow_seen(log, now=None, since=None):
+    """The ways the airport was seen landing, from the tracker's record of each change: [{from, to, dir, runways}]."""
+    now = now or time.time()
+    since = since if since is not None else now - 86400
+    out = []
+    for i, e in enumerate(log or []):
+        end = log[i + 1]["time"] if i + 1 < len(log) else now
+        if e.get("dir") and end > since:
+            out.append({"from": max(e["time"], since), "to": end, "dir": e["dir"], "runways": e["runways"]})
+    return out
+
+
+def pressure(history):
+    """The altimeter's change over about three hours: {change, hours, words} ('falling, 0.04 in 3 h'), or None."""
+    reps = [r for r in history or [] if r.get("altimeter_inhg") is not None]
+    if len(reps) < 2:
+        return None
+    last = reps[-1]
+    past = min(reps[:-1], key=lambda r: abs(last["time"] - r["time"] - 3 * 3600))
+    hours = (last["time"] - past["time"]) / 3600
+    if not 1.5 <= hours <= 4.5:
+        return None
+    d = round(last["altimeter_inhg"] - past["altimeter_inhg"], 2)
+    words = "steady" if abs(d) < 0.02 else f"{'rising' if d > 0 else 'falling'}, {abs(d):.2f} in {round(hours)} h"
+    return {"change": d, "hours": round(hours), "words": words}
+
+
 def headline(full, runways=None, flow=None, tz=None, name="The airport", now=None):
-    """Two or three sentences: what it's like, then what the forecast changes and what that means."""
+    """Two or three sentences for someone watching the aircraft: the weather until it changes, what it
+    changes to, whether the wind will turn the airport round, gusts to come."""
     now = now or time.time()
     rep, taf = full["now"], full.get("taf") or {}
     cat, wx, s = rep.get("category"), rep.get("weather"), sky(rep)
-    sky_now = "clear" if s == "clear" else s
-    out = [f"{cat} in {wx}, {sky_now}." if cat and wx else f"{cat}, {sky_now}." if cat else f"{cap(wx)}, {sky_now}." if wx else f"{cap(sky_now)}."]
+    sky_now = "clear skies" if s == "clear" else s
     base = [p for p in taf.get("periods") or [] if not passing(p) and (p.get("to") or 0) > now]
-    ahead = [p for p in base if (p.get("from") or 0) > now]
     change = None
-    for p in ahead:
+    for p in base:
+        if (p.get("from") or 0) <= now:
+            continue
         lower = p.get("ceiling") is not None and (rep.get("ceiling") is None or p["ceiling"] < 0.7 * rep["ceiling"])
-        if (p.get("category") and p["category"] != cat) or (p.get("weather") and p["weather"] != wx) or lower:
+        if (p.get("category") and p["category"] != cat) or (p.get("weather") or "") != (wx or "") or lower:
             change = p
             break
+    now_words = cap(wx) if wx else "Dry"
     if change:
-        bits = [b for b in (change.get("weather"), sky(change) if change.get("ceiling") is not None else None) if b]
-        lead = f"{change['category']} from {clock(change['from'], tz)}" if change.get("category") and change["category"] != cat \
-            else f"From {clock(change['from'], tz)}"
-        out.append(f"{lead}{': ' + ', '.join(bits) if bits else ''}.")
+        out = [f"{now_words} until {clock(change['from'], tz)}, {sky_now}."]
+        later = sky(change)
+        bits = [change["category"] if change.get("category") and change["category"] != cat else None,
+                change.get("weather") or ("dry" if wx else None), "clear skies" if later == "clear" else later]
+        then = f"Then {', '.join(b for b in bits if b)}"
         worse = [p for p in taf.get("periods") or [] if passing(p) and RANK.get(p.get("category"), -1) > RANK.get(change.get("category"), 0)
                  and (p.get("to") or 0) > now]
         if worse:
-            out[-1] = out[-1][:-1] + f", at times {worse[0]['category']}."
+            then += f", at times {worse[0]['category']}"
+    else:
+        out = [f"{now_words}, {sky_now}{', and no change in the forecast' if base else ''}."]
+        then = None
     using = _in_use(flow)
-    ways = directions(runways)
-    if using and ways:
-        for p in base:                         # (the period in force too: its wind may already turn them)
-            w = p.get("wind") or {}
-            if not w.get("speed") or w.get("speed") < 5 or w.get("dir") is None:
-                continue
-            winds = runway_winds(w, runways)
-            mine = next((e for e in winds if set(e["names"]) & set(using)), None)
-            best = winds[0]
-            if mine and mine["head"] < -4 and best is not mine and best["head"] > 0:
-                when = "" if p["from"] <= now else f" from {clock(p['from'], tz)}"
-                out.append(f"With the forecast wind from the {long_point(w['dir'])}{when}, {name} will probably "
-                           f"turn round to land on {' and '.join(best['names'])}.")
-                break
+    turn = None
+    if using:
+        mine = landing_word(next((d["heading"] for d in directions(runways) if set(d["names"]) & set(using)), 0))
+        turn = next((seg for seg in flow_ahead(full, runways, flow, now) if seg["dir"] != mine), None)
+    if turn:
+        w = next((p.get("wind") for p in base if p["from"] <= turn["from"] < p["to"]), None) or {}
+        why = f"the wind from the {long_point(w['dir'])}" if w.get("dir") is not None else "the forecast wind"
+        if then and abs(turn["from"] - change["from"]) <= 5400:
+            then += f", and {why} will probably turn {name} round to land {turn['dir']}"
+        else:
+            when = "soon" if turn["from"] <= now else f"from about {clock(turn['from'], tz)}"
+            turn = f"With {why}, {name} will probably turn round to land {turn['dir']} {when}."
+    if then:
+        out.append(then + ".")
+    if isinstance(turn, str):
+        out.append(turn)
     gust = next((p for p in taf.get("periods") or [] if (p.get("to") or 0) > now and ((p.get("wind") or {}).get("gust") or 0) >= 20), None)
     if gust and len(out) < 4:
         out.append(f"Gusts to {gust['wind']['gust']} kt {'now' if gust['from'] <= now else 'from ' + clock(gust['from'], tz)}.")

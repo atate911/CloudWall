@@ -28,11 +28,11 @@ Stage 9, first part: the stations run rtl_airband from that config while `[radio
 audio into calls and send them to the wall, which keeps them (`memory/calls.py`, `[radio] keep_days`);
 the board's Radio page lists them to play, with each channel's last hour and each station's radio.
 
-The Weather tab as a local aviation weather report: the weather now with the last 24 hours and
-the forecast on one clock, and the airports around, the advisories and pilot reports, and the air
-aloft, each view fitting a desktop's screen; its words written on the server
-(`gather/weather_words.py`, `hazards.py`). Still to come there: the forecast office's discussion
-(its aviation section, as written), and a window on the sky for the wall panel's weather slide.
+The Weather tab as the weather for watching the aircraft: which way the airport lands and will
+probably land, the last day and the next on one clock, a picture of the sky with an almanac, and
+the reports explained group by group (`gather/weather_words.py`, `explain.py`). Still to come
+there: the forecast office's discussion (its aviation section, as written), and the Sky's picture
+on the wall panel's weather slide.
 
 Removed since, to be rebuilt if wanted (commit 800894c is the last with them): the receiver-side
 helper scripts (`tools/adsb_check.sh`, `feeder_report.sh`, `coverage3d_facts.sh`,

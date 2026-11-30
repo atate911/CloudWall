@@ -34,6 +34,7 @@ RANGE_HOLD_S = 90           # keep fetching a longer range this long after a scr
 PIN_HOLD_S = 15             # a followed flight counts as wanted this long after its screen last asked
 PIN_GRACE_S = 30            # and is coasted from its last report this long when the feed leaves it out
 FLOW_KEEP_S = 60 * 60       # the runways in use are forgotten when nothing has landed for this long
+FLOW_LOG_S = 30 * 3600      # how far back the changes of landing direction are kept (the Weather tab shows a day)
 
 
 def emergency_code(a):
@@ -65,6 +66,7 @@ class Tracker:
         self.pinned_now = set()   # the flights screens follow, as of the last update
         self.flow = None
         self.flow_at = 0.0        # when an arrival last showed which way the airport is landing
+        self.flow_log = []        # each change in the way it lands, the last day and a bit: {time, dir, runways}; dir None once it lapses
         self.complained = 0.0     # when an unusable record was last logged
         self.storage_said = 0.0   # when a storage failure was last logged
         self.storage_error = None # why storage is failing, for the screens and the health check
@@ -144,6 +146,7 @@ class Tracker:
         now = now or time.time()
         if self.flow and now - self.flow_at > FLOW_KEEP_S:
             self.flow = None
+            self._log_flow(self.flow_at, None, None)
         ap = self.cfg["airport"]
         ways = []          # (runway name for landing that way, landing direction in degrees true)
         for w in ap.get("runways") or []:
@@ -166,8 +169,18 @@ class Tracker:
                 continue
             word = ("north", "east", "south", "west")[round(hdg / 90) % 4]
             in_use = sorted(n for n, h in ways if off(h, hdg) < 10)      # the parallels landing the same way
+            if not self.flow or (self.flow["dir"], self.flow["runways"]) != (word, " / ".join(in_use)):
+                self._log_flow(now, word, " / ".join(in_use))
             self.flow = {"dir": word, "label": f"{word.capitalize()} flow", "runways": " / ".join(in_use)}
             self.flow_at = now
+
+    def _log_flow(self, t, word, runways):
+        if self.flow_log and (self.flow_log[-1]["dir"], self.flow_log[-1]["runways"]) == (word, runways):
+            return                                  # (seen again after a restart: no change)
+        self.flow_log.append({"time": t, "dir": word, "runways": runways})
+        keep = t - FLOW_LOG_S
+        while len(self.flow_log) > 1 and self.flow_log[1]["time"] < keep:      # (the one in force at the start stays)
+            self.flow_log.pop(0)
 
     # -- radar range: a screen can ask for a longer range than the tracking radius; aircraft past
     # the radius are for the radar alone (no board, card, logbook or lookups)

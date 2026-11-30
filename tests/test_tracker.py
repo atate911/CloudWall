@@ -449,6 +449,7 @@ class FollowedThroughGapsTest(unittest.TestCase):
         t.logbook.tidied, t.flow_at = 0, t.flow_at - 3601
         t.update([], "test")
         self.assertEqual((t.logbook.active, t.flow), ({}, None))
+        self.assertEqual([e["dir"] for e in t.flow_log], ["west", None])          # the day's record: landing west, then not seen
 
 
 class MedicalTest(unittest.TestCase):
