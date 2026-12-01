@@ -1,9 +1,6 @@
 /* ---------- radar and Map view ---------- */
 .scope { display: flex; padding: 2.4rem .2rem 2.6rem; }
-.seg { position: absolute; top: .4rem; left: .2rem; z-index: 3; display: inline-flex; border: 1px solid var(--rule); border-radius: var(--corner); overflow: hidden; }
-.seg button { font: .76rem var(--sans); color: var(--slate); padding: .45rem .75rem; }
-.seg button + button { border-left: 1px solid var(--rule); }
-.seg button.on { color: var(--ink); font-weight: 700; background: color-mix(in srgb, var(--ink) 7%, transparent); }
+#scope-seg { position: absolute; top: .4rem; left: .2rem; z-index: 3; }
 #radar .bezel { fill: none; stroke: var(--slate); stroke-width: .3; stroke-linecap: butt; opacity: .8; }
 #radar .bezel.major { stroke: var(--ink-2); stroke-width: .45; }
 #radar .bearing { font: 3.6px var(--sans); fill: var(--slate); }
@@ -11,10 +8,8 @@
 #radar :is(.legend, .status) { font: 4.6px var(--sans); fill: var(--slate); }
 .attrib { position: absolute; right: .3rem; top: .55rem; font-size: .5rem; color: var(--slate); max-width: 45%; text-align: right; }
 .scope-tools { position: absolute; bottom: .4rem; left: .2rem; right: .2rem; z-index: 3; display: flex; gap: .5rem; }
-.scope-tools .seg { position: static; }
 .scope-tools #range-seg { margin-left: auto; }
-.seg .seg-unit { font: .76rem var(--sans); color: var(--slate); padding: .45rem .6rem;
-  border-left: 1px solid var(--rule); display: flex; align-items: center; }
+.seg .seg-unit { font: var(--fs-s) var(--sans); color: var(--slate); padding: 0 .7rem 0 .2rem; display: flex; align-items: center; }
 #scope:not(.map) #mapstyle-seg, #scope.map #style-seg, #scope.map #btn-tracks { display: none; }
 #scope.sky .scope-tools { display: none; }
 .attrib:empty { display: none; }
@@ -28,17 +23,17 @@
 #radar :is(.ring-label, .apt-label, .field-label, .place, .tfr-label, .final-label, .helipad-label, .helipad) { transition: opacity .5s; }
 #radar .yield { opacity: 0; }
 #radar .compass { font-size: 5.6px; font-weight: 700; fill: var(--ink-2); }
-#radar .compass.north { fill: var(--magenta); }
-#radar .facing { fill: var(--magenta); }
+#radar .compass.north { fill: var(--ink); }
+#radar .facing { fill: var(--blue); }
 .compass-btn { position: absolute; top: .4rem; right: .3rem; z-index: 3; display: none; align-items: center; gap: .35rem;
-  font: .76rem var(--sans); color: var(--ink-2); background: var(--sheet); border: 1px solid var(--frame);
+  font: var(--fs-s) var(--sans); color: var(--ink-2); background: var(--sheet); border: 1px solid var(--frame);
   border-radius: var(--corner); padding: .4rem .6rem; cursor: pointer; }
 .compass-btn svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.6; }
-.compass-btn[aria-pressed="true"] { color: var(--ink); border-color: var(--magenta); box-shadow: inset 0 0 0 1px var(--magenta); }
-.compass-btn[aria-pressed="true"] svg .needle { fill: var(--magenta); stroke: none; }
+.compass-btn[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.compass-btn[aria-pressed="true"] svg .needle { fill: var(--ink); stroke: none; }
 html.phone #scope.sky .compass-btn { display: flex; }
 html.phone #scope.sky .attrib { display: none; }
-.compass-note { position: absolute; top: 2.9rem; right: .3rem; z-index: 3; max-width: 70%; font: .72rem/1.35 var(--sans);
+.compass-note { position: absolute; top: 2.9rem; right: .3rem; z-index: 3; max-width: 70%; font: var(--fs-xs)/1.35 var(--sans);
   color: var(--ink-2); background: var(--sheet); border: 1px solid var(--frame); border-radius: var(--corner); padding: .4rem .55rem; text-align: right; }
 .compass-note:empty, #scope:not(.sky) .compass-note { display: none; }
 #radar .water { fill: none; stroke: var(--water); stroke-linecap: round; stroke-linejoin: round; }

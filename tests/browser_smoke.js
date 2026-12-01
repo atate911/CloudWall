@@ -6,7 +6,7 @@ const { chromium, devices } = require("playwright");
 
 const BASE = process.argv[2];
 const SIZES = { desktop: { viewport: { width: 1600, height: 950 } }, kiosk: { viewport: { width: 1024, height: 600 } }, panel: { viewport: { width: 1280, height: 400 }, hasTouch: true },
-  wide: { viewport: { width: 2000, height: 730 } }, phone: { ...devices["iPhone 13"] } };
+  wide: { viewport: { width: 2000, height: 730 } }, tall: { viewport: { width: 1600, height: 1050 } }, phone: { ...devices["iPhone 13"] } };
 
 async function open(browser, size, path, errors, tamper, before) {
   const page = await (await browser.newContext(SIZES[size])).newPage();
@@ -512,7 +512,9 @@ const SCENARIOS = {
   },
 
   // the flight card's route on a real map: switched on, with a flight across the Pacific (over the
-  // date line) and stand-in tiles, so that nothing is fetched from the map provider
+  // date line) and stand-in tiles, so that nothing is fetched from the map provider. On a taller
+  // desktop: at 950 the card sits on its line between keeping the drawing and giving the map its room,
+  // and which side it falls depends on the aircraft
   async routeMap(browser, errors) {
     const tiles = [];
     const pacific = (state) => {
@@ -523,7 +525,7 @@ const SCENARIOS = {
         flown_nm: 3900, left_nm: 430 } });
       state.hero = a;
     };
-    const page = await open(browser, "desktop", "/", errors, pacific, fakeTiles(tiles)), out = {};
+    const page = await open(browser, "tall", "/", errors, pacific, fakeTiles(tiles)), out = {};
     await page.waitForSelector("#h-map svg.rm .rm-border", { state: "attached" });      // once the borders and cities are in
     out.tiles = tiles.length;
     out.zooms = [...new Set(tiles.map((u) => +u.split("/tiles/world/")[1].split("/")[0]))];

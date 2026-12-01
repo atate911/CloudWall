@@ -1,13 +1,7 @@
 /* ===================== the traffic picture ===================== */
-/* Four colours for what each aircraft is doing: arriving, departing, flying locally, passing over.
-   Orange and teal fall short of 3:1 on the paper, so they always come with a label or a key.
-   Magenta stays for the selected aircraft alone. */
-/* Checked against the radar's disc: each at least 3:1 on it (green and orange a step darker by day for
-   that), every pair colour-blind safe; the overflights' grey is meant to carry no colour */
-:root { --c-arr: #2a78d6; --c-dep: #15966b; --c-loc: #d85a20; --c-pass: #526070; --land: #edf0e6; --advisory: #865709; }
-body.night { --c-arr: #3987e5; --c-dep: #199e70; --c-loc: #d95926; --c-pass: #9aa6b2; --land: #172636; --advisory: #d6a04a; --med: #2c5fbf; --med-ink: #8fb3f0; }
+/* Four colours for what each aircraft is doing (base.css has them, with the rest of the palette);
+   the overflights' grey is meant to carry no colour. Magenta stays for the selected aircraft alone. */
 /* a medical flight: a white cross on a deep blue square; its shape carries the meaning */
-:root { --med: #163f8c; --med-ink: var(--med); }      /* --med-ink: the medical blue as lettering, lifted at night */
 .ci.med rect { fill: var(--med); } .ci.med path { fill: #fff; }
 :is(.det, .rt, .pb-rt, .so-what) .ci.med { vertical-align: -.18em; margin-right: .4em; }
 .tr .det:has(.ci.med), td.rt:has(.ci.med), .pb-rt:has(.ci.med) .dim, .so-what:has(.ci.med) { color: var(--med-ink); font-weight: 700; }
@@ -33,13 +27,13 @@ html.phone #radar .helipad-label { font-size: 5.4px; }
 .ci.c-arr path { fill: var(--c-arr); } .ci.c-dep path { fill: var(--c-dep); } .ci.c-loc path { fill: var(--c-loc); }
 .ci.heard path { fill: var(--slate); }
 .seq { display: inline-grid; place-items: center; flex: none; width: 1.25rem; height: 1.25rem; border-radius: 99px; border: 1.5px solid var(--c-arr);
-  font: 700 .68rem var(--mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+  font: 700 var(--fs-xs) var(--mono); color: var(--ink); font-variant-numeric: tabular-nums; }
 
 /* ---- the strip across the top: the headline, and a phrase for each group ---- */
 .strip { display: none; align-items: center; gap: 2rem; min-width: 0; }
 .sit { flex: 1; min-width: 0; }
-.sit h1 { font-size: 1.3rem; letter-spacing: -.01em; line-height: 1.2; }
-.pic { font-size: .95rem; line-height: 1.5; color: var(--ink-2); margin-top: .25rem; }
+.sit h1 { font-size: var(--fs-xl); letter-spacing: -.01em; line-height: 1.2; }
+.pic { font-size: var(--fs-m); line-height: 1.5; color: var(--ink-2); margin-top: .25rem; }
 .ph { margin-right: 1.5em; }
 .ph:last-child, .ph:has(+ .ph[hidden]:last-child) { margin-right: 0; }
 .ph-k { white-space: nowrap; }
@@ -47,15 +41,11 @@ html.phone #radar .helipad-label { font-size: 5.4px; }
 .ph-k b { color: var(--ink); font-variant-numeric: tabular-nums; }
 .pic.short { display: flex; flex-wrap: wrap; column-gap: 1.5em; }
 .pic.short .ph { margin-right: 0; }
-.d-simple .sit h1 { font-size: 1.55rem; }
-.d-simple .pic { font-size: 1.05rem; }
-.seg.dens { position: static; flex: none; }
+.d-simple .sit h1 { font-size: var(--fs-2xl); }
+.d-simple .pic { font-size: var(--fs-1); }
 /* the flight card's switch between its route map and the aircraft's drawing */
-.seg.pic { position: static; flex: none; margin-left: auto; align-self: center; }
+.seg.pic { margin-left: auto; align-self: center; }
 .h-kicker > :is(.pin-chip, .est-chip):not([hidden]) ~ .seg.pic { margin-left: 0; }      /* a chip before it has taken the row's slack */
-.seg.pic[hidden] { display: none; }
-.seg.pic button { padding: .3rem .65rem; }
-.seg.dens button { padding: .45rem .7rem; }
 .board-strip { display: flex; margin-bottom: .6rem; padding-bottom: .7rem; border-bottom: 1px solid var(--rule); }
 
 /* ---- the side panel, in Simple ---- */
@@ -70,22 +60,22 @@ html.phone #radar .helipad-label { font-size: 5.4px; }
 .ss section { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
 .ss section + section { padding-top: 1.1rem; border-top: 1px solid var(--rule); }
 .so-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
-.so-let { font: .78rem var(--sans); color: var(--blue); padding: .3rem .65rem; border: 1px solid var(--frame); border-radius: var(--corner); }
+.so-let { font: var(--fs-s) var(--sans); color: var(--blue); padding: .3rem .65rem; border: 1px solid var(--frame); border-radius: var(--corner); }
 .so-let:hover { border-color: var(--ink-2); }
 .so-id { display: flex; align-items: center; gap: 1.1rem; min-width: 0; }
 .so-flight { font-size: 3.4rem; letter-spacing: -.02em; }
 .ss .logo-tile { height: 2.3rem; }
-.so-what { font-size: 1.15rem; color: var(--ink-2); line-height: 1.35; }
-.so-sub { font-size: .95rem; color: var(--slate); line-height: 1.4; }
+.so-what { font-size: var(--fs-l); color: var(--ink-2); line-height: 1.35; }
+.so-sub { font-size: var(--fs-m); color: var(--slate); line-height: 1.4; }
 .so-row { display: flex; align-items: center; gap: 1.6rem; min-width: 0; }
 .so-plate { flex: 1 1 0; min-width: 0; height: 6.5rem; padding: 0; justify-content: flex-start; }
 .so-nums { display: flex; gap: 1.6rem; flex: none; }
 .so-nums > div { display: flex; flex-direction: column; }
 .so-nums > div + div { padding-left: 1.4rem; border-left: 1px solid var(--rule); }
-.so-nums b { font: 700 2.3rem/1.05 var(--sans); font-variant-numeric: tabular-nums; } .so-nums b small { font: 400 .8rem var(--sans); color: var(--slate); }
-.so-nums span { font-size: .85rem; color: var(--slate); }
+.so-nums b { font: 700 var(--fs-3xl)/1.05 var(--sans); font-variant-numeric: tabular-nums; } .so-nums b small { font: 400 var(--fs-s) var(--sans); color: var(--slate); }
+.so-nums span { font-size: var(--fs-m); color: var(--slate); }
 .q-row { display: grid; grid-template-columns: 1.8rem auto minmax(0, 1fr) auto; align-items: center; gap: .8rem; width: 100%; text-align: left;
-  padding: .45rem 0; border-top: 1px solid var(--rule); font-size: 1.05rem; }
+  padding: .45rem 0; border-top: 1px solid var(--rule); font-size: var(--fs-1); }
 /* how soon it lands, as a line along the foot of its row that runs down with the countdown */
 .q-row { position: relative; }
 .q-row::after { content: ""; position: absolute; left: 0; bottom: -1px; height: 2px; width: var(--left, 0%); background: var(--c-arr); opacity: .7;
@@ -101,16 +91,16 @@ html.phone #radar .helipad-label { font-size: 5.4px; }
 .so-look .sl-b, html.phone .so-look .sl-w { display: none; }
 html.phone .so-look .sl-b { display: inline; }
 html.phone .so-nums { gap: 1rem; } html.phone .so-nums > div + div { padding-left: .9rem; }
-.q-row .seq { width: 1.5rem; height: 1.5rem; font-size: .78rem; }
+.q-row .seq { width: 1.5rem; height: 1.5rem; font-size: var(--fs-s); }
 .q-fl { font-weight: 700; white-space: nowrap; } .q-from { color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .q-t { font-variant-numeric: tabular-nums; }
 .q-row.sel, .n-row.sel { box-shadow: inset 3px 0 0 var(--magenta); padding-left: .6rem; background: color-mix(in srgb, var(--magenta) 6%, transparent); }
-.q-more { font-size: .85rem; color: var(--slate); padding-top: .2rem; }
+.q-more { font-size: var(--fs-m); color: var(--slate); padding-top: .2rem; }
 .n-row { display: grid; grid-template-columns: 1.8rem minmax(0, 1fr); align-items: start; gap: .8rem; width: 100%; text-align: left; padding: .45rem 0; border-top: 1px solid var(--rule); }
-.n-row .ci { margin-top: .2rem; justify-self: center; } .n-row b { font-size: 1.02rem; }
-.n-row small { display: block; font-size: .85rem; color: var(--slate); margin-top: .1rem; line-height: 1.35; }
+.n-row .ci { margin-top: .2rem; justify-self: center; } .n-row b { font-size: var(--fs-1); }
+.n-row small { display: block; font-size: var(--fs-m); color: var(--slate); margin-top: .1rem; line-height: 1.35; }
 :is(.q-row, .n-row, .tr)[data-hex]:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
-.show-all { justify-content: space-between; align-items: center; padding: .9rem 1rem; border: 1px solid var(--frame); background: var(--sheet); color: var(--blue); font-size: .95rem; }
+.show-all { justify-content: space-between; align-items: center; padding: .9rem 1rem; border: 1px solid var(--frame); background: var(--sheet); color: var(--blue); font-size: var(--fs-m); }
 
 /* ---- Detailed: every aircraft, grouped; the side view under it ---- */
 .tlist { display: flex; flex-direction: column; }
@@ -118,20 +108,20 @@ html.phone .so-nums { gap: 1rem; } html.phone .so-nums > div + div { padding-lef
 .gh:first-child { margin-top: 0; }
 .gl { display: inline-flex; align-items: center; gap: .45rem; font: 700 max(11px, .82rem) var(--sans); color: var(--ink-2); white-space: nowrap; }
 .gl b { color: var(--slate); font-weight: 400; margin-left: .15rem; }
-.gn { font-size: .78rem; color: var(--slate); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gn { font-size: var(--fs-s); color: var(--slate); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gh.heard .gl { color: var(--advisory); }
 .tr { display: grid; grid-template-columns: 1.4rem 4.6rem minmax(0, 1fr) 4rem 3.2rem; align-items: center; column-gap: .5rem; width: 100%; text-align: left;
-  padding: .26rem .25rem; border-top: 1px solid var(--rule); font-size: .82rem; }
+  padding: .26rem .25rem; border-top: 1px solid var(--rule); font-size: var(--fs-s); }
 .tr .lead { display: grid; place-items: center; }
-.tr .fl { font: 700 .88rem var(--mono); white-space: nowrap; }
+.tr .fl { font: 700 var(--fs-m) var(--mono); white-space: nowrap; }
 .tr .det { color: var(--ink-2); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.2; overflow-wrap: break-word; }
-.tr .ty { font: .72rem var(--mono); color: var(--slate); margin-left: .45rem; }
-.tr .rwy { font: 700 .74rem var(--mono); color: var(--ink-2); margin-right: .45rem; }
+.tr .ty { font: var(--fs-xs) var(--mono); color: var(--slate); margin-left: .45rem; }
+.tr .rwy { font: 700 var(--fs-xs) var(--mono); color: var(--ink-2); margin-right: .45rem; }
 .tr .alt { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tr .alt i { font-style: normal; font-size: .7em; margin-left: .15rem; }
 .tr .when { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.05; }
 .tr .when b { font-variant-numeric: tabular-nums; }
-.tr .when small { font-size: .68rem; color: var(--slate); }
+.tr .when small { font-size: var(--fs-xs); color: var(--slate); }
 .tr.sel { background: color-mix(in srgb, var(--magenta) 8%, transparent); box-shadow: inset 2px 0 0 var(--magenta); }
 .t-empty { color: var(--slate); padding: 1rem 0; }
 .mb-prof { flex: 1 1 auto; display: flex; flex-direction: column; gap: .2rem; min-height: 11rem; max-height: 26rem; margin-top: .9rem; padding-top: .6rem; border-top: 1px solid var(--rule); }
@@ -283,13 +273,13 @@ html.phone :is(#strip, .board-strip) { display: flex; flex-direction: column; al
 html.phone header .seg.dens { display: none; }
 html.phone .seg.dens.mini { align-self: flex-start; }
 html.phone .seg.dens.mini button { padding: .5rem .8rem; }
-html.phone .sit h1 { font-size: 1.3rem; }
+html.phone .sit h1 { font-size: var(--fs-xl); }
 html.phone .ss { padding: 1rem; gap: 1rem; }
-html.phone .so-flight { font-size: 2.4rem; }
-html.phone .so-what { font-size: 1rem; }
-html.phone .so-nums b { font-size: 1.8rem; }
+html.phone .so-flight { font-size: var(--fs-4xl); }
+html.phone .so-what { font-size: var(--fs-1); }
+html.phone .so-nums b { font-size: var(--fs-2xl); }
 html.phone .so-look .sky { height: 1.9rem; width: 2.2rem; }
-html.phone .q-row { font-size: .95rem; }
+html.phone .q-row { font-size: var(--fs-m); }
 html.phone .gn { display: none; }
 html.phone body.d-detailed #mini-board { display: block; }
 html.phone:not(.land) #view-now > #strip { order: 0; } html.phone:not(.land) #view-now > #hero { order: 1; }
@@ -307,8 +297,8 @@ html.phone body.d-simple:is(.emergency, .sky-quiet) #side { display: none; }
 html.phone.land #view-now { grid-template-rows: auto minmax(0, 1fr); }
 html.phone.land #strip { grid-column: 1 / -1; flex-direction: row; align-items: center; }
 html.phone.land #strip .sit { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 1.2rem; }
-html.phone.land #strip .sit h1 { font-size: 1.05rem; }
-html.phone.land #strip .pic { font-size: .9rem; margin: 0; }
+html.phone.land #strip .sit h1 { font-size: var(--fs-1); }
+html.phone.land #strip .pic { font-size: var(--fs-m); margin: 0; }
 html.phone.land #view-now > :not(#strip) { grid-row: 2; }
 html.phone.land body.d-simple #side { overflow-y: auto; }
 html.phone.land body.d-detailed #mini-board { display: none; }
@@ -323,21 +313,21 @@ html.phone.land .seg.dens.mini button + button { border-top: 0; border-left: 1px
 table.grouped td.b-k { width: 2rem; padding-right: 0; }
 table.grouped tr.gsec th { position: static; padding: 1.1rem .7rem .45rem; background: transparent; border-bottom: 1px solid var(--rule); }
 table.grouped tr.gsec th .gl { margin-right: 1rem; }
-table.grouped tr.gsec th .gn { font: .8rem var(--sans); }
+table.grouped tr.gsec th .gn { font: var(--fs-s) var(--sans); }
 table.grouped tbody tr.gsec + tr td { border-top: 0; }
 table.grouped tr.sel td { background: color-mix(in srgb, var(--magenta) 7%, transparent); }
 table.grouped tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--magenta); }
 table.grouped tr[data-hex] { cursor: pointer; }
-table.grouped td.rt b { font-weight: 700; } table.grouped .b-to { font: 400 .78rem var(--sans); color: var(--slate); }
-.bs { display: flex; flex-direction: column; font-size: .92rem; white-space: nowrap; }
+table.grouped td.rt b { font-weight: 700; } table.grouped .b-to { font: 400 var(--fs-s) var(--sans); color: var(--slate); }
+.bs { display: flex; flex-direction: column; font-size: var(--fs-m); white-space: nowrap; }
 .bs1 { display: block; } .bs1 .seq { margin-right: .45rem; vertical-align: -.15rem; }
-.bs small { font-size: .74rem; color: var(--slate); margin-top: .1rem; max-width: none; }
+.bs small { font-size: var(--fs-xs); color: var(--slate); margin-top: .1rem; max-width: none; }
 .bs b { font-variant-numeric: tabular-nums; }
 
 /* ---- the next few minutes ---- */
 /* Simple: the next three, in words */
-.tl.line { display: flex; flex-wrap: wrap; align-items: center; column-gap: 1.4rem; row-gap: .25rem; font-size: .92rem; color: var(--ink-2); }
-.tl-k { font: 700 .8rem var(--sans); color: var(--slate); }
+.tl.line { display: flex; flex-wrap: wrap; align-items: center; column-gap: 1.4rem; row-gap: .25rem; font-size: var(--fs-m); color: var(--ink-2); }
+.tl-k { font: 700 var(--fs-s) var(--sans); color: var(--slate); }
 .tl-e { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; }
 .tl-e b { color: var(--ink); font-variant-numeric: tabular-nums; }
 .tl .seq { width: 1.05rem; height: 1.05rem; font-size: .62rem; border-width: 1.3px; }
@@ -345,7 +335,7 @@ table.grouped td.rt b { font-weight: 700; } table.grouped .b-to { font: 400 .78r
 .tl.axis { min-width: 0; }
 .tl-track { position: relative; height: 3.05rem; margin-right: .4rem; }
 .tl-track::before { content: ""; position: absolute; left: 0; right: 0; top: 2.15rem; border-top: 1px solid var(--rule); }
-.tl-tick { position: absolute; top: 2.38rem; font: .68rem var(--sans); font-variant-numeric: tabular-nums; color: var(--slate); transform: translateX(-50%); white-space: nowrap; }
+.tl-tick { position: absolute; top: 2.38rem; font: var(--fs-xs) var(--sans); font-variant-numeric: tabular-nums; color: var(--slate); transform: translateX(-50%); white-space: nowrap; }
 .tl-tick::before { content: ""; position: absolute; left: 50%; top: -.33rem; height: .3rem; border-left: 1px solid var(--rule); }
 .tl-tick.start { transform: none; } .tl-tick.start::before { left: 0; }
 .tl-tick.end { transform: translateX(-100%); } .tl-tick.end::before { left: 100%; }
@@ -354,7 +344,7 @@ table.grouped td.rt b { font-weight: 700; } table.grouped .b-to { font: 400 .78r
 .tl-mk { position: absolute; left: 0; top: 2.15rem; transform: translate(-50%, -50%); display: grid; place-items: center;
   background: var(--paper); border-radius: 99px; padding: 1px; }
 .tl-mk .ci { display: block; }
-.tl-lb { position: absolute; left: -.2rem; top: .98rem; font-size: .74rem; color: var(--ink-2); white-space: nowrap; line-height: 1; }
+.tl-lb { position: absolute; left: -.2rem; top: .98rem; font-size: var(--fs-xs); color: var(--ink-2); white-space: nowrap; line-height: 1; }
 .tl-ev.lane1 .tl-lb { top: .05rem; }
 .tl-ev.flip .tl-lb { left: auto; right: -.2rem; }
 .tl-ev.nolabel .tl-lb { visibility: hidden; }
@@ -362,10 +352,13 @@ table.grouped td.rt b { font-weight: 700; } table.grouped .b-to { font: 400 .78r
 @media (prefers-reduced-motion: reduce) { .tl-ev { transition: none; } }
 html:not(.phone):not(.kiosk) .sit { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 2.6rem; align-items: center; }
 html:not(.phone):not(.kiosk) .sit > .pic { grid-column: 1 / -1; }
+/* one line, always, so the panels below never jump as the traffic changes; the board and the
+   nearby list have the rest */
+html:not(.phone):not(.kiosk) .pic:not(.short) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html:not(.phone):not(.kiosk) .sit > .tl.line { justify-self: end; }
 html.phone .sit { display: flex; flex-direction: column; }
 html.phone .sit > .tl { order: 3; margin-top: .5rem; }
-html.phone .tl.line { font-size: .9rem; column-gap: 1rem; }
+html.phone .tl.line { font-size: var(--fs-m); column-gap: 1rem; }
 html.phone.land .sit > .tl { display: none; }
 .next-line { display: none; }
 .kiosk .next-line { display: block; flex: 1; min-width: 0; align-self: center; }
@@ -379,8 +372,6 @@ body.kiosk.tight .brand-name { display: none; }
 .kiosk .next-line .seq { width: 5.2vh; height: 5.2vh; font-size: 3.4vh; border-width: 2px; }
 
 /* ---- something new: a soft glow, once ---- */
-:root { --fresh: #f0c94e; --fresh-ink: #a87c00; }
-body.night { --fresh: #8a7426; --fresh-ink: #e8c158; }
 @keyframes fresh-row { from, 30% { background-color: color-mix(in srgb, var(--fresh) 42%, transparent); } }
 :is(.n-row, .q-row, .tr, .pb-row, .tl-e, tr)[data-hex].fresh { animation: fresh-row 3s ease-out; }
 .tl-ev.fresh .tl-lb { animation: fresh-row 3s ease-out; animation-delay: inherit; border-radius: 3px; }
@@ -411,11 +402,11 @@ body.stale :is([data-until], [data-oh]) { color: var(--slate) !important; }
 body.stale .tl-ev { opacity: .5; }
 #radar .craft.coasting { opacity: .5; }
 #radar .craft.coasting .blip { stroke-dasharray: 1.2 1; }
-.est-chip { font-size: .68rem; color: var(--advisory); }
+.est-chip { font-size: var(--fs-xs); color: var(--advisory); }
 .est-chip[hidden] { display: none; }
 
 .mb-list.more { mask-image: linear-gradient(to bottom, #000 calc(100% - 2.4rem), transparent); }
-.tl.quiet { font-size: .8rem; color: var(--slate); }
+.tl.quiet { font-size: var(--fs-s); color: var(--slate); }
 
 /* ---- the flight card's composition (desktop) ----
    The card is as tall as its row. One picture takes the room the words leave: the route map, else the
@@ -433,7 +424,7 @@ html.desk:not(.phone) .hero-card > * { flex: none; min-height: 0; }
 .route.mapped > .apt > .flaps { grid-row: 2; }
 .route.mapped > .apt > .apt-when { grid-row: 3; margin-top: .55rem; }
 .route.mapped > .prog { grid-column: 2; grid-row: 2; align-self: center; }
-.route.mapped > .arc-note { grid-column: 2; grid-row: 3; margin-top: .45rem; font-size: .8rem; }
+.route.mapped > .arc-note { grid-column: 2; grid-row: 3; margin-top: .45rem; font-size: var(--fs-s); }
 .route.mapped > .rmap { grid-column: 1 / -1; grid-row: 4; margin-top: 1rem; height: 12rem; }      /* a set height where the card isn't (a phone) */
 html.desk:not(.phone) .route.mapped > .rmap { height: auto; }
 .prog { position: relative; height: .8rem; }
