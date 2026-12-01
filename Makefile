@@ -21,8 +21,8 @@ run: install ## Run from this checkout against live traffic on port 5050
 demo: install ## Run from this checkout with simulated traffic (no network needed)
 	$(BIN)/cloudwall --demo
 
-test: ## Run the test suite
-	python3 -m unittest discover -s tests
+test: ## Run the test suite on every core (tools/test.py; `python3 -m unittest discover -s tests` runs it on one)
+	python3 tools/test.py
 
 config: install ## Write a starter config to ~/.config/cloudwall/config.toml (for `make run`)
 	$(BIN)/cloudwall --init-config
