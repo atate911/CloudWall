@@ -1,13 +1,15 @@
 /* ---------- radar and Map view ---------- */
-.scope { display: flex; padding: 2.4rem .2rem 2.6rem; }
-#scope-seg { position: absolute; top: .4rem; left: .2rem; z-index: 3; }
+/* Its controls sit on the column's edges, level with the frames of the sheets beside it (inside its own
+   frame in the ATC style); the scope between them, centred. */
+.scope { --edge: 0px; display: flex; padding: 2.6rem 0; }
+#scope-seg { position: absolute; top: var(--edge); left: var(--edge); z-index: 3; }
 #radar .bezel { fill: none; stroke: var(--slate); stroke-width: .3; stroke-linecap: butt; opacity: .8; }
 #radar .bezel.major { stroke: var(--ink-2); stroke-width: .45; }
 #radar .bearing { font: 3.6px var(--sans); fill: var(--slate); }
 #radar .spoke { fill: none; stroke: var(--rule); stroke-width: .3; stroke-dasharray: .6 1.8; }
 #radar :is(.legend, .status) { font: 4.6px var(--sans); fill: var(--slate); }
-.attrib { position: absolute; right: .3rem; top: .55rem; font-size: .5rem; color: var(--slate); max-width: 45%; text-align: right; }
-.scope-tools { position: absolute; bottom: .4rem; left: .2rem; right: .2rem; z-index: 3; display: flex; gap: .5rem; }
+.attrib { position: absolute; right: var(--edge); top: var(--edge); font-size: .5rem; color: var(--slate); max-width: 45%; text-align: right; }
+.scope-tools { position: absolute; bottom: var(--edge); left: var(--edge); right: var(--edge); z-index: 3; display: flex; gap: .5rem; }
 .scope-tools #range-seg { margin-left: auto; }
 .seg .seg-unit { font: var(--fs-s) var(--sans); color: var(--slate); padding: 0 .7rem 0 .2rem; display: flex; align-items: center; }
 #scope:not(.map) #mapstyle-seg, #scope.map #style-seg, #scope.map #btn-tracks { display: none; }
@@ -25,7 +27,7 @@
 #radar .compass { font-size: 5.6px; font-weight: 700; fill: var(--ink-2); }
 #radar .compass.north { fill: var(--ink); }
 #radar .facing { fill: var(--blue); }
-.compass-btn { position: absolute; top: .4rem; right: .3rem; z-index: 3; display: none; align-items: center; gap: .35rem;
+.compass-btn { position: absolute; top: var(--edge); right: var(--edge); z-index: 3; display: none; align-items: center; gap: .35rem;
   font: var(--fs-s) var(--sans); color: var(--ink-2); background: var(--sheet); border: 1px solid var(--frame);
   border-radius: var(--corner); padding: .4rem .6rem; cursor: pointer; }
 .compass-btn svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.6; }

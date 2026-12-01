@@ -95,7 +95,7 @@ body.emergency #tfr-chip { color: var(--ink-2); }
   --tick: rgba(140, 140, 140, .45); --frame: #1a1d1a;
   --st-grey: #8c8c8c; --st-owned: #fff; --st-unowned: #00e000; --st-list: #00e000; --st-alert: #ff2a2a;
   --st-restrict: #e6e600; --st-target: #1e78ff; --st-ptl: #fff;
-  padding: 2.4rem .6rem 2.6rem;
+  --edge: .4rem; padding: 3rem .6rem;
 }
 #scope.atc #radar text { font-family: var(--mono); letter-spacing: 0; }
 #scope.atc #radar .scope-bg { fill: var(--disc); }

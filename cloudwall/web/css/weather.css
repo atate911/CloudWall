@@ -3,7 +3,7 @@
    decoded. On a desktop each fits its screen (--wx-fit, which weather.js reads): the drawings take
    the room their boxes are given. Colour on the tab is the flight categories'; the lines are ink,
    and the Sky's picture has its own. */
-#wx-tab { padding: 1rem 1.4rem 1.1rem; }
+#wx-tab { padding: var(--pad); }
 .wx-page { display: flex; flex-direction: column; gap: .9rem; min-height: 100%; }
 .wx-page > .wx-head { padding-bottom: .8rem; border-bottom: 1px solid var(--rule); }
 .flow-badge { display: flex; align-items: center; gap: .7rem; flex: none; padding-right: 1.2rem; border-right: 1px solid var(--rule); }

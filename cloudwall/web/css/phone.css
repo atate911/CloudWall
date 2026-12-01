@@ -18,7 +18,7 @@ html.phone.land { font-size: 13px; }
 html.phone :is(.label, .facts dt, th, .sm-sun dt, .htitle, h2) { font-size: var(--fs-s); }
 html.phone th { position: static; }
 
-html.phone header { flex-wrap: wrap; gap: .25rem .4rem;
+html.phone body > header { flex-wrap: wrap; gap: .25rem .4rem;
   padding: max(.45rem, env(safe-area-inset-top)) max(.75rem, env(safe-area-inset-right)) .4rem max(.75rem, env(safe-area-inset-left)); }
 html.phone .brand { flex: 1; min-width: 0; white-space: nowrap; font-size: var(--fs-s); }
 html.phone .brand .station { display: inline-flex; align-items: baseline; min-width: 0; font-size: var(--fs-s); padding-top: .5rem; padding-bottom: .5rem; }
@@ -52,7 +52,7 @@ html.phone nav button span { margin-left: .3rem; }
 
 /* upright: one column that scrolls, the strip and the tabs staying put */
 html.phone:not(.land) body { display: block; height: auto; min-height: 100vh; min-height: 100dvh; overflow-x: hidden; overflow-y: visible; }
-html.phone:not(.land) header { position: sticky; top: 0; z-index: 20; background-color: inherit; box-shadow: 0 1px 0 var(--rule); margin-bottom: .75rem; }
+html.phone:not(.land) body > header { position: sticky; top: 0; z-index: 20; background-color: inherit; box-shadow: 0 1px 0 var(--rule); margin-bottom: .75rem; }
 html.phone:not(.land) nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background-color: inherit; box-shadow: 0 -1px 0 var(--rule); }
 html.phone:not(.land) main { padding: 0 max(.75rem, env(safe-area-inset-right)) calc(4.6rem + env(safe-area-inset-bottom)) max(.75rem, env(safe-area-inset-left)); }
 html.phone:not(.land) .view { height: auto; }
@@ -65,7 +65,7 @@ html.phone:not(.land) :is(.hero-card, .idle) > * { flex: none; }
 
 /* sideways: the desktop's two columns in a short screen; the card scrolls within its sheet */
 html.phone.land body { height: 100vh; height: 100dvh; }
-html.phone.land header { padding-top: max(.3rem, env(safe-area-inset-top)); padding-bottom: .3rem; }
+html.phone.land body > header { padding-top: max(.3rem, env(safe-area-inset-top)); padding-bottom: .3rem; }
 html.phone.land main { padding: 0 max(.75rem, env(safe-area-inset-right)) 0 max(.75rem, env(safe-area-inset-left)); }
 html.phone.land #view-now { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: .75rem; }
 html.phone.land #hero { overflow-y: auto; scrollbar-width: none; }

@@ -20,6 +20,7 @@
   --g-tick: rgba(220, 227, 234, .42);
   --phosphor: #78e4a8; --scope-face: #061410; --overhead-lit: #de80ae;
   --r1: 2px; --r2: 2px; --r3: 0; --r4: 0;      /* controls nearly square, sheets square: the wall's --corner */
+  --pad: 1.3rem;      /* inside every panel, so their words share one edge down the page */
   --pop: 0 14px 44px rgba(9, 20, 34, .2), 0 2px 6px rgba(9, 20, 34, .08);
   --sans: "B612", "DejaVu Sans", "Segoe UI", system-ui, sans-serif;
   /* B612 Mono spaces its punctuation too widely: addresses and paths read better in the system mono */
@@ -118,7 +119,7 @@ kbd { font: inherit; font-size: .74rem; padding: .05rem .4rem; border-radius: va
 .finder-list .finder-none { cursor: default; color: var(--muted); font-size: .88rem; }
 
 main, main:focus, main:focus-visible { min-width: 0; outline: none; }
-.page { max-width: 76rem; padding: 2rem 2.6rem 8rem; display: flex; flex-direction: column; gap: 2.1rem; animation: arrive .22s ease-out; }
+.page { max-width: 76rem; margin-inline: auto; padding: 2rem 2.6rem 8rem; display: flex; flex-direction: column; gap: 2.1rem; animation: arrive .22s ease-out; }
 @keyframes arrive { from { opacity: 0; transform: translateY(4px); } }
 .loading { padding: 3rem; color: var(--muted); }
 .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1.5rem; margin-bottom: -.6rem; }
@@ -139,7 +140,7 @@ main, main:focus, main:focus-visible { min-width: 0; outline: none; }
     linear-gradient(var(--g-tick) 0 0) right bottom / var(--mark) var(--mw), linear-gradient(var(--g-tick) 0 0) right bottom / var(--mw) var(--mark),
     var(--glass);
   background-repeat: no-repeat; }
-.glass { color: var(--g-ink); border-radius: var(--r4); padding: 1.5rem; box-shadow: inset 0 0 0 1px var(--glass-line); position: relative; }
+.glass { color: var(--g-ink); border-radius: var(--r4); padding: var(--pad); box-shadow: inset 0 0 0 1px var(--glass-line); position: relative; }
 .glass h2 { font-size: 1rem; color: var(--g-ink); }
 .glass .dim, .glass .fact-sub, .glass figcaption { color: var(--g-muted); }
 .glass a { color: var(--g-mine); }
@@ -158,10 +159,10 @@ main, main:focus, main:focus-visible { min-width: 0; outline: none; }
 
 /* ---------- groups: each page's settings, in titled panels of rows ---------- */
 .group { border-radius: var(--r3); background: var(--sheet); box-shadow: inset 0 0 0 1px var(--hair-2); }
-.group > header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: .95rem 1.3rem .85rem; border-bottom: 1px solid var(--hair-2); }
+.group > header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: .95rem var(--pad) .85rem; border-bottom: 1px solid var(--hair-2); }
 .group > header h2 { font-size: 1.02rem; }
 .group > header p { margin: 0; color: var(--muted); font-size: .86rem; text-align: right; }
-.group-body > * { padding: 1rem 1.3rem; border-bottom: 1px solid var(--hair-2); }
+.group-body > * { padding: 1rem var(--pad); border-bottom: 1px solid var(--hair-2); }
 .group-body > :last-child { border-bottom: 0; }
 .group-body > .set, .shade-body > .set, .provider-key > .set { display: grid; grid-template-columns: minmax(10rem, 15rem) minmax(0, 1fr); column-gap: 2rem; align-items: start; }
 .group-body > .set > .set-head, .shade-body > .set > .set-head, .provider-key > .set > .set-head { grid-column: 1; grid-row: 1 / span 5; margin: .3rem 0 0; align-items: flex-start; flex-wrap: wrap; }
@@ -174,8 +175,8 @@ main, main:focus, main:focus-visible { min-width: 0; outline: none; }
 .group-body > .is-toggle .set-body, .shade-body > .is-toggle .set-body { grid-row: 1; }
 .group-body > .seg, .group-body > .provider-tabs { justify-self: start; }
 .group.with-aside .group-body { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
-.group.with-aside .group-aside { padding: 1.2rem 1.3rem; border-right: 1px solid var(--hair-2); border-bottom: 0; }
-.group.with-aside .group-rows > * { padding: 1rem 1.3rem; border-bottom: 1px solid var(--hair-2); }
+.group.with-aside .group-aside { padding: 1.2rem var(--pad); border-right: 1px solid var(--hair-2); border-bottom: 0; }
+.group.with-aside .group-rows > * { padding: 1rem var(--pad); border-bottom: 1px solid var(--hair-2); }
 .group.with-aside .group-rows > :last-child { border-bottom: 0; }
 .group.with-aside .group-rows > .set > .set-head { margin-bottom: .5rem; }
 .prov-about { margin: 0; color: var(--ink-2); font-size: .92rem; }
@@ -194,14 +195,14 @@ main, main:focus, main:focus-visible { min-width: 0; outline: none; }
 .shade-chev { color: var(--muted); transition: transform .2s; }
 .shade[open] > summary .shade-chev { transform: rotate(180deg); }
 .group-body > .shade { padding: 0; background: var(--well); background: color-mix(in srgb, var(--well) 45%, var(--sheet)); border-radius: 0 0 var(--r3) var(--r3); }
-.group-body > .shade > summary { padding: .8rem 1.3rem; }
+.group-body > .shade > summary { padding: .8rem var(--pad); }
 .group-body > .shade > summary:hover { background: var(--hair-2); }
 .group-body > .shade[open] > summary { border-bottom: 1px solid var(--hair-2); }
-.shade-body > * { padding: 1rem 1.3rem; border-bottom: 1px solid var(--hair-2); }
+.shade-body > * { padding: 1rem var(--pad); border-bottom: 1px solid var(--hair-2); }
 .shade-body > :last-child { border-bottom: 0; }
 /* a shade standing alone on a page is a panel of its own */
 .page > .shade { border-radius: var(--r3); background: var(--sheet); box-shadow: inset 0 0 0 1px var(--hair-2); }
-.page > .shade > summary { padding: .95rem 1.3rem; border-radius: var(--r3); }
+.page > .shade > summary { padding: .95rem var(--pad); border-radius: var(--r3); }
 .page > .shade > summary:hover { background: var(--hair-2); }
 .page > .shade[open] > summary { border-bottom: 1px solid var(--hair-2); border-radius: var(--r3) var(--r3) 0 0; }
 
@@ -361,7 +362,7 @@ body.explain .set-info { opacity: 1; color: var(--mine); }
 .steps.big > li > .copy, .steps.big > li > .set, .steps.big > li > div { margin-top: .55rem; }
 
 /* ---------- the first-run checklist (Overview) ---------- */
-.checklist { padding: 1.1rem 1.3rem; }
+.checklist { padding: 1.1rem var(--pad); }
 .checklist header { display: flex; align-items: baseline; gap: .8rem; margin-bottom: .6rem; }
 .checklist header h2 { font-size: 1.12rem; } .checklist header button { margin-left: auto; }
 .checklist ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .6rem; }
@@ -379,7 +380,7 @@ body.explain .set-info { opacity: 1; color: var(--mine); }
 /* ---------- problems ---------- */
 .troubles, .needs { display: flex; flex-direction: column; gap: .8rem; }
 .needs > h2 { font-size: 1.12rem; margin-bottom: .1rem; }
-.trouble { display: grid; grid-template-columns: 5px 1fr; gap: 0 1.1rem; padding: 1.05rem 1.3rem 1.1rem 0; border-radius: var(--r3); background: var(--sheet); box-shadow: inset 0 0 0 1px var(--hair-2); overflow: hidden; }
+.trouble { display: grid; grid-template-columns: 5px 1fr; gap: 0 calc(var(--pad) - 5px); padding: 1.05rem var(--pad) 1.1rem 0; border-radius: var(--r3); background: var(--sheet); box-shadow: inset 0 0 0 1px var(--hair-2); overflow: hidden; }
 .trouble-mark { background: var(--look); border-radius: 0 4px 4px 0; }
 .trouble.fail .trouble-mark { background: var(--stop); }
 .trouble.fail.major { background: linear-gradient(90deg, var(--stop-wash), var(--sheet) 55%); }

@@ -13,7 +13,7 @@ html.kiosk body::after { content: ""; position: fixed; inset: 1.8vh; pointer-eve
     linear-gradient(var(--tick) 0 0) right bottom / var(--mark) var(--mw), linear-gradient(var(--tick) 0 0) right bottom / var(--mw) var(--mark);
   background-repeat: no-repeat; }
 body.hush::after { display: none; }
-.kiosk header { padding: 4.6vh 6.4vh 0; gap: 4vh; }
+.kiosk > header { padding: 4.6vh 6.4vh 0; gap: 4vh; }
 .kiosk .brand { flex: none; font-size: 4vh; color: var(--ink-2); }
 .kiosk .brand-name { font-size: 1em; }   /* nothing on the wall smaller than 4% of its height */
 .kiosk .brand .station { font-size: 4vh; margin-left: 1.4vh; padding-left: 1.4vh; }
