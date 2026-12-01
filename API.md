@@ -31,7 +31,7 @@ is fetched only while something asks (see "Only while someone is looking" in the
 |---|---|
 | `range` | How far out the asker's radar shows, in nm (one of `ranges`). The feed is asked that far while something keeps asking; left out, the tracking radius. |
 | `square=1` | The radar is the ATC style's square, whose corners reach 1.4 times as far. |
-| `reach=` | The Map view, a rectangle the shape of its panel: how many times `range` its corners reach (1 to 3). |
+| `reach=` | The Map view or the chart radar, each a rectangle the shape of its panel: how many times `range` its corners reach (1 to 3). Aircraft out there come in `beyond`. |
 | `pin` | The `hex` of a flight this screen follows: it takes `hero` for this request only. |
 
 <!-- shape: state -->
@@ -48,7 +48,7 @@ is fetched only while something asks (see "Only while someone is looking" in the
 | `ranges` | always | The ranges a radar can ask for, in nm: the tracking radius, then the longer ones. |
 | `kiosk` | always | The `[kiosk]` settings as saved (a change from the control board is here at the next poll, with no restart): `place`, `view` (`card`, `radar`, `map` or `sky`), `radar`, `tracks`, `range_nm`, `density` (`simple` or `detailed`), `quiet` (the panel's quiet hours, "23:00-06:30", or ""). |
 | `aircraft` | always | Every aircraft within the tracking radius, nearest first: [aircraft](#an-aircraft). |
-| `beyond` | always | Aircraft in the air past the tracking radius, there only while a longer `range` is asked for. They are for the radar alone: never looked up, never on the card. |
+| `beyond` | always | Aircraft in the air past the tracking radius, there only while a screen asks to see past it (a longer `range`, or `square` or `reach`). They are for the radar alone: never looked up, never on the card. |
 | `hero` | always | The aircraft on the flight card: the one this screen follows, else the one overhead; else null. An [aircraft](#an-aircraft) with its track. |
 | `overhead` | always | The `hex` of the aircraft overhead, whatever this screen follows; or null. |
 | `pinned` | always | The `hex` asked for with `pin`, if it is within the tracking radius; else null (it has left: stop asking). |

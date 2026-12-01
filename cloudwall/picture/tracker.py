@@ -190,7 +190,8 @@ class Tracker:
 
     def want_range(self, nm, square=False, reach=1.0):
         """A screen showing the radar at this range asked for data. square: its corners reach √2
-        times as far; reach: how much further the Map view's corners go (capped at 3)."""
+        times as far; reach: how much further the corners of the Map view or the chart radar go
+        (capped at 3)."""
         if nm in self.ranges():
             far = max(math.sqrt(2) if square else 1, min(max(float(reach or 1), 1), 3))
             self.range_wanted[round(nm * far, 1)] = time.time()

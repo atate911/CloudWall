@@ -1,6 +1,6 @@
 // The left-hand panel: the flight card for the aircraft overhead, or a rotating idle display.
 import { $, esc, num, mmss, ident, offset, clamp, tidyName, projected, azEl, POINTS, seatWords, phone, since, dataAge, runwayList, store, timeOf, dateOf } from "./util.js";
-import { plate, kindPlate, renderLineup, drawn, typeInfo } from "./plate.js";
+import { plate, kindPlate, renderLineup, todaysFleet, drawn, typeInfo } from "./plate.js";
 import { drawing } from "./silhouette.js";
 import { flap, roll } from "./fx.js";
 import { map, tileLayout, runwaysFor } from "./map.js";
@@ -828,7 +828,7 @@ function showIdle(el, state) {
   if ((state.tfrs || []).some((t) => t.active && !t.drones_only)) slides.push("airspace");
   if (W && W.now && !W.stale) slides.push("weather");
   if (H && H.paths && H.paths.length >= 3) slides.push("heat");
-  const fleet = fleetToday(L);
+  const fleet = todaysFleet(L);
   if (fleet.length >= 2) slides.push("fleet");
   if (L && L.today > 0) slides.push("records");
   if (L && L.recent.length) slides.push("last");
@@ -876,11 +876,6 @@ function showIdle(el, state) {
       : drawn(info) ? `<div class="last-plate sil-box">${plate(info)}</div>` : "";
     el.innerHTML = `<div class="idle last">${pic}<div>${lastSlide(s)}</div></div>${dots}`;
   }
-}
-
-function fleetToday(L) {
-  return ((L && L.types_today) || []).map((t) => ({ info: typeInfo(t), n: t.n }))
-    .filter((t) => drawn(t.info)).slice(0, 36);
 }
 
 export function nextSlide() { slide++; slideAt = Date.now(); }

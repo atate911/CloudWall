@@ -210,7 +210,7 @@ def make_server(cfg, places, charts=None, logos=None):
                     nm = 0
                 pin = q.get("pin", [None])[0]
                 try:
-                    reach = float(q.get("reach", ["1"])[0])              # how much further the Map view's corners reach
+                    reach = float(q.get("reach", ["1"])[0])              # how much further the Map view's or the chart radar's corners reach
                 except ValueError:
                     reach = 1.0
                 reach = reach if reach == reach else 1.0                 # not NaN

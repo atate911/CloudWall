@@ -165,6 +165,7 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(m["home"], 1)
         self.assertRegex(m["note"], r"within [\d.]+ nm of home")
         self.assertTrue(c["backToRadar"])
+        self.assertTrue(c["radarFills"])        # the chart radar is the shape of its panel, not a square in it
         self.assertTrue(c["nightChanges"])
         self.assertEqual(sorted(c["nightPressed"]), ["auto", "sound-off"])      # one choice pressed in each setting
         self.assertTrue(c["settingsCloses"])

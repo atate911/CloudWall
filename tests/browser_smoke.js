@@ -215,7 +215,12 @@ const SCENARIOS = {
     out.sky = await page.evaluate(() => ({ box: document.getElementById("radar").getAttribute("viewBox"), tiles: document.querySelectorAll("#s-base image").length,
       tools: getComputedStyle(document.querySelector("#scope .scope-tools")).display, legend: (document.querySelector("#radar .legend") || {}).textContent || "" }));
     await page.click('#scope-seg button[data-mode="radar"]');
-    await page.waitForFunction(() => document.getElementById("radar").getAttribute("viewBox") === "-112 -112 224 224");
+    // the chart radar fills its panel: the range's disc in the middle, the chart going on to the edges
+    await page.waitForFunction(() => !document.getElementById("scope").matches(".map, .sky, .atc") && document.querySelector("#radar .beyond"));
+    out.radarFills = await page.evaluate(() => {
+      const svg = document.getElementById("radar"), [, , w, h] = svg.getAttribute("viewBox").split(" ").map(Number), r = svg.getBoundingClientRect();
+      return Math.abs(w / h - r.width / r.height) < 0.02;
+    });
     out.backToRadar = true;
     const night = () => page.evaluate(() => document.body.classList.contains("night"));
     const before = await night(), seen = new Set([before]);

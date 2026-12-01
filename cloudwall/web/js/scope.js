@@ -22,11 +22,17 @@ const SQ = 108;
 // the centre to its nearer edges. UI: where the panel's buttons sit, so labels stay out from under them.
 let MX = SQ, MY = SQ, UI = [];
 const square = () => opt.atc || opt.map;
+// The chart radar fills its panel too: its range is the disc, and the map, the airfields and the
+// aircraft go on, muted, out to the panel's edges.
+const filled = () => !opt.atc && !opt.map && !opt.sky;
+const fills = () => opt.map || filled();
 const K = () => (square() ? SQ : 100) / opt.range;          // drawing units per nm
-const inView = (x, y) => (opt.map ? Math.abs(x) <= MX && Math.abs(y) <= MY
+const inView = (x, y) => (fills() ? Math.abs(x) <= MX && Math.abs(y) <= MY
   : square() ? Math.max(Math.abs(x), Math.abs(y)) <= SQ : Math.hypot(x, y) <= 100);
-// how many times the range the Map view's corners reach, for the server to fetch that far
+// how many times the range the panel's corners reach (the Map view's, or the chart radar's), for
+// the server to fetch that far
 export const mapReach = () => Math.hypot(MX, MY) / SQ;
+export const radarReach = () => Math.hypot(MX, MY) / 100;
 // A fused track's target: a filled circle, which STARS draws with eight sides at this size.
 const OCTAGON = "M" + [...Array(8)].map((_, i) => {
   const t = (22.5 + 45 * i) * RAD;
@@ -242,9 +248,10 @@ function place(state, a, t) {
   const k = K(), o = offset(state.home, projected(a, t));
   if (!inView(o.x * k, -o.y * k)) return null;
   if (opt.map) return { x: o.x * k, y: -o.y * k, rot: a.track || 0, scale: 1.15, sub: plainLine(a, state) };
-  // the altitude in hundreds of feet, with an arrow when climbing or descending
-  const v = a.vrate || 0, trend = v > 300 ? "↑" : v < -300 ? "↓" : "";
-  return { x: o.x * k, y: -o.y * k, rot: a.track || 0, scale: 1, sub: a.alt == null ? "" : String(Math.max(0, Math.round(a.alt / 100))).padStart(3, "0") + trend };
+  // the height in feet (hundreds of feet in the ATC style's data blocks, which draw their own),
+  // with an arrow when climbing or descending
+  const v = a.vrate || 0, trend = v > 300 ? " ↑" : v < -300 ? " ↓" : "";
+  return { x: o.x * k, y: -o.y * k, rot: a.track || 0, scale: 1, sub: a.alt == null ? "" : `${feet(a.alt)} ft${trend}` };
 }
 
 // ---- the Sky view: a dome looking straight up, centre the zenith, the edge the horizon ----
@@ -314,6 +321,9 @@ function domeStatic(state, dt) {
 
 // ---- the Map view's words ----
 const city = (p) => (p && (p.city || p.name || p.iata)) || "";
+const feet = (alt) => (alt >= 950 ? (Math.round(alt / 100) * 100).toLocaleString("en-US") : String(Math.max(0, Math.round(alt / 50) * 50)));
+// Coming close to the house soon: within half as far again as overhead counts, in the next ten minutes.
+const comingClose = (a, state) => a.cpa_s > 0 && a.cpa_s < 600 && a.cpa_nm != null && a.cpa_nm < state.tracking.overhead_nm * 1.5;
 function plainLine(a, state) {
   const r = a.route && a.route.plausible ? a.route : null, here = state.airport.iata;
   let where = "";
@@ -321,17 +331,19 @@ function plainLine(a, state) {
   else if (a.hospital) where = hospitalShort(a.hospital);
   else if (a.local === "arriving") where = "landing";
   else if (a.local === "departing") where = "just took off";
-  const alt = a.alt == null ? "" : `${Math.round(a.alt / 100) * 100 >= 1000 ? (Math.round(a.alt / 100) * 100).toLocaleString("en-US") : Math.max(0, Math.round(a.alt / 50) * 50)} ft`;
+  const alt = a.alt == null ? "" : `${feet(a.alt)} ft`;
   return [where, alt].filter(Boolean).join(" · ");
 }
 
-// Simple's labels: the selected aircraft by flight and height, an arrival by its landing number,
-// anything worth a look by what it is; everything else has none.
-function simpleLabel(a, isHero) {
+// Simple's labels: the selected aircraft, and the next ones coming close to the house, by flight
+// and height; an arrival by its landing number; anything worth a look by what it is; everything
+// else has none.
+function simpleLabel(a, isHero, close) {
   const v = a.vrate || 0, trend = v > 300 ? " ↑" : v < -300 ? " ↓" : "";
   if (isHero || a.notable === "emergency") return { text: boardFlight(ident(a)), sub: a.alt == null ? "" : `${num(a.alt)} ft${trend}` };
   if (a.activity === "arr" && a.seq) return { text: String(a.seq), sub: "", seq: true };
   if (a.notable) { const k = kind(a); return { text: k[0].toUpperCase() + k.slice(1), sub: a.hospital ? hospitalShort(a.hospital) : "" }; }
+  if (close) return { text: boardFlight(ident(a)), sub: a.alt == null ? "" : `${feet(a.alt)} ft${trend}` };
   return { text: "", sub: "" };
 }
 // A short track as segments, fading with age.
@@ -445,6 +457,19 @@ function radarStatic(state) {
   rings.push(R);
   const bm = (state.charts && state.charts.map) || state.basemap, based = !!(bm && bm.enabled);
   let s = `<g clip-path="url(#scope-clip)">${mapLayer(home, k, based, based && CHART_STYLES.has(bm.style))}${runwayLayer(state, k)}${tfrLayer(state, k)}${fieldsLayer(state, k)}${helipadLayer(state, k)}</g>`;
+  // past the range, out to the panel's edges: the same chart, under a wash of paper, its rings on
+  // at the same step, fainter, each named where it crosses into view
+  s += `<path class="beyond" fill-rule="evenodd" d="M${-MX},${-MY}H${MX}V${MY}H${-MX}ZM100,0A100,100 0 1,0 -100,0A100,100 0 1,0 100,0Z"/>`;
+  for (let r = R + step; r * k < Math.hypot(MX, MY); r += step) {
+    s += `<circle class="ring far" r="${(r * k).toFixed(2)}"/>`;
+    for (const deg of [45, 315, 135, 225, 0, 90, 180, 270]) {
+      const x = r * k * Math.sin(deg * RAD) + 1.5, y = -r * k * Math.cos(deg * RAD) - 1.5;
+      if (Math.abs(x) + 14 > MX || Math.abs(y) + 6 > MY) continue;
+      s += `<text class="ring-label far" x="${x.toFixed(1)}" y="${y.toFixed(1)}">${Math.round(r)} nm</text>`;
+      placeBoxes.push({ x0: x - 1, x1: x + 13, y0: y - 5, y1: y + 1, soft: true });
+      break;
+    }
+  }
   s += SPOKES(rings[0] * k);
   for (const r of rings) {
     s += `<circle class="ring" r="${r * k}"/>${ringLabel(r * k, Math.round(r) + " nm")}`;
@@ -453,20 +478,22 @@ function radarStatic(state) {
   }
   s += `<circle class="ring oh" r="${state.tracking.overhead_nm * k}"/>${COMPASS}`;
   const keyed = opt.tracks && !opt.simple && state.hero && state.hero.path && state.hero.path.length > 1;
-  s += note("legend", -111, keyed ? 105.25 : 110.5, "start", opt.simple ? [`${R} nm around home`]
-    : [`${R} nm around home`, "035↑ 3,500 ft, climbing", opt.tracks ? "Line: 1 minute ahead" : ""].filter(Boolean));
-  if (keyed) s += pathKey(-111, 110.5);
+  const lx = -MX + 1, ly = MY - 1.5, legend = opt.simple ? [`${R} nm around home`] : [`${R} nm around home`, opt.tracks ? "Line: 1 minute ahead" : ""].filter(Boolean);
+  s += note("legend", lx, keyed ? ly - 5.25 : ly, "start", legend);
+  if (keyed) s += pathKey(lx, ly);
+  placeBoxes.push({ x0: lx - 1, x1: lx + 48, y0: ly - 6 * (legend.length + (keyed ? 1 : 0)), y1: ly + 2 });
   const ap = offset(home, state.airport);
-  if (Math.hypot(ap.x, ap.y) < R) {
+  if (inView(ap.x * k, -ap.y * k)) {
     s += `<text class="apt-label" x="${ap.x * k}" y="${-ap.y * k + 9}" text-anchor="middle">${esc(state.airport.iata)}</text>${runwaysFor(state).length ? "" : `<rect class="apt-mark" x="${ap.x * k - 2.5}" y="${-ap.y * k - 2.5}" width="5" height="5"/>`}`;
     placeBoxes.push({ x0: ap.x * k - 6, x1: ap.x * k + 6, y0: -ap.y * k + 4.5, y1: -ap.y * k + 10, soft: true });     // labels steer around the airport's name
   }
   for (const a of state.aircraft) {
     if (!a.on_ground) continue;
     const o = offset(home, a);
-    if (Math.hypot(o.x, o.y) < R) s += `<circle class="blip gnd" cx="${o.x * k}" cy="${-o.y * k}" r="1.1"/>`;
+    if (inView(o.x * k, -o.y * k)) s += `<circle class="blip gnd" cx="${o.x * k}" cy="${-o.y * k}" r="1.1"/>`;
   }
   placeBoxes.push({ x0: -5.5, x1: 5.5, y0: -5.5, y1: 5.5 });          // home's reticle
+  if ((state.heard || []).length) placeBoxes.push({ x0: MX - 40, x1: MX, y0: MY - 18, y1: MY });
   return s + HOME + heardNote(state);
 }
 
@@ -513,7 +540,7 @@ function tfrLayer(state, k) {
       const ys = p.map((q) => q[1]), spots = [cy + 2, Math.min(...ys) + 6, Math.max(...ys) - 2];
       const free = (y) => !placeBoxes.some((b) => cx + 5 > b.x0 && cx - 5 < b.x1 && y > b.y0 && y - 4.5 < b.y1);
       const y = spots.find(free) ?? spots[0];
-      if (Math.hypot(cx, y) < 96) {
+      if (filled() ? inView(cx, y) : Math.hypot(cx, y) < 96) {
         s += `<text class="tfr-label" x="${cx.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle">TFR</text>`;
         placeBoxes.push({ x0: cx - 5, x1: cx + 5, y0: y - 4.5, y1: y + 1, soft: true });
       }
@@ -528,7 +555,7 @@ function fieldsLayer(state, k) {
   let s = "";
   for (const f of state.airport.others || []) {
     const o = offset(state.home, f), x = o.x * k, y = -o.y * k;
-    if (Math.hypot(o.x, o.y) * k > 95) continue;
+    if (!inView(x, y) || (!filled() && Math.hypot(x, y) > 95)) continue;
     s += `<g class="field-mark"><circle class="field" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.6"/>`;
     for (const r of f.runways || []) {
       const [a, b] = r.ends.map(([lat, lon]) => offset(state.home, { lat, lon }));
@@ -554,7 +581,7 @@ function helipadLayer(state, k) {
   const used = hospitalsInUse(state);
   for (const p of state.airport.helipads || []) {
     const o = offset(state.home, p), x = o.x * k, y = -o.y * k, dest = used.has(p.code);
-    if (Math.hypot(x, y) > 96) continue;
+    if (!inView(x, y) || (!filled() && Math.hypot(x, y) > 96)) continue;
     s += `<g class="helipad${dest ? " dest" : ""}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})"><circle r="2.1"/><path d="${H_MARK}"/></g>`;
     placeBoxes.push({ x0: x - 2.5, x1: x + 2.5, y0: y - 2.5, y1: y + 2.5, soft: true });
     if (dest) {
@@ -574,12 +601,14 @@ function heardNote(state) {
   const what = Object.entries(by).map(([t, n]) => `${n > 1 ? n + " × " : ""}${/^[A-Z]{1,2}\d/.test(t) ? t.replace(/^([A-Z]+)(\d)/, "$1-$2") : t}`).join(", ");
   // the ATC style lists them inside the display's lower right corner
   return opt.atc ? note("heard-note", SQ - 10, SQ - 9, "end", ["No position:", what])
-    : note("heard-note", 111, 110.5, "end", ["Heard nearby,", "no position:", what]);
+    : note("heard-note", MX - 1, MY - 1.5, "end", ["Heard nearby,", "no position:", what]);
 }
 
 // ---- persistent aircraft elements ----
 const live = new Map();     // hex -> { g, icon, pos, sym, vec, leader, hist, l0, tag, sub, trk, segs, tail, x, y, rot, slot, ... }
 let lastFrame = 0, layerMode = null, staticKey = null, baseKey = null, lastSecond = -1;
+// labels are placed by their measured width: when the page's fonts arrive, every one is placed again
+if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", () => { staticKey = null; });
 
 // The map under the radar, from the server's chart layers. Rebuilt only when the zoom or view
 // changes, so it never flickers.
@@ -596,8 +625,8 @@ function drawBase(svg, state, mode) {
     return;
   }
   // the square displays reach R east, west, north and south, so their corners a little further
-  const layout = tileLayout(state.home, R * (opt.map ? (Math.max(MX, MY) / SQ) * 1.02 : square() ? 1.45 : 1.05), screenPxPerNm, bm);
-  const key = `${layout.z}|${R}|${state.home.lat},${state.home.lon}|${bm.layer}|${bm.style}|${opt.atc}|${opt.map}|${opt.mapStyle}|${MX.toFixed(1)},${MY.toFixed(1)}`;
+  const layout = tileLayout(state.home, R * (opt.map ? (Math.max(MX, MY) / SQ) * 1.02 : filled() ? radarReach() * 1.02 : square() ? 1.45 : 1.05), screenPxPerNm, bm);
+  const key = `${layout.z}|${R}|${state.home.lat},${state.home.lon}|${bm.layer}|${bm.style}|${opt.atc}|${opt.map}|${opt.sky}|${opt.mapStyle}|${MX.toFixed(1)},${MY.toFixed(1)}`;
   if (key === baseKey) return;
   baseKey = key;
   g.style.opacity = opt.atc || opt.map ? "" : bm.opacity;          // the ATC chart's dimming is in the stylesheet; the Map view's map is full strength
@@ -641,7 +670,7 @@ function ensureLayers(svg) {
 // The display's outline, which also clips the map: a disc, or the ATC style's square screen.
 function setShape(svg) {
   const shape = opt.atc ? `<rect x="${-SQ}" y="${-SQ}" width="${2 * SQ}" height="${2 * SQ}"/>`
-    : opt.map ? `<rect x="${-MX}" y="${-MY}" width="${2 * MX}" height="${2 * MY}"/>` : `<circle r="100"/>`;
+    : fills() ? `<rect x="${-MX}" y="${-MY}" width="${2 * MX}" height="${2 * MY}"/>` : `<circle r="100"/>`;
   svg.querySelector("#scope-clip").innerHTML = shape;
   svg.querySelector("#s-bg").innerHTML = shape.replace(/^<(\w+)/, '<$1 class="scope-bg"');
 }
@@ -767,11 +796,11 @@ function placeLabels(heroHex) {
     if (Math.hypot(c.vx, c.vy) * f > 5) blips.push({ x0: x - 2, x1: x + 2, y0: y - 2, y1: y + 2, c: null });   // its own line too
   }
   const labelled = all.filter((c) => c.text);
-  for (const c of labelled) if (c.fallback) { c.fallback = false; showFull(c); }
+  for (const c of labelled) if (c.fallback || c.shortened) { c.fallback = c.shortened = false; showFull(c); }
   labelled.forEach(measure);
   labelled.sort((a, b) => (b.hex === heroHex) - (a.hex === heroHex) || a.pri - b.pri);
-  const edge = opt.atc ? SQ - 9.5 : opt.map ? MX - 1.5 : 112;          // the ATC style keeps data blocks inside the compass
-  const edgeY = opt.map ? MY - 1.5 : edge;
+  const edge = opt.atc ? SQ - 9.5 : fills() ? MX - 1.5 : 112;          // the ATC style keeps data blocks inside the compass
+  const edgeY = fills() ? MY - 1.5 : edge;
   const pick = (c) => {
     // the chart style never leaves off the selected aircraft's label, so running off the edge
     // costs it far more than sitting over a neighbour
@@ -780,7 +809,7 @@ function placeLabels(heroHex) {
       const b = labelBox(c, i);
       let s = placed.reduce((n, p) => n + overlap(b, p), 0) + blips.reduce((n, p) => n + (p.c === c ? 0 : overlap(b, p)), 0);
       s += (Math.max(0, b.x1 - edge) + Math.max(0, -edge - b.x0)) * offCost;
-      if (square()) s += (Math.max(0, b.y1 - edgeY) + Math.max(0, -edgeY - b.y0)) * 20 + (opt.atc && i ? 1.5 : 0);
+      if (square() || filled()) s += (Math.max(0, b.y1 - edgeY) + Math.max(0, -edgeY - b.y0)) * 20 + (opt.atc && i ? 1.5 : 0);
       return s - (i === c.slot ? 6 : 0);                                    // stickiness
     };
     let best = 0, bestScore = Infinity;
@@ -788,14 +817,19 @@ function placeLabels(heroHex) {
     c.slot = best;
     return labelBox(c, best);
   };
+  const fit = (c, b) => ({ area: (b.x1 - b.x0) * (b.y1 - b.y0),
+    text: placed.reduce((n, p) => n + (p.soft ? 0 : overlap(b, p)), 0), icon: blips.reduce((n, p) => n + (p.c === c ? 0 : overlap(b, p)), 0),
+    off: Math.max(0, b.x1 - edge) + Math.max(0, -edge - b.x0) + (square() || filled() ? Math.max(0, b.y1 - edgeY) + Math.max(0, -edgeY - b.y0) : 0) });
   for (const c of labelled) {
     // the chart style leaves off a label that would touch another label or the compass, cover an
     // aircraft by more than a quarter of itself, or run off the edge. A fixed name (soft) only
     // steers a label: if there's no better place, the name fades under it (giveWay).
-    let b = pick(c);
-    const area = (b.x1 - b.x0) * (b.y1 - b.y0);
-    const textHit = placed.reduce((n, p) => n + (p.soft ? 0 : overlap(b, p)), 0), iconHit = blips.reduce((n, p) => n + (p.c === c ? 0 : overlap(b, p)), 0);
-    const off = Math.max(0, b.x1 - edge) + Math.max(0, -edge - b.x0) + (square() ? Math.max(0, b.y1 - edgeY) + Math.max(0, -edgeY - b.y0) : 0);
+    let b = pick(c), h = fit(c, b);
+    if (c.short && (h.text > 0.03 * h.area || h.off > 1.5)) {        // first, the shorter second line
+      c.shortened = true; c.subs = [c.short]; c.sub.textContent = c.short;
+      measure(c); b = pick(c); h = fit(c, b);
+    }
+    const { area, text: textHit, icon: iconHit, off } = h;
     const key = c.act === "arr" || c.act === "dep";          // arrivals and departures may sit over an icon
     // (the Map view labels everything, except on the wall panel, whose large lettering can't)
     c.hide = !opt.atc && (!opt.map || opt.wall) && c.hex !== heroHex && !c.seqtag && (textHit > 0.03 * area || (!key && iconHit > 0.25 * area) || off > 1.5);
@@ -881,8 +915,8 @@ function fitMapNote(svg) {
   placeBoxes.push({ x0: x0 - 1, x1: x0 + w + 8, y0: y0 - 1, y1: y0 + 9 });
 }
 
-// The Map view's viewBox is widened (or made taller) to the panel's shape, the shorter side the
-// radar's usual 224 units.
+// The Map view's and the chart radar's viewBox is widened (or made taller) to the panel's shape,
+// the shorter side the radar's usual 224 units.
 const SQUARE_BOX = "-112 -112 224 224";
 function mapShape(svg) {
   const r = svg.getBoundingClientRect(), panel = svg.parentElement.getBoundingClientRect();
@@ -910,8 +944,8 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
     range: options.range || state.tracking.radius_nm, mapStyle: options.mapStyle || "sat", simple: !!options.simple, wall: !!options.wall,
     talking: options.talking || null };
   svg.classList.toggle("simple", opt.simple && !opt.atc && !opt.map && !opt.sky);
-  if (!opt.map && svg.getAttribute("viewBox") !== SQUARE_BOX) { svg.setAttribute("viewBox", SQUARE_BOX); MX = MY = SQ; UI = []; }
-  const shape = opt.map ? mapShape(svg) : "";
+  if (!fills() && svg.getAttribute("viewBox") !== SQUARE_BOX) { svg.setAttribute("viewBox", SQUARE_BOX); MX = MY = SQ; UI = []; }
+  const shape = fills() ? mapShape(svg) : "";
   const layer = mode + (opt.atc ? ":atc" : "") + shape;
   if (layer !== layerMode) {                      // switching views or styles: start every aircraft fresh
     for (const hex of [...live.keys()]) dropCraft(hex);
@@ -941,6 +975,8 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
   const heroHex = state.hero && state.hero.hex, seen = new Set(), ease = 1 - Math.exp(-frameDt / 0.6), k = K();
   // with nothing overhead, Simple names the next aircraft over the house, as its side panel does
   const nextHex = !heroHex && state.next ? state.next.hex : null;
+  // the next two coming close to the house, which Simple names and both make a little larger
+  const close = new Set(state.aircraft.filter((a) => !a.on_ground && a.hex !== heroHex && comingClose(a, state)).sort((a, b) => a.cpa_s - b.cpa_s).slice(0, 2).map((a) => a.hex));
   const box = svg.getBoundingClientRect(), unitPx = Math.min(box.width, box.height) / 224;
   const boost = unitPx ? clamp(ICON_UNIT_PX / unitPx, 1, ICON_BOOST_MAX) : 1;
   // `beyond`: past the tracking radius, for a radar set to a longer range (not the sky view)
@@ -998,12 +1034,19 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
     }
     const tlClass = `tl c-${act}${isHero ? " hero" : ""}`;
     if (c.tl.getAttribute("class") !== tlClass) c.tl.setAttribute("class", tlClass);
-    c.pri = isHero || a.hex === nextHex ? 0 : act === "arr" ? 1 + (a.seq || 50) / 100 : act === "dep" ? 2 : act === "pass" ? 2.5 : 3 + a.dist / 100;
+    c.pri = isHero || a.hex === nextHex ? 0 : close.has(a.hex) ? 0.5 : act === "arr" ? 1 + (a.seq || 50) / 100 : act === "dep" ? 2 : act === "pass" ? 2.5 : 3 + a.dist / 100;
+    // weight by what matters: the next ones coming close, the first in the landing order and anything
+    // worth a look stand out; one going away (not landing) is drawn lighter, and one past the range fainter
+    const marked = !isHero && (a.hex === nextHex || close.has(a.hex) || (act === "arr" && a.seq && a.seq <= 3) || !!a.notable);
+    const away = !isHero && !marked && a.cpa_s === 0 && !(act === "arr" && a.seq);
+    c.g.classList.toggle("lead", marked && !opt.atc);
+    c.g.classList.toggle("away", away && !opt.atc && !opt.map);
+    c.g.classList.toggle("far", filled() && Math.hypot(p.x, p.y) > 100);
     const ringed = (isHero && !opt.atc && !opt.map) || (talk && !isHero && !opt.sky);
     c.ring.style.display = ringed ? "" : "none";
     if (ringed) { const h = (c.reach || 4) + 2.2; if (c.ringH !== h) { c.ringH = h; c.ring.setAttribute("d", brackets(h)); } }
     let text, line0 = "", seqtag = false;
-    c.full = null;              // Detailed's whole label, while an arrival shows only its landing number
+    c.full = null; c.short = null;              // Detailed's whole label, while an arrival shows only its landing number
     c.seqNum = !opt.atc && !opt.map && !opt.sky && act === "arr" ? a.seq || null : null;
     if (opt.atc) {
       const b = starsBlock(a, isHero);
@@ -1022,7 +1065,7 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
       const named = isHero || a.notable || p.el > 6;
       text = named ? ident(a) : ""; c.subs = [named ? p.sub : ""];
     } else if (opt.simple) {
-      ({ text, sub: c.subs[0], seq: seqtag } = simpleLabel(a, isHero || a.hex === nextHex)); c.subs.length = 1;
+      ({ text, sub: c.subs[0], seq: seqtag } = simpleLabel(a, isHero || a.hex === nextHex, close.has(a.hex))); c.subs.length = 1;
       if (opt.wall && isHero) c.subs[0] = "";              // the wall panel's card gives its altitude, large
     } else {
       const r = a.route && a.route.plausible ? a.route : null;
@@ -1032,8 +1075,13 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
       c.full = { text, sub: c.subs[0] };
       // an arrival whose whole label found no room keeps its landing number until the next update
       if (c.fallback && c.seqNum) { text = String(c.seqNum); c.subs = [""]; seqtag = true; }
+      // what it keeps where the whole line finds no room: its height, and its place in the landing order
+      const short = p.sub + (a.activity === "arr" && a.seq ? ` #${a.seq}` : "");
+      if (!seqtag && short !== c.subs[0]) c.short = short;
+      if (c.short && c.shortened) c.subs = [c.short];      // kept until the next update tries the whole line
     }
     if (!c.full || !seqtag) c.fallback = false;
+    if (!c.short) c.shortened = false;
     if (!!seqtag !== !!c.seqtag) { c.seqtag = !!seqtag; c.tag.classList.toggle("seqtag", c.seqtag); }
     if (text !== c.text) { c.text = text; c.tag.textContent = text; }
     if (c.l0.textContent !== line0) c.l0.textContent = line0;

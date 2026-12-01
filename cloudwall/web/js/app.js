@@ -1,7 +1,7 @@
 "use strict";
 import { $, esc, store, phone, api, runwayList, degF, since, dataAge, COUNT_STOP_S, logoFailed, setZone, timeOf, minutesOf } from "./util.js";
 import { updateSky } from "./sky.js";
-import { drawScope, mapReach, flashCraft } from "./scope.js";
+import { drawScope, mapReach, radarReach, flashCraft } from "./scope.js";
 import { compass, startCompass, stopCompass, facing } from "./compass.js";
 import { loadMap } from "./map.js";
 import { renderHero, tickHero, nextSlide, forgetHero, heroResized, setPicture, setMedia } from "./hero.js";
@@ -471,9 +471,9 @@ async function poll() {
   const seq = ++pollSeq, asked = myPin;
   try {
     // while the radar or the map is on screen, the server fetches out to its range (the ATC style's
-    // square and the Map view's rectangle reach further, into their corners)
+    // square, and the chart radar's and the Map view's rectangles, reach further, into their corners)
     const shown = state && view === "now" ? scopeMode() : null, prefs = radarPrefs();
-    const far = shown === "radar" && prefs.style === "atc" ? "&square=1" : shown === "map" ? `&reach=${mapReach().toFixed(2)}` : "";
+    const far = shown === "radar" ? (prefs.style === "atc" ? "&square=1" : `&reach=${radarReach().toFixed(2)}`) : shown === "map" ? `&reach=${mapReach().toFixed(2)}` : "";
     // (the sky view asks for no more than the tracking radius)
     const text = await (await api(`api/state?range=${shown && shown !== "sky" ? prefs.range : 0}${far}` +
       (asked ? `&pin=${encodeURIComponent(asked)}` : ""))).text();

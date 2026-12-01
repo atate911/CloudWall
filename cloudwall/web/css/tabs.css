@@ -30,6 +30,7 @@ td.num, th.num { text-align: right; }
 .rec { display: flex; justify-content: space-between; align-items: baseline; gap: .8rem; padding: .45rem 0; border-top: 1px solid var(--rule); font-size: var(--fs-m); }
 .rec b { font-weight: 700; font-variant-numeric: tabular-nums; }
 .rec .badge { margin-left: .35rem; vertical-align: .1em; }
+.log-fleet { position: relative; height: 15rem; margin-bottom: 1.4rem; }
 .collection { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: .6rem; margin-bottom: 1.4rem; }
 .coll { --mark: .5rem; margin: 0; padding: .55rem .7rem .6rem; display: flex; flex-direction: column; gap: .4rem; min-width: 0; }
 .coll .sil-box { height: 3.4rem; padding: .3rem 0; }

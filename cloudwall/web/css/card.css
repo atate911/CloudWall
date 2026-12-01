@@ -247,15 +247,23 @@ body.night .rm-tiles.light { filter: invert(1) hue-rotate(180deg) brightness(.8)
 .idle.fleet { justify-content: flex-start; gap: 1rem; padding-bottom: 1.4rem; }
 .fleet-head { display: flex; flex-direction: column; gap: .35rem; }
 .fleet-head h1 { font-size: var(--fs-3xl); }
-.fleet-box { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.fleet-box { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
 .fleet-row { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 18px; }
-.fleet-row::after { content: ""; position: absolute; left: 0; right: 0; bottom: 30px; border-top: 1px solid var(--rule); }
+.fleet-row::after { content: ""; position: absolute; left: 0; right: 0; bottom: var(--cap, 30px); border-top: 1px solid var(--rule); }
+.fleet-probe { position: absolute; visibility: hidden; left: 0; top: 0; justify-content: flex-start; }
+.fleet-probe::after { content: none; }
 .fleet-item { margin: 0; display: flex; flex-direction: column; align-items: center; flex: none; position: relative; z-index: 1; }
 .fleet-draw { flex: none; display: flex; align-items: flex-end; }
 .fleet-draw .sil { width: 100%; height: 100%; }
-.fleet-item figcaption { align-self: center; height: 26px; margin-top: 4px; display: flex; justify-content: center; gap: .3rem; align-items: baseline; white-space: nowrap; font-size: var(--fs-xs); color: var(--slate); }
-.fleet-item code { font: 700 var(--fs-xs) var(--mono); color: var(--ink); }
-.fleet-item b { color: var(--blue); font-weight: 700; font-variant-numeric: tabular-nums; }
+/* the maker over the model, in words: "Boeing" over "737 MAX 8" */
+.fleet-item figcaption { align-self: center; height: calc(var(--cap, 30px) - 4px); margin-top: 4px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  line-height: 1.2; white-space: nowrap; font-size: var(--fs-xs); color: var(--slate); }
+.fleet-probe figcaption { height: auto; }
+.fleet-item figcaption b { font: 700 var(--fs-s) var(--sans); color: var(--ink); }
+.fleet-item figcaption i { font-style: normal; color: var(--blue); font-variant-numeric: tabular-nums; }
+.fleet-item[data-about] { cursor: pointer; border-radius: 4px; }
+.fleet-item[data-about]:hover figcaption b { color: var(--blue); }
+.fleet-item[data-about]:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .fleet-scale { align-self: flex-end; display: flex; align-items: center; gap: .5rem; font-size: var(--fs-xs); color: var(--slate); margin-top: 2px; }
 .fleet-scale i { display: block; height: .45rem; border: 1px solid var(--slate); border-top: none; }
 .idle.last > div { display: flex; flex-direction: column; gap: .7rem; min-width: 0; }

@@ -205,6 +205,14 @@ body.night #scope:not(.map, .atc) #radar .basemap:is(.dark, .carto-dark) { filte
 #radar.simple .tag:not(.seqtag) { font-size: 5.6px; }
 #radar.simple .tag-sub { font-family: var(--sans); font-size: 4.6px; }
 #radar.simple .ring-label:not(.yield) { opacity: .8; }
+/* the chart style weighs each aircraft by what matters: the next coming close, the first to land and
+   anything worth a look are named larger; one going away is lighter, one past the range fainter */
+#scope:not(.map, .atc) #radar .craft.away { opacity: .5; }
+#scope:not(.map, .atc) #radar .craft.far { opacity: .45; }
+body.desk #scope:not(.map, .atc) #radar .tag-sub { font-size: 4.5px; }
+body.desk #scope:not(.map, .atc) #radar .craft.lead .tag:not(.seqtag) { font-size: 5.9px; }
+body.desk #scope:not(.map, .atc) #radar .craft.hero .tag:not(.seqtag) { font-size: 6.3px; }
+body.desk #scope:not(.map, .atc) #radar .craft:is(.lead, .hero) .tag-sub { font-size: 4.9px; fill: var(--ink-2); }
 /* Simple keeps the Radar / Map switch and the range; the radar's look and its tracks are Detailed's */
 body.d-simple #scope:not(.map) .scope-tools > :is(#style-seg, .seg:has(#btn-tracks)) { display: none; }
 

@@ -1,8 +1,8 @@
-// The Logbook tab: the totals, the day by hour, the type collection, records and recent flyovers,
+// The Logbook tab: the totals, the day by hour, today's fleet to one scale, the type collection, records and recent flyovers,
 // and what the paid route provider has been used for.
 import { $, esc, num, timeOf, dateOf, api } from "./util.js";
 import { badges, recordsHtml, shortType } from "./parts.js";
-import { plate, drawn, typeInfo } from "./plate.js";
+import { plate, drawn, typeInfo, renderLineup, todaysFleet } from "./plate.js";
 import { refresh } from "./fresh.js";
 import { openAbout } from "./about.js";
 
@@ -40,11 +40,13 @@ export async function loadLog(state) {
     <p class="stats-note">Seats are estimated from each flight's airline and aircraft type; cargo flights count as none.${
       L.seats_total.flights - L.seats_total.known ? ` ${num(L.seats_total.flights - L.seats_total.known)} flyover${L.seats_total.flights - L.seats_total.known === 1 ? "" : "s"} of unknown type left out.` : ""}</p>
     <h2>Today by hour</h2><div class="hours">${bars}</div><div class="hours-axis">${axis}</div>
+    ${todaysFleet(L).length >= 2 ? `<h2>Today’s fleet, to one scale</h2><div id="log-fleet"></div>` : ""}
     <h2>Type collection</h2><div id="log-coll"></div>
     <div class="cols"><div>${recordsHtml("Records today", L.records_today)}</div><div>${recordsHtml("Records all time", L.records_all)}</div></div>
     <h2 style="margin-top:.9rem">Flyovers</h2>
     <div id="log-flyovers"></div>
     ${fa && fa.enabled ? `<h2 style="margin-top:1.4rem">Flight data usage</h2><div class="usage">${budgetLine(fa)}</div>` : ""}`;
+  if ($("log-fleet")) $("log-fleet").replaceWith(fleetLine(todaysFleet(L)));
   $("log-coll").replaceWith(collection(L.types));
   recent = L.recent;
   if (!earlier.length) more = L.recent.length >= RECENT;
@@ -84,6 +86,27 @@ async function showEarlier() {
   asking = false; drawFlyovers();
 }
 
+// Today's fleet side by side at one scale: drawn again only when the types or the room for them change.
+// The tab can be built while hidden, so it is drawn once it has a size.
+let fleet = { key: null, el: null, types: [], w: 0 };
+const fleetSized = new ResizeObserver(() => drawFleet());
+function drawFleet() {
+  const w = fleet.el ? fleet.el.clientWidth : 0;
+  if (!w || w === fleet.w) return;
+  fleet.w = w;
+  renderLineup(fleet.el, fleet.types, { about: true });
+}
+function fleetLine(types) {
+  const key = types.map((t) => `${t.info.type}:${t.n}`).join(",");
+  if (fleet.key === key && fleet.el) return fleet.el;
+  if (fleet.el) fleetSized.unobserve(fleet.el);
+  const el = document.createElement("div");
+  el.className = "fleet-box log-fleet";
+  fleet = { key, el, types, w: 0 };
+  fleetSized.observe(el);
+  return el;
+}
+
 // The type collection: its drawings are kept between refreshes and rebuilt only when the list changes.
 let coll = { key: null, el: null };
 function collection(types) {
@@ -107,7 +130,7 @@ function collection(types) {
 }
 
 function aboutFrom(e) {
-  const f = e.target.closest("figure.coll[data-about]");
+  const f = e.target.closest("figure.coll[data-about], figure.fleet-item[data-about]");
   if (f) openAbout(f.dataset.about, { name: f.dataset.name || null, model: f.dataset.model || null });
   return !!f;
 }

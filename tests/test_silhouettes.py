@@ -97,6 +97,8 @@ for (const [W, H] of [[400, 300], [780, 600], [1200, 500]]) {
 }
 out.lone = p.lineup([{ w: 8.3, h: 2.7 }], 800, 400).k;
 out.bar = p.scaleBar(3.3);
+out.names = ["Boeing 737 MAX 8", "de Havilland Canada DHC-8-400", "Cessna 172S Skyhawk", "Concorde", ""].map((n) => p.makerModel(n, "ZZZZ"));
+out.captioned = p.lineup([{ w: 8, h: 3, min: 130 }, { w: 8, h: 3, min: 130 }, { w: 8, h: 3, min: 130 }], 400, 120).rows;
 out.known = p.plate({ type: "B738", shape: "narrow", length: 39.47, name: "", known: true }, { note: "New to your collection" });
 out.unknown = p.plate({ type: "ZZZZ", shape: "narrow", length: 36, name: "", known: false });
 console.log(JSON.stringify(out));
@@ -127,6 +129,13 @@ class PlateTest(unittest.TestCase):
 
     def test_a_lone_light_aircraft_is_not_blown_up(self):
         self.assertAlmostEqual(self.out["lone"], 800 * 0.5 / 8.3, places=3)
+
+    def test_a_wide_caption_widens_its_slot(self):
+        self.assertEqual(self.out["captioned"], [[0, 1], [2]])     # two 130 px names fit in 400, three would not
+
+    def test_names_are_split_into_maker_and_model(self):
+        self.assertEqual(self.out["names"], [["Boeing", "737 MAX 8"], ["de Havilland Canada", "DHC-8-400"],
+                                             ["Cessna", "172S Skyhawk"], ["", "Concorde"], ["", "ZZZZ"]])
 
     def test_scale_bar_is_a_round_length(self):
         self.assertIn(self.out["bar"]["m"], (2, 5, 10, 20, 25, 50, 100))

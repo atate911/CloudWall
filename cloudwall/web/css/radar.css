@@ -20,6 +20,10 @@
 #radar text { font-family: var(--sans); fill: var(--slate); }
 #radar .scope-bg { fill: var(--disc); }
 #radar .ring { fill: none; stroke: var(--rule); stroke-width: .5; }
+/* past the range: the chart goes on to the panel's edges under a wash of paper, its rings fainter */
+#radar .beyond { fill: var(--paper); opacity: .55; pointer-events: none; }
+#radar .ring.far { stroke-dasharray: 1.2 2.4; opacity: .75; }
+#radar .ring-label.far { opacity: .8; }
 #radar .ring.oh { stroke: var(--magenta); stroke-dasharray: 1.4 2.2; stroke-width: .6; opacity: .8; }
 #radar .ring-label { font-size: 4.2px; }
 #radar :is(.ring-label, .apt-label, .field-label, .place, .tfr-label, .final-label, .helipad-label, .helipad) { transition: opacity .5s; }
