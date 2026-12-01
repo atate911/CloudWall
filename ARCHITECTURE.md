@@ -222,10 +222,14 @@ planned: see [ROADMAP.md](ROADMAP.md).) The two requests that change anything (`
 
 ## The page (`cloudwall/web/`)
 
-One `index.html`, the stylesheets in `css/` (loaded in order: base, card, radar, tabs, desktop, kiosk, extras, phone, picture), ES modules in `js/`. The layout (desktop, phone, kiosk) is
+One `index.html`, the stylesheets in `css/` (loaded in order: base, card, radar, tabs, desktop, kiosk, extras, weather, phone, picture, scanner), ES modules in `js/`. The layout (desktop, phone, kiosk) is
 chosen by class names on `<html>`; the modules are the same for all three. Type is B612 for words
 and B612 Mono for codes (callsigns, airports, type designators, runways, raw reports), all in
-sentence case; the rule is stated at the top of `css/base.css`. The modules are layered too:
+sentence case; the rule is stated at the top of `css/base.css`. `base.css` also holds what every
+screen shares: the whole palette (day and night), the type scale (`--fs-xs` to `--fs-3xl`, which
+every size on the wall uses except the kiosk's vh sizes and the radar's SVG units), the one
+segmented control and the buttons. The control board (`admin.css`) uses the same hexes and
+corners. The modules are layered too:
 
 ```
  app                                         polling, the views, the radar's options, the wiring
