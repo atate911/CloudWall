@@ -41,6 +41,22 @@ html.phone #scope.sky .attrib { display: none; }
 .compass-note { position: absolute; top: 2.9rem; right: .3rem; z-index: 3; max-width: 70%; font: .72rem/1.35 var(--sans);
   color: var(--ink-2); background: var(--sheet); border: 1px solid var(--frame); border-radius: var(--corner); padding: .4rem .55rem; text-align: right; }
 .compass-note:empty, #scope:not(.sky) .compass-note { display: none; }
+/* carried about: a phone or a tablet; a desktop stays at home */
+.here-seg { display: none; }
+html.phone .scope-tools .here-seg { display: inline-flex; }
+@media (pointer: coarse) { html.desk .scope-tools .here-seg { display: inline-flex; } }
+#btn-here { display: inline-flex; align-items: center; gap: .3rem; }
+#btn-here svg { width: .85rem; height: .85rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
+#btn-here[aria-pressed="true"] svg { fill: var(--magenta); stroke: var(--magenta); }
+.here-note { position: absolute; top: 1.9rem; right: .3rem; z-index: 3; max-width: 70%; font: .72rem/1.35 var(--sans);
+  color: var(--ink-2); background: var(--sheet); border: 1px solid var(--frame); border-radius: var(--corner); padding: .4rem .55rem; text-align: right; }
+.here-note:empty { display: none; }
+#scope.sky .here-note { top: 2.9rem; }
+#scope.sky .compass-note:not(:empty) + .here-note { top: 6.2rem; }
+#radar .me-mark circle { fill: var(--magenta); stroke: var(--paper); stroke-width: .6; }
+#radar .me-mark .halo { fill: var(--magenta); stroke: none; opacity: .18; }
+#radar .home-mark.away { opacity: .85; }
+#radar .home-label { font-size: 3.8px; fill: var(--ink-2); }
 #radar .water { fill: none; stroke: var(--water); stroke-linecap: round; stroke-linejoin: round; }
 #radar .runway { stroke: var(--ink); stroke-width: 1.2; stroke-linecap: round; }
 #radar .approach { stroke: var(--ink-2); stroke-width: .3; stroke-dasharray: 1.5 2.5; opacity: .5; }
@@ -114,6 +130,7 @@ body.night #scope.map #radar .basemap.plain-map.streets { filter: invert(1) hue-
 #scope.map #radar .hero .tag { fill: #ffd2e6; }
 #radar .map-home circle { fill: rgb(255 255 255 / .25); stroke: #fff; stroke-width: .8; }
 #radar .map-home .dot { fill: var(--blue); stroke: #fff; stroke-width: .6; }
+#radar .map-home.me .dot { fill: var(--magenta); }
 #radar .map-apt rect { fill: #2c5d9e; stroke: #fff; stroke-width: .5; }
 #radar .map-apt path { fill: #fff; }
 #radar .map-label { font-size: 4.6px; font-weight: 700; fill: #fff; paint-order: stroke; stroke: rgb(10 20 30 / .85); stroke-width: 1.6px; stroke-linejoin: round; }

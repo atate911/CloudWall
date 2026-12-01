@@ -12,7 +12,7 @@ import { kind, MED_CROSS, hospitalShort } from "./situation.js";
 
 // Drawing options from the page. tracks: past tracks and the one-minute lines; range: nm;
 // simple: only the landing order, the selected aircraft and anything worth a look are labelled.
-let opt = { atc: false, map: false, sky: false, heading: null, tracks: true, range: 15, mapStyle: "sat", simple: false, wall: false };
+let opt = { atc: false, map: false, sky: false, heading: null, tracks: true, range: 15, mapStyle: "sat", simple: false, wall: false, homeAt: null };
 const RAD = Math.PI / 180;
 
 // ---- the ATC style: a STARS display, the FAA's terminal radar, drawn to its conventions ----
@@ -273,7 +273,7 @@ function domeStatic(state, dt) {
     const r = ((90 - el) / 90) * 100;
     s += `<circle class="ring" r="${r}"/>${ringLabel(r, el + "°")}`;
   }
-  const facing = opt.heading == null ? "Sky view from home" : `Facing ${POINTS[Math.round(opt.heading / 22.5) % 16]}, ${String(Math.round(opt.heading) % 360).padStart(3, "0")}°`;
+  const facing = opt.heading == null ? `Sky view from ${opt.homeAt ? "here" : "home"}` : `Facing ${POINTS[Math.round(opt.heading / 22.5) % 16]}, ${String(Math.round(opt.heading) % 360).padStart(3, "0")}°`;
   s += note("legend", -111, 110.5, "start", [facing, "Centre: straight up", "Edge: the horizon"]);
   s += `<circle class="ring horizon" r="100"/>${HOME}${skyCompass()}`;
   placeBoxes.push({ x0: -5.5, x1: 5.5, y0: -5.5, y1: 5.5 });
@@ -451,10 +451,12 @@ function radarStatic(state) {
     const d = r * k * Math.SQRT1_2;
     placeBoxes.push({ x0: d + 1, x1: d + 13, y0: -d - 5.5, y1: -d - 0.5, soft: true });          // aircraft labels steer around it
   }
-  s += `<circle class="ring oh" r="${state.tracking.overhead_nm * k}"/>${COMPASS}`;
+  const oh = opt.homeAt ? offset(home, opt.homeAt) : { x: 0, y: 0 };         // "overhead" is the server's, over home
+  s += `<circle class="ring oh" cx="${(oh.x * k).toFixed(2)}" cy="${(-oh.y * k).toFixed(2)}" r="${state.tracking.overhead_nm * k}"/>${COMPASS}`;
   const keyed = opt.tracks && !opt.simple && state.hero && state.hero.path && state.hero.path.length > 1;
-  s += note("legend", -111, keyed ? 105.25 : 110.5, "start", opt.simple ? [`${R} nm around home`]
-    : [`${R} nm around home`, "035↑ 3,500 ft, climbing", opt.tracks ? "Line: 1 minute ahead" : ""].filter(Boolean));
+  const around = `${R} nm around ${opt.homeAt ? "you" : "home"}`;
+  s += note("legend", -111, keyed ? 105.25 : 110.5, "start", opt.simple ? [around]
+    : [around, "035↑ 3,500 ft, climbing", opt.tracks ? "Line: 1 minute ahead" : ""].filter(Boolean));
   if (keyed) s += pathKey(-111, 110.5);
   const ap = offset(home, state.airport);
   if (Math.hypot(ap.x, ap.y) < R) {
@@ -467,14 +469,33 @@ function radarStatic(state) {
     if (Math.hypot(o.x, o.y) < R) s += `<circle class="blip gnd" cx="${o.x * k}" cy="${-o.y * k}" r="1.1"/>`;
   }
   placeBoxes.push({ x0: -5.5, x1: 5.5, y0: -5.5, y1: 5.5 });          // home's reticle
-  return s + HOME + heardNote(state);
+  return s + centreMark(home, k, R) + heardNote(state);
+}
+
+// The middle of the radar: home, or this device with home marked where it is.
+const ME = `<g class="me-mark"><circle class="halo" r="4.2"/><circle r="1.8"/></g>`;
+function centreMark(centre, k, R) {
+  if (!opt.homeAt) return HOME;
+  const o = offset(centre, opt.homeAt), x = o.x * k, y = -o.y * k;
+  if (Math.hypot(o.x, o.y) < 0.3 || Math.hypot(o.x, o.y) > R) return ME;       // home under you, or off the radar
+  placeBoxes.push({ x0: x - 5.5, x1: x + 5.5, y0: y - 5.5, y1: y + 9 });
+  return `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)})">${HOME.replace('"home-mark"', '"home-mark away"')}</g>` +
+    `<text class="home-label" x="${x.toFixed(1)}" y="${(y + 8.5).toFixed(1)}" text-anchor="middle">Home</text>${ME}`;
 }
 
 // The Map view's own marks: home, the airport, and a note of what's shown.
 function mapStatic(state) {
   const k = K(), home = state.home;
   placeBoxes = [{ x0: -4, x1: 22, y0: -4, y1: 4 }];
-  let s = `<g class="map-home"><circle r="3.2"/><circle class="dot" r="1.3"/></g><text class="map-label" x="5" y="1.7">Home</text>`;
+  let s = `<g class="map-home${opt.homeAt ? " me" : ""}"><circle r="3.2"/><circle class="dot" r="1.3"/></g><text class="map-label" x="5" y="1.7">${opt.homeAt ? "You" : "Home"}</text>`;
+  if (opt.homeAt) {
+    const o = offset(home, opt.homeAt), hx = o.x * k, hy = -o.y * k;
+    if (Math.hypot(o.x, o.y) > 0.3 && inView(hx, hy)) {
+      s += `<g class="map-home" transform="translate(${hx.toFixed(1)},${hy.toFixed(1)})"><circle r="3.2"/><circle class="dot" r="1.3"/></g>` +
+        `<text class="map-label" x="${(hx + 5).toFixed(1)}" y="${(hy + 1.7).toFixed(1)}">Home</text>`;
+      placeBoxes.push({ x0: hx - 4, x1: hx + 22, y0: hy - 4, y1: hy + 4 });
+    }
+  }
   const ap = offset(home, state.airport), ax = ap.x * k, ay = -ap.y * k;
   if (inView(ax, ay) && Math.hypot(ap.x, ap.y) > 1.5) {
     const name = `${state.airport.iata} airport`;
@@ -493,7 +514,7 @@ function mapStatic(state) {
     placeBoxes.push({ x0: hx - 3, x1: hx + 5 + (h.short || h.name).length * 3, y0: hy - 4, y1: hy + 4 });
   }
   // the note sits just above the buttons along the foot of the panel
-  const note = `Live flights within ${opt.range} nm of home`, foot = UI.reduce((y, b) => (b.y1 >= MY - 0.5 ? Math.min(y, b.y0) : y), MY);
+  const note = `Live flights within ${opt.range} nm of ${opt.homeAt ? "you" : "home"}`, foot = UI.reduce((y, b) => (b.y1 >= MY - 0.5 ? Math.min(y, b.y0) : y), MY);
   const nx = -MX + 2, ny = foot - 10;
   s += `<g class="map-note"><rect x="${nx}" y="${ny}" width="${note.length * 2.25 + 6}" height="8" rx="2"/>` +
     `<text x="${nx + 3}" y="${ny + 5.4}">${esc(note)}</text></g>`;
@@ -596,7 +617,7 @@ function drawBase(svg, state, mode) {
     return;
   }
   // the square displays reach R east, west, north and south, so their corners a little further
-  const layout = tileLayout(state.home, R * (opt.map ? (Math.max(MX, MY) / SQ) * 1.02 : square() ? 1.45 : 1.05), screenPxPerNm, bm);
+  const layout = tileLayout(state.home, R * (opt.map ? (Math.max(MX, MY) / SQ) * 1.02 : square() ? 1.45 : 1.05), screenPxPerNm, bm, opt.homeAt);
   const key = `${layout.z}|${R}|${state.home.lat},${state.home.lon}|${bm.layer}|${bm.style}|${opt.atc}|${opt.map}|${opt.mapStyle}|${MX.toFixed(1)},${MY.toFixed(1)}`;
   if (key === baseKey) return;
   baseKey = key;
@@ -904,11 +925,14 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
   // aircraft glide on from their last reports, but past MOVE_ON_S with nothing new they stop where they are
   const dt = Math.min(MOVE_ON_S, (now - stateAt) / 1000), frameDt = lastFrame ? Math.min(1, (now - lastFrame) / 1000) : 1;
   lastFrame = now;
+  // centred on this device (options.centre): everything is drawn around it, and home becomes a mark on the way
+  const homeAt = options.centre ? state.home : null;
+  if (homeAt) state = { ...state, home: { ...state.home, lat: options.centre.lat, lon: options.centre.lon } };
   const turned = mode === "sky" && options.heading != null ? Math.round(options.heading) % 360 : null;
   const spun = turned !== opt.heading;             // the phone turned: the sky turns with it at once
   opt = { atc: !!options.atc && mode === "radar", map: mode === "map", sky: mode === "sky", heading: turned, tracks: options.tracks !== false,
     range: options.range || state.tracking.radius_nm, mapStyle: options.mapStyle || "sat", simple: !!options.simple, wall: !!options.wall,
-    talking: options.talking || null };
+    talking: options.talking || null, homeAt };
   svg.classList.toggle("simple", opt.simple && !opt.atc && !opt.map && !opt.sky);
   if (!opt.map && svg.getAttribute("viewBox") !== SQUARE_BOX) { svg.setAttribute("viewBox", SQUARE_BOX); MX = MY = SQ; UI = []; }
   const shape = opt.map ? mapShape(svg) : "";
@@ -921,7 +945,7 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
     svg.classList.remove("fade-in"); void svg.getBBox(); svg.classList.add("fade-in");
   }
   drawBase(svg, state, mode);
-  const key = `${layer}|${stateAt}|${map ? 1 : 0}|${opt.tracks}|${opt.range}|${opt.simple}|${opt.heading}`;
+  const key = `${layer}|${stateAt}|${map ? 1 : 0}|${opt.tracks}|${opt.range}|${opt.simple}|${opt.heading}|${state.home.lat},${state.home.lon}`;
   const fresh = key !== staticKey;
   if (fresh) {
     staticKey = key;

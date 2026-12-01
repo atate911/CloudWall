@@ -417,6 +417,33 @@ const SCENARIOS = {
     return out;
   },
 
+  // a phone centres on where it is: its own mark in the middle, home marked where it lies; turned
+  // off, back on home; and too far from home to centre, it says so and stays on home
+  async centre(browser, errors) {
+    const home = (await (await fetch(BASE + "/api/state")).json()).home, out = {};
+    const at = (nmEast) => ({ latitude: home.lat, longitude: home.lon + nmEast / (60 * Math.cos(home.lat * Math.PI / 180)) });
+    const page = await open(browser, "phone", "/", errors, null, async (p) => {
+      await p.context().grantPermissions(["geolocation"]);
+      await p.context().setGeolocation(at(3));
+    });
+    await page.waitForSelector("#radar .me-mark", { state: "attached" });
+    out.pressed = await page.getAttribute("#btn-here", "aria-pressed");
+    out.legend = await page.evaluate(() => document.querySelector("#radar .legend").textContent);
+    // home 3 nm west of the middle: at x < 0, on the radar's own scale
+    out.homeX = await page.evaluate(() => { const t = document.querySelector("#radar .home-label"); return t ? +t.getAttribute("x") : null; });
+    await page.tap("#btn-here");
+    await page.waitForFunction(() => !document.querySelector("#radar .me-mark"));
+    out.offLegend = await page.evaluate(() => document.querySelector("#radar .legend").textContent);
+    out.offPressed = await page.getAttribute("#btn-here", "aria-pressed");
+    await page.tap("#btn-here");
+    await page.waitForSelector("#radar .me-mark", { state: "attached" });
+    await page.context().setGeolocation(at(500));
+    await page.waitForFunction(() => document.getElementById("here-note").textContent);
+    out.far = await page.evaluate(() => ({ note: document.getElementById("here-note").textContent, me: !!document.querySelector("#radar .me-mark") }));
+    await page.close();
+    return out;
+  },
+
   async phone(browser, errors) {
     const page = await open(browser, "phone", "/", errors), out = {};
     out.layout = await page.evaluate(() => document.documentElement.className);

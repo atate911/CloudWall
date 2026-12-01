@@ -1,8 +1,9 @@
 "use strict";
-import { $, esc, store, phone, api, runwayList, degF, since, dataAge, COUNT_STOP_S, logoFailed, setZone, timeOf, minutesOf } from "./util.js";
+import { $, esc, store, phone, offset, api, runwayList, degF, since, dataAge, COUNT_STOP_S, logoFailed, setZone, timeOf, minutesOf } from "./util.js";
 import { updateSky } from "./sky.js";
 import { drawScope, mapReach, flashCraft } from "./scope.js";
 import { compass, startCompass, stopCompass, facing } from "./compass.js";
+import { here, startHere, stopHere } from "./here.js";
 import { loadMap } from "./map.js";
 import { renderHero, tickHero, nextSlide, forgetHero, heroResized, setPicture, setMedia } from "./hero.js";
 import { renderEmergency } from "./emergency.js";
@@ -65,6 +66,7 @@ function applyPhone() {
   cl.toggle("phone", on);
   cl.toggle("land", on && landQ.matches);
   if (phone() === was) return;
+  followHere();
   forgetHero();                    // the card and its slides are sized for the layout: draw them again
   scopeLabel = "";
   if (view === "wx") loadWeather(true);
@@ -161,9 +163,43 @@ function drawScopeNow(now = performance.now()) {
     $("scope-attrib").textContent = credit;
   }
   const heading = mode === "sky" && phone() ? facing() : null;
-  drawScope($("radar"), state, now, stateAtPerf, mode, { atc, tracks, range, mapStyle: ms, simple: dens === "simple", wall: KIOSK, heading, talking: KIOSK ? null : talkingNow() });
+  const centre = centred();
+  drawScope($("radar"), state, now, stateAtPerf, mode, { atc, tracks, range, mapStyle: ms, simple: dens === "simple", wall: KIOSK, heading, centre, talking: KIOSK ? null : talkingNow() });
   compassStatus(mode);
+  hereStatus();
 }
+
+// Centred on this device: a phone's choice, on unless turned off; a desktop's, off unless turned on.
+// Only within the place's tracking radius: past it the feed has nothing around the device.
+const hereKey = () => (phone() ? "centrePhone" : "centre");
+const herePref = () => !KIOSK && (store(hereKey()) || (phone() ? "on" : "off")) === "on";
+function hereFrom() {
+  if (!here.pos || !state) return null;
+  const o = offset(state.home, here.pos);
+  return Math.hypot(o.x, o.y);
+}
+const centred = () => (hereFrom() != null && hereFrom() <= state.tracking.radius_nm ? here.pos : null);
+function hereStatus() {
+  const btn = $("btn-here"), on = here.on;
+  if (btn.getAttribute("aria-pressed") !== String(on)) { btn.setAttribute("aria-pressed", String(on)); btn.classList.toggle("on", on); }
+  const nm = hereFrom(), far = on && nm != null && !centred();
+  const text = here.failed || (far ? `You're ${Math.round(nm)} nm from home, past the ${state.tracking.radius_nm} nm this place watches, so this stays on home. ` +
+    "To watch where you are, choose Use my location in the place menu." : "");
+  if ($("here-note").textContent !== text) $("here-note").textContent = text;
+}
+const hereMoved = () => { lively(); poll(); };
+// Started without a tap (opening the page): a refusal is said only once someone presses the button.
+function followHere() {
+  if (herePref() && !here.on) startHere(hereMoved).then((ok) => { if (!ok) here.failed = ""; });
+  else if (!herePref() && here.on) { stopHere(); hereMoved(); }
+}
+$("btn-here").addEventListener("click", async () => {
+  if (here.on) { stopHere(); store(hereKey(), "off"); here.failed = ""; return hereMoved(); }
+  store(hereKey(), "on");
+  if (await startHere(hereMoved)) return;
+  store(hereKey(), "off");
+  setTimeout(() => { here.failed = ""; }, 6000);      // say why, for a moment
+});
 
 function compassStatus(mode) {
   const btn = $("btn-compass"), on = compass.on && mode === "sky";
@@ -473,7 +509,9 @@ async function poll() {
     // while the radar or the map is on screen, the server fetches out to its range (the ATC style's
     // square and the Map view's rectangle reach further, into their corners)
     const shown = state && view === "now" ? scopeMode() : null, prefs = radarPrefs();
-    const far = shown === "radar" && prefs.style === "atc" ? "&square=1" : shown === "map" ? `&reach=${mapReach().toFixed(2)}` : "";
+    const off = centred() ? 1 + hereFrom() / prefs.range : 1;          // centred on this device, away from home
+    const far = shown === "radar" && prefs.style === "atc" ? `&square=1${off > 1 ? `&reach=${(Math.SQRT2 * off).toFixed(2)}` : ""}`
+      : shown === "map" ? `&reach=${(mapReach() * off).toFixed(2)}` : off > 1 ? `&reach=${off.toFixed(2)}` : "";
     // (the sky view asks for no more than the tracking radius)
     const text = await (await api(`api/state?range=${shown && shown !== "sky" ? prefs.range : 0}${far}` +
       (asked ? `&pin=${encodeURIComponent(asked)}` : ""))).text();
@@ -616,6 +654,7 @@ setInterval(() => {
 }, 1000);
 applyPhone();
 resumeCompass();
+followHere();
 if (!KIOSK) { if (location.hash) fromAddress(); addEventListener("hashchange", fromAddress); }
 poll().then(() => loadWeather(view === "wx"));      // (opened at #wx, the tab waited for the board)
 if (!KIOSK) startScanner();

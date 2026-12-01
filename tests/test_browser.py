@@ -294,6 +294,16 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(c["north"], -60)
         self.assertTrue(c["off"])                                            # and back to north up
 
+    def test_a_phone_centres_on_where_it_is(self):
+        c = self.scenario("centre")
+        self.assertEqual(c["pressed"], "true")                               # on by itself on a phone
+        self.assertRegex(c["legend"], r"nm around you")
+        self.assertAlmostEqual(c["homeX"], -20, delta=0.2)                   # home, 3 nm west at 15 nm a side
+        self.assertRegex(c["offLegend"], r"nm around home")
+        self.assertEqual(c["offPressed"], "false")
+        self.assertRegex(c["far"]["note"], r"^You're 500 nm from home, .*Use my location")
+        self.assertFalse(c["far"]["me"])                                     # too far: it stays on home
+
     def test_the_quiet_sky_slides(self):
         q = self.scenario("quiet")
         # the next flight or a quiet sky, the fighters heard, the restriction and the weather, at least

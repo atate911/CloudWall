@@ -31,7 +31,7 @@ is fetched only while something asks (see "Only while someone is looking" in the
 |---|---|
 | `range` | How far out the asker's radar shows, in nm (one of `ranges`). The feed is asked that far while something keeps asking; left out, the tracking radius. |
 | `square=1` | The radar is the ATC style's square, whose corners reach 1.4 times as far. |
-| `reach=` | The Map view, a rectangle the shape of its panel: how many times `range` its corners reach (1 to 3). |
+| `reach=` | How many times `range` the view reaches from home (1 to 3): the Map view's corners, a rectangle the shape of its panel, and further for a view centred on the device away from home. |
 | `pin` | The `hex` of a flight this screen follows: it takes `hero` for this request only. |
 
 <!-- shape: state -->
