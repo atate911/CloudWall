@@ -70,6 +70,8 @@ function openLocation() {
   $("loc-form").reset();
   $("loc-where").textContent = ""; $("loc-airports").innerHTML = ""; $("loc-error").textContent = "";
   $("loc-save").disabled = true;
+  $("loc-owner").hidden = true;
+  $("loc-save").textContent = "Show this place";
   $("loc-here").hidden = !("geolocation" in navigator) && window.isSecureContext;   // a browser with none at all
   $("loc-here").disabled = false;
   locFound = null;
@@ -142,7 +144,22 @@ $("loc-form").addEventListener("submit", async (e) => {
   if (!locFound) return;
   const airport = ($("loc-form").querySelector("input[name=loc-ap]:checked") || {}).value || "auto";
   $("loc-save").disabled = true;
+  $("loc-error").textContent = "";
+  // asked for the owner's password: signed in here, and the place set up in the same go
+  if (!$("loc-owner").hidden) {
+    const s = await placesApi("api/admin/signin", { method: "POST", body: JSON.stringify({ password: $("loc-password").value }) });
+    if (s.error) { $("loc-error").textContent = s.error; $("loc-save").disabled = false; $("loc-password").select(); return; }
+    $("loc-owner").hidden = true;
+  }
   const r = await placesApi("api/places", { method: "POST", body: JSON.stringify({ q: $("loc-q").value.trim(), name: $("loc-name").value.trim(), airport }) });
+  if (r.sign_in) {
+    $("loc-owner").hidden = false;
+    $("loc-save").textContent = "Sign in and show this place";
+    $("loc-save").disabled = false;
+    $("loc-password").value = "";
+    $("loc-password").focus();
+    return;
+  }
   if (r.error) { $("loc-error").textContent = r.error; $("loc-save").disabled = false; return; }
   showPlace(r.place.id);                                 // this screen moves to the new place
 });

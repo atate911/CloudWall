@@ -116,6 +116,7 @@ header { display: flex; align-items: center; gap: 1.4rem; padding: .7rem 1.4rem 
 .loc-dialog form { display: flex; flex-direction: column; gap: .8rem; }
 .loc-dialog h2 { margin: 0 0 .2rem; }
 .loc-field { display: flex; flex-direction: column; gap: .3rem; }
+.loc-field[hidden] { display: none; }
 .loc-field input { font: 1.05rem var(--sans); font-variant-numeric: tabular-nums; color: var(--ink); background: var(--paper);
   border: 1px solid var(--frame); border-radius: var(--corner); padding: .55rem .65rem; }
 .loc-field input:focus { outline: 2px solid var(--blue); outline-offset: 0; }

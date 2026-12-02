@@ -31,7 +31,7 @@ is fetched only while something asks (see "Only while someone is looking" in the
 |---|---|
 | `range` | How far out the asker's radar shows, in nm (one of `ranges`). The feed is asked that far while something keeps asking; left out, the tracking radius. |
 | `square=1` | The radar is the ATC style's square, whose corners reach 1.4 times as far. |
-| `reach=` | The Map view, a rectangle the shape of its panel: how many times `range` its corners reach (1 to 3). |
+| `reach=` | How many times `range` the view reaches from home (1 to 3): the Map view's corners, a rectangle the shape of its panel, and further for a view centred on the device away from home. |
 | `pin` | The `hex` of a flight this screen follows: it takes `hero` for this request only. |
 
 <!-- shape: state -->
@@ -464,7 +464,7 @@ board has an owner, unless the owner is signed in. `GET /api/radio/calls/<id>` i
 | `GET /api/decode?text=` | A METAR or TAF explained group by group: `kind` ("metar" or "taf"), `station`, `name`, and `groups`, each `text` as written ("30006KT"), `meaning` in words ("Wind from 300° (WNW) at 6 kt"; null for a group it doesn't know) and `part` ("body", "remarks", or "change" for a forecast's change, such as "FM300400": "From Sun 8 PM"). Times are in the station's own time zone. 400 with `error` when the text isn't a report. |
 | `GET /api/airport?icao=` | One of the airports around (`airports` in the weather), or the place's own: its last day of reports and its forecast, as `station`, `name`, `elevation_ft`, `fetched`, `now`, `history` and `taf` in the weather. 404 with `error` for an airport that isn't one of them or has sent nothing in the last day; 502 when the weather service didn't answer. |
 | `GET /api/locate?q=` | Where a US ZIP code ("98683") or coordinates ("45.63, -122.66") are: `lat`, `lon`, `zip`; `auto`, the airport CloudWall would choose; and `airports`, the airline airports nearest (`icao`, `iata`, `name`, `city`, `size`, `dist_nm`). 400 with `error` when it is neither. |
-| `POST /api/places` | Set up a place: a JSON body with `q` (as for locate), and optionally `name` and `airport` (an ICAO code; "auto" when left out). Answers `place`, its summary as in `places`; 400 with `error` in words fit to show. Refused (403) from another site's page. |
+| `POST /api/places` | Set up a place: a JSON body with `q` (as for locate), and optionally `name` and `airport` (an ICAO code; "auto" when left out). Answers `place`, its summary as in `places`; 400 with `error` in words fit to show. Refused (403) from another site's page, and, once there is an owner, from anyone not signed in as the owner: then with `sign_in` true, and the page asks for the password (`POST /api/admin/signin`) and tries again. |
 | `DELETE /api/places?id=` | Remove a place set up that way (not one from the config file). Answers `places`. |
 | `GET /tiles/<layer>/<z>/<x>/<y>` | A map or chart tile around a watched place, cached; `/tiles/<z>/<x>/<y>` is the radar's own map. 404 outside the area or where the layer has none. |
 | `GET /logos/<IATA>` | An airline's logo as a PNG, cached; 404 when there isn't one. |
