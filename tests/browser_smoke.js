@@ -424,6 +424,70 @@ const SCENARIOS = {
     return out;
   },
 
+  // a phone centres on where it is: its own mark in the middle, home marked where it lies; turned
+  // off, back on home; and too far from home to centre, it says so and stays on home
+  async centre(browser, errors) {
+    const home = (await (await fetch(BASE + "/api/state")).json()).home, out = {};
+    const at = (nmEast) => ({ latitude: home.lat, longitude: home.lon + nmEast / (60 * Math.cos(home.lat * Math.PI / 180)) });
+    const page = await open(browser, "phone", "/", errors, null, async (p) => {
+      await p.context().grantPermissions(["geolocation"]);
+      await p.context().setGeolocation(at(3));
+    });
+    await page.waitForSelector("#radar .me-mark", { state: "attached" });
+    out.pressed = await page.getAttribute("#btn-here", "aria-pressed");
+    out.legend = await page.evaluate(() => document.querySelector("#radar .legend").textContent);
+    // home 3 nm west of the middle: at x < 0, on the radar's own scale
+    out.homeX = await page.evaluate(() => { const t = document.querySelector("#radar .home-label"); return t ? +t.getAttribute("x") : null; });
+    await page.tap("#btn-here");
+    await page.waitForFunction(() => !document.querySelector("#radar .me-mark"));
+    out.offLegend = await page.evaluate(() => (document.querySelector("#radar .legend") || {}).textContent || "");
+    out.offPressed = await page.getAttribute("#btn-here", "aria-pressed");
+    await page.tap("#btn-here");
+    await page.waitForSelector("#radar .me-mark", { state: "attached" });
+    await page.context().setGeolocation(at(500));
+    await page.waitForFunction(() => document.getElementById("here-note").textContent);
+    out.far = await page.evaluate(() => ({ note: document.getElementById("here-note").textContent, me: !!document.querySelector("#radar .me-mark") }));
+    await page.close();
+    return out;
+  },
+
+  // setting a location when only the owner may: the dialog stays up, asks for the password, signs in
+  // and sets the place up (the server answers are stood in for: this demo has no owner)
+  async ownerPlace(browser, errors) {
+    const seen = [], page = await open(browser, "desktop", "/", seen), out = { asked: [] };
+    let refused = false;
+    await page.route("**/api/places", (route) => {
+      out.asked.push("places");
+      if (!refused) { refused = true; return route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: "Only the owner can set up places", sign_in: true }) }); }
+      return route.fulfill({ contentType: "application/json", body: JSON.stringify({ place: { id: "cabin" } }) });
+    });
+    await page.route("**/api/admin/signin", (route) => {
+      const ok = JSON.parse(route.request().postData()).password === "hunter2";
+      out.asked.push(ok ? "signin" : "wrong");
+      return route.fulfill({ status: ok ? 200 : 403, contentType: "application/json", body: JSON.stringify(ok ? { ok: true } : { error: "That isn't the owner's password" }) });
+    });
+    await page.click("#station");
+    await page.click("#pm-add");
+    await page.fill("#loc-q", "45.60, -122.50");
+    await page.waitForSelector("#loc-save:not([disabled])");
+    out.before = await page.isVisible("#loc-password");
+    await page.click("#loc-save");
+    await page.waitForSelector("#loc-password", { state: "visible" });
+    out.open = await page.evaluate(() => document.getElementById("loc-dialog").open);
+    out.button = await text(page, "#loc-save");
+    await page.fill("#loc-password", "wrong");
+    await page.click("#loc-save");
+    await page.waitForFunction(() => document.getElementById("loc-error").textContent);
+    out.wrong = await text(page, "#loc-error");
+    await page.fill("#loc-password", "hunter2");
+    await Promise.all([page.waitForEvent("framenavigated"), page.click("#loc-save")]);      // on to the new place
+    out.place = await page.evaluate(() => localStorage.getItem("cloudwall.place"));
+    await page.close();
+    // the refusals asked for, and the console's word for each, aren't faults
+    errors.push(...seen.filter((e) => !/^403 \/api\/(places|admin\/signin)$/.test(e) && !/status of 403/.test(e)));
+    return out;
+  },
+
   async phone(browser, errors) {
     const page = await open(browser, "phone", "/", errors), out = {};
     out.layout = await page.evaluate(() => document.documentElement.className);

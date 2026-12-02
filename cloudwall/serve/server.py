@@ -349,7 +349,7 @@ def make_server(cfg, places, charts=None, logos=None):
             if self._foreign():
                 return self._send(403, {"error": "Places can only be changed from CloudWall's own page"})
             if srv.admin is not None and not srv.admin.may_change(self):
-                return self._send(403, {"error": "Only the owner can set up places: sign in on the control board (/admin)"})
+                return self._send(403, {"error": "Only the owner can set up places: type the owner's password to go on", "sign_in": True})
             body = self._body()
             if body is None:
                 return self._send(400, {"error": "bad json"})

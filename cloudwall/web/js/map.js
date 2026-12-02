@@ -21,7 +21,8 @@ const y2lat = (y, z) => Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** z))) /
 
 // Tiles covering `radiusNm` around home, at about one tile pixel per screen pixel.
 // Rectangles are in nm east (x) and north (y) of home. layer: from state.charts; the radar's map when left out.
-export function tileLayout(home, radiusNm, screenPxPerNm, layer = null) {
+// served: the place the server serves tiles around, when the display is centred somewhere else.
+export function tileLayout(home, radiusNm, screenPxPerNm, layer = null, served = null) {
   const [zmin, zmax] = layer && layer.zooms ? [Math.max(layer.zooms[0], 6), layer.zooms[1]] : [8, 15];
   const prefix = layer && layer.layer && layer.layer !== "map" ? `tiles/${layer.layer}` : "tiles";
   const z = clamp(Math.round(Math.log2((40075016.686 * Math.cos(home.lat * RAD) * screenPxPerNm) / (256 * 1852))), zmin, zmax);
@@ -33,7 +34,8 @@ export function tileLayout(home, radiusNm, screenPxPerNm, layer = null) {
     const nw = offset(home, { lat: y2lat(y, z), lon: x2lon(x, z) }), se = offset(home, { lat: y2lat(y + 1, z), lon: x2lon(x + 1, z) });
     // the server serves tiles only within reach of home: one wholly beyond it isn't asked for
     const reach = layer && layer.reach_nm;
-    if (reach && Math.hypot(Math.max(nw.x, 0, -se.x), Math.max(se.y, 0, -nw.y)) > reach + 0.1) continue;    // (a hair of margin: the server measures on the sphere)
+    const [a, b] = served ? [offset(served, { lat: y2lat(y, z), lon: x2lon(x, z) }), offset(served, { lat: y2lat(y + 1, z), lon: x2lon(x + 1, z) })] : [nw, se];
+    if (reach && Math.hypot(Math.max(a.x, 0, -b.x), Math.max(b.y, 0, -a.y)) > reach + 0.1) continue;    // (a hair of margin: the server measures on the sphere)
     tiles.push({ url: `${prefix}/${z}/${x}/${y}`, x0: nw.x, y0: nw.y, x1: se.x, y1: se.y });
   }
   return { z, tiles };
