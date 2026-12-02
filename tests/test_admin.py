@@ -147,6 +147,7 @@ class AdminTest(Served):
         code, got = self.call("/api/places", {"q": "97702", "name": "Cabin"})
         self.assertEqual(code, 403)
         self.assertIn("owner", got["error"])
+        self.assertTrue(got["sign_in"])                                        # the page asks for the password there and then
         self.call("/api/admin/signin", {"password": "correct horse battery"})
         self.assertEqual(self.call("/api/places", {"q": "97702", "name": "Cabin"})[0], 200)
 

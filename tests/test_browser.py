@@ -304,6 +304,15 @@ class BrowserTest(unittest.TestCase):
         self.assertRegex(c["far"]["note"], r"^You're 500 nm from home, .*Use my location")
         self.assertFalse(c["far"]["me"])                                     # too far: it stays on home
 
+    def test_the_owners_password_is_asked_for_in_the_dialog(self):
+        o = self.scenario("ownerPlace")
+        self.assertFalse(o["before"])                                        # no password box until it's needed
+        self.assertTrue(o["open"])                                           # refused, it stays on the screen
+        self.assertEqual(o["button"], "Sign in and show this place")
+        self.assertEqual(o["wrong"], "That isn't the owner's password")
+        self.assertEqual(o["asked"], ["places", "wrong", "signin", "places"])
+        self.assertEqual(o["place"], "cabin")
+
     def test_the_quiet_sky_slides(self):
         q = self.scenario("quiet")
         # the next flight or a quiet sky, the fighters heard, the restriction and the weather, at least
