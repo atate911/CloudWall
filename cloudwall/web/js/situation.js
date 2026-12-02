@@ -220,36 +220,45 @@ export function fitPhrases(root) {
 }
 
 // ---- Detailed: every aircraft, grouped by what it is doing ----
-function rowHtml(a, state, heroHex, multi) {
+// times: false where the strip's timeline says when (the desktop's Detailed): every row then ends in
+// where it is, so no time is said twice
+function rowHtml(a, state, heroHex, multi, times = true) {
   const r = plausible(a), v = a.vrate || 0, arr = v > 300 ? '<i class="up">▲</i>' : v < -300 ? '<i class="down">▼</i>' : "";
   const ty = a.type ? `<span class="ty">${esc(a.type)}</span>` : "";
+  const where = `<span class="when"><b>${a.dist.toFixed(1)}</b><small>nm ${esc(a.compass)}</small></span>`;
   let lead, detail, right;
   if (a.activity === "arr" && a.seq) {
     lead = `<span class="seq">${a.seq}</span>`;
     detail = `${multi && a.rwy ? `<b class="rwy">${esc(a.rwy)}</b>` : ""}${r ? `from ${esc(r.origin.iata || city(r.origin))}` : "landing"}${ty}`;
-    right = `<span class="alt">${num(a.alt)}${arr}</span>` +
-      `<span class="when"><b data-until="${a.lands_s}">${until(a.lands_s - since(state))}</b><small>${a.gap_s != null ? `+${mmss(a.gap_s)}` : "next"}</small></span>`;
+    right = `<span class="alt">${num(a.alt)}${arr}</span>` + (!times ? where
+      : `<span class="when"><b data-until="${a.lands_s}">${until(a.lands_s - since(state))}</b><small>${a.gap_s != null ? `+${mmss(a.gap_s)}` : "next"}</small></span>`);
   } else if (a.activity === "dep") {
     lead = catIcon("dep", a);
     detail = `${r ? `to ${esc(r.dest.iata || city(r.dest))}` : "just took off"}${ty}`;
-    right = `<span class="alt">${num(a.alt)}${arr}</span><span class="when"><b>${a.dist.toFixed(1)}</b><small>nm ${esc(a.compass)}</small></span>`;
+    right = `<span class="alt">${num(a.alt)}${arr}</span>${where}`;
   } else {
-    const soon = overheadSoon(a, state);
+    const soon = times && overheadSoon(a, state);
     lead = catIcon(a.activity || "pass", a);
     detail = a.activity === "loc" ? `${a.medical ? medIcon(16) : ""}${esc(a.hospital ? cap(hospitalShort(a.hospital)) : cap(kind(a)))}`
       : `${a.medical ? medIcon(16) : ""}${r ? `${esc(r.origin.iata || city(r.origin))}–${esc(r.dest.iata || city(r.dest))}` : "en route"}${ty}`;
     right = `<span class="alt">${num(a.alt)}${arr}</span>` +
-      (soon ? `<span class="when soon"><b data-oh="${a.cpa_s}">${mmss(Math.max(0, a.cpa_s - since(state)))}</b><small>overhead</small></span>`
-        : `<span class="when"><b>${a.dist.toFixed(1)}</b><small>nm ${esc(a.compass)}</small></span>`);
+      (soon ? `<span class="when soon"><b data-oh="${a.cpa_s}">${mmss(Math.max(0, a.cpa_s - since(state)))}</b><small>overhead</small></span>` : where);
   }
   return `<button class="tr${a.hex === heroHex ? " sel" : ""}" data-hex="${esc(a.hex)}"><span class="lead">${lead}</span><span class="fl">${esc(flightName(a))}</span><span class="det">${detail}</span>${right}</button>`;
 }
-export function listHtml(state) {
+// The arrivals' heading note says what only the summary line said: which way they come in and how far
+// apart (the runways are in the header's flow, each row's own when two are in use).
+export function arrivalsNote(p, state) {
+  const from = state.flow && FROM[state.flow.dir] ? `from the ${FROM[state.flow.dir]}` : rwyWords(p, state);
+  return [from, spacing(p.groups.arr) || "in landing order"].join(", ");
+}
+// times: as rowHtml's.
+export function listHtml(state, { times = true } = {}) {
   const p = picture(state), g = p.groups, heroHex = state.hero && state.hero.hex, here = state.airport.iata;
   const head = (k, label, note) => `<div class="gh"><span class="gl">${catIcon(k)}${label}<b>${g[k].length}</b></span><span class="gn">${esc(note)}</span></div>`;
-  const rows = (k) => g[k].map((a) => rowHtml(a, state, heroHex, p.rwys.length > 1)).join("");
+  const rows = (k) => g[k].map((a) => rowHtml(a, state, heroHex, p.rwys.length > 1, times)).join("");
   let s = "";
-  if (g.arr.length) s += head("arr", `Arriving ${esc(here)}`, `${rwyWords(p, state)}, in landing order`) + rows("arr");
+  if (g.arr.length) s += head("arr", `Arriving ${esc(here)}`, arrivalsNote(p, state)) + rows("arr");
   if (g.dep.length) s += head("dep", `Departing ${esc(here)}`, `climbing out ${depDir(g.dep)}`) + rows("dep");
   if (g.pass.length) s += head("pass", "Passing over", "en route") + rows("pass");
   if (g.loc.length) s += head("loc", "Flying locally", "no published route") + rows("loc");
@@ -272,18 +281,19 @@ function doing(a, state) {
   }
   return `${what}${r ? `, ${city(r.origin)} to ${city(r.dest)}` : ", passing over"}`;
 }
-// The Detailed card's sentence: what it is doing now. Its headline names the type and its route the
-// airports, so neither is said again; a medical or local flight's line under the headline says it already.
+// The Detailed card's sentence: what it is doing now. Its headline names the type, its route the airports
+// and its figures the distance and heading, so none is said again (a town it is near is); a medical or
+// local flight's line under the headline says it already.
 export function nowLine(a, state) {
-  const here = state.airport.iata;
+  const here = state.airport.iata, town = where(a, state, { town: true });
   if (a.on_ground || a.hospital || a.local === "local" || (a.local_inferred && !plausible(a))) return "";
   if (a.activity === "arr") return a.seq ? `Landing ${ORD[a.seq] || `number ${a.seq}`} at ${here}${a.rwy ? `, on ${a.rwy}` : ""}` : `Coming in to land at ${here}`;
-  if (a.activity === "dep") return `Climbing out of ${here}${a.track != null ? `, heading ${dir8(a.track)}` : ""}`;
+  if (a.activity === "dep") return `Climbing out of ${here}`;
   if (a.activity === "loc") {
     if (a.local_field && a.local) return `${a.local === "arriving" ? "Landing at" : a.local === "departing" ? "Just took off from" : "Flying around"} ${a.local_field.name}`;
-    return `Flying locally, ${where(a, state)}`;
+    return town ? `Flying locally, ${town}` : "";             // with no town, only what the list beside says
   }
-  return `Passing over, ${where(a, state)}`;
+  return town ? `Passing ${(a.alt || 0) >= 18000 ? "high " : ""}over, ${town}` : "";
 }
 function overHtml(state, { compact = false } = {}) {
   const a = state.hero || state.next, t = since(state);
@@ -341,8 +351,9 @@ export function notables(state) {
   }
   return out.slice(0, 3);
 }
+// Simple's "Worth a look", less the aircraft its card already shows
 export function notesHtml(state, max = 3) {
-  const n = notables(state).slice(0, max);
+  const shown = (state.hero || state.next || {}).hex, n = notables(state).filter((x) => !x.a || x.a.hex !== shown).slice(0, max);
   if (!n.length) return "";
   return `<section class="ss-note"><div class="label">Worth a look</div>${n.map((x) => `<${x.a ? `button data-hex="${esc(x.a.hex)}"` : "div"} class="n-row${x.heard ? " heard" : ""}">` +
     `${x.heard ? heardIcon(18) : x.medical ? medIcon(18) : catIcon(x.a.activity || "pass", x.a, 18)}<span><b>${esc(x.text)}</b><small>${esc(x.sub)}</small></span></${x.a ? "button" : "div"}>`).join("")}</section>`;

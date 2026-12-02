@@ -478,10 +478,11 @@ function radarStatic(state) {
   }
   s += `<circle class="ring oh" r="${state.tracking.overhead_nm * k}"/>${COMPASS}`;
   const keyed = opt.tracks && !opt.simple && state.hero && state.hero.path && state.hero.path.length > 1;
-  const lx = -MX + 1, ly = MY - 1.5, legend = opt.simple ? [`${R} nm around home`] : [`${R} nm around home`, opt.tracks ? "Line: 1 minute ahead" : ""].filter(Boolean);
-  s += note("legend", lx, keyed ? ly - 5.25 : ly, "start", legend);
+  // (the range is on the outer ring's label and the range buttons, so the key doesn't say it again)
+  const lx = -MX + 1, ly = MY - 1.5, legend = !opt.simple && opt.tracks ? ["Line: 1 minute ahead"] : [];
+  if (legend.length) s += note("legend", lx, keyed ? ly - 5.25 : ly, "start", legend);
   if (keyed) s += pathKey(lx, ly);
-  placeBoxes.push({ x0: lx - 1, x1: lx + 48, y0: ly - 6 * (legend.length + (keyed ? 1 : 0)), y1: ly + 2 });
+  if (legend.length || keyed) placeBoxes.push({ x0: lx - 1, x1: lx + 48, y0: ly - 6 * (legend.length + (keyed ? 1 : 0)), y1: ly + 2 });
   const ap = offset(home, state.airport);
   if (inView(ap.x * k, -ap.y * k)) {
     s += `<text class="apt-label" x="${ap.x * k}" y="${-ap.y * k + 9}" text-anchor="middle">${esc(state.airport.iata)}</text>${runwaysFor(state).length ? "" : `<rect class="apt-mark" x="${ap.x * k - 2.5}" y="${-ap.y * k - 2.5}" width="5" height="5"/>`}`;

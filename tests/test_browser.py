@@ -197,12 +197,8 @@ class BrowserTest(unittest.TestCase):
         # the type is the headline, and the way into the panel about it; the flight is said once
         self.assertEqual((east["head"], east["about"], east["flight"], east["sub"]), ("Boeing 737-800", "B738", "DL 178", ""))
         self.assertNotIn("Aircraft", east["facts"])                          # the headline says it
-        # a sentence says what it is doing now, without the type or the airports the card already shows
-        for name in ("east", "west"):
-            d = c[name]["doing"]
-            self.assertTrue(d, name)
-            for said in ("Boeing", "737", "JFK", "New York"):
-                self.assertNotIn(said, d, name)
+        # a sentence says what it is doing now, without the type, the airports or the figures the card already shows
+        self.assertEqual((east["doing"], west["doing"]), ("Climbing out of PDX", "Landing second at PDX, on 28L"))
         self.assertEqual(west["sub"], "DAL21K")                              # a callsign that isn't the flight number again is worth showing
         # origin on the left, destination on the right, whichever way the flight is going on the map
         self.assertEqual((east["airports"], east["rev"]), (["From PDX", "To JFK"], False))

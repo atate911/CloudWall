@@ -296,7 +296,7 @@ function renderPicture(dens) {
     renderInto($("k-cap"), kioskCaption(state));
     return;
   }
-  renderInto($("strip"), stripHtml(state, { short: easy, after: easy ? lineHtml(state) : axisHtml(state) }) + (ph ? densSeg(dens) : "")); tickTimeline($("strip"), state);
+  renderInto($("strip"), stripHtml(state, { short: easy, after: easy ? lineHtml(state, 3, { skip: (state.hero || state.next || {}).hex, lands: false }) : axisHtml(state) }) + (ph ? densSeg(dens) : "")); tickTimeline($("strip"), state);
   fitPhrases($("strip"));
   if (easy && ph === "side") renderInto($("side"), sideHtml(state, { compact: true }));      // sideways: all in one column beside the radar
   else if (easy && ph) { renderInto($("side"), sideHtml(state, { compact: true, notes: 0 })); renderInto($("notes"), notesHtml(state)); }

@@ -2,7 +2,7 @@
 // doing; a two-line version for a phone; and the grouped traffic list beside the radar.
 import { $, esc, num, mmss, ident, altText, phone, since, hasLogo } from "./util.js";
 import { boardFlight, shortType, heardGroups } from "./parts.js";
-import { picture, stripHtml, listHtml, catIcon, kind, where, dir8, until, flightName, overheadSoon, keepFocus, medIcon, hospitalShort } from "./situation.js";
+import { picture, stripHtml, listHtml, catIcon, kind, where, dir8, until, flightName, overheadSoon, keepFocus, medIcon, hospitalShort, arrivalsNote } from "./situation.js";
 import { profileHtml, profileFrom } from "./profile.js";
 
 const plausible = (a) => (a.route && a.route.plausible ? a.route : null);
@@ -55,7 +55,6 @@ export function boardHtml(state) {
       <td class="num">${num(a.gs)} <small class="u">kt</small></td>
       <td class="b-st">${nextHtml(a, state, g.arr)}</td></tr>`;
   const sec = (k, title, note) => (g[k].length ? `<tbody class="g-${k}"><tr class="gsec"><th colspan="8"><span class="gl">${catIcon(k, null, 18)}${title}<b>${g[k].length}</b></span><span class="gn">${esc(note)}</span></th></tr>${g[k].map(row).join("")}</tbody>` : "");
-  const rw = p.rwys.length ? `landing on ${p.rwys.join(" and ")}` : "landing";
   // military aircraft heard with no position
   const hd = state.heard || [], groups = heardGroups(hd);
   const heard = hd.length ? `<tbody class="heard"><tr class="gsec heard"><th colspan="8"><span class="gl">Heard, no position<b>${hd.length}</b></span>` +
@@ -66,7 +65,7 @@ export function boardHtml(state) {
       <td class="b-st"><span class="bs"><span class="bs1">Heard within about ${Math.max(a.rough_nm, 10)} nm</span></span></td></tr>`).join("") + `</tbody>` : "";
   return `<div class="strip board-strip">${stripHtml(state)}</div>
     <table class="board grouped"><thead><tr><th></th><th></th><th>Flight</th><th>Route</th><th>Aircraft</th><th class="num">Altitude</th><th class="num">Speed</th><th>What happens next</th></tr></thead>
-    ${sec("arr", `Arriving ${here}`, `${rw}, in landing order`)}${sec("dep", `Departing ${here}`, "climbing out")}
+    ${sec("arr", `Arriving ${here}`, arrivalsNote(p, state))}${sec("dep", `Departing ${here}`, "climbing out")}
     ${sec("pass", "Passing over", "en route, not landing here")}${sec("loc", "Flying locally", "no published route, or to and from a small field")}
     ${p.air.length ? "" : `<tbody><tr><td colspan="8" class="empty">No airborne traffic within ${state.tracking.radius_nm} nm.</td></tr></tbody>`}${heard}</table>
     <div class="board-foot">Tap a flight to show it on the radar and the flight card.</div>`;
@@ -114,7 +113,7 @@ export function renderMiniBoard(state) {
     list = box.querySelector(".mb-list"); prof = box.querySelector(".mb-prof");
   }
   const top = list.scrollTop;
-  keepFocus(list, () => { list.innerHTML = listHtml(state); });
+  keepFocus(list, () => { list.innerHTML = listHtml(state, { times: false }); });      // the strip's timeline says when
   list.scrollTop = top;
   if (!list._more) { list._more = () => list.classList.toggle("more", list.scrollTop + list.clientHeight < list.scrollHeight - 4); list.addEventListener("scroll", list._more, { passive: true }); }
   list._more();

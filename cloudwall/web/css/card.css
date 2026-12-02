@@ -59,7 +59,7 @@ body.night .logo-tile.small { height: 2.1rem; } body.night .logo-tile.tiny { hei
 /* the route takes only the room it needs, so the card doesn't open empty bands round a short line */
 .h-route { flex: none; display: flex; flex-direction: column; justify-content: flex-start; min-height: 0; padding: .3rem 0 .5rem; }
 .route { display: grid; grid-template-columns: auto 1fr auto; align-items: start; gap: 1.2rem; }
-.apt { font-size: min(2.7rem, 8cqi); color: var(--ink); }
+.apt { font-size: min(2rem, 5.6cqi); color: var(--ink); }      /* the figures' size: the aircraft's name leads the card */
 .apt.unknown { font-size: var(--fs-m); color: var(--slate); align-self: center; max-width: 8rem; line-height: 1.35; }
 .apt small { display: block; font: 400 var(--fs-m) var(--sans); color: var(--slate); margin-bottom: .3rem; max-width: 13.5rem;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -224,7 +224,10 @@ body.night .rm-tiles.light { filter: invert(1) hue-rotate(180deg) brightness(.8)
 
 /* ---------- quiet-sky slides ---------- */
 .idle-card { padding: 1.6rem 1.8rem; }
-.idle { display: flex; flex-direction: column; justify-content: center; height: 100%; gap: .9rem; position: relative; }
+.idle { display: flex; flex-direction: column; justify-content: flex-start; height: 100%; gap: .9rem; position: relative; padding-bottom: 1.7rem; }      /* the headline where a flight's name sits */
+.idle .idle-pic { flex: 1 1 auto; min-height: 9rem; border: 1px solid var(--frame); }
+.idle .idle-fleet { flex: 1 1 auto; min-height: 8rem; }
+.idle .idle-label { margin-top: .3rem; }
 .idle h1 { font-size: var(--fs-4xl); font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
 .idle .next { font-size: var(--fs-xl); line-height: 1.45; max-width: 34em; }
 .idle .raw { font: var(--fs-xs) var(--mono); color: var(--slate); }
@@ -242,9 +245,10 @@ body.night .rm-tiles.light { filter: invert(1) hue-rotate(180deg) brightness(.8)
 .heat-text { font-size: var(--fs-1); line-height: 1.55; color: var(--ink-2); max-width: 30em; }
 .heat-legend { display: flex; align-items: center; gap: .6rem; font-size: var(--fs-xs); color: var(--slate); white-space: nowrap; }
 .heat-legend i { flex: 0 1 9rem; height: .5rem; border-radius: 99px; box-shadow: inset 0 0 0 1px var(--frame); }
-.idle.last { flex-direction: row; align-items: center; justify-content: flex-start; gap: 1.8rem; }
-.idle.last .photo { width: 45%; aspect-ratio: 3 / 2; flex: none; }
-.idle.last .last-plate { width: 45%; height: auto; aspect-ratio: 3 / 2; flex: none; border: 1px solid var(--frame); }
+.idle.last { align-items: stretch; gap: 1.1rem; }
+.idle.last > div:not(.sil-box) { order: -1; }      /* its words first, then its drawing across the card */
+.idle.last .photo { width: 100%; flex: 1 1 auto; min-height: 0; }
+.idle.last .last-plate { width: 100%; flex: 1 1 auto; min-height: 0; border: 1px solid var(--frame); }
 /* today's fleet */
 .idle.fleet { justify-content: flex-start; gap: 1rem; padding-bottom: 1.4rem; }
 .fleet-head { display: flex; flex-direction: column; gap: .35rem; }
@@ -268,7 +272,7 @@ body.night .rm-tiles.light { filter: invert(1) hue-rotate(180deg) brightness(.8)
 .fleet-item[data-about]:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .fleet-scale { align-self: flex-end; display: flex; align-items: center; gap: .5rem; font-size: var(--fs-xs); color: var(--slate); margin-top: 2px; }
 .fleet-scale i { display: block; height: .45rem; border: 1px solid var(--slate); border-top: none; }
-.idle.last > div { display: flex; flex-direction: column; gap: .7rem; min-width: 0; }
+.idle.last > div:not(.sil-box) { display: flex; flex-direction: column; gap: .7rem; min-width: 0; }
 .dots { position: absolute; bottom: .9rem; left: 0; right: 0; display: flex; justify-content: center; gap: .45rem; }
 .dots i { width: .4rem; height: .4rem; border-radius: 99px; background: var(--rule); transition: width .3s, background-color .3s; }
 .dots i.on { background: var(--ink-2); width: 1.1rem; }

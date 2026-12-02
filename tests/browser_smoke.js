@@ -582,7 +582,7 @@ const SCENARIOS = {
         map: shown(".rmap"), drawing: shown("#h-media"), toggle: shown("#h-pic"), on: (el.querySelector("#h-pic .on") || { dataset: {} }).dataset.pic || null, overflow: el.scrollHeight - el.clientHeight };
     });
     const out = {};
-    const cases = [["east", "desktop", PDX, JFK, {}], ["west", "desktop", JFK, PDX, { callsign: "DAL21K" }],
+    const cases = [["east", "desktop", PDX, JFK, { activity: "dep" }], ["west", "desktop", JFK, PDX, { callsign: "DAL21K", activity: "arr", seq: 2, rwy: "28L" }],
       ["private", "desktop", PDX, JFK, { flight_no: null, ident: "N3765", callsign: "N3765" }], ["untyped", "desktop", PDX, JFK, { type: null, type_name: null }]];
     for (const [name, size, o, d, more] of cases) {
       const page = await open(browser, size, "/?density=detailed", errors, pin(o, d, more), fakeTiles());

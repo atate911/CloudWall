@@ -1,11 +1,11 @@
 // The left-hand panel: the flight card for the aircraft overhead, or a rotating idle display.
-import { $, esc, num, mmss, ident, offset, clamp, tidyName, projected, azEl, POINTS, seatWords, phone, since, dataAge, runwayList, store, timeOf, dateOf } from "./util.js";
+import { $, esc, num, mmss, ident, offset, clamp, tidyName, projected, azEl, POINTS, seatWords, phone, since, dataAge, runwayList, store, timeOf, dateOf, api } from "./util.js";
 import { plate, kindPlate, renderLineup, todaysFleet, drawn, typeInfo } from "./plate.js";
 import { drawing } from "./silhouette.js";
 import { flap, roll } from "./fx.js";
 import { map, tileLayout, runwaysFor } from "./map.js";
 import { weatherSlide } from "./weather.js";
-import { showLogo, badges, boardFlight, localPlace, localWords, recordsHtml, heardGroups } from "./parts.js";
+import { showLogo, badges, boardFlight, localPlace, localWords, recordsHtml, heardGroups, shortType } from "./parts.js";
 import { latest, refresh } from "./fresh.js";
 import { mappable, drawRouteMap, moveRouteMap, routeScale, routeHeight } from "./routemap.js";
 import { medIcon, hospitalLine, skyLook, nowLine } from "./situation.js";
@@ -262,7 +262,7 @@ function showHero(el, a, state) {
   const look = skyLook(a, state);
   $("h-dist2").textContent = `${(a.dist * 1.15078).toFixed(1)} mi ${a.compass}${look ? `, ${Math.round(look.el)}° up` : ""}`;
   $("h-hdg").textContent = a.track == null ? "–" : String(Math.round(a.track)).padStart(3, "0") + "°";
-  $("h-phase").textContent = a.local ? localWords(a, state)
+  $("h-phase").textContent = a.local && !doing ? localWords(a, state)
     : a.track == null ? "" : `Toward the ${POINTS[Math.round(a.track / 22.5) % 16]}`;
 
   const sil = $("h-sil");
@@ -443,7 +443,9 @@ function renderFacts(a, state, elapsed = 0) {
   const left = a.cpa_s - elapsed;
   // a drifting balloon or a circling glider has no time worth counting down to
   const slow = (a.gs || 0) <= 40 || left > 1800;
-  rows.push(["Overhead", left > 5 ? (slow ? `not for a while; ${a.cpa_nm.toFixed(1)} nm away at the closest` : `in ${mmss(left)}, ${a.cpa_nm.toFixed(1)} nm away`)
+  // the clock time, not a count down: the strip's timeline already places it among the next ten minutes
+  const at = clock(state.now + a.cpa_s), over = a.cpa_nm <= state.tracking.overhead_nm;
+  rows.push(["Overhead", left > 5 ? (slow ? `not for a while; ${a.cpa_nm.toFixed(1)} nm away at the closest` : over ? `at ${at}, right over the house` : `closest at ${at}, ${a.cpa_nm.toFixed(1)} nm away`)
     : a.dist < 1.5 ? "now" : "passed, heading away"]);
   if (a.contrail) rows.push(["Contrail", a.contrail === "persistent" ? "Likely, long-lasting" : "Likely, short-lived"]);
   const seats = seatWords(a.seats);
@@ -549,13 +551,30 @@ function quietSlide(el, state, dots, changed) {
     $("nu-raw").textContent = (state.weather && state.weather.raw) || "";
     return;
   }
-  const airborne = state.aircraft.filter((a) => !a.on_ground).length;
-  const html = `<h1>Quiet skies</h1>
+  const airborne = state.aircraft.filter((a) => !a.on_ground).length, around = inRange(state);
+  const html = `<div class="dim">Over the house</div><h1>Quiet skies</h1>
     <div class="next">${airborne ? `${airborne} aircraft within ${state.tracking.radius_nm} nm, none heading this way yet.` : `No aircraft within ${state.tracking.radius_nm} nm right now.`}</div>
+    ${around.length ? `<div class="dim idle-label">In range now, side by side at their true relative size</div><div class="fleet-box idle-fleet" id="quiet-fleet"></div>` : ""}
     <div class="nu-foot">${quietFoot(state)}</div>`;
   const box = el.querySelector(".idle.quiet");
-  if (box._html !== html) box.innerHTML = box._html = html;
+  if (box._html !== html) { box.innerHTML = box._html = html; box._fleet = null; }
+  // drawn again only when what's in range changes, not with every answer
+  const seen = around.map((t) => t.lines.join(":")).join(",");
+  if (around.length && box._fleet !== seen) { box._fleet = seen; renderLineup($("quiet-fleet"), around, { maxShare: 0.6 }); }
 }
+
+// Everything in the air in range, each under the name the radar gives it, for the quiet-skies line-up
+function inRange(state) {
+  return state.aircraft.filter((a) => !a.on_ground).map((a) => ({ info: typeInfo(a), n: 1, lines: [shortType(tidyName(a.type_name || "")) || a.type || "", boardFlight(ident(a))] }))
+    .filter((t) => drawn(t.info)).slice(0, 24);
+}
+// A type's shape and length, for a drawing of an aircraft that sends no position (the military slide)
+const shapes = new Map();
+const typeShape = (t) => {
+  if (!shapes.has(t)) shapes.set(t, api(`api/type?type=${encodeURIComponent(t)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+  return shapes.get(t);
+};
+
 function lastSlide(s) {
   const when = timeOf(s.ts);
   return `<div class="dim">Last flyover, ${when}</div><h1>${esc(s.flight || s.callsign || s.reg || s.hex)}</h1>
@@ -851,6 +870,13 @@ function showIdle(el, state) {
   el._key = null;
   if (kind === "military") {
     el.innerHTML = `<div class="idle">${militaryHtml(state.heard, state.airport.city)}</div>${dots}`;
+    const t = (state.heard[0] || {}).type;
+    if (t) typeShape(t).then((d) => {
+      const box = $("idle-pic");
+      if (!box) return;
+      if (d && d.known) box.innerHTML = plate({ type: t, shape: d.shape, length: d.length, known: true, name: d.name || "" }) || "";
+      if (!box.innerHTML) box.remove();
+    });
   } else if (kind === "airspace") {
     el.innerHTML = `<div class="idle">${airspaceHtml(state)}</div>${dots}`;
   } else if (kind === "weather") {
@@ -865,12 +891,12 @@ function showIdle(el, state) {
       <div class="heat-fig"><canvas id="heat" role="img" aria-label="Map of today's traffic around home"></canvas></div></div>${dots}`;
     drawHeat($("heat"), state, H);
   } else if (kind === "fleet") {
-    el.innerHTML = `<div class="idle fleet"><div class="fleet-head"><h1>Today’s fleet</h1>
+    el.innerHTML = `<div class="idle fleet"><div class="fleet-head"><div class="dim">Since midnight</div><h1>Today’s fleet</h1>
       <div class="dim">${fleet.length} types seen since midnight, side by side at their true relative size</div></div>
       <div class="fleet-box" id="fleet-box"></div></div>${dots}`;
     renderLineup($("fleet-box"), fleet);
   } else if (kind === "records") {
-    el.innerHTML = `<div class="idle"><h1>Today’s records</h1><div class="dim">${L.today} flyovers so far, ${L.types.length} aircraft types seen since CloudWall started</div>${recordsHtml("", L.records_today)}</div>${dots}`;
+    el.innerHTML = `<div class="idle"><div class="dim">Since midnight</div><h1>Today’s records</h1><div class="dim">${L.today} flyovers so far, ${L.types.length} aircraft types seen since CloudWall started</div>${recordsHtml("", L.records_today)}</div>${dots}`;
   } else {
     const s = L.recent[0];
     const info = typeInfo(s);
@@ -892,6 +918,7 @@ function militaryHtml(heard, city) {
   const groups = heardGroups(heard);
   const lines = groups.map((g) => `<div class="mil-row"><b>${g.n > 1 ? `${g.n} × ` : ""}${esc(g.name)}</b><span>${g.alts.length ? `around ${num(Math.min(...g.alts))}${g.alts.length > 1 && Math.max(...g.alts) - Math.min(...g.alts) > 400 ? `–${num(Math.max(...g.alts))}` : ""} ft` : "altitude unknown"}</span></div>`).join("");
   return `<div class="dim">Heard nearby, position unknown</div><h1>Military jets up</h1>${lines}
+    <div class="idle-pic sil-box" id="idle-pic"></div>
     <p class="dim">Their transponders send altitude but no position, so receivers near ${esc(city || "here")} can hear them without placing them on the map. Look and listen: they're usually within a few dozen miles.</p>`;
 }
 

@@ -372,6 +372,9 @@ html:not(.phone):not(.kiosk) .sit > .pic { grid-column: 1 / -1; }
 /* one line, always, so the panels below never jump as the traffic changes; the board and the
    nearby list have the rest */
 html:not(.phone):not(.kiosk) .pic:not(.short) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Detailed's summary line is the list's group headings again: shown only while the list is closed */
+html.desk:not(.phone) body.d-detailed #view-now:not(.nearby-closed) #strip .sit > .pic { display: none; }
+html.desk:not(.phone) .board-strip .sit > .pic { display: none; }      /* the Board's table heads each group with its count */
 html:not(.phone):not(.kiosk) .sit > .tl.line { justify-self: end; }
 html:not(.phone):not(.kiosk) .sit:has(> .tl.line) { align-items: baseline; }      /* what's next, on the headline's line */
 html.phone .sit { display: flex; flex-direction: column; }
@@ -500,7 +503,7 @@ html.desk:not(.phone) .hero-card.fit-noplate:not(.map-beside) .h-bottom .media.h
 html.desk:not(.phone) .hero-card.map-beside.pic-plate > .h-bottom > .rmap { display: none; }
 html.desk:not(.phone) .hero-card.map-beside.pic-plate .h-bottom .media { display: flex; grid-column: 1; grid-row: 1 / -1; aspect-ratio: auto; height: 100%; min-height: 6.5rem; max-height: none; align-self: stretch; }
 html.desk:not(.phone) .hero-card.fit-tight { gap: .75rem; padding-top: 1rem; padding-bottom: 1rem; }
-html.desk:not(.phone) .hero-card.fit-tight .apt { font-size: min(2.3rem, 7cqi); }
+html.desk:not(.phone) .hero-card.fit-tight .apt { font-size: min(1.8rem, 5cqi); }
 html.desk:not(.phone) .hero-card.fit-tight .h-type { font-size: min(2rem, 6.8cqi); }
 html.desk:not(.phone) .hero-card.fit-tight .h-doing { font-size: var(--fs-m); }
 html.desk:not(.phone) .hero-card.fit-tight .h-what { gap: .35rem; }

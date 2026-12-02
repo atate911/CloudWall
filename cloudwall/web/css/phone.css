@@ -88,7 +88,7 @@ html.phone .h-top > .logo-tile { height: min(3.4rem, 15cqi); }
 html.phone .h-top > .logo-tile img { max-width: 34cqi; }
 html.phone .h-who small { font-size: var(--fs-s); column-gap: .8rem; }
 html.phone .route { gap: .6rem; }
-html.phone .apt { font-size: min(2.4rem, 9cqi); }
+html.phone .apt { font-size: min(2rem, 7.4cqi); }
 html.phone .apt small { font-size: var(--fs-s); max-width: 7.5rem; }
 html.phone .apt-when { margin-top: .5rem; }
 html.phone .apt-when b { font-size: var(--fs-1); }

@@ -91,10 +91,11 @@ export function makerModel(words, type) {
   return [w.slice(0, cut).join(" "), w.slice(cut).join(" ")];
 }
 
-// types: [{ info, n, words }] from todaysFleet. box: the element to fill. Each drawing is named in
+// types: [{ info, n, words }] from todaysFleet, or with lines: [small, bold] naming each its own way
+// (the in-range line-up: its type over its flight). box: the element to fill. Each drawing is named in
 // words, and its slot is at least as wide as that name, measured as drawn. about: a tap opens the type.
 export function renderLineup(box, types, { maxShare = 0.72, about = false } = {}) {
-  const items = types.map((t) => ({ ...t, ...drawing(t.info.type, t.info.shape, t.info.length, t.info.name), name: makerModel(t.words, t.info.type) }))
+  const items = types.map((t) => ({ ...t, ...drawing(t.info.type, t.info.shape, t.info.length, t.info.name), name: t.lines || makerModel(t.words, t.info.type) }))
     .filter((t) => t.svg)
     .sort((a, b) => a.info.length - b.info.length);
   const caption = (t) => `<figcaption>${t.name[0] ? `<span>${esc(t.name[0])}</span>` : ""}<b>${esc(t.name[1])}${t.n > 1 ? ` <i>×${num(t.n)}</i>` : ""}</b></figcaption>`;
