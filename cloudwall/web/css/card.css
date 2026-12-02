@@ -53,7 +53,7 @@ body.night .logo-tile.small { height: 2.1rem; } body.night .logo-tile.tiny { hei
 .h-kicker { display: flex; align-items: baseline; gap: 1rem; }
 .h-kicker > :is(.pin-chip, .est-chip):not([hidden]) { margin-left: auto; }
 .h-kicker > .est-chip:not([hidden]) ~ .pin-chip, .h-kicker > .pin-chip:not([hidden]) ~ .est-chip { margin-left: 0; }
-.pin-chip { font-size: var(--fs-xs); color: var(--magenta); white-space: nowrap; }
+.pin-chip { white-space: nowrap; align-self: center; }
 .pin-chip[hidden] { display: none; }
 
 /* the route takes only the room it needs, so the card doesn't open empty bands round a short line */

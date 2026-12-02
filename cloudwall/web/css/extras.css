@@ -3,6 +3,9 @@
 body.emergency, body.night.emergency {
   --paper: #8a1712; --sheet: #a01d17; --disc: #741410; --ink: #fff6f2; --ink-2: #ffe1da; --slate: #ffc2b8;
   --rule: #c2443b; --blue: #ffd7cf; --magenta: #ffd84d; --water: #9a2a22; --halo: #741410;
+  /* lettering in its own colour, lifted to a pale tint of it: the day's greens, ambers and navy can't be read on the red */
+  --med-ink: #dce8ff; --green: #c3f0cf; --advisory: #ffe08a;
+  --cat-VFR: #c3f0cf; --cat-MVFR: #d6e4ff; --cat-IFR: #ffd0c6; --cat-LIFR: #ecd6ff;
 }
 body.emergency { animation: em-pulse 2.4s ease-in-out infinite; }
 @keyframes em-pulse { 50% { background-color: #a81d16; } }

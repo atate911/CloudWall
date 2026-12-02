@@ -45,10 +45,12 @@ html.phone .chips > .chip:not([hidden]) ~ .chip:not([hidden]):not(.em-chip) { pa
 html.phone .chip { font-size: var(--fs-s); }
 html.phone .em-chip { padding: .35rem .7rem; }
 
-html.phone nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0;
-  padding: 0 max(.25rem, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(.25rem, env(safe-area-inset-left)); }
-html.phone nav button { padding: .95rem .1rem 1rem; font-size: var(--fs-s); white-space: nowrap; }
+/* each tab as wide as its words, the space between them even: equal columns let "Weather VFR" run into "Logbook" */
+html.phone nav { display: grid; grid-template-columns: repeat(5, auto); justify-content: space-between; gap: 0;
+  padding: 0 max(.5rem, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(.5rem, env(safe-area-inset-left)); }
+html.phone nav button { padding: .95rem .35rem 1rem; font-size: var(--fs-s); white-space: nowrap; }
 html.phone nav button span { margin-left: .3rem; }
+@media (max-width: 379px) { html.phone nav button span { display: none; } }      /* no room for the counts and the weather beside every name */
 
 /* upright: one column that scrolls, the strip and the tabs staying put */
 html.phone:not(.land) body { display: block; height: auto; min-height: 100vh; min-height: 100dvh; overflow-x: hidden; overflow-y: visible; }

@@ -35,7 +35,7 @@ html.phone #radar .helipad-label { font-size: 5.4px; }
 .sit h1 { font-size: var(--fs-xl); letter-spacing: -.01em; line-height: 1.2; }
 .pic { font-size: var(--fs-m); line-height: 1.5; color: var(--ink-2); margin-top: .25rem; }
 .ph { margin-right: 1.5em; }
-.ph:last-child, .ph:has(+ .ph[hidden]:last-child) { margin-right: 0; }
+.ph:not(:has(~ .ph:not([hidden]))) { margin-right: 0; }      /* the last one shown */
 .ph-k { white-space: nowrap; }
 .ph-k .ci { vertical-align: -.16em; margin-right: .35em; }
 .ph-k b { color: var(--ink); font-variant-numeric: tabular-nums; }

@@ -22,7 +22,7 @@ const SLIDE_SECONDS = 14;
 
 const SKELETON = `
   <div class="h-id">
-  <div class="h-kicker"><span class="label" id="h-why"></span><span class="heard-by" id="h-heard" hidden></span><span class="pin-chip" id="h-pin" hidden>Tap the card to go back to what's overhead</span><span class="est-chip" id="h-est" hidden></span>
+  <div class="h-kicker"><span class="label" id="h-why"></span><span class="heard-by" id="h-heard" hidden></span><button type="button" class="pin-chip so-let" id="h-pin" hidden>Back to overhead</button><span class="est-chip" id="h-est" hidden></span>
     <div class="seg pic" id="h-pic" role="group" aria-label="The card's picture" hidden><button data-pic="map" title="The route on a map">Route</button><button data-pic="plate" title="The aircraft's drawing, and its photo">Aircraft</button></div></div>
   <div class="h-top">
     <div class="h-what">

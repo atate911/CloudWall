@@ -96,6 +96,7 @@ class BrowserTest(unittest.TestCase):
         self.assertGreaterEqual(d["groups"], 1)                              # the list, grouped by what each is doing
         self.assertEqual(d["profile"], 1)                                    # and the side view under it
         self.assertGreaterEqual(d["phrases"], 1)                             # each group in a phrase that is the key too
+        self.assertTrue(d["stripFits"])                                      # on one line, with no word cut off
         med = d["medical"]                                                   # the demo's air ambulance, on its way to a hospital
         self.assertEqual((med["badges"], len(med["named"]), med["listed"]), (1, 1, 1))
         self.assertGreaterEqual(med["helipads"], 3)                          # the hospital helipads around home

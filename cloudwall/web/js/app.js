@@ -16,7 +16,7 @@ import { startScanner, loadScanner, setScannerHero, talkingNow } from "./scanner
 import { openAbout, aboutContext } from "./about.js";
 import { renderPlace, placeMenu } from "./places.js";
 import { refresh, latest } from "./fresh.js";
-import { stripHtml, sideHtml, notesHtml, renderInto, tickCounts, picture, notables, keepFocus, flightName } from "./situation.js";
+import { stripHtml, sideHtml, notesHtml, renderInto, tickCounts, picture, notables, keepFocus, flightName, fitPhrases } from "./situation.js";
 import { lineHtml, axisHtml, tickTimeline } from "./timeline.js";
 
 // Kiosk mode (/kiosk, or ?mode=kiosk): the across-the-room display. Otherwise the desktop view.
@@ -297,6 +297,7 @@ function renderPicture(dens) {
     return;
   }
   renderInto($("strip"), stripHtml(state, { short: easy, after: easy ? lineHtml(state) : axisHtml(state) }) + (ph ? densSeg(dens) : "")); tickTimeline($("strip"), state);
+  fitPhrases($("strip"));
   if (easy && ph === "side") renderInto($("side"), sideHtml(state, { compact: true }));      // sideways: all in one column beside the radar
   else if (easy && ph) { renderInto($("side"), sideHtml(state, { compact: true, notes: 0 })); renderInto($("notes"), notesHtml(state)); }
   else if (easy && WIDE.matches) { renderInto($("side"), sideHtml(state, { notes: 0 })); renderInto($("notes"), notesHtml(state)); }   // a wide screen: worth a look on the radar's far side
@@ -361,7 +362,7 @@ function render() {
     });
     drawScopeNow(); if (!KIOSK) renderMiniBoard(state);
   }
-  if (view === "board") keepFocus($("board"), () => { $("board").innerHTML = boardHtml(state); });
+  if (view === "board") { keepFocus($("board"), () => { $("board").innerHTML = boardHtml(state); }); fitPhrases($("board")); }
   noticeNew();
   applyFresh();
   markStale();

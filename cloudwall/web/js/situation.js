@@ -193,11 +193,30 @@ const tidyOwner = (o) => String(o).replace(/[,.]?\s+(LLC|INC|CORP|CO|LTD|LP|L\.L
 const heardIcon = (size = 16) => `<svg class="ci heard" width="${size}" height="${size}" viewBox="${-size / 2} ${-size / 2} ${size} ${size}" aria-hidden="true"><path d="${iconFor("fighter").d}" transform="scale(${((size * 0.44) / iconFor("fighter").r).toFixed(3)})"/></svg>`;
 // The strip across the top. A phrase "Worth a look" covers is there but hidden, as .ph.covered.
 export function stripHtml(state, opts = {}) {
-  const s = situation(state, opts);
+  // Detailed's phrases carry Simple's short words too, for fitPhrases to fall back on
+  const s = situation(state, opts), brief = opts.short ? null : situation(state, { ...opts, short: true });
   // the icon, the count and the first word keep together when a line wraps
-  const ph = s.phrases.map((x) => { const [w, ...rest] = x.text.split(" ");
-    return `<span class="ph${x.covered ? " covered" : ""}"${x.covered ? " hidden" : ""}><span class="ph-k">${x.cat === "heard" ? heardIcon() : catIcon(x.cat)}<b>${x.n}</b> ${esc(w)}</span> ${esc(rest.join(" "))}</span>`; });
+  const said = (x) => { const [w, ...rest] = x.text.split(" ");
+    return `<span class="ph-k">${x.cat === "heard" ? heardIcon() : catIcon(x.cat)}<b>${x.n}</b> ${esc(w)}</span> ${esc(rest.join(" "))}`; };
+  const ph = s.phrases.map((x) => {
+    const b = brief && brief.phrases.find((y) => y.cat === x.cat);
+    const words = b && b.text !== x.text ? `<span class="ph-full">${said(x)}</span><span class="ph-short" hidden>${said(b)}</span>` : said(x);
+    return `<span class="ph${x.covered ? " covered" : ""}"${x.covered ? " hidden" : ""}>${words}</span>`;
+  });
   return `<div class="sit"><h1>${esc(s.head)}</h1>${opts.after || ""}${ph.length ? `<p class="pic${opts.short ? " short" : ""}">${ph.join(" ")}</p>` : ""}</div>`;
+}
+
+// The strip's line stays on one line and never cuts a word: from the end, phrases first take Simple's
+// short words ("3 flying locally"), then any still too long are left off (the list beside the radar
+// has them all); the first always shows. Run after each draw.
+export function fitPhrases(root) {
+  for (const pic of root.querySelectorAll(".pic:not(.short)")) {
+    const ph = [...pic.querySelectorAll(".ph:not(.covered)")], over = () => pic.scrollWidth > pic.clientWidth + 1;
+    const brief = (p, on) => { const f = p.querySelector(".ph-full"); if (f) { f.hidden = on; p.querySelector(".ph-short").hidden = !on; } };
+    for (const p of ph) { p.hidden = false; brief(p, false); }
+    for (let i = ph.length - 1; i >= 0 && over(); i--) brief(ph[i], true);
+    for (let i = ph.length - 1; i > 0 && over(); i--) ph[i].hidden = true;
+  }
 }
 
 // ---- Detailed: every aircraft, grouped by what it is doing ----

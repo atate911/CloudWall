@@ -52,6 +52,8 @@ const SCENARIOS = {
     out.groups = await count(page, "#mini-board .gh");
     out.profile = await count(page, "#mini-board svg.profile");
     out.phrases = await count(page, "#strip .pic .ph");
+    // the summary keeps to one line by taking short words or leaving phrases off, never by cutting one
+    out.stripFits = await page.evaluate(() => { const p = document.querySelector("#strip .pic"); return !p || p.scrollWidth <= p.clientWidth + 1; });
     // the demo's air ambulance: its cross on the radar, the hospital helipads, the one it's heading for named
     out.medical = await page.evaluate(() => ({
       badges: [...document.querySelectorAll("#s-craft g.craft .med")].filter((g) => g.style.display !== "none").length,
