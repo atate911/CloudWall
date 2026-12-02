@@ -30,6 +30,8 @@ body.night .logo-tile.small { height: 2.1rem; } body.night .logo-tile.tiny { hei
 .countdown b { position: absolute; inset: 0; display: grid; place-items: center; font: 700 var(--fs-1) var(--sans); font-variant-numeric: tabular-nums; }
 .countdown.gone b { color: var(--slate); font: 400 var(--fs-xs) var(--sans); }
 .h-id { display: flex; flex-direction: column; gap: .5rem; }
+.h-doing { margin: 0; font-size: var(--fs-l); line-height: 1.35; color: var(--ink-2); text-wrap: balance; }
+.h-doing:empty { display: none; }
 .tags { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; margin-top: .1rem; }
 .tags:not(:has(.badge)) { display: none; }
 .badges { display: flex; flex-wrap: wrap; gap: .45rem; }

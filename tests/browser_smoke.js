@@ -572,6 +572,7 @@ const SCENARIOS = {
       const apts = [...el.querySelectorAll(".route .apt")].map((e) => ({ x: e.querySelector(".flaps").getBoundingClientRect().left, words: e.querySelector("small").textContent.trim() })).sort((a, b) => a.x - b.x);
       return { head: el.querySelector("#h-type").textContent.replace("›", "").trim(), about: (el.querySelector("#h-type [data-about]") || { dataset: {} }).dataset.about || null,
         flight: shown("#h-flight") ? el.querySelector("#h-flight").dataset.text : null, sub: el.querySelector("#h-sub").textContent.trim(),
+        doing: (el.querySelector("#h-doing") || {}).textContent || "",
         facts: [...el.querySelectorAll("#h-facts dt")].map((d) => d.textContent), airports: apts.map((p) => p.words), rev: !!el.querySelector(".route.rev"),
         // the aircraft riding the line between the airports: drawn, and which way it faces (-1: turned to fly leftwards)
         rider: (() => { const r = el.querySelector(".prog .rider"); if (!r || !r.querySelector("svg")) return 0; const m = new DOMMatrix(getComputedStyle(r).transform); return m.a < 0 ? -1 : 1; })(),
@@ -613,7 +614,8 @@ const SCENARIOS = {
     await page.click("#h-type [data-about]");
     await page.waitForSelector("#about[open] .ab-here p", { timeout: 8000 });
     out.panel = await page.evaluate(() => ({ title: document.getElementById("ab-title").textContent.trim(),
-      heads: [...document.querySelectorAll("#about .ab-here h3")].map((h) => h.textContent), lines: document.querySelectorAll("#about .ab-here p").length }));
+      heads: [...document.querySelectorAll("#about .ab-here h3")].map((h) => h.textContent), lines: document.querySelectorAll("#about .ab-here p").length,
+      now: [...document.querySelectorAll("#about .ab-now dt")].map((d) => d.textContent) }));
     await page.close();
     return out;
   },

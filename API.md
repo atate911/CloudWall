@@ -373,6 +373,20 @@ to draw it, and what this place's logbook knows of it.
 | `seats` | always | Its usual seats in North America, as `seats` on an aircraft (with `basis` "type"), or null. |
 | `seen` | always | The type in this place's logbook: [its sightings](#a-types-sightings). |
 | `airframe` | always | With `hex`: that airframe in the logbook, `n` (times it has come over) and `first` (when first, or null). Without, null. |
+| `now` | always | With `hex`, while that aircraft is in the air here: [what it is doing in the air traffic system](#what-a-flight-is-doing-in-the-air-traffic-system). Otherwise null. |
+
+### What a flight is doing in the air traffic system
+
+Worked out from where it is, how high, and its squawk code, by US rules; not heard on the radio.
+Each is a plain sentence, or null where it can't be said.
+
+<!-- shape: type.now -->
+| Key | Present | What it is |
+|---|---|---|
+| `doing` | always | The procedure, as a controller would see it ("On final approach to 28R, 4.0 nm out, on the 3° glide path"). |
+| `talking` | always | Who it is probably talking to, said as a guess ("Probably Portland Tower"). |
+| `airspace` | always | The class of airspace it is in, and what that means for it. |
+| `squawk` | always | Its squawk code and what the code means, or null without one. |
 
 ### A type's sightings
 

@@ -79,6 +79,14 @@ function drawingHtml(d, ctx) {
   return d.icon ? kindPlate(d.icon) : "";
 }
 
+// What the flight is doing in the air traffic system, while it is in the air here (the server's words)
+const NOW = [["doing", "Doing"], ["talking", "Talking to"], ["airspace", "Airspace"], ["squawk", "Squawk"]];
+function nowHtml(now) {
+  const rows = now ? NOW.filter(([k]) => now[k]).map(([k, label]) => `<dt>${label}</dt><dd>${esc(now[k])}</dd>`).join("") : "";
+  return rows ? `<div class="ab-now"><h3 class="label">This flight, now</h3><dl>${rows}</dl>
+    <p>Who it is talking to is worked out from where it is and how high, not heard on the radio.</p></div>` : "";
+}
+
 function body(d, ctx) {
   const name = d.name || ctx.name || d.type;
   const here = hereGroups(d, ctx).map((g) => `<h3 class="label">${esc(g.head)}</h3>${g.lines.map((l) => `<p>${esc(l)}</p>`).join("")}`).join("");
@@ -88,6 +96,7 @@ function body(d, ctx) {
       <button class="ab-close" id="ab-close" aria-label="Close">×</button></div>
     <h2 class="ab-name" id="ab-title">${esc(name)}</h2>
     <div class="ab-draw sil-box">${drawingHtml(d, ctx)}</div>
+    ${nowHtml(d.now)}
     ${d.text.length ? `<div class="ab-text">${d.text.map((p) => `<p>${esc(p)}</p>`).join("")}</div>` : ""}
     ${rows.length ? `<dl class="facts ab-facts">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
     <div class="ab-here">${here}</div>`;

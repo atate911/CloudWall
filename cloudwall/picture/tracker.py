@@ -375,6 +375,12 @@ class Tracker:
         with self.lock:
             return self.tracks.heatmap()
 
+    def live(self, hexid):
+        """A copy of the aircraft with this hex as it is now, or None."""
+        with self.lock:
+            a = next((a for a in self.aircraft if a["hex"] == hexid), None)
+            return dict(a) if a else None
+
     def snapshot(self, pin=None):
         """The board for a screen. `pin`: the flight that screen follows, which takes the flight
         card while within the tracking radius. "pinned" says whether it held; "overhead" is the

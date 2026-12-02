@@ -190,6 +190,12 @@ body > header { display: flex; align-items: baseline; gap: var(--gutter); paddin
     linear-gradient(var(--grid) 1px, transparent 0) center / .5rem .5rem,
     linear-gradient(90deg, var(--grid) 1px, transparent 0) center / .5rem .5rem; }
 .ab-draw:empty { display: none; }
+.ab-now { margin-top: 1.1rem; }
+.ab-now h3 { margin: 0 0 .5rem; }
+.ab-now dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 1.2rem; row-gap: .45rem; margin: 0; }
+.ab-now dt { font-size: var(--fs-s); color: var(--slate); line-height: 1.5; }
+.ab-now dd { margin: 0; font-size: var(--fs-m); line-height: 1.45; color: var(--ink); }
+.ab-now p { margin: .55rem 0 0; font-size: var(--fs-xs); color: var(--slate); }
 .ab-text { margin-top: 1.1rem; }
 .ab-text p { margin: 0 0 .8rem; font-size: var(--fs-m); line-height: 1.6; color: var(--ink); max-width: 64ch; }
 .ab-facts { grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); column-gap: 1.4rem; row-gap: .8rem;

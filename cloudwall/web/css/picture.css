@@ -502,6 +502,7 @@ html.desk:not(.phone) .hero-card.map-beside.pic-plate .h-bottom .media { display
 html.desk:not(.phone) .hero-card.fit-tight { gap: .75rem; padding-top: 1rem; padding-bottom: 1rem; }
 html.desk:not(.phone) .hero-card.fit-tight .apt { font-size: min(2.3rem, 7cqi); }
 html.desk:not(.phone) .hero-card.fit-tight .h-type { font-size: min(2rem, 6.8cqi); }
+html.desk:not(.phone) .hero-card.fit-tight .h-doing { font-size: var(--fs-m); }
 html.desk:not(.phone) .hero-card.fit-tight .h-what { gap: .35rem; }
 html.desk:not(.phone) .hero-card.fit-tight .h-top > .logo-tile { height: min(3.3rem, 11cqi); }
 html.desk:not(.phone) .hero-card.fit-tight .metric { padding-top: .5rem; padding-bottom: .55rem; }

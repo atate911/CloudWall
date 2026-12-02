@@ -196,6 +196,12 @@ class BrowserTest(unittest.TestCase):
         # the type is the headline, and the way into the panel about it; the flight is said once
         self.assertEqual((east["head"], east["about"], east["flight"], east["sub"]), ("Boeing 737-800", "B738", "DL 178", ""))
         self.assertNotIn("Aircraft", east["facts"])                          # the headline says it
+        # a sentence says what it is doing now, without the type or the airports the card already shows
+        for name in ("east", "west"):
+            d = c[name]["doing"]
+            self.assertTrue(d, name)
+            for said in ("Boeing", "737", "JFK", "New York"):
+                self.assertNotIn(said, d, name)
         self.assertEqual(west["sub"], "DAL21K")                              # a callsign that isn't the flight number again is worth showing
         # origin on the left, destination on the right, whichever way the flight is going on the map
         self.assertEqual((east["airports"], east["rev"]), (["From PDX", "To JFK"], False))
@@ -221,6 +227,8 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(c["panel"]["title"], "Boeing 737-800")
         self.assertRegex(c["panel"]["heads"][0], "^This aircraft")
         self.assertGreaterEqual(c["panel"]["lines"], 1)
+        # opened from a flight in the air: what it is doing for the controllers, worked out by the server
+        self.assertEqual(c["panel"]["now"][:2], ["Doing", "Talking to"])
 
     def test_the_route_maps_shape_follows_the_route(self):
         m = self.scenario("routeShape")

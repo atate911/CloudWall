@@ -253,6 +253,19 @@ function doing(a, state) {
   }
   return `${what}${r ? `, ${city(r.origin)} to ${city(r.dest)}` : ", passing over"}`;
 }
+// The Detailed card's sentence: what it is doing now. Its headline names the type and its route the
+// airports, so neither is said again; a medical or local flight's line under the headline says it already.
+export function nowLine(a, state) {
+  const here = state.airport.iata;
+  if (a.on_ground || a.hospital || a.local === "local" || (a.local_inferred && !plausible(a))) return "";
+  if (a.activity === "arr") return a.seq ? `Landing ${ORD[a.seq] || `number ${a.seq}`} at ${here}${a.rwy ? `, on ${a.rwy}` : ""}` : `Coming in to land at ${here}`;
+  if (a.activity === "dep") return `Climbing out of ${here}${a.track != null ? `, heading ${dir8(a.track)}` : ""}`;
+  if (a.activity === "loc") {
+    if (a.local_field && a.local) return `${a.local === "arriving" ? "Landing at" : a.local === "departing" ? "Just took off from" : "Flying around"} ${a.local_field.name}`;
+    return `Flying locally, ${where(a, state)}`;
+  }
+  return `Passing over, ${where(a, state)}`;
+}
 function overHtml(state, { compact = false } = {}) {
   const a = state.hero || state.next, t = since(state);
   if (!a) {

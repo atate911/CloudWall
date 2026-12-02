@@ -289,6 +289,9 @@ class ShapeTest(unittest.TestCase):
         unwritten = get("/api/type?type=ZZZZ")                   # neither written about nor ever logged
         self.held("type", [logged, unwritten])
         self.held("type.seen", [logged["seen"], unwritten["seen"]])
+        self.held("type.now", [logged["now"]])                      # in the air here: what it is doing for the controllers
+        self.assertIsNone(unwritten["now"])
+        self.assertTrue(logged["now"]["doing"] and logged["now"]["talking"].startswith("Probably"))
         self.assertEqual((logged["type"], logged["name"], logged["family"], logged["seen"]["rank"], logged["airframe"]["n"]),
                          ("B739", "Boeing 737-900", "Boeing 737 Next Generation", 1, 1))
         self.assertTrue(logged["text"] and logged["facts"] and logged["production"])

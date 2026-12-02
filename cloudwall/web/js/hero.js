@@ -8,7 +8,7 @@ import { weatherSlide } from "./weather.js";
 import { showLogo, badges, boardFlight, localPlace, localWords, recordsHtml, heardGroups } from "./parts.js";
 import { latest, refresh } from "./fresh.js";
 import { mappable, drawRouteMap, moveRouteMap, routeScale, routeHeight } from "./routemap.js";
-import { medIcon, hospitalLine, skyLook } from "./situation.js";
+import { medIcon, hospitalLine, skyLook, nowLine } from "./situation.js";
 
 function enter(el) {
   el.classList.add("enter");
@@ -32,6 +32,7 @@ const SKELETON = `
     </div>
     <div class="logo-tile" id="h-logo" hidden><img class="logo" id="h-logo-img" alt=""></div>
   </div>
+  <p class="h-doing" id="h-doing"></p>
   </div>
   <div class="h-route" id="h-route"></div>
   <div class="metrics">
@@ -196,6 +197,8 @@ function showHero(el, a, state) {
   const bh = badges(a.medical ? ["MEDICAL", ...(a.badges || []).filter((b) => b !== "MEDICAL")] : a.badges);
   if ($("h-badges").innerHTML !== bh) $("h-badges").innerHTML = bh;
   $("h-pin").hidden = !state.pinned;
+  const doing = nowLine(a, state);
+  if ($("h-doing").textContent !== doing) $("h-doing").textContent = doing;
   // why this flight, as the Simple panel says it
   const t0 = since(state), coming = a.cpa_s > 0 && a.cpa_nm <= state.tracking.overhead_nm && a.cpa_s - t0 > 5;
   $("h-why").textContent = state.pinned ? "Selected" : coming ? "Over the house next" : a.dist < 1 ? "Overhead now" : a.cpa_s - t0 <= 5 ? "Just passed" : "Nearest now";
