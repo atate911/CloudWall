@@ -458,8 +458,8 @@ function radarStatic(state) {
   rings.push(R);
   const bm = (state.charts && state.charts.map) || state.basemap, based = !!(bm && bm.enabled);
   let s = `<g clip-path="url(#scope-clip)">${mapLayer(home, k, based, based && CHART_STYLES.has(bm.style))}${runwayLayer(state, k)}${tfrLayer(state, k)}${fieldsLayer(state, k)}${helipadLayer(state, k)}</g>`;
-  // past the range, out to the panel's edges: the same chart, under a wash of paper, its rings on
-  // at the same step, fainter, each named where it crosses into view
+  // past the range, out to the panel's edges: the same map in grey under a light wash (drawBase), its
+  // rings on at the same step, fainter, each named where it crosses into view
   s += `<path class="beyond" fill-rule="evenodd" d="M${-MX},${-MY}H${MX}V${MY}H${-MX}ZM100,0A100,100 0 1,0 -100,0A100,100 0 1,0 100,0Z"/>`;
   for (let r = R + step; r * k < Math.hypot(MX, MY); r += step) {
     s += `<circle class="ring far" r="${(r * k).toFixed(2)}"/>`;
@@ -658,7 +658,9 @@ function drawBase(svg, state, mode) {
   const images = (prefix) => layout.tiles.map((t) => `<image href="${t.url.replace(/^tiles\/(?:[a-z-]+\/)?/, prefix)}" x="${(t.x0 * k).toFixed(2)}" y="${(-t.y0 * k).toFixed(2)}"
     width="${((t.x1 - t.x0) * k + 0.15).toFixed(2)}" height="${((t.y0 - t.y1) * k + 0.15).toFixed(2)}" preserveAspectRatio="none"/>`).join("");
   const prefixOf = (l) => (l.layer && l.layer !== "map" ? `tiles/${l.layer}/` : "tiles/");
-  g.innerHTML = images(prefixOf(bm)) + over.map((l) => `<g class="overlay">${images(prefixOf(l))}</g>`).join("");
+  // the chart radar's map goes on to the panel's edges: grey past the range, in colour within it
+  g.innerHTML = filled() ? `<g class="outside">${images(prefixOf(bm))}</g><g clip-path="url(#disc-clip)">${images(prefixOf(bm))}</g>`
+    : images(prefixOf(bm)) + over.map((l) => `<g class="overlay">${images(prefixOf(l))}</g>`).join("");
 }
 
 // The Map view's "Today's traffic": the day's heatmap laid over the map at the screen's resolution,
@@ -699,6 +701,7 @@ function ensureLayers(svg) {
   svg.innerHTML = "";
   const defs = el("defs", { id: "s-defs" }, svg);
   el("clipPath", { id: "scope-clip" }, defs);
+  el("circle", { r: 100 }, el("clipPath", { id: "disc-clip" }, defs));      // the range: the chart radar's map in full colour inside it
   const hatch = el("pattern", { id: "tfr-hatch", width: 3, height: 3, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, defs);
   el("line", { x1: 0, y1: 0, x2: 0, y2: 3, class: "tfr-hatch-line" }, hatch);
   // The chart style's dark grey street map, recoloured as a chart, by day and by night.
@@ -739,6 +742,7 @@ function craftFor(svg, hex) {
   // hidden until placed: a dot without a position would sit on home
   for (let i = 0; i < HISTORY; i++) el("circle", { r: 1.05, class: `h${i}`, style: "display:none" }, hist);
   const l0 = el("text", { class: "tag-top" }, g), seqring = el("circle", { class: "seqring", style: "display:none" }, g);
+  const plate = el("rect", { class: "tag-plate", rx: 1.2, style: "display:none" }, g);      // the Map view's label, on a plate
   // the label stays hidden until it's first placed, on the next update
   const tag = el("text", { class: "tag", style: "display:none" }, g), sub = el("text", { class: "tag-sub", style: "display:none" }, g);
   // the chart style's short track behind every other aircraft: its last two minutes
@@ -746,7 +750,7 @@ function craftFor(svg, hex) {
   // the selected aircraft's track: runs rebuilt on each update, and the stretch from its last
   // point to the aircraft, moved every frame
   const trk = el("g", { class: "trk" }, svg.querySelector("#s-trails")), segs = el("g", {}, trk), tail = el("line", {}, trk);
-  c = { g, glow, icon, med, pos, sym, vec, leader, hist, l0, tag, sub, trk, segs, tail, ring, seqring, tl, tlSegs, tlEnd, x: null, y: null, rot: 0, slot: 0, text: "", symbol: null, vx: 0, vy: 0, subs: [""], act: null, pri: 9, hide: false };
+  c = { g, glow, icon, med, pos, sym, vec, leader, hist, l0, tag, sub, trk, segs, tail, ring, seqring, tl, tlSegs, tlEnd, plate, x: null, y: null, rot: 0, slot: 0, text: "", symbol: null, vx: 0, vy: 0, subs: [""], act: null, pri: 9, hide: false };
   live.set(hex, c);
   requestAnimationFrame(() => g.classList.remove("entering"));
   return c;
@@ -869,14 +873,17 @@ function placeLabels(heroHex) {
     // aircraft by more than a quarter of itself, or run off the edge. A fixed name (soft) only
     // steers a label: if there's no better place, the name fades under it (giveWay).
     let b = pick(c), h = fit(c, b);
-    if (c.short && (h.text > 0.03 * h.area || h.off > 1.5)) {        // first, the shorter second line
+    if (c.short != null && (h.text > 0.03 * h.area || h.off > 1.5)) {        // first, the shorter second line (the Map view's: none)
       c.shortened = true; c.subs = [c.short]; c.sub.textContent = c.short;
       measure(c); b = pick(c); h = fit(c, b);
     }
     const { area, text: textHit, icon: iconHit, off } = h;
     const key = c.act === "arr" || c.act === "dep";          // arrivals and departures may sit over an icon
     // (the Map view labels everything, except on the wall panel, whose large lettering can't)
-    c.hide = !opt.atc && (!opt.map || opt.wall) && c.hex !== heroHex && !c.seqtag && (textHit > 0.03 * area || (!key && iconHit > 0.25 * area) || off > 1.5);
+    // (the Map view keeps those that matter and leaves off any other that would sit on a label or run off)
+    c.hide = !opt.atc && c.hex !== heroHex && !c.seqtag && (opt.map && !opt.wall
+      ? !c.g.classList.contains("lead") && (textHit > 0.03 * area || off > 1.5)
+      : textHit > 0.03 * area || (!key && iconHit > 0.25 * area) || off > 1.5);
     // an arrival keeps its landing number in its ring (until the next update tries its whole label again)
     if (c.hide && c.seqNum && c.full) {
       c.fallback = c.seqtag = true; c.tag.classList.add("seqtag");
@@ -900,8 +907,14 @@ function applyLabel(c) {
   const shown = !!c.text && !c.hide;
   c.tag.style.display = c.sub.style.display = shown ? "" : "none";
   c.seqring.style.display = shown && c.seqtag ? "" : "none";
+  c.plate.style.display = shown && opt.map ? "" : "none";
   if (!shown) return;
   const s = slot(c, c.slot);
+  if (opt.map) {           // the plate behind the words: its box as placed, a little padding round it
+    const x0 = s.anchor === "start" ? s.tx : s.tx - c.w, pad = 1;
+    c.plate.setAttribute("x", (x0 - pad).toFixed(2)); c.plate.setAttribute("y", (s.ty - c.up - pad * 0.6).toFixed(2));
+    c.plate.setAttribute("width", (c.w + 2 * pad).toFixed(2)); c.plate.setAttribute("height", (c.up + c.down + pad * 1.2).toFixed(2));
+  }
   const put = (e, y) => { e.setAttribute("x", s.tx.toFixed(2)); e.setAttribute("y", y.toFixed(2)); e.setAttribute("text-anchor", s.anchor); };
   if (c.seqtag) {
     const R = c.ringR, cx = s.anchor === "start" ? s.tx + R : s.tx - R, cy = s.ty - 3.2 * (c.k || 1);
@@ -1111,7 +1124,9 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
       }
       text = b.l1; line0 = b.l0; c.subs = b.subs;
     } else if (opt.map) {
-      text = plainName(a); c.subs = [p.sub];               // the Map view's label, in words
+      // in words; a second line only for the selected aircraft and those that matter, so the map stays readable
+      text = plainName(a); c.subs = [isHero || marked ? p.sub : ""];
+      if (c.subs[0]) { c.full = { text, sub: c.subs[0] }; c.short = ""; if (c.shortened) c.subs = [""]; }
     } else if (opt.sky) {
       // near the horizon only the selected aircraft is named: the rest crowd the edge
       const named = isHero || a.notable || p.el > 6;
@@ -1133,7 +1148,7 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
       if (c.short && c.shortened) c.subs = [c.short];      // kept until the next update tries the whole line
     }
     if (!c.full || !seqtag) c.fallback = false;
-    if (!c.short) c.shortened = false;
+    if (c.short == null) c.shortened = false;
     if (!!seqtag !== !!c.seqtag) { c.seqtag = !!seqtag; c.tag.classList.toggle("seqtag", c.seqtag); }
     if (text !== c.text) { c.text = text; c.tag.textContent = text; }
     if (c.l0.textContent !== line0) c.l0.textContent = line0;
