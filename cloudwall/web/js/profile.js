@@ -1,5 +1,5 @@
 // The side view: each aircraft at its height, seen from a compass point, with the path it has flown
-// in the last four minutes and where it will be in a minute, the 3° approaches to the runways in use,
+// (the selected one's whole path in range, the others' last four minutes) and where it will be in a minute, the 3° approaches to the runways in use,
 // cloud layers, home and the airport. Heights are to scale up to 6,000 ft (so an approach is a
 // straight line); above that the sky to 45,000 ft is pressed together.
 import { esc, num, clamp, offset, ident } from "./util.js";
@@ -134,7 +134,9 @@ export function profileHtml(state, W, H, { range = state.tracking.radius_nm, fs 
     const toward = Math.sin((a.track || 0) * RAD) * ax.rx + Math.cos((a.track || 0) * RAD) * ax.ry, fwd = toward >= 0;
     const sv = sideOf(a, w), sel = a.hex === heroHex, off = false;
     // the last four minutes in height, then a minute ahead at its speed and climb (on the ground at the least)
-    const trail = (a.tail || []).filter((t) => t[2] != null).map((t) => [xs(ax.along({ lat: t[0], lon: t[1] })), ys(t[2])]);
+    // the selected aircraft's whole path since it came in range (heights in hundreds of feet), the others' last four minutes
+    const pts = sel && state.hero && state.hero.path && state.hero.path.length > 1 ? state.hero.path.map(([la, lo, h]) => [la, lo, h == null ? null : h * 100]) : a.tail || [];
+    const trail = pts.filter((t) => t[2] != null && Math.abs(ax.along({ lat: t[0], lon: t[1] })) <= range).map((t) => [xs(ax.along({ lat: t[0], lon: t[1] })), ys(t[2])]);
     if (trail.length > 1) paths += `<polyline class="pf-path c-${a.activity || "pass"}${sel ? " sel" : ""}" data-hex="${esc(a.hex)}" points="${[...trail, [x, y]].map(([px, py]) => `${f1(px)},${f1(py)}`).join(" ")}"/>`;
     if ((a.gs || 0) > 40 && a.track != null) {
       const nx = xs(clamp(ax.along(a) + (a.gs / 60) * toward, -range, range)), ny = ys(Math.max(0, a.alt + (a.vrate || 0)));
