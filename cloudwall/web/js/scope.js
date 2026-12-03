@@ -458,20 +458,10 @@ function radarStatic(state) {
   rings.push(R);
   const bm = (state.charts && state.charts.map) || state.basemap, based = !!(bm && bm.enabled);
   let s = `<g clip-path="url(#scope-clip)">${mapLayer(home, k, based, based && CHART_STYLES.has(bm.style))}${runwayLayer(state, k)}${tfrLayer(state, k)}${fieldsLayer(state, k)}${helipadLayer(state, k)}</g>`;
-  // past the range, out to the panel's edges: the same map in grey under a light wash (drawBase), its
-  // rings on at the same step, fainter, each named where it crosses into view
+  // past the range, out to the panel's edges: the same map in grey under a light wash (drawBase); no
+  // more rings out there, the grey says it's past the range
   s += `<circle class="in-range" r="100"/>`;          // within range a shade lighter, whatever the map
   s += `<path class="beyond" fill-rule="evenodd" d="M${-MX},${-MY}H${MX}V${MY}H${-MX}ZM100,0A100,100 0 1,0 -100,0A100,100 0 1,0 100,0Z"/>`;
-  for (let r = R + step; r * k < Math.hypot(MX, MY); r += step) {
-    s += `<circle class="ring far" r="${(r * k).toFixed(2)}"/>`;
-    for (const deg of [45, 315, 135, 225, 0, 90, 180, 270]) {
-      const x = r * k * Math.sin(deg * RAD) + 1.5, y = -r * k * Math.cos(deg * RAD) - 1.5;
-      if (Math.abs(x) + 14 > MX || Math.abs(y) + 6 > MY) continue;
-      s += `<text class="ring-label far" x="${x.toFixed(1)}" y="${y.toFixed(1)}">${Math.round(r)} nm</text>`;
-      placeBoxes.push({ x0: x - 1, x1: x + 13, y0: y - 5, y1: y + 1, soft: true });
-      break;
-    }
-  }
   s += SPOKES(rings[0] * k);
   for (const r of rings) {
     s += `<circle class="ring" r="${r * k}"/>${ringLabel(r * k, Math.round(r) + " nm")}`;

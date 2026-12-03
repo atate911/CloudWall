@@ -73,7 +73,14 @@ export function profileHtml(state, W, H, { range = state.tracking.radius_nm, fs 
     const pts = [];
     for (let d = 0; d * GLIDE_FT_PER_NM <= TOP; d += 0.5) { const x = ax.at({ x: e.thr.x + ux * d, y: e.thr.y + uy * d }); if (Math.abs(x) > range) break; pts.push([x, d * GLIDE_FT_PER_NM]); }
     return { name: e.name, pts, x0: ax.at(e.thr), x1: ax.at(e.far) };
-  }).filter((g) => g.pts.length > 1 && Math.abs(g.pts.at(-1)[0] - g.pts[0][0]) > 1);      // end-on, it's a line straight up: left out
+  }).filter((g) => g.pts.length > 1 && Math.abs(g.pts.at(-1)[0] - g.pts[0][0]) > 1)      // end-on, it's a line straight up: left out
+    // parallel runways a few hundred metres apart are one line at this scale: drawn once, between them
+    .reduce((out, g) => {
+      const twin = out.find((o) => o.name.replace(/[LCR]$/, "") === g.name.replace(/[LCR]$/, ""));
+      if (!twin) out.push({ ...g, names: [g.name] });
+      else { twin.names.push(g.name); twin.pts = twin.pts.slice(0, g.pts.length).map(([x, alt], i) => [(x + g.pts[i][0]) / 2, alt]); }
+      return out;
+    }, []).map((g) => ({ ...g, name: g.names.length > 1 ? `${g.names[0].replace(/[LCR]$/, "")}${g.names.map((n) => n.slice(-1)).join("/")}` : g.names[0] }));
   const approach = glides.length > 0;
   let s = `<defs><pattern id="pf-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="el-hatch" x1="0" y1="0" x2="0" y2="6"/></pattern></defs>`;
   s += `<rect class="el-upper" x="${padL}" y="${padT}" width="${W - padL - padR}" height="${f1(band)}"><title>Above ${num(TOP)} ft the heights are pressed together</title></rect>`;
@@ -146,10 +153,7 @@ export function profileHtml(state, W, H, { range = state.tracking.radius_nm, fs 
   boxes.push({ x0: padL, x1: W - padR, y0: g0 - 3, y1: H });
   if (approach) {
     // written along the first approach, reading left to right whichever way it runs
-    // parallel runways once: "28L/R"
-    const names = glides.map((x) => x.name), num0 = names[0].replace(/[LCR]$/, "");
-    const said = names.length > 1 && names.every((n) => n.replace(/[LCR]$/, "") === num0) ? `${num0}${names.map((n) => n.slice(num0.length)).join("/")}` : names.join(", ");
-    const g = glides[0], text = `3° approach${names.length > 1 ? "es" : ""}, ${said}`, len = text.length * 5.2 * fs;
+    const g = glides[0], text = `3° approach${g.names.length > 1 ? "es" : ""}, ${g.name}`, len = text.length * 5.2 * fs;
     for (const at of [3, 9, 16]) {
       if (at + 4 >= g.pts.length) continue;
       let p1 = [xs(g.pts[at][0]), ys(g.pts[at][1])], p2 = [xs(g.pts[at + 4][0]), ys(g.pts[at + 4][1])];

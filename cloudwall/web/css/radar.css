@@ -24,11 +24,11 @@
 #radar text { font-family: var(--sans); fill: var(--slate); }
 #radar .scope-bg { fill: var(--disc); }
 #radar .ring { fill: none; stroke: var(--rule); stroke-width: .5; }
-/* past the range: the chart goes on to the panel's edges under a wash of paper, its rings fainter */
+/* past the range: the map goes on to the panel's edges in grey, under a breath of paper */
 #radar .beyond { fill: var(--paper); opacity: .14; pointer-events: none; }      /* a breath of paper: the map out there is greyed, not hidden */
 /* each aircraft's height under it (the chart radar): small, in the tracks' slate, the selected one in ink */
-#radar .alt-tag { font: 700 3.5px var(--sans); font-variant-numeric: tabular-nums; fill: var(--ink-2); paint-order: stroke; stroke: var(--halo); stroke-width: 1.2px; stroke-linejoin: round; pointer-events: none; }
-#radar .hero .alt-tag { fill: var(--magenta); font-size: 4px; }
+#radar .alt-tag { font: 400 3.5px var(--sans); font-variant-numeric: tabular-nums; fill: var(--slate); paint-order: stroke; stroke: var(--halo); stroke-width: 1.2px; stroke-linejoin: round; pointer-events: none; }
+#radar .hero .alt-tag { fill: var(--magenta); font-size: 4px; font-weight: 700; }
 body.desk #radar .craft.lead .alt-tag { fill: var(--ink); }
 body.desk.d-detailed #radar .alt-tag { font-size: 3.9px; } body.desk.d-detailed #radar .hero .alt-tag { font-size: 4.4px; }
 .kiosk #radar .alt-tag { font-size: 11px; stroke-width: 3px; }
@@ -54,8 +54,6 @@ body.night #radar .in-range { opacity: .04; }
 .key-hosp { fill: none; stroke: var(--med); stroke-width: 1; } .key-hosp-h { stroke: var(--med); stroke-width: 1; }
 .key-field { fill: none; stroke: var(--slate); stroke-width: 1; }
 #radar .basemap .outside { filter: grayscale(1) contrast(.8); opacity: .75; }
-#radar .ring.far { stroke-dasharray: 1.2 2.4; opacity: .75; }
-#radar .ring-label.far { opacity: .8; }
 #radar .ring.oh { stroke: var(--magenta); stroke-dasharray: 1.4 2.2; stroke-width: .6; opacity: .8; }
 #radar .ring-label { font-size: 4.2px; }
 #radar :is(.ring-label, .apt-label, .field-label, .place, .tfr-label, .final-label, .helipad-label, .helipad) { transition: opacity .5s; }
