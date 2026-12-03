@@ -538,7 +538,7 @@ function canvas() {
 /** The tape: the latest calls in order, the quiet between them squeezed out. */
 function tape() {
   const all = broadcastOnly(), recent = log.filter((c) => all || !BROADCAST.has(c.kind)).slice(0, 14).reverse(), p = playing();
-  if (!recent.length) return `<section class="sc-tape"><h2>Recent calls</h2><p class="sc-hint">No calls yet. Each appears here a few seconds after it ends.</p></section>`;
+  if (!recent.length) return "";      // the readout above says there are none yet
   let s = "";
   recent.forEach((c, i) => {
     const prev = recent[i - 1];

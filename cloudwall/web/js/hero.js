@@ -459,7 +459,8 @@ function renderFacts(a, state, elapsed = 0) {
   const slow = (a.gs || 0) <= 40 || left > 1800;
   // the clock time, not a count down: the strip's timeline already places it among the next ten minutes
   const at = clock(state.now + a.cpa_s), over = a.cpa_nm <= state.tracking.overhead_nm;
-  rows.push(["Overhead", left > 5 ? (slow ? `not for a while; ${a.cpa_nm.toFixed(1)} nm away at the closest` : over ? `at ${at}, right over the house` : `closest at ${at}, ${a.cpa_nm.toFixed(1)} nm away`)
+  // (once it has passed or is overhead, the row above the headline says so, unless it's selected)
+  if (left > 5 || state.pinned) rows.push(["Overhead", left > 5 ? (slow ? `not for a while; ${a.cpa_nm.toFixed(1)} nm away at the closest` : over ? `at ${at}, right over the house` : `closest at ${at}, ${a.cpa_nm.toFixed(1)} nm away`)
     : a.dist < 1.5 ? "now" : "passed, heading away"]);
   if (a.contrail) rows.push(["Contrail", a.contrail === "persistent" ? "Likely, long-lasting" : "Likely, short-lived"]);
   const seats = seatWords(a.seats);

@@ -384,7 +384,7 @@ function render() {
     $("wx").classList.toggle("old", !!w.stale);
     $("wx").title = w.stale ? "The airport's last report is hours old: no newer one has come" : "";
   }
-  $("n-wx").textContent = (w && !w.stale && w.category) || "";
+  $("n-wx").textContent = "";      // the flight category is in the top bar, on every tab
   followWeather(w);
   $("link").hidden = state.status.ok || !state.status.source;
   $("restart").hidden = !state.restart;

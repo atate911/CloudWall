@@ -238,7 +238,8 @@ export function readAt(box, readout, W, g, t) {
   if (readout) {
     const landing = f ? ` ${rep ? "Landing" : "Probably landing"} ${esc(f.dir)}${f.runways ? `, ${esc(f.runways.replace(/ \/ /g, " and "))}` : ""}.` : "";
     readout.innerHTML = rep
-      ? `<b>${t == null ? "Latest report" : "Report"}, ${esc(timeOf(r.time))}:</b> ${esc(r.words ? r.words.summary : "")}.${landing} <span class="raw-inline">${esc(r.raw || "")}</span>`
+      ? (t == null ? `<b>Latest report, ${esc(timeOf(r.time))}:</b> <span class="raw-inline">${esc(r.raw || "")}</span>`      // its words are the figures above
+        : `<b>Report, ${esc(timeOf(r.time))}:</b> ${esc(r.words ? r.words.summary : "")}.${landing} <span class="raw-inline">${esc(r.raw || "")}</span>`)
       : `<b>Forecast for ${esc(dateOf(c.t, { weekday: "short" }))} ${esc(timeOf(c.t))}:</b> ${esc(r.category || "")}, ${esc(r.words || "")}${c.tempo.length ? `; at times ${esc(c.tempo.map((q) => q.words).join("; "))}` : ""}.${landing}`;
   }
 }
