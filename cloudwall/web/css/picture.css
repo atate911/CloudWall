@@ -44,8 +44,9 @@ html.phone #radar .helipad-label { font-size: 5.4px; }
 .d-simple .sit h1 { font-size: var(--fs-2xl); }
 .d-simple .pic { font-size: var(--fs-1); }
 /* the flight card's switch between its route map and the aircraft's drawing */
-.seg.pic { margin-left: auto; align-self: center; }
-.h-kicker > :is(.pin-chip, .est-chip):not([hidden]) ~ .seg.pic { margin-left: 0; }      /* a chip before it has taken the row's slack */
+/* Route or Aircraft, when the card has room for one picture: over that picture's corner, not a row of its own */
+.seg.pic { position: absolute; z-index: 4; box-shadow: 0 1px 4px rgb(10 20 30 / .25); }
+.seg.pic button { background: color-mix(in srgb, var(--sheet) 92%, transparent); }
 .board-strip { display: flex; margin-bottom: .6rem; padding-bottom: .7rem; border-bottom: 1px solid var(--rule); }
 
 /* ---- the side panel, in Simple ---- */
