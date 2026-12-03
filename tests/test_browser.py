@@ -99,7 +99,7 @@ class BrowserTest(unittest.TestCase):
         self.assertTrue(d["stripFits"])                                      # on one line, with no word cut off
         med = d["medical"]                                                   # the demo's air ambulance, on its way to a hospital
         self.assertEqual((med["badges"], len(med["named"]), med["listed"]), (1, 1, 1))
-        self.assertGreaterEqual(med["helipads"], 3)                          # the hospital helipads around home
+        self.assertEqual(med["helipads"], 1)                                 # only the hospital helipad the medical flight is heading to
         self.assertTrue(d["medicalNote"] and d["medicalNote"][0].startswith("A medical helicopter heading for"))
         self.assertEqual(d["focus"], {"same": True, "redrawn": True})        # the keyboard keeps its place in the list
         self.assertTrue(d["simple"]["side"] and d["simple"]["radar"])        # Simple: the side panel, the simpler radar
@@ -160,14 +160,17 @@ class BrowserTest(unittest.TestCase):
         m = c["map"]
         self.assertEqual(m["layers"], ["places", "roads", "sat"])            # satellite, with roads and names over it
         self.assertEqual(c["streets"], ["streets"])
-        self.assertEqual(c["heat"], {"pressed": "true", "drawn": 1})          # today's traffic laid over the map
+        self.assertEqual(c["heat"], {"pressed": "true", "drawn": 1})
+        self.assertTrue(c["byHeight"])          # today's traffic laid over the map
         self.assertTrue(m["names"] and all(" " in n or n.isalpha() for n in m["names"]))   # "Delta 178", "Glider": words
         self.assertTrue(any(line.endswith(" ft") for line in m["lines"]))
         self.assertNotEqual(m["box"], "-112 -112 224 224")                   # the shape of its panel, not the radar's square
         self.assertEqual(m["home"], 1)
         self.assertRegex(m["note"], r"within [\d.]+ nm of home")
         self.assertTrue(c["backToRadar"])
-        self.assertTrue(c["radarFills"])        # the chart radar is the shape of its panel, not a square in it
+        self.assertTrue(c["radarFills"])
+        self.assertIn("Its height in feet, under it: ↑ climbing, ↓ descending", c["key"])    # the key says what the radar shows
+        self.assertTrue(c["keyClosed"])        # the chart radar is the shape of its panel, not a square in it
         self.assertTrue(c["nightChanges"])
         self.assertEqual(sorted(c["nightPressed"]), ["auto", "sound-off"])      # one choice pressed in each setting
         self.assertTrue(c["settingsCloses"])

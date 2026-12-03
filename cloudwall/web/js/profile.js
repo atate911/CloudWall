@@ -1,5 +1,5 @@
 // The side view: each aircraft at its height, seen from a compass point, with the path it has flown
-// in the last two minutes and where it will be in a minute, the 3° approaches to the runways in use,
+// in the last four minutes and where it will be in a minute, the 3° approaches to the runways in use,
 // cloud layers, home and the airport. Heights are to scale up to 6,000 ft (so an approach is a
 // straight line); above that the sky to 45,000 ft is pressed together.
 import { esc, num, clamp, offset, ident } from "./util.js";
@@ -10,7 +10,7 @@ import { picture } from "./situation.js";
 const RAD = Math.PI / 180;
 const TOP = 6000;                     // feet at the top of the true scale
 const CEIL = 45000;                   // and at the top of the sheet, the heights between pressed together
-const UPPER = 0.27;                   // the share of the sheet's height those take
+const UPPER = [0.08, 0.18];           // the share of the sheet's height those take: with nothing up there, and with
 const COVER = { FEW: "Few", SCT: "Scattered", BKN: "Broken", OVC: "Overcast", OVX: "Obscured", VV: "Obscured" };
 const SHORT8 = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 const GLIDE_FT_PER_NM = 318.4;        // a 3° approach
@@ -61,7 +61,9 @@ export function profileFrom(state, from) {
 export function profileHtml(state, W, H, { range = state.tracking.radius_nm, fs = 1, from = null } = {}) {
   const ax = geometry(state, from), lnd = landingEnds(state);
   const padL = 46 * fs, padR = 82 * fs, padT = 20 * fs, padB = 22 * fs;
-  const band = (H - padT - padB) * UPPER, top0 = padT + band;
+  // the sky above 6,000 ft takes room only when something is up there
+  const high = (state.aircraft || []).some((a) => !a.on_ground && a.alt > TOP && Math.abs(ax.along(a)) <= range);
+  const band = (H - padT - padB) * UPPER[high ? 1 : 0], top0 = padT + band;
   const ys = (alt) => (alt > TOP ? top0 - band * Math.min(1, Math.log(alt / TOP) / Math.log(CEIL / TOP)) : top0 + (H - top0 - padB) * (1 - clamp(alt, 0, TOP) / TOP));
   const xs = (nm) => padL + ((W - padL - padR) * (nm + range)) / (2 * range);
   const g0 = ys(0), heroHex = state.hero && state.hero.hex;
@@ -124,12 +126,12 @@ export function profileHtml(state, W, H, { range = state.tracking.radius_nm, fs 
     const x = xs(ax.along(a)), y = ys(a.alt), w = fs * (14 + 24 * Math.sqrt(Math.min(1, (a.length || 10) / 70)));
     const toward = Math.sin((a.track || 0) * RAD) * ax.rx + Math.cos((a.track || 0) * RAD) * ax.ry, fwd = toward >= 0;
     const sv = sideOf(a, w), sel = a.hex === heroHex, off = false;
-    // the last two minutes in height, then a minute ahead at its speed and climb (on the ground at the least)
+    // the last four minutes in height, then a minute ahead at its speed and climb (on the ground at the least)
     const trail = (a.tail || []).filter((t) => t[2] != null).map((t) => [xs(ax.along({ lat: t[0], lon: t[1] })), ys(t[2])]);
-    if (trail.length > 1) paths += `<polyline class="pf-path c-${a.activity || "pass"}${sel ? " sel" : ""}" points="${[...trail, [x, y]].map(([px, py]) => `${f1(px)},${f1(py)}`).join(" ")}"/>`;
+    if (trail.length > 1) paths += `<polyline class="pf-path c-${a.activity || "pass"}${sel ? " sel" : ""}" data-hex="${esc(a.hex)}" points="${[...trail, [x, y]].map(([px, py]) => `${f1(px)},${f1(py)}`).join(" ")}"/>`;
     if ((a.gs || 0) > 40 && a.track != null) {
       const nx = xs(clamp(ax.along(a) + (a.gs / 60) * toward, -range, range)), ny = ys(Math.max(0, a.alt + (a.vrate || 0)));
-      paths += `<line class="pf-ahead c-${a.activity || "pass"}" x1="${f1(x)}" y1="${f1(y)}" x2="${f1(nx)}" y2="${f1(ny)}"/>`;
+      paths += `<line class="pf-ahead c-${a.activity || "pass"}" data-hex="${esc(a.hex)}" x1="${f1(x)}" y1="${f1(y)}" x2="${f1(nx)}" y2="${f1(ny)}"/>`;
     }
     if (sel) crafts += `<line class="pf-stem" x1="${f1(x)}" x2="${f1(x)}" y1="${f1(y + w * 0.62)}" y2="${g0}"/><circle class="pf-sel" cx="${f1(x)}" cy="${f1(y - sv.up * 0.2)}" r="${f1(w * 0.62)}"/>`;
     // tipped by its real climb or descent angle, doubled so a 3° approach shows, up to 14°
@@ -144,7 +146,10 @@ export function profileHtml(state, W, H, { range = state.tracking.radius_nm, fs 
   boxes.push({ x0: padL, x1: W - padR, y0: g0 - 3, y1: H });
   if (approach) {
     // written along the first approach, reading left to right whichever way it runs
-    const g = glides[0], text = `3° approach, ${g.name}`, len = text.length * 5.2 * fs;
+    // parallel runways once: "28L/R"
+    const names = glides.map((x) => x.name), num0 = names[0].replace(/[LCR]$/, "");
+    const said = names.length > 1 && names.every((n) => n.replace(/[LCR]$/, "") === num0) ? `${num0}${names.map((n) => n.slice(num0.length)).join("/")}` : names.join(", ");
+    const g = glides[0], text = `3° approach${names.length > 1 ? "es" : ""}, ${said}`, len = text.length * 5.2 * fs;
     for (const at of [3, 9, 16]) {
       if (at + 4 >= g.pts.length) continue;
       let p1 = [xs(g.pts[at][0]), ys(g.pts[at][1])], p2 = [xs(g.pts[at + 4][0]), ys(g.pts[at + 4][1])];

@@ -215,6 +215,10 @@ const SCENARIOS = {
     await page.click("#btn-heat");
     await page.waitForSelector("#s-heat image", { state: "attached", timeout: 20000 });
     out.heat = await page.evaluate(() => ({ pressed: document.getElementById("btn-heat").getAttribute("aria-pressed"), drawn: document.querySelectorAll("#s-heat image").length }));
+    await page.click('#heat-by button[data-by="height"]');               // each line in the colour of its height
+    await page.waitForSelector("#s-heat.by-height image", { state: "attached", timeout: 10000 });
+    out.byHeight = true;
+    await page.click('#heat-by button[data-by="count"]');
     await page.click("#btn-heat");
     await page.waitForFunction(() => !document.querySelector("#s-heat image"));
     // the Sky view: a dome of the sky above home, no map under it, the radar's options put away
@@ -230,6 +234,12 @@ const SCENARIOS = {
       return Math.abs(w / h - r.width / r.height) < 0.02;
     });
     out.backToRadar = true;
+    // the key lists what is drawn now, and closes again
+    await page.click("#btn-key");
+    await page.waitForSelector("#scope-key li");
+    out.key = await page.evaluate(() => [...document.querySelectorAll("#scope-key li span")].map((s) => s.textContent));
+    await page.click("#scope-key [data-key-close]");
+    out.keyClosed = await page.evaluate(() => document.getElementById("scope-key").hidden);
     const night = () => page.evaluate(() => document.body.classList.contains("night"));
     const before = await night(), seen = new Set([before]);
     await page.click("#btn-settings");

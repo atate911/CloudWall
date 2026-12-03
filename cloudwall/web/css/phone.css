@@ -135,6 +135,7 @@ html.phone #scope { display: grid; grid-template-columns: auto minmax(0, 1fr); g
   grid-template-areas: "mode attrib" "radar radar" "tools tools"; align-items: center; gap: .55rem; padding: 0; }
 html.phone #scope.atc { padding: .55rem; }
 html.phone #scope-seg { position: static; grid-area: mode; justify-self: start; }
+html.phone #scope > .key-seg { display: none; }      /* no room beside the switch on a phone */
 html.phone #scope-attrib { position: static; grid-area: attrib; max-width: none; font-size: .56rem; }
 html.phone .scope-tools { position: static; grid-area: tools; flex-wrap: wrap; row-gap: .4rem; }
 html.phone #radar { grid-area: radar; justify-self: center; }

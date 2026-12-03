@@ -2,6 +2,7 @@
 import { $, esc, store, phone, offset, api, runwayList, degF, since, dataAge, COUNT_STOP_S, logoFailed, setZone, timeOf, minutesOf } from "./util.js";
 import { updateSky } from "./sky.js";
 import { drawScope, mapReach, radarReach, flashCraft } from "./scope.js";
+import { keyHtml } from "./key.js";
 import { compass, startCompass, stopCompass, facing } from "./compass.js";
 import { here, startHere, stopHere } from "./here.js";
 import { loadMap } from "./map.js";
@@ -117,6 +118,8 @@ const scopeMode = () => (emergencies().length ? "radar" : scopePref());
 // the chart only where the server offers it
 const mapStyle = (layers = {}) => { const v = store("mapStyle"); return v === "streets" || (v === "sectional" && layers.sectional && layers.sectional.enabled) ? v : "sat"; };
 const heatOn = () => store("mapHeat") === "on";
+const heatBy = () => (store("mapHeatBy") === "height" ? "height" : "count");
+let keyAt = null;           // the update the key was last drawn for
 // Radar options: the desktop's buttons set them; the kiosk takes them from the [kiosk] settings.
 // The address overrides either (?radar=atc&tracks=off&range=30).
 const qs = new URLSearchParams(location.search);
@@ -151,7 +154,7 @@ function drawScopeNow(now = performance.now()) {
   const bm = mode === "sky" ? null : mode === "map" ? layers[ms] : atc ? charts.atc : charts.map;      // the sky has no map
   const credit = bm && bm.enabled ? bm.attribution : "";
   const dens = density();
-  const label = [pref, mode, ms, credit, style, tracks, range, state.ranges, dens, heat, !!(layers.sectional && layers.sectional.enabled)].join("|");
+  const label = [pref, mode, ms, credit, style, tracks, range, state.ranges, dens, heat, heatBy(), !!(layers.sectional && layers.sectional.enabled)].join("|");
   if (label !== scopeLabel) {
     scopeLabel = label;
     document.querySelectorAll("#scope-seg button").forEach((b) => b.classList.toggle("on", b.dataset.mode === pref));
@@ -159,6 +162,10 @@ function drawScopeNow(now = performance.now()) {
     document.querySelectorAll("#mapstyle-seg button").forEach((b) => b.classList.toggle("on", b.dataset.map === ms));
     $("ms-chart").hidden = !(layers.sectional && layers.sectional.enabled);
     $("btn-heat").classList.toggle("on", heat);
+    $("heat-by").hidden = !heat;
+    $("scope").style.setProperty("--seg-w", `${$("scope-seg").offsetWidth + 8}px`);      // the key's button just past the view switch
+    document.querySelectorAll("#heat-by button").forEach((b) => { b.classList.toggle("on", b.dataset.by === heatBy()); b.setAttribute("aria-pressed", String(b.dataset.by === heatBy())); });
+    keyAt = null;
     $("btn-heat").setAttribute("aria-pressed", String(heat));
     $("btn-tracks").classList.toggle("on", tracks);
     $("btn-tracks").setAttribute("aria-pressed", String(tracks));
@@ -171,7 +178,9 @@ function drawScopeNow(now = performance.now()) {
   }
   const heading = mode === "sky" && phone() ? facing() : null;
   const centre = centred();
-  drawScope($("radar"), state, now, stateAtPerf, mode, { atc, tracks, range, mapStyle: ms, simple: dens === "simple", wall: KIOSK, heading, centre, talking: KIOSK ? null : talkingNow(), heat: heat ? latest("api/heat") : null });
+  drawScope($("radar"), state, now, stateAtPerf, mode, { atc, tracks, range, mapStyle: ms, simple: dens === "simple", wall: KIOSK, heading, centre, talking: KIOSK ? null : talkingNow(), heat: heat ? latest("api/heat") : null, heatBy: heatBy() });
+  // the key, while open, says what is drawn: drawn again with each update, not every frame
+  if (!$("scope-key").hidden && keyAt !== stateAtPerf) { keyAt = stateAtPerf; $("scope-key").innerHTML = keyHtml($("radar"), mode === "map"); }
   compassStatus(mode);
   hereStatus();
 }
@@ -621,6 +630,10 @@ $("scope-seg").addEventListener("click", (e) => { const b = e.target.closest("bu
 // a button wins over the same setting given in the address
 $("mapstyle-seg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { store("mapStyle", b.dataset.map); scopeLabel = ""; } });
 $("style-seg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { qs.delete("radar"); store("radarStyle", b.dataset.style); scopeLabel = ""; } });
+$("heat-by").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { store("mapHeatBy", b.dataset.by); scopeLabel = ""; } });
+const showKey = (on) => { $("scope-key").hidden = !on; $("btn-key").setAttribute("aria-expanded", String(on)); $("btn-key").classList.toggle("on", on); keyAt = null; };
+$("btn-key").addEventListener("click", () => showKey($("scope-key").hidden));
+$("scope-key").addEventListener("click", (e) => { if (e.target.closest("[data-key-close]")) showKey(false); });
 $("btn-heat").addEventListener("click", () => { store("mapHeat", heatOn() ? "off" : "on"); scopeLabel = ""; });
 $("btn-tracks").addEventListener("click", () => { const on = radarPrefs().tracks; qs.delete("tracks"); store("tracks", on ? "off" : "on"); scopeLabel = ""; });
 $("range-seg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { qs.delete("range"); store("range", b.dataset.range); scopeLabel = ""; poll(); } });

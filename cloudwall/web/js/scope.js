@@ -9,7 +9,7 @@ import { map, tileLayout, runwaysFor } from "./map.js";
 import { iconFor } from "./icons.js";
 import { plainName, boardFlight } from "./parts.js";
 import { kind, MED_CROSS, hospitalShort } from "./situation.js";
-import { heatImage } from "./heat.js";
+import { heatImage, heightImage } from "./heat.js";
 
 // Drawing options from the page. tracks: past tracks and the one-minute lines; range: nm;
 // simple: only the landing order, the selected aircraft and anything worth a look are labelled.
@@ -460,6 +460,7 @@ function radarStatic(state) {
   let s = `<g clip-path="url(#scope-clip)">${mapLayer(home, k, based, based && CHART_STYLES.has(bm.style))}${runwayLayer(state, k)}${tfrLayer(state, k)}${fieldsLayer(state, k)}${helipadLayer(state, k)}</g>`;
   // past the range, out to the panel's edges: the same map in grey under a light wash (drawBase), its
   // rings on at the same step, fainter, each named where it crosses into view
+  s += `<circle class="in-range" r="100"/>`;          // within range a shade lighter, whatever the map
   s += `<path class="beyond" fill-rule="evenodd" d="M${-MX},${-MY}H${MX}V${MY}H${-MX}ZM100,0A100,100 0 1,0 -100,0A100,100 0 1,0 100,0Z"/>`;
   for (let r = R + step; r * k < Math.hypot(MX, MY); r += step) {
     s += `<circle class="ring far" r="${(r * k).toFixed(2)}"/>`;
@@ -605,6 +606,7 @@ function helipadLayer(state, k) {
   const used = hospitalsInUse(state);
   for (const p of state.airport.helipads || []) {
     const o = offset(state.home, p), x = o.x * k, y = -o.y * k, dest = used.has(p.code);
+    if (!dest) continue;            // only the hospital a medical flight is heading to or has just left
     if (!inView(x, y) || (!filled() && Math.hypot(x, y) > 96)) continue;
     s += `<g class="helipad${dest ? " dest" : ""}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})"><circle r="2.1"/><path d="${H_MARK}"/></g>`;
     placeBoxes.push({ x0: x - 2.5, x1: x + 2.5, y0: y - 2.5, y1: y + 2.5, soft: true });
@@ -673,11 +675,13 @@ function drawHeat(svg, heat) {
   const k = K(), R = heat.radius_nm, dpr = window.devicePixelRatio || 1, pxPerUnit = svg.getBoundingClientRect().width / (2 * MX);
   const side = Math.min(1600, Math.max(64, Math.round(2 * R * k * pxPerUnit * dpr)));
   const o = opt.homeAt ? offset(heatCentre, opt.homeAt) : { x: 0, y: 0 };
-  const key = [heat.paths.length, heat.aircraft, R, side, dark, k.toFixed(3), o.x.toFixed(2), o.y.toFixed(2)].join("|");
+  const byHeight = opt.heatBy === "height" && (heat.alts || []).some(Boolean);
+  const key = [heat.paths.length, heat.aircraft, R, side, dark, byHeight, k.toFixed(3), o.x.toFixed(2), o.y.toFixed(2)].join("|");
   if (key === heatKey) return;
   heatKey = key;
-  const img = heatImage(heat, side, side / (2 * R), Math.max(2.2, 2.4 * dpr), dark, Math.max(1, Math.round(1.5 * dpr)), 0.7);
-  g.setAttribute("class", `heat${dark ? " dark" : ""}`);
+  const img = byHeight ? heightImage(heat, side, side / (2 * R), Math.max(1.6, 1.8 * dpr))
+    : heatImage(heat, side, side / (2 * R), Math.max(2.2, 2.4 * dpr), dark, Math.max(1, Math.round(1.5 * dpr)), 0.7);
+  g.setAttribute("class", `heat${dark ? " dark" : ""}${byHeight ? " by-height" : ""}`);
   g.innerHTML = `<image href="${img.canvas.toDataURL()}" x="${((o.x - R) * k).toFixed(2)}" y="${((-o.y - R) * k).toFixed(2)}" width="${(2 * R * k).toFixed(2)}" height="${(2 * R * k).toFixed(2)}" preserveAspectRatio="none"/>`;
 }
 let heatCentre = null;
@@ -1004,7 +1008,7 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
   const spun = turned !== opt.heading;             // the phone turned: the sky turns with it at once
   opt = { atc: !!options.atc && mode === "radar", map: mode === "map", sky: mode === "sky", heading: turned, tracks: options.tracks !== false,
     range: options.range || state.tracking.radius_nm, mapStyle: options.mapStyle || "sat", simple: !!options.simple, wall: !!options.wall,
-    talking: options.talking || null, homeAt };
+    talking: options.talking || null, homeAt, heatBy: options.heatBy || "count" };
   svg.classList.toggle("simple", opt.simple && !opt.atc && !opt.map && !opt.sky);
   if (!fills() && svg.getAttribute("viewBox") !== SQUARE_BOX) { svg.setAttribute("viewBox", SQUARE_BOX); MX = MY = SQ; UI = []; }
   const shape = fills() ? mapShape(svg) : "";
@@ -1182,7 +1186,8 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
     c.trk.style.display = path ? "" : "none";
     if (path) { c.tail.setAttribute("x2", c.x.toFixed(1)); c.tail.setAttribute("y2", c.y.toFixed(1)); }
     // the short track behind each other aircraft; Simple draws it for the selected aircraft alone
-    const tl = !opt.atc && !opt.map && !opt.sky && opt.tracks && (!opt.simple || isHero) && !path && a.tail && a.tail.length > 1 ? a.tail : null;
+    // the tail's newest half, two minutes: the side view draws all four
+    const tl = !opt.atc && !opt.map && !opt.sky && opt.tracks && (!opt.simple || isHero) && !path && a.tail && a.tail.length > 3 ? a.tail.slice(-Math.ceil(a.tail.length / 2)) : null;
     if (tl && (fresh || !c.tlDrawn)) {
       c.tlSegs.innerHTML = tailSegs(state.home, tl, k);
       const [lat, lon] = tl[tl.length - 1], o = offset(state.home, { lat, lon });

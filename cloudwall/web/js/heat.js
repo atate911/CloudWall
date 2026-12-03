@@ -116,3 +116,33 @@ export function heatImage(heat, size, k, width, night, soft, floor = 0) {
   return { canvas: c, buf: lvl, cover, max, flights };
 }
 
+
+// Today's lines coloured by height, for the Map view: low warm, high cool. Each stop [feet, colour].
+export const HEIGHT_STOPS = [[0, "#f08c2e"], [2000, "#e2456e"], [5000, "#b13fb0"], [10000, "#6a5cd8"], [20000, "#2f8fd8"], [35000, "#3fc1c0"]];
+const mix = (a, b, f) => { const A = hex3(a), B = hex3(b); return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * f)).join(",")})`; };
+export function heightColour(ft) {
+  const s = HEIGHT_STOPS;
+  if (ft <= s[0][0]) return s[0][1];
+  for (let i = 1; i < s.length; i++) if (ft <= s[i][0]) return mix(s[i - 1][1], s[i][1], (ft - s[i - 1][0]) / (s[i][0] - s[i - 1][0]));
+  return s.at(-1)[1];
+}
+// A size x size canvas, k px per nm, home in the middle: each line drawn segment by segment in the
+// colour of its height, the highest first so the low ones (the approaches) lie on top.
+export function heightImage(heat, size, k, width) {
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const g = c.getContext("2d"), mid = size / 2, unit = heat.unit || 100, segs = [];
+  heat.paths.forEach((p, n) => {
+    const alts = (heat.alts || [])[n];
+    if (!alts) return;
+    for (let i = 2; i < p.length; i += 2) {
+      const a0 = alts[i / 2 - 1], a1 = alts[i / 2];
+      if (a0 == null || a1 == null) continue;
+      segs.push([mid + (p[i - 2] / unit) * k, mid - (p[i - 1] / unit) * k, mid + (p[i] / unit) * k, mid - (p[i + 1] / unit) * k, ((a0 + a1) / 2) * 100]);
+    }
+  });
+  segs.sort((a, b) => b[4] - a[4]);
+  g.lineWidth = width; g.lineCap = "round"; g.globalAlpha = 0.75;
+  for (const [x0, y0, x1, y1, ft] of segs) { g.strokeStyle = heightColour(ft); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
+  return { canvas: c };
+}

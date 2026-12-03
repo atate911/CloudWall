@@ -145,6 +145,9 @@ html.desk:not(.phone) body.d-detailed .mb-list { margin-inline: calc(-1 * var(--
 .pf-ahead { stroke: var(--c-pass); stroke-width: 1.2; stroke-dasharray: 2 3; opacity: .7; }
 :is(.pf-path, .pf-ahead).c-arr { stroke: var(--c-arr); } :is(.pf-path, .pf-ahead).c-dep { stroke: var(--c-dep); } :is(.pf-path, .pf-ahead).c-loc { stroke: var(--c-loc); }
 .pf-path.sel { stroke: var(--magenta); opacity: .8; stroke-width: 2; }
+/* pointed at anywhere (radar, list, side view): its whole path stands out */
+.pf-path.pointed { opacity: 1; stroke-width: 3; } .pf-ahead.pointed { opacity: 1; stroke-width: 2; }
+.profile:has(.pf-path.pointed) .pf-path:not(.pointed, .sel) { opacity: .25; }
 .pf-head .gn { display: flex; align-items: center; justify-content: flex-end; gap: .6rem; overflow: visible; }
 .pf-from button { min-width: 1.7rem; }
 .pf-craft { cursor: pointer; }

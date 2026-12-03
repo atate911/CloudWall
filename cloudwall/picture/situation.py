@@ -11,8 +11,8 @@ from ..reference import aircraft
 LOCAL_KINDS = {"heli", "tandem", "glider", "balloon", "light", "gyro", "ultralight", "twin",
                "seaplane", "airship", "drone"}
 UNUSUAL_KINDS = {"balloon", "airship", "glider", "tandem", "tiltrotor", "gyro"}
-TAIL_S = 120                # seconds of every aircraft's recent track a screen gets
-TAIL_POINTS = 16            # at most this many points of it
+TAIL_S = 240                # seconds of every aircraft's recent track a screen gets (the radar draws the newest half)
+TAIL_POINTS = 24            # at most this many points of it
 FINAL_LATERAL_NM = 2.5      # this close to the extended centreline, and pointing down it, is on final
 FINAL_JOIN_NM = 6           # an arrival not yet on final is reckoned to join it this far out
 
@@ -107,7 +107,7 @@ def sequence(arrivals, airport, flow):
 
 
 def tail(points, trail_s):
-    """The last TAIL_S seconds of positions as [lat, lon] pairs, oldest first, thinned to TAIL_POINTS."""
+    """The last TAIL_S seconds of positions as [lat, lon, alt] points, oldest first, thinned to TAIL_POINTS."""
     n = max(2, math.ceil(TAIL_S / max(trail_s or 5, 1)))
     pts = list(points)[-n:]
     step = max(1, math.ceil(len(pts) / TAIL_POINTS))
