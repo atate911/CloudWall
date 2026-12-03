@@ -21,8 +21,10 @@ PRUNE_EVERY_S = 6 * 3600
 
 
 class Tracks:
-    def __init__(self, radius_nm, store):
+    def __init__(self, radius_nm, store, heat_nm=None):
+        """heat_nm: how far out the heatmap keeps lines (the tracking radius when not given)."""
         self.radius_nm, self.store = radius_nm, store
+        self.heat_nm = heat_nm or radius_nm
         self.trails = {}          # hex -> deque of (lat, lon), every update
         self.paths = {}           # hex -> deque of (lat, lon, alt in hundreds of ft), since it came in range
         self.heat_day = time.strftime("%Y-%m-%d")
@@ -36,7 +38,7 @@ class Tracks:
 
     def remember(self, airborne, now, beyond=()):
         """Extend each aircraft's trail, path and heatmap line. `beyond` (aircraft past the tracking
-        radius) get trails and paths but stay off the heatmap."""
+        radius) are on the heatmap too, out to heat_nm."""
         seen = set()
         day = time.strftime("%Y-%m-%d", time.localtime(now))
         if day != self.heat_day:
@@ -52,7 +54,7 @@ class Tracks:
             if (not path or abs(alt - path[-1][2]) * 100 >= PATH_CLIMB_FT
                     or geo.haversine_nm(path[-1][0], path[-1][1], a["lat"], a["lon"]) >= PATH_STEP_NM):
                 path.append((round(a["lat"], 4), round(a["lon"], 4), alt))
-        for a in airborne:
+        for a in airborne + [b for b in beyond if b.get("dist", 1e9) <= self.heat_nm]:
             if a.get("coasting"):
                 continue
             x = a["dist"] * math.sin(math.radians(a["brg"]))
@@ -61,7 +63,7 @@ class Tracks:
         for hexid in [h for h in self.trails if h not in seen]:
             del self.trails[hexid]
             self.paths.pop(hexid, None)
-        flying = {a["hex"] for a in airborne}         # one coasting keeps its line open
+        flying = {a["hex"] for a in airborne} | {b["hex"] for b in beyond}      # one coasting keeps its line open
         for hexid in [h for h in self.heat_live if h not in flying]:
             self._finish(hexid)
         if now - self.heat_saved > HEAT_SAVE_S:
@@ -92,7 +94,7 @@ class Tracks:
 
     def heatmap(self):
         paths = self.heat + [_packed(pts) for pts, _ in self.heat_live.values() if len(pts) > 1]
-        return {"radius_nm": self.radius_nm, "aircraft": len(self.heat_seen), "unit": HEAT_UNIT, "paths": paths}
+        return {"radius_nm": self.heat_nm, "aircraft": len(self.heat_seen), "unit": HEAT_UNIT, "paths": paths}
 
     def of(self, hexid):
         """(path, trail) for an aircraft."""

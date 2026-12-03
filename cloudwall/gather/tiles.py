@@ -122,9 +122,9 @@ class Tiles:
         self.fallback = None
         self.enabled = self.style != "off" and bool(self.url)
         self.homes = [cfg["home"]]      # every place watched (set by the caller)
-        # only the area around home is served, so the proxy can't be used to scrape a whole map:
-        # the corners of the ATC radar's square at 30 nm (42 nm), or three tracking radii
-        self.reach_nm = max(45, cfg["tracking"]["radius_nm"] * 3)
+        # only the area around home is served, so the proxy can't be used to scrape a whole map: the
+        # corners of a wide Map view or chart radar at 30 nm (60 nm), or four tracking radii
+        self.reach_nm = max(60, cfg["tracking"]["radius_nm"] * 4)
         self.dir = Path(cache_dir) / hashlib.sha1(self.url.encode()).hexdigest()[:10]
         self.lock = threading.Lock()
         self.failed = {}          # (z, x, y) -> when its download last failed

@@ -211,6 +211,12 @@ const SCENARIOS = {
     await page.click('#mapstyle-seg button[data-map="streets"]');
     await page.waitForFunction(() => [...document.querySelectorAll("#s-base image")].some((i) => i.getAttribute("href").startsWith("tiles/streets/")));
     out.streets = (await mapFacts()).layers;
+    // today's traffic over the map: the day's heatmap, drawn once there are lines, and taken away again
+    await page.click("#btn-heat");
+    await page.waitForSelector("#s-heat image", { state: "attached", timeout: 20000 });
+    out.heat = await page.evaluate(() => ({ pressed: document.getElementById("btn-heat").getAttribute("aria-pressed"), drawn: document.querySelectorAll("#s-heat image").length }));
+    await page.click("#btn-heat");
+    await page.waitForFunction(() => !document.querySelector("#s-heat image"));
     // the Sky view: a dome of the sky above home, no map under it, the radar's options put away
     await page.click('#scope-seg button[data-mode="sky"]');
     await page.waitForFunction(() => document.getElementById("scope").classList.contains("sky") && document.querySelector("#radar .ring.horizon"));

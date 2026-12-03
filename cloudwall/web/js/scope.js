@@ -9,6 +9,7 @@ import { map, tileLayout, runwaysFor } from "./map.js";
 import { iconFor } from "./icons.js";
 import { plainName, boardFlight } from "./parts.js";
 import { kind, MED_CROSS, hospitalShort } from "./situation.js";
+import { heatImage } from "./heat.js";
 
 // Drawing options from the page. tracks: past tracks and the one-minute lines; range: nm;
 // simple: only the landing order, the selected aircraft and anything worth a look are labelled.
@@ -660,6 +661,25 @@ function drawBase(svg, state, mode) {
   g.innerHTML = images(prefixOf(bm)) + over.map((l) => `<g class="overlay">${images(prefixOf(l))}</g>`).join("");
 }
 
+// The Map view's "Today's traffic": the day's heatmap laid over the map at the screen's resolution,
+// drawn again when the lines, the size or the colours change. The lines are measured from home.
+let heatKey = null;
+function drawHeat(svg, heat) {
+  const g = svg.querySelector("#s-heat");
+  if (!opt.map || !heat || !heat.paths || !heat.paths.length) { if (heatKey) { g.innerHTML = ""; heatKey = null; } return; }
+  const dark = true;          // the bright ramp on every map: the map under it is muted while it shows (.heated)
+  const k = K(), R = heat.radius_nm, dpr = window.devicePixelRatio || 1, pxPerUnit = svg.getBoundingClientRect().width / (2 * MX);
+  const side = Math.min(1600, Math.max(64, Math.round(2 * R * k * pxPerUnit * dpr)));
+  const o = opt.homeAt ? offset(heatCentre, opt.homeAt) : { x: 0, y: 0 };
+  const key = [heat.paths.length, heat.aircraft, R, side, dark, k.toFixed(3), o.x.toFixed(2), o.y.toFixed(2)].join("|");
+  if (key === heatKey) return;
+  heatKey = key;
+  const img = heatImage(heat, side, side / (2 * R), Math.max(2.2, 2.4 * dpr), dark, Math.max(1, Math.round(1.5 * dpr)), 0.7);
+  g.setAttribute("class", `heat${dark ? " dark" : ""}`);
+  g.innerHTML = `<image href="${img.canvas.toDataURL()}" x="${((o.x - R) * k).toFixed(2)}" y="${((-o.y - R) * k).toFixed(2)}" width="${(2 * R * k).toFixed(2)}" height="${(2 * R * k).toFixed(2)}" preserveAspectRatio="none"/>`;
+}
+let heatCentre = null;
+
 function el(name, attrs, parent) {
   const e = document.createElementNS(NS, name);
   for (const k in attrs) e.setAttribute(k, attrs[k]);
@@ -687,6 +707,7 @@ function ensureLayers(svg) {
   defs.insertAdjacentHTML("beforeend", `<radialGradient id="sky-grad"><stop class="sky-z" offset=".05"/><stop class="sky-h" offset="1"/></radialGradient>`);
   el("g", { id: "s-bg" }, svg);
   el("g", { id: "s-base", "clip-path": "url(#scope-clip)" }, svg);
+  el("g", { id: "s-heat", "clip-path": "url(#scope-clip)" }, svg);
   for (const id of ["s-static", "s-trails", "s-craft"]) el("g", { id }, svg);
 }
 
@@ -981,6 +1002,11 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
     svg.classList.remove("fade-in"); void svg.getBBox(); svg.classList.add("fade-in");
   }
   drawBase(svg, state, mode);
+  heatCentre = state.home;
+  drawHeat(svg, options.heat);
+  // the street map and the chart stay light, with dark lettering; satellite photos keep white lettering
+  svg.classList.toggle("light-map", opt.map && opt.mapStyle !== "sat");
+  svg.classList.toggle("heated", opt.map && !!(options.heat && options.heat.paths && options.heat.paths.length));
   const key = `${layer}|${stateAt}|${map ? 1 : 0}|${opt.tracks}|${opt.range}|${opt.simple}|${opt.heading}|${state.home.lat},${state.home.lon}`;
   const fresh = key !== staticKey;
   if (fresh) {

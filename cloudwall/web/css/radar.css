@@ -12,7 +12,7 @@
 .scope-tools { position: absolute; bottom: var(--edge); left: var(--edge); right: var(--edge); z-index: 3; display: flex; gap: .5rem; }
 .scope-tools #range-seg { margin-left: auto; }
 .seg .seg-unit { font: var(--fs-s) var(--sans); color: var(--slate); padding: 0 .7rem 0 .2rem; display: flex; align-items: center; }
-#scope:not(.map) #mapstyle-seg, #scope.map #style-seg, #scope.map #btn-tracks { display: none; }
+#scope:not(.map) #mapstyle-seg, #scope:not(.map) .heat-seg, #scope.map #style-seg, #scope.map #btn-tracks { display: none; }
 #scope.sky .scope-tools { display: none; }
 .attrib:empty { display: none; }
 #radar { width: 100%; height: 100%; overflow: visible; }
@@ -21,7 +21,7 @@
 #radar .scope-bg { fill: var(--disc); }
 #radar .ring { fill: none; stroke: var(--rule); stroke-width: .5; }
 /* past the range: the chart goes on to the panel's edges under a wash of paper, its rings fainter */
-#radar .beyond { fill: var(--paper); opacity: .55; pointer-events: none; }
+#radar .beyond { fill: var(--paper); opacity: .3; pointer-events: none; }      /* light enough that the map out there reads */
 #radar .ring.far { stroke-dasharray: 1.2 2.4; opacity: .75; }
 #radar .ring-label.far { opacity: .8; }
 #radar .ring.oh { stroke: var(--magenta); stroke-dasharray: 1.4 2.2; stroke-width: .6; opacity: .8; }
@@ -117,9 +117,28 @@ body.night #radar .basemap:is(.sectional, .terminal, .ifr-low, .ifr-high) {
   filter: invert(1) grayscale(1) blur(.6px) contrast(.9); }
 
 /* ---------- the Map view: the map is turned down so the aircraft and their labels (white on both maps) read ---------- */
-#scope.map #radar .basemap.plain-map { mix-blend-mode: normal; opacity: 1; filter: saturate(.62) brightness(.58) contrast(.96); }
+#scope.map #radar .basemap.plain-map { mix-blend-mode: normal; opacity: 1; filter: saturate(.7) brightness(.7) contrast(.96); }
 #scope.map #radar .basemap.plain-map .overlay { opacity: .55; }
-#scope.map #radar .basemap.plain-map.streets { filter: saturate(.3) contrast(.9) brightness(.52); }
+/* the street map and the chart by day: light and near their own colours, the lettering dark over them */
+#scope.map #radar .basemap.plain-map.streets { filter: saturate(.55) contrast(.95); }
+#scope.map #radar .basemap.plain-map:is(.sectional) { filter: saturate(.8) contrast(.95); }
+body.night #scope.map #radar .basemap.plain-map:is(.sectional) { filter: invert(1) hue-rotate(180deg) saturate(.5) brightness(.75) contrast(.9); }
+body:not(.night) #scope.map #radar.light-map .tag, body:not(.night) #scope.map #radar.light-map .map-label { fill: var(--ink); stroke: rgb(255 255 255 / .92); }
+body:not(.night) #scope.map #radar.light-map .tag-sub { fill: var(--ink-2); stroke: rgb(255 255 255 / .92); }
+body:not(.night) #scope.map #radar.light-map .hero .tag { fill: var(--magenta); }
+body:not(.night) #scope.map #radar.light-map .blip { fill: var(--ink); stroke: #fff; }
+#radar #s-heat { pointer-events: none; }
+#radar #s-heat.dark { filter: drop-shadow(0 0 .6px rgb(0 0 0 / .6)); }
+/* with today's traffic on, the map steps back so the lines lead: greyed and darkened, its shapes still there */
+#scope.map #radar.heated .basemap.plain-map { filter: grayscale(.85) brightness(.42) contrast(1.1); }
+#scope.map #radar.heated .basemap.plain-map.satellite { filter: grayscale(.85) brightness(.62) contrast(1.05); }      /* photos start dark */
+body.night #scope.map #radar.heated .basemap.plain-map { filter: grayscale(.85) brightness(.32) contrast(1.1); }
+body.night #scope.map #radar.heated .basemap.plain-map:is(.sectional, .streets) { filter: invert(1) hue-rotate(180deg) grayscale(.85) brightness(.4) contrast(1.1); }
+#scope.map #radar.heated .basemap.plain-map .overlay { opacity: .4; }
+body:not(.night) #scope.map #radar.light-map.heated :is(.tag, .map-label) { fill: #fff; stroke: rgb(10 20 30 / .85); }
+body:not(.night) #scope.map #radar.light-map.heated .tag-sub { fill: #f1f4f6; stroke: rgb(10 20 30 / .85); }
+body:not(.night) #scope.map #radar.light-map.heated .blip { fill: #fff; stroke: rgb(10 20 30 / .85); }
+body:not(.night) #scope.map #radar.light-map.heated .hero .tag { fill: #ffd2e6; }
 body.night #scope.map #radar .basemap.plain-map { filter: saturate(.45) brightness(.38) contrast(1.05); }
 body.night #scope.map #radar .basemap.plain-map .overlay { opacity: .5; }
 body.night #scope.map #radar .basemap.plain-map.streets { filter: invert(1) hue-rotate(180deg) saturate(.4) brightness(.62) contrast(.9); }

@@ -160,6 +160,7 @@ class BrowserTest(unittest.TestCase):
         m = c["map"]
         self.assertEqual(m["layers"], ["places", "roads", "sat"])            # satellite, with roads and names over it
         self.assertEqual(c["streets"], ["streets"])
+        self.assertEqual(c["heat"], {"pressed": "true", "drawn": 1})          # today's traffic laid over the map
         self.assertTrue(m["names"] and all(" " in n or n.isalpha() for n in m["names"]))   # "Delta 178", "Glider": words
         self.assertTrue(any(line.endswith(" ft") for line in m["lines"]))
         self.assertNotEqual(m["box"], "-112 -112 224 224")                   # the shape of its panel, not the radar's square

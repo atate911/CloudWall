@@ -114,7 +114,9 @@ function scopePref() {
   return v === "map" || v === "sky" ? v : "radar";
 }
 const scopeMode = () => (emergencies().length ? "radar" : scopePref());
-const mapStyle = () => (store("mapStyle") === "streets" ? "streets" : "sat");
+// the chart only where the server offers it
+const mapStyle = (layers = {}) => { const v = store("mapStyle"); return v === "streets" || (v === "sectional" && layers.sectional && layers.sectional.enabled) ? v : "sat"; };
+const heatOn = () => store("mapHeat") === "on";
 // Radar options: the desktop's buttons set them; the kiosk takes them from the [kiosk] settings.
 // The address overrides either (?radar=atc&tracks=off&range=30).
 const qs = new URLSearchParams(location.search);
@@ -141,18 +143,23 @@ let scopeLabel = "";
 function drawScopeNow(now = performance.now()) {
   // the card alone draws no radar, except while the radar is the quiet sky's slide
   if (!state || view !== "now" || (cardOnly() && !document.body.classList.contains("radar-slide"))) return;
-  const mode = scopeMode(), pref = scopePref(), ms = mapStyle(), { style, tracks, range } = radarPrefs();
+  const mode = scopeMode(), pref = scopePref(), { style, tracks, range } = radarPrefs();
   const atc = mode === "radar" && style === "atc";
-  const charts = state.charts || { map: state.basemap }, layers = charts.layers || {};
+  const charts = state.charts || { map: state.basemap }, layers = charts.layers || {}, ms = mapStyle(layers);
+  const heat = mode === "map" && heatOn();
+  if (heat) refresh("api/heat");                    // at most once a minute
   const bm = mode === "sky" ? null : mode === "map" ? layers[ms] : atc ? charts.atc : charts.map;      // the sky has no map
   const credit = bm && bm.enabled ? bm.attribution : "";
   const dens = density();
-  const label = [pref, mode, ms, credit, style, tracks, range, state.ranges, dens].join("|");
+  const label = [pref, mode, ms, credit, style, tracks, range, state.ranges, dens, heat, !!(layers.sectional && layers.sectional.enabled)].join("|");
   if (label !== scopeLabel) {
     scopeLabel = label;
     document.querySelectorAll("#scope-seg button").forEach((b) => b.classList.toggle("on", b.dataset.mode === pref));
     document.querySelectorAll("#style-seg button").forEach((b) => b.classList.toggle("on", b.dataset.style === style));
     document.querySelectorAll("#mapstyle-seg button").forEach((b) => b.classList.toggle("on", b.dataset.map === ms));
+    $("ms-chart").hidden = !(layers.sectional && layers.sectional.enabled);
+    $("btn-heat").classList.toggle("on", heat);
+    $("btn-heat").setAttribute("aria-pressed", String(heat));
     $("btn-tracks").classList.toggle("on", tracks);
     $("btn-tracks").setAttribute("aria-pressed", String(tracks));
     $("range-seg").innerHTML = (state.ranges || []).map((r) => `<button data-range="${r}"${r === range ? ' class="on"' : ""}>${r}</button>`).join("") +
@@ -164,7 +171,7 @@ function drawScopeNow(now = performance.now()) {
   }
   const heading = mode === "sky" && phone() ? facing() : null;
   const centre = centred();
-  drawScope($("radar"), state, now, stateAtPerf, mode, { atc, tracks, range, mapStyle: ms, simple: dens === "simple", wall: KIOSK, heading, centre, talking: KIOSK ? null : talkingNow() });
+  drawScope($("radar"), state, now, stateAtPerf, mode, { atc, tracks, range, mapStyle: ms, simple: dens === "simple", wall: KIOSK, heading, centre, talking: KIOSK ? null : talkingNow(), heat: heat ? latest("api/heat") : null });
   compassStatus(mode);
   hereStatus();
 }
@@ -614,6 +621,7 @@ $("scope-seg").addEventListener("click", (e) => { const b = e.target.closest("bu
 // a button wins over the same setting given in the address
 $("mapstyle-seg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { store("mapStyle", b.dataset.map); scopeLabel = ""; } });
 $("style-seg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { qs.delete("radar"); store("radarStyle", b.dataset.style); scopeLabel = ""; } });
+$("btn-heat").addEventListener("click", () => { store("mapHeat", heatOn() ? "off" : "on"); scopeLabel = ""; });
 $("btn-tracks").addEventListener("click", () => { const on = radarPrefs().tracks; qs.delete("tracks"); store("tracks", on ? "off" : "on"); scopeLabel = ""; });
 $("range-seg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { qs.delete("range"); store("range", b.dataset.range); scopeLabel = ""; poll(); } });
 $("btn-settings").addEventListener("click", () => showSettings($("settings-menu").hidden));
