@@ -260,7 +260,7 @@ export function listHtml(state, { times = true } = {}) {
   let s = "";
   if (g.arr.length) s += head("arr", `Arriving ${esc(here)}`, arrivalsNote(p, state)) + rows("arr");
   if (g.dep.length) s += head("dep", `Departing ${esc(here)}`, `climbing out ${depDir(g.dep)}`) + rows("dep");
-  if (g.pass.length) s += head("pass", "Passing over", "en route") + rows("pass");
+  if (g.pass.length) s += head("pass", "Passing over", "") + rows("pass");
   if (g.loc.length) s += head("loc", "Flying locally", "no published route") + rows("loc");
   for (const h of heardGroups(state.heard || [])) {
     s += `<div class="gh heard"><span class="gl">${heardIcon()}Heard, no position<b>${h.n}</b></span><span class="gn">${esc(h.type)}${h.n > 1 ? "s" : ""}${h.alts.length ? `, around ${num(h.alts[0])} ft` : ""}</span></div>`;
@@ -319,7 +319,7 @@ function overHtml(state, { compact = false } = {}) {
 export function queueHtml(state, max = 4) {
   const p = picture(state), arr = p.groups.arr.filter((a) => a.seq), t = since(state);
   const heroHex = (state.hero || state.next || {}).hex;        // the one over the house, in the card above
-  if (!arr.length) return "";
+  if (!arr.length || (arr.length === 1 && arr[0].hex === heroHex)) return "";      // nothing the card doesn't say
   return `<section class="ss-queue" data-n="${arr.length}"><div class="label">Landing next ${esc(landOn(p, state))}</div>
     ${arr.slice(0, max).map((a) => `<button class="q-row${a.hex === heroHex ? " sel" : ""}" data-hex="${esc(a.hex)}" style="--left:${queueLeft(a.lands_s - t)}"><span class="seq">${a.seq}</span><b class="q-fl">${esc(flightName(a))}</b>` +
       `<span class="q-from">${plausible(a) ? `from ${esc(city(a.route.origin))}` : esc(cap(kind(a)))}</span><b class="q-t" data-until="${a.lands_s}">${until(a.lands_s - t)}</b></button>`).join("")}

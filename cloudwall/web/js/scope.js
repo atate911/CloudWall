@@ -474,7 +474,7 @@ function radarStatic(state) {
   // the range is on the outer ring's label and the range buttons, so the key doesn't say it again;
   // centred on this device, it says so
   const lx = -MX + 1, ly = MY - 1.5;
-  const legend = [opt.homeAt ? `${R} nm around you` : "", !opt.simple && opt.tracks ? "Line: 1 minute ahead" : ""].filter(Boolean);
+  const legend = [opt.homeAt ? `${R} nm around you` : ""].filter(Boolean);      // the lines are in the Key
   if (legend.length) s += note("legend", lx, keyed ? ly - 5.25 : ly, "start", legend);
   if (keyed) s += pathKey(lx, ly);
   if (legend.length || keyed) placeBoxes.push({ x0: lx - 1, x1: lx + 48, y0: ly - 6 * (legend.length + (keyed ? 1 : 0)), y1: ly + 2 });

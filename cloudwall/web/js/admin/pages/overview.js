@@ -142,7 +142,6 @@ export default {
       page.append(needs);
     }
 
-    page.append(el(`<p class="home-more dim">The setup in words, and every setting: <a href="#settings">All settings</a>. The last week's problems: <a href="#health">Health</a>.</p>`));
   },
 };
 

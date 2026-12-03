@@ -48,7 +48,7 @@ export function boardHtml(state) {
   const row = (a) => `<tr data-hex="${esc(a.hex)}" class="${a.hex === heroHex ? "sel" : ""}" tabindex="0" aria-label="${esc(flightName(a))}: show it on the card">
       <td class="b-k">${catIcon(a.activity || "pass", a, 22)}</td>
       <td class="lg">${state.logos && hasLogo(a.airline_iata) ? `<span class="logo-tile tiny"><img class="logo" src="logos/${esc(a.airline_iata)}" alt="${esc(a.airline || "")}"></span>` : ""}</td>
-      <td class="fl">${esc(flightName(a))}<small>${esc(a.airline || (a.reg && a.reg !== ident(a) ? a.reg : "") || a.owner || "")}</small></td>
+      <td class="fl">${esc(flightName(a))}<small>${esc(((state.logos && hasLogo(a.airline_iata)) ? "" : a.airline) || (a.reg && a.reg !== ident(a) ? a.reg : "") || (a.airline ? "" : a.owner) || "")}</small></td>
       <td class="rt">${routeHtml(a, state)}</td>
       <td class="ty">${esc(a.type || "")}<small>${esc(shortType(a.type_name))}</small></td>
       <td class="num">${altText(a)} <small class="u">ft</small>${arrowOf(a)}</td>
@@ -68,7 +68,7 @@ export function boardHtml(state) {
     ${sec("arr", `Arriving ${here}`, arrivalsNote(p, state))}${sec("dep", `Departing ${here}`, "climbing out")}
     ${sec("pass", "Passing over", "en route, not landing here")}${sec("loc", "Flying locally", "no published route, or to and from a small field")}
     ${p.air.length ? "" : `<tbody><tr><td colspan="8" class="empty">No airborne traffic within ${state.tracking.radius_nm} nm.</td></tr></tbody>`}${heard}</table>
-    <div class="board-foot">Tap a flight to show it on the radar and the flight card.</div>`;
+`;
 }
 
 // On a phone each flight is two lines:
@@ -99,7 +99,7 @@ function phoneBoardHtml(state) {
   return `${sec("arr", `Arriving ${esc(state.airport.iata)}`)}${sec("dep", `Departing ${esc(state.airport.iata)}`)}${sec("pass", "Passing over")}${sec("loc", "Flying locally")}
     ${p.air.length ? "" : `<p class="empty">No airborne traffic within ${R.radius_nm} nm.</p>`}
     ${heard ? `<h2>Heard, no position</h2><div class="pboard">${heard}</div>` : ""}
-    <div class="board-foot">Tap a flight to show it on the flight card.</div>`;
+`;
 }
 
 // Beside the radar, in Detailed: the grouped list, with the side view under it (not on a phone).
@@ -121,7 +121,7 @@ export function renderMiniBoard(state) {
   // seen from a compass point this screen chose, else side-on to the runways in use
   lastState = state;
   const pick = store("sideFrom"), from = VIEWS.includes(pick) ? pick : defaultView(state);
-  const note = `<span class="pf-from-l">Seen from the ${esc(profileFrom(state, from))}</span><span class="seg mini pf-from" role="group" aria-label="Seen from">${
+  const note = `<span class="pf-from-l">From</span><span class="seg mini pf-from" role="group" aria-label="Seen from">${
     VIEWS.map((v) => `<button data-from="${v}" class="${v === from ? "on" : ""}" aria-pressed="${v === from}" title="Seen from the ${esc(profileFrom(state, v))}">${v}</button>`).join("")}</span>`;
   const gn = prof.querySelector(".gn");
   if (gn._html !== note) gn.innerHTML = gn._html = note;

@@ -23,12 +23,12 @@ const SLIDE_SECONDS = 14;
 
 const SKELETON = `
   <div class="h-id">
-  <div class="h-kicker"><span class="label" id="h-why"></span><span class="heard-by" id="h-heard" hidden></span><button type="button" class="pin-chip so-let" id="h-pin" hidden>Back to overhead</button><span class="est-chip" id="h-est" hidden></span>
+  <div class="h-kicker"><span class="label" id="h-why"></span><button type="button" class="pin-chip so-let" id="h-pin" hidden>Back to overhead</button><span class="est-chip" id="h-est" hidden></span>
     <div class="seg pic" id="h-pic" role="group" aria-label="The card's picture" hidden><button data-pic="map" title="The route on a map">Route</button><button data-pic="plate" title="The aircraft's drawing, and its photo">Aircraft</button></div></div>
   <div class="h-top">
     <div class="h-what">
       <div class="h-type" id="h-type"></div>
-      <div class="h-who"><div class="flaps flight" id="h-flight"></div><span id="h-airline"></span><small id="h-sub"></small>
+      <div class="h-who"><div class="flaps flight" id="h-flight"></div><span class="heard-by" id="h-heard" hidden></span><span id="h-airline"></span><small id="h-sub"></small>
         <div class="tags"><div class="badges" id="h-badges"></div></div></div>
     </div>
     <div class="logo-tile" id="h-logo" hidden><img class="logo" id="h-logo-img" alt=""></div>
@@ -171,6 +171,10 @@ function routeNote(r) {
   return "";
 }
 
+// "EMBRAER ERJ-170-200 (long wing)" -> "Embraer ERJ-170-200 (long wing)": the database's capitalised
+// makers in ordinary case, short codes (ERJ, MAX, CRJ) and anything with a figure as they are
+const typeWords = (n) => (n ? String(n).replace(/\b[A-Z]{4,}\b/g, (w) => w[0] + w.slice(1).toLowerCase()) : "");
+
 function showHero(el, a, state) {
   const fresh = cur.hex !== a.hex;
   if (fresh) {
@@ -185,7 +189,7 @@ function showHero(el, a, state) {
   const id = ident(a), info = typeInfo(a);
   // the headline is the type; an aircraft of no known type is headed by its flight
   const called = a.flight_no ? boardFlight(id) : id;
-  const type = a.type_name || a.type || "", head = $("h-type"), headed = `${a.type || ""}|${type || called}`;
+  const type = typeWords(a.type_name) || a.type || "", head = $("h-type"), headed = `${a.type || ""}|${type || called}`;
   if (head.dataset.is !== headed) {
     head.dataset.is = headed;
     head.innerHTML = type ? aboutLink(a, type) : esc(called);
@@ -202,7 +206,9 @@ function showHero(el, a, state) {
   if ($("h-doing").textContent !== doing) $("h-doing").textContent = doing;
   // why this flight, as the Simple panel says it
   const t0 = since(state), coming = a.cpa_s > 0 && a.cpa_nm <= state.tracking.overhead_nm && a.cpa_s - t0 > 5;
-  $("h-why").textContent = state.pinned ? "Selected" : coming ? "Over the house next" : a.dist < 1 ? "Overhead now" : a.cpa_s - t0 <= 5 ? "Just passed" : "Nearest now";
+  // (a selected flight's row says so with its Back to overhead button, so the label gives way to it)
+  $("h-why").textContent = state.pinned ? "" : coming ? "Over the house next" : a.dist < 1 ? "Overhead now" : a.cpa_s - t0 <= 5 ? "Just passed" : "Nearest now";
+  $("h-why").hidden = !!state.pinned;
   // a followed flight the feed has left out for a moment: its position is an estimate (aged by the
   // server's clock plus the time since it answered: this screen's clock may not agree with it)
   const est = a.coasting ? Math.round((state.status.updated || state.now) - a.coasting + dataAge(state)) : null;
@@ -386,6 +392,13 @@ function fitCard(el, again = false) {
     b.classList.toggle("on", on);
     b.setAttribute("aria-pressed", String(on));
   }
+  // over the picture it switches, in its upper left corner (the photo's own switch is in the right)
+  const shown = picture() === "plate" && !sw.hidden ? $("h-media") : map;
+  if (!sw.hidden && shown) {
+    const c = el.getBoundingClientRect(), p = shown.getBoundingClientRect();
+    sw.style.left = `${Math.round(p.left - c.left + 6)}px`;
+    sw.style.top = `${Math.round(p.top - c.top + 6)}px`;
+  }
 }
 
 // The page's fonts arrive after the card is first drawn and change the height of its lines.
@@ -446,7 +459,8 @@ function renderFacts(a, state, elapsed = 0) {
   const slow = (a.gs || 0) <= 40 || left > 1800;
   // the clock time, not a count down: the strip's timeline already places it among the next ten minutes
   const at = clock(state.now + a.cpa_s), over = a.cpa_nm <= state.tracking.overhead_nm;
-  rows.push(["Overhead", left > 5 ? (slow ? `not for a while; ${a.cpa_nm.toFixed(1)} nm away at the closest` : over ? `at ${at}, right over the house` : `closest at ${at}, ${a.cpa_nm.toFixed(1)} nm away`)
+  // (once it has passed or is overhead, the row above the headline says so, unless it's selected)
+  if (left > 5 || state.pinned) rows.push(["Overhead", left > 5 ? (slow ? `not for a while; ${a.cpa_nm.toFixed(1)} nm away at the closest` : over ? `at ${at}, right over the house` : `closest at ${at}, ${a.cpa_nm.toFixed(1)} nm away`)
     : a.dist < 1.5 ? "now" : "passed, heading away"]);
   if (a.contrail) rows.push(["Contrail", a.contrail === "persistent" ? "Likely, long-lasting" : "Likely, short-lived"]);
   const seats = seatWords(a.seats);

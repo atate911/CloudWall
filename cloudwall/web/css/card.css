@@ -52,6 +52,8 @@ body.night .logo-tile.small { height: 2.1rem; } body.night .logo-tile.tiny { hei
 .k-note.k-med .ci.med { flex: none; width: 6vh; height: 6vh; }
 .h-kicker { display: flex; align-items: baseline; gap: 1rem; }
 .h-kicker > :is(.pin-chip, .est-chip):not([hidden]) { margin-left: auto; }
+.h-kicker > #h-why[hidden] + .pin-chip { margin-left: 0; }      /* selected: the button leads the row */
+.h-kicker > #h-why[hidden] { display: none; }
 .h-kicker > .est-chip:not([hidden]) ~ .pin-chip, .h-kicker > .pin-chip:not([hidden]) ~ .est-chip { margin-left: 0; }
 .pin-chip { white-space: nowrap; align-self: center; }
 .pin-chip[hidden] { display: none; }
@@ -187,7 +189,8 @@ body.night .rm-tiles.light { filter: invert(1) hue-rotate(180deg) brightness(.8)
 /* the type designator moves down out of the switch's way */
 .media.has-photo .sil-box[data-code]::before { top: 1.9rem; }
 /* who heard it: your receiver, or only the public feed. A mark, not a word. */
-.heard-by { display: inline-grid; place-items: center; align-self: center; width: .95rem; height: .95rem; margin-left: -.55rem; color: var(--slate); opacity: .55; }
+/* who heard it, beside its flight: centred on the line, close to the flight it belongs to */
+.heard-by { display: inline-grid; place-items: center; align-self: center; width: 1rem; height: 1rem; margin-left: -.45rem; color: var(--slate); opacity: .6; }
 .heard-by[hidden] { display: none; }
 .heard-by.receiver { color: var(--green); opacity: .8; }
 .heard-by svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
