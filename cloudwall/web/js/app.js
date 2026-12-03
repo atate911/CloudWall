@@ -1,7 +1,8 @@
 "use strict";
 import { $, esc, store, phone, offset, api, runwayList, degF, since, dataAge, COUNT_STOP_S, logoFailed, setZone, timeOf, minutesOf } from "./util.js";
 import { updateSky } from "./sky.js";
-import { drawScope, mapReach, flashCraft } from "./scope.js";
+import { drawScope, mapReach, radarReach, flashCraft } from "./scope.js";
+import { keyHtml } from "./key.js";
 import { compass, startCompass, stopCompass, facing } from "./compass.js";
 import { here, startHere, stopHere } from "./here.js";
 import { loadMap } from "./map.js";
@@ -17,7 +18,7 @@ import { startScanner, loadScanner, setScannerHero, talkingNow } from "./scanner
 import { openAbout, aboutContext } from "./about.js";
 import { renderPlace, placeMenu } from "./places.js";
 import { refresh, latest } from "./fresh.js";
-import { stripHtml, sideHtml, notesHtml, renderInto, tickCounts, picture, notables, keepFocus, flightName } from "./situation.js";
+import { stripHtml, sideHtml, notesHtml, renderInto, tickCounts, picture, notables, keepFocus, flightName, fitPhrases } from "./situation.js";
 import { lineHtml, axisHtml, tickTimeline } from "./timeline.js";
 
 // Kiosk mode (/kiosk, or ?mode=kiosk): the across-the-room display. Otherwise the desktop view.
@@ -114,7 +115,11 @@ function scopePref() {
   return v === "map" || v === "sky" ? v : "radar";
 }
 const scopeMode = () => (emergencies().length ? "radar" : scopePref());
-const mapStyle = () => (store("mapStyle") === "streets" ? "streets" : "sat");
+// the chart only where the server offers it
+const mapStyle = (layers = {}) => { const v = store("mapStyle"); return v === "streets" || (v === "sectional" && layers.sectional && layers.sectional.enabled) ? v : "sat"; };
+const heatOn = () => store("mapHeat") === "on";
+const heatBy = () => (store("mapHeatBy") === "height" ? "height" : "count");
+let keyAt = null;           // the update the key was last drawn for
 // Radar options: the desktop's buttons set them; the kiosk takes them from the [kiosk] settings.
 // The address overrides either (?radar=atc&tracks=off&range=30).
 const qs = new URLSearchParams(location.search);
@@ -141,18 +146,27 @@ let scopeLabel = "";
 function drawScopeNow(now = performance.now()) {
   // the card alone draws no radar, except while the radar is the quiet sky's slide
   if (!state || view !== "now" || (cardOnly() && !document.body.classList.contains("radar-slide"))) return;
-  const mode = scopeMode(), pref = scopePref(), ms = mapStyle(), { style, tracks, range } = radarPrefs();
+  const mode = scopeMode(), pref = scopePref(), { style, tracks, range } = radarPrefs();
   const atc = mode === "radar" && style === "atc";
-  const charts = state.charts || { map: state.basemap }, layers = charts.layers || {};
+  const charts = state.charts || { map: state.basemap }, layers = charts.layers || {}, ms = mapStyle(layers);
+  const heat = mode === "map" && heatOn();
+  if (heat) refresh("api/heat");                    // at most once a minute
   const bm = mode === "sky" ? null : mode === "map" ? layers[ms] : atc ? charts.atc : charts.map;      // the sky has no map
   const credit = bm && bm.enabled ? bm.attribution : "";
   const dens = density();
-  const label = [pref, mode, ms, credit, style, tracks, range, state.ranges, dens].join("|");
+  const label = [pref, mode, ms, credit, style, tracks, range, state.ranges, dens, heat, heatBy(), !!(layers.sectional && layers.sectional.enabled)].join("|");
   if (label !== scopeLabel) {
     scopeLabel = label;
     document.querySelectorAll("#scope-seg button").forEach((b) => b.classList.toggle("on", b.dataset.mode === pref));
     document.querySelectorAll("#style-seg button").forEach((b) => b.classList.toggle("on", b.dataset.style === style));
     document.querySelectorAll("#mapstyle-seg button").forEach((b) => b.classList.toggle("on", b.dataset.map === ms));
+    $("ms-chart").hidden = !(layers.sectional && layers.sectional.enabled);
+    $("btn-heat").classList.toggle("on", heat);
+    $("heat-by").hidden = !heat;
+    $("scope").style.setProperty("--seg-w", `${$("scope-seg").offsetWidth + 8}px`);      // the key's button just past the view switch
+    document.querySelectorAll("#heat-by button").forEach((b) => { b.classList.toggle("on", b.dataset.by === heatBy()); b.setAttribute("aria-pressed", String(b.dataset.by === heatBy())); });
+    keyAt = null;
+    $("btn-heat").setAttribute("aria-pressed", String(heat));
     $("btn-tracks").classList.toggle("on", tracks);
     $("btn-tracks").setAttribute("aria-pressed", String(tracks));
     $("range-seg").innerHTML = (state.ranges || []).map((r) => `<button data-range="${r}"${r === range ? ' class="on"' : ""}>${r}</button>`).join("") +
@@ -164,7 +178,9 @@ function drawScopeNow(now = performance.now()) {
   }
   const heading = mode === "sky" && phone() ? facing() : null;
   const centre = centred();
-  drawScope($("radar"), state, now, stateAtPerf, mode, { atc, tracks, range, mapStyle: ms, simple: dens === "simple", wall: KIOSK, heading, centre, talking: KIOSK ? null : talkingNow() });
+  drawScope($("radar"), state, now, stateAtPerf, mode, { atc, tracks, range, mapStyle: ms, simple: dens === "simple", wall: KIOSK, heading, centre, talking: KIOSK ? null : talkingNow(), heat: heat ? latest("api/heat") : null, heatBy: heatBy() });
+  // the key, while open, says what is drawn: drawn again with each update, not every frame
+  if (!$("scope-key").hidden && keyAt !== stateAtPerf) { keyAt = stateAtPerf; $("scope-key").innerHTML = keyHtml($("radar"), mode === "map"); }
   compassStatus(mode);
   hereStatus();
 }
@@ -332,7 +348,8 @@ function renderPicture(dens) {
     renderInto($("k-cap"), kioskCaption(state));
     return;
   }
-  renderInto($("strip"), stripHtml(state, { short: easy, after: easy ? lineHtml(state) : axisHtml(state) }) + (ph ? densSeg(dens) : "")); tickTimeline($("strip"), state);
+  renderInto($("strip"), stripHtml(state, { short: easy, after: easy ? lineHtml(state, 3, { skip: (state.hero || state.next || {}).hex, lands: false }) : axisHtml(state) }) + (ph ? densSeg(dens) : "")); tickTimeline($("strip"), state);
+  fitPhrases($("strip"));
   if (easy && ph === "side") renderInto($("side"), sideHtml(state, { compact: true }));      // sideways: all in one column beside the radar
   else if (easy && ph) { renderInto($("side"), sideHtml(state, { compact: true, notes: 0 })); renderInto($("notes"), notesHtml(state)); }
   else if (easy && WIDE.matches) { renderInto($("side"), sideHtml(state, { notes: 0 })); renderInto($("notes"), notesHtml(state)); }   // a wide screen: worth a look on the radar's far side
@@ -397,7 +414,7 @@ function render() {
     });
     drawScopeNow(); if (!KIOSK) renderMiniBoard(state);
   }
-  if (view === "board") keepFocus($("board"), () => { $("board").innerHTML = boardHtml(state); });
+  if (view === "board") { keepFocus($("board"), () => { $("board").innerHTML = boardHtml(state); }); fitPhrases($("board")); }
   noticeNew();
   applyFresh();
   markStale();
@@ -507,10 +524,11 @@ async function poll() {
   const seq = ++pollSeq, asked = myPin;
   try {
     // while the radar or the map is on screen, the server fetches out to its range (the ATC style's
-    // square and the Map view's rectangle reach further, into their corners)
+    // square, and the chart radar's and the Map view's rectangles, reach further, into their corners)
     const shown = state && view === "now" ? scopeMode() : null, prefs = radarPrefs();
     const off = centred() ? 1 + hereFrom() / prefs.range : 1;          // centred on this device, away from home
     const far = shown === "radar" && prefs.style === "atc" ? `&square=1${off > 1 ? `&reach=${(Math.SQRT2 * off).toFixed(2)}` : ""}`
+      : shown === "radar" ? `&reach=${(radarReach() * off).toFixed(2)}`
       : shown === "map" ? `&reach=${(mapReach() * off).toFixed(2)}` : off > 1 ? `&reach=${off.toFixed(2)}` : "";
     // (the sky view asks for no more than the tracking radius)
     const text = await (await api(`api/state?range=${shown && shown !== "sky" ? prefs.range : 0}${far}` +
@@ -612,6 +630,11 @@ $("scope-seg").addEventListener("click", (e) => { const b = e.target.closest("bu
 // a button wins over the same setting given in the address
 $("mapstyle-seg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { store("mapStyle", b.dataset.map); scopeLabel = ""; } });
 $("style-seg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { qs.delete("radar"); store("radarStyle", b.dataset.style); scopeLabel = ""; } });
+$("heat-by").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { store("mapHeatBy", b.dataset.by); scopeLabel = ""; } });
+const showKey = (on) => { $("scope-key").hidden = !on; $("btn-key").setAttribute("aria-expanded", String(on)); $("btn-key").classList.toggle("on", on); keyAt = null; };
+$("btn-key").addEventListener("click", () => showKey($("scope-key").hidden));
+$("scope-key").addEventListener("click", (e) => { if (e.target.closest("[data-key-close]")) showKey(false); });
+$("btn-heat").addEventListener("click", () => { store("mapHeat", heatOn() ? "off" : "on"); scopeLabel = ""; });
 $("btn-tracks").addEventListener("click", () => { const on = radarPrefs().tracks; qs.delete("tracks"); store("tracks", on ? "off" : "on"); scopeLabel = ""; });
 $("range-seg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { qs.delete("range"); store("range", b.dataset.range); scopeLabel = ""; poll(); } });
 $("btn-settings").addEventListener("click", () => showSettings($("settings-menu").hidden));

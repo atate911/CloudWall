@@ -16,6 +16,7 @@ from ..core import config
 from ..core.activity import Activity
 from ..gather.enrich import Enricher
 from ..gather.shared import Shared
+from ..picture import atc
 from ..picture.tracker import Tracker
 
 log = logging.getLogger("cloudwall")
@@ -124,13 +125,15 @@ class Place:
         return {"flyovers": rows, "more": more}
 
     def about_type(self, type_code, hexid=None):
-        """The panel a tap on a type opens; with hexid, what the logbook knows of that airframe too."""
+        """The panel a tap on a type opens; with hexid, what the logbook knows of that airframe too,
+        and, while it is in the air here, what it is doing in the air traffic system."""
         e = about.entry(type_code) or {}
         return dict(aircraft.shape(type_code), type=type_code,
                     name=e.get("name") or self.store.type_name(type_code), family=e.get("family"),
                     text=e.get("text", []), facts=e.get("facts", []), production=e.get("production"),
                     icon=aircraft.icon(type_code), cwt=aircraft.wake(type_code), seats=seats.seats(None, type_code),
-                    seen=self.store.type_seen(type_code), airframe=self.store.airframe_seen(hexid) if hexid else None)
+                    seen=self.store.type_seen(type_code), airframe=self.store.airframe_seen(hexid) if hexid else None,
+                    now=atc.describe(self.tracker.live(hexid), self.cfg["airport"]) if hexid else None)
 
     # -- its threads --
     def stop(self):

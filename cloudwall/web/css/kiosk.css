@@ -13,7 +13,7 @@ html.kiosk body::after { content: ""; position: fixed; inset: 1.8vh; pointer-eve
     linear-gradient(var(--tick) 0 0) right bottom / var(--mark) var(--mw), linear-gradient(var(--tick) 0 0) right bottom / var(--mw) var(--mark);
   background-repeat: no-repeat; }
 body.hush::after { display: none; }
-.kiosk header { padding: 4.6vh 6.4vh 0; gap: 4vh; }
+.kiosk > header { padding: 4.6vh 6.4vh 0; gap: 4vh; }
 .kiosk .brand { flex: none; font-size: 4vh; color: var(--ink-2); }
 .kiosk .brand-name { font-size: 1em; }   /* nothing on the wall smaller than 4% of its height */
 .kiosk .brand .station { font-size: 4vh; margin-left: 1.4vh; padding-left: 1.4vh; }
@@ -65,7 +65,7 @@ html.kiosk body { --cap-ink: var(--ink); --cap-slate: var(--slate); }
 .k-who > [hidden] { display: none; }
 .k-who .logo-tile { height: min(8vh, 9cqi); }
 .k-who .logo-tile img { max-width: 28cqi; }
-body.night .k-who .logo-tile { height: min(9vh, 10cqi); padding: .8vh 1.4vh; border-radius: 1vh; }
+body.night .k-who .logo-tile { height: min(9vh, 10cqi); padding: .8vh 1.4vh; }
 .k-type { font: 5vh/1.15 var(--sans); color: var(--ink-2); margin-top: 1.2vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .k-route { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 2.6vh; row-gap: .4vh; }
 .k-apt { display: contents; }
@@ -83,9 +83,8 @@ body.night .k-who .logo-tile { height: min(9vh, 10cqi); padding: .8vh 1.4vh; bor
 .card-only .k-who { grid-column: 2; align-self: end; }
 .card-only .k-type { grid-column: 2; align-self: start; margin-top: 1vh; }
 .k-photo { display: none; }
-.card-only .k-photo:not([hidden]) { display: block; grid-column: 3; grid-row: 1 / 3; align-self: center; height: min(19vh, 22cqi); aspect-ratio: 3 / 2;
-  border-radius: 1vh; }
-.k-photo .credit { font-size: 1.7vh; padding: .2vh 0 0 .8vh; border-top-left-radius: .6vh; }
+.card-only .k-photo:not([hidden]) { display: block; grid-column: 3; grid-row: 1 / 3; align-self: center; height: min(19vh, 22cqi); aspect-ratio: 3 / 2; }
+.k-photo .credit { font-size: 1.7vh; padding: .2vh 0 0 .8vh; }
 .card-only .k-line { height: 12vh; }
 .card-only .k-craft { --h: min(12vh, calc(46cqw / var(--ar))); }
 .card-only .k-apt b { font-size: min(12vh, 12cqi); }
@@ -138,7 +137,7 @@ body.night .k-who .logo-tile { height: min(9vh, 10cqi); padding: .8vh 1.4vh; bor
 .k-row { display: flex; align-items: center; justify-content: space-between; gap: 4vh; }
 .k-row.start { justify-content: flex-start; align-items: baseline; }
 .k-count { display: flex; flex-direction: column; align-items: flex-end; }
-.k-count b { font: 700 12vh/1 var(--sans); font-variant-numeric: tabular-nums; color: var(--magenta); }
+.k-count b { font: 700 12vh/1 var(--sans); font-variant-numeric: tabular-nums; }
 .k-wx { flex-direction: row; align-items: center; justify-content: space-between; gap: 4vh; }
 .k-wx-text { display: flex; flex-direction: column; gap: 2.6vh; min-width: 0; }
 .k-cat { display: flex; align-items: center; gap: 2vh; }
@@ -165,7 +164,7 @@ body.night .k-who .logo-tile { height: min(9vh, 10cqi); padding: .8vh 1.4vh; bor
 .kiosk #scope.map #radar .tag { font-size: 15px; stroke-width: 3.6px; }
 .kiosk #scope.map #radar .tag-sub { font-size: 13px; stroke-width: 3.2px; }
 .kiosk .attrib { position: fixed; top: auto; bottom: 2.2vh; right: 6.4vh; left: auto; max-width: none; font-size: 1.4vh; }
-.stats-note { margin: 0 0 1.4rem; font-size: .78rem; color: var(--slate); }
+.stats-note { margin: 0 0 1.4rem; font-size: var(--fs-s); color: var(--slate); }
 @media (max-width: 1100px) and (min-aspect-ratio: 1/1) {
   .stats { grid-template-columns: repeat(3, 1fr); grid-template-rows: auto auto; grid-auto-flow: column; }
   .stat:nth-child(2) { padding-left: 0; border-left: 0; }

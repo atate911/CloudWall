@@ -148,7 +148,7 @@ class ServerTest(unittest.TestCase):
         t = places["home"].tracker
         for q in ("?range=99", "?range=x", ""):                     # not offered, not a number, none
             s = json.loads(self.get(base + "/api/state" + q))
-            self.assertEqual(t.fetch_radius(), 15)
+            self.assertEqual(t.fetch_radius(), 30)                  # the heatmap's twice the tracking radius, asked or not
         self.assertEqual(s["ranges"], [15, 20, 30])
         self.assertEqual(s["kiosk"], {"place": "", "view": "card", "radar": "chart", "tracks": True, "range_nm": 0,
                                       "density": "simple", "quiet": ""})

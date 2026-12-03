@@ -31,7 +31,7 @@ is fetched only while something asks (see "Only while someone is looking" in the
 |---|---|
 | `range` | How far out the asker's radar shows, in nm (one of `ranges`). The feed is asked that far while something keeps asking; left out, the tracking radius. |
 | `square=1` | The radar is the ATC style's square, whose corners reach 1.4 times as far. |
-| `reach=` | How many times `range` the view reaches from home (1 to 3): the Map view's corners, a rectangle the shape of its panel, and further for a view centred on the device away from home. |
+| `reach=` | How many times `range` the view reaches from home (1 to 3): the corners of the Map view or the chart radar, each a rectangle the shape of its panel, and further for a view centred on the device away from home. Aircraft out there come in `beyond`. |
 | `pin` | The `hex` of a flight this screen follows: it takes `hero` for this request only. |
 
 <!-- shape: state -->
@@ -48,7 +48,7 @@ is fetched only while something asks (see "Only while someone is looking" in the
 | `ranges` | always | The ranges a radar can ask for, in nm: the tracking radius, then the longer ones. |
 | `kiosk` | always | The `[kiosk]` settings as saved (a change from the control board is here at the next poll, with no restart): `place`, `view` (`card`, `radar`, `map` or `sky`), `radar`, `tracks`, `range_nm`, `density` (`simple` or `detailed`), `quiet` (the panel's quiet hours, "23:00-06:30", or ""). |
 | `aircraft` | always | Every aircraft within the tracking radius, nearest first: [aircraft](#an-aircraft). |
-| `beyond` | always | Aircraft in the air past the tracking radius, there only while a longer `range` is asked for. They are for the radar alone: never looked up, never on the card. |
+| `beyond` | always | Aircraft in the air past the tracking radius, there only while a screen asks to see past it (a longer `range`, or `square` or `reach`). They are for the radar alone: never looked up, never on the card. |
 | `hero` | always | The aircraft on the flight card: the one this screen follows, else the one overhead; else null. An [aircraft](#an-aircraft) with its track. |
 | `overhead` | always | The `hex` of the aircraft overhead, whatever this screen follows; or null. |
 | `pinned` | always | The `hex` asked for with `pin`, if it is within the tracking radius; else null (it has left: stop asking). |
@@ -124,7 +124,7 @@ One record for each aircraft, built up in three steps. Every record has the firs
 | `notable` | when it is worth a look | Why: "emergency", "medical", "military", "rare" (a rare type) or "unusual" (a balloon, airship, glider, gyrocopter or twin-rotor helicopter). |
 | `medical` | for a medical flight | True: its transponder's lifeguard status, an air ambulance's operator or callsign, or a helicopter landing at or lifting off from a hospital's helipad (one with nothing medical in its name must be seen right at the helipad on two updates running). |
 | `hospital` | when a helicopter's hospital is clear | The helipad it is landing at, has just lifted off from or (a medical one) is heading for: `code`, `name`, `short`, `city`, `lat`, `lon`, `state` ("landing", "left" or "heading"), `dist_nm`, and `eta_s` (seconds to get there, from `now`) unless it has left. |
-| `tail` | in the air | Its last two minutes as reported, `[lat, lon]` oldest first, at most 16 points: the radar's short track behind it. |
+| `tail` | in the air | Its last four minutes as reported, `[lat, lon, alt]` oldest first (`alt` in feet, or null), at most 24 points evenly thinned: the side view's path in height, and (its newest half) the radar's short track behind it. |
 | `coasting` | while the feed has lost it | A followed flight the feed left out is carried on along its track for up to 30 s: since when. Its position is then an estimate. |
 
 #### Looked up, for the aircraft that matter
@@ -175,7 +175,7 @@ appears a few seconds after the aircraft does.
 | `lands_s` | with `seq` | Seconds until it lands, about: along the final approach when it is on it, else by way of joining it 6 nm out. |
 | `gap_s` | with `seq` | Seconds after the one ahead of it lands; null for the first. |
 | `path` | on `hero` | Where it has been since it came in range: `[lat, lon, altitude in hundreds of feet]`, a point each time it moved 0.15 nm or 300 ft. |
-| `trail` | on `hero` | Its last positions as reported, `[lat, lon]`, `trail_s` apart. |
+| `trail` | on `hero` | Its last positions as reported, `[lat, lon, alt]` as in `tail`, `trail_s` apart. |
 
 ### A route
 
@@ -373,6 +373,20 @@ to draw it, and what this place's logbook knows of it.
 | `seats` | always | Its usual seats in North America, as `seats` on an aircraft (with `basis` "type"), or null. |
 | `seen` | always | The type in this place's logbook: [its sightings](#a-types-sightings). |
 | `airframe` | always | With `hex`: that airframe in the logbook, `n` (times it has come over) and `first` (when first, or null). Without, null. |
+| `now` | always | With `hex`, while that aircraft is in the air here: [what it is doing in the air traffic system](#what-a-flight-is-doing-in-the-air-traffic-system). Otherwise null. |
+
+### What a flight is doing in the air traffic system
+
+Worked out from where it is, how high, and its squawk code, by US rules; not heard on the radio.
+Each is a plain sentence, or null where it can't be said.
+
+<!-- shape: type.now -->
+| Key | Present | What it is |
+|---|---|---|
+| `doing` | always | The procedure, as a controller would see it ("On final approach to 28R, 4.0 nm out, on the 3° glide path"). |
+| `talking` | always | Who it is probably talking to, said as a guess ("Probably Portland Tower"). |
+| `airspace` | always | The class of airspace it is in, and what that means for it. |
+| `squawk` | always | Its squawk code and what the code means, or null without one. |
 
 ### A type's sightings
 
@@ -460,7 +474,7 @@ board has an owner, unless the owner is signed in. `GET /api/radio/calls/<id>` i
 | Request | Answer |
 |---|---|
 | `GET /api/health` | CloudWall's check of itself in full, every 30 s (app/watch.py): what `health` in the state says, plus `open`, each problem now open as a finding with `since` and `seen` (how many checks running), and `findings`, everything the last check found. A finding: `part`, `state`, `summary`, `detail` (what it means), `fix`, `code` (the known problem, in core/troubles.py), `major`, `subtle` (looks right on the screens but isn't), `steps`, `causes`, `repair`, `auto`, `alert` (sent to the alert address though not major: a receiver or the radio stopped) and `where` (which one, such as a station's id, or null). |
-| `GET /api/heat` | Today's traffic within the tracking radius, as lines: `radius_nm`, `aircraft` (how many flew within it today), `unit` (100: coordinates are in hundredths of a nm), and `paths`, each one flight's line as a flat list `[x0, y0, x1, y1, ...]`, east and north of home, simplified to the points it needs to stay within 0.02 nm of where it went. A gap in the feed of over 90 seconds or 3 nm ends one line and starts another. The page draws them at its screen's own resolution, each pixel coloured by how many flights crossed it. |
+| `GET /api/heat` | Today's traffic out to twice the tracking radius, as lines: `radius_nm` (how far out lines are kept), `aircraft` (how many flew within it today), `unit` (100: coordinates are in hundredths of a nm), and `paths`, each one flight's line as a flat list `[x0, y0, x1, y1, ...]`, east and north of home, and `alts` beside them, each line's height at each point in hundreds of feet (null where unknown; a whole line null when none is), simplified to the points it needs to stay within 0.02 nm of where it went. A gap in the feed of over 90 seconds or 3 nm ends one line and starts another. The page draws them at its screen's own resolution, each pixel coloured by how many flights crossed it. |
 | `GET /api/decode?text=` | A METAR or TAF explained group by group: `kind` ("metar" or "taf"), `station`, `name`, and `groups`, each `text` as written ("30006KT"), `meaning` in words ("Wind from 300° (WNW) at 6 kt"; null for a group it doesn't know) and `part` ("body", "remarks", or "change" for a forecast's change, such as "FM300400": "From Sun 8 PM"). Times are in the station's own time zone. 400 with `error` when the text isn't a report. |
 | `GET /api/airport?icao=` | One of the airports around (`airports` in the weather), or the place's own: its last day of reports and its forecast, as `station`, `name`, `elevation_ft`, `fetched`, `now`, `history` and `taf` in the weather. 404 with `error` for an airport that isn't one of them or has sent nothing in the last day; 502 when the weather service didn't answer. |
 | `GET /api/locate?q=` | Where a US ZIP code ("98683") or coordinates ("45.63, -122.66") are: `lat`, `lon`, `zip`; `auto`, the airport CloudWall would choose; and `airports`, the airline airports nearest (`icao`, `iata`, `name`, `city`, `size`, `dist_nm`). 400 with `error` when it is neither. |

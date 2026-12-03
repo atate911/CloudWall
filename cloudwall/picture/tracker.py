@@ -30,6 +30,7 @@ EMERGENCY_CONFIRM = 2       # consecutive updates before the screen turns red: o
 LOOKAHEAD_S = 10 * 60        # look routes up this far ahead of an aircraft reaching the house
 STALE_SECONDS = 60
 RADAR_RANGES = (20, 30)     # longer radar ranges a screen can set, nm
+HEAT_REACH = 2              # today's traffic is kept out to twice the tracking radius (the feed is asked that far)
 RANGE_HOLD_S = 90           # keep fetching a longer range this long after a screen last asked for it
 PIN_HOLD_S = 15             # a followed flight counts as wanted this long after its screen last asked
 PIN_GRACE_S = 30            # and is coasted from its last report this long when the feed leaves it out
@@ -53,7 +54,7 @@ class Tracker:
         self.home = cfg["home"]
         self.details = Details(cfg, enricher)
         self.logbook = Logbook(store)
-        self.tracks = Tracks(cfg["tracking"]["radius_nm"], store)
+        self.tracks = Tracks(cfg["tracking"]["radius_nm"], store, heat_nm=cfg["tracking"]["radius_nm"] * HEAT_REACH)
         self.lock = threading.Lock()
         self.aircraft = []
         self.beyond = []          # aircraft past the tracking radius, for a radar set to a longer range
@@ -190,7 +191,8 @@ class Tracker:
 
     def want_range(self, nm, square=False, reach=1.0):
         """A screen showing the radar at this range asked for data. square: its corners reach √2
-        times as far; reach: how much further the Map view's corners go (capped at 3)."""
+        times as far; reach: how much further the corners of the Map view or the chart radar go
+        (capped at 3)."""
         if nm in self.ranges():
             far = max(math.sqrt(2) if square else 1, min(max(float(reach or 1), 1), 3))
             self.range_wanted[round(nm * far, 1)] = time.time()
@@ -200,7 +202,7 @@ class Tracker:
         now = time.time()
         # a copy: the server's threads add to range_wanted while this runs on the poller's
         recent = [nm for nm, at in list(self.range_wanted.items()) if now - at < RANGE_HOLD_S]
-        return max([self.cfg["tracking"]["radius_nm"], *recent])
+        return max([self.cfg["tracking"]["radius_nm"] * HEAT_REACH, *recent])
 
     # -- flights a screen follows: each screen asks for its own with every update; a followed
     # flight is looked up like one overhead
@@ -373,6 +375,12 @@ class Tracker:
     def heatmap(self):
         with self.lock:
             return self.tracks.heatmap()
+
+    def live(self, hexid):
+        """A copy of the aircraft with this hex as it is now, or None."""
+        with self.lock:
+            a = next((a for a in self.aircraft if a["hex"] == hexid), None)
+            return dict(a) if a else None
 
     def snapshot(self, pin=None):
         """The board for a screen. `pin`: the flight that screen follows, which takes the flight

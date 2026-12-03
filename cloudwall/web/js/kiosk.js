@@ -212,7 +212,7 @@ const onRadar = (on) => document.body.classList.toggle("radar-slide", on);
 // its lettering enlarged with the panel's height. A tap on an aircraft brings up its card (app.js).
 function sideSlideHtml(state) {
   const from = profileFrom(state);
-  return `<div class="k-card k-slide k-side"><div class="k-kicker">Side view along the runways${from ? `, from the ${esc(from)}` : ""}</div><div class="prof-box" id="k-side"></div></div>`;
+  return `<div class="k-card k-slide k-side"><div class="k-kicker">Side view, seen from the ${esc(from)}</div><div class="prof-box" id="k-side"></div></div>`;
 }
 function drawSide(state) {
   const box = $("k-side"), r = box && box.getBoundingClientRect();

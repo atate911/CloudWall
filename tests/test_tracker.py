@@ -215,6 +215,7 @@ class TrackerTest(unittest.TestCase):
         tail = {a["hex"]: a for a in self.t.snapshot()["aircraft"]}["a2"]["tail"]
         self.assertEqual(len(tail), 2)
         self.assertAlmostEqual(tail[-1][0], round(far["lat"] + 0.001, 4))
+        self.assertEqual(tail[-1][2], far["alt"])                    # with its height, for the side view
 
     def test_ordinal(self):
         self.assertEqual([ordinal(n) for n in (1, 2, 3, 4, 11, 12, 21)],
@@ -260,9 +261,9 @@ class RadarRangeTest(unittest.TestCase):
         store = Store(":memory:")
         t = Tracker(config.load(), store, StubEnricher())
         self.assertEqual(t.ranges(), [15, 20, 30])
-        self.assertEqual(t.fetch_radius(), 15)                        # nobody asked for more
+        self.assertEqual(t.fetch_radius(), 30)                        # nobody asked for more: the heatmap's twice the radius
         t.want_range(45)                                              # not an offered range: ignored
-        self.assertEqual(t.fetch_radius(), 15)
+        self.assertEqual(t.fetch_radius(), 30)
         t.want_range(30)
         self.assertEqual(t.fetch_radius(), 30)
         for north in (25.0, 24.0):
@@ -272,14 +273,14 @@ class RadarRangeTest(unittest.TestCase):
         self.assertEqual([a["hex"] for a in s["beyond"]], ["f1"])
         self.assertEqual(len(t.tracks.trails["f1"]), 2)                      # its trail is kept, should it come in range
         self.assertNotIn("trail", s["beyond"][0])                     # but only the selected aircraft's is sent
-        self.assertEqual(t.heatmap()["aircraft"], 1)                  # but it stays off the heatmap
+        self.assertEqual((t.heatmap()["aircraft"], t.heatmap()["radius_nm"]), (2, 30))   # on the heatmap, which reaches 30 nm
         t.range_wanted[30] -= 120                                     # the screen stopped asking
-        self.assertEqual(t.fetch_radius(), 15)
+        self.assertEqual(t.fetch_radius(), 30)
 
     def test_a_square_display_reaches_into_its_corners(self):
         t = Tracker(config.load(), Store(":memory:"), StubEnricher())
-        t.want_range(15, square=True)                                 # the ATC style at 15 nm
-        self.assertEqual(t.fetch_radius(), 21.2)
+        t.want_range(20, square=True)                                 # the ATC style at 20 nm
+        self.assertEqual(t.fetch_radius(), 30)                        # its corners (28.3 nm) are within the heatmap's 30 nm
         t.want_range(30)
         self.assertEqual(t.fetch_radius(), 30)
         t.want_range(30, square=True)
@@ -293,7 +294,7 @@ class RadarRangeTest(unittest.TestCase):
         self.assertEqual(t.fetch_radius(), 60)
         t.range_wanted.clear()
         t.want_range(15, reach=0.2)                                   # nor less than the range itself
-        self.assertEqual(t.fetch_radius(), 15)
+        self.assertEqual(t.fetch_radius(), 30)                        # (and the heatmap's 30 nm is fetched anyway)
 
     def test_data_blocks_get_wake_categories_and_history_spacing(self):
         t = Tracker(config.load(), Store(":memory:"), StubEnricher())

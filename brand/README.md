@@ -21,7 +21,7 @@ In the app, in `cloudwall/web/`:
 - `apple-touch-icon.png`: the home-screen icon on an iPhone or iPad, 180 px square (iOS rounds the
   corners).
 - The wall's header and the control board's rail draw the 32 px cut inline, coloured by the page:
-  see `.brand-mark` in `style.css` and `.brand svg` in `admin.css`.
+  see `.brand-mark` in `css/base.css` and `.brand svg` in `admin.css`.
 
 ## Cuts
 

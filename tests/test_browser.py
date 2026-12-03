@@ -96,9 +96,10 @@ class BrowserTest(unittest.TestCase):
         self.assertGreaterEqual(d["groups"], 1)                              # the list, grouped by what each is doing
         self.assertEqual(d["profile"], 1)                                    # and the side view under it
         self.assertGreaterEqual(d["phrases"], 1)                             # each group in a phrase that is the key too
+        self.assertTrue(d["stripFits"])                                      # on one line, with no word cut off
         med = d["medical"]                                                   # the demo's air ambulance, on its way to a hospital
         self.assertEqual((med["badges"], len(med["named"]), med["listed"]), (1, 1, 1))
-        self.assertGreaterEqual(med["helipads"], 3)                          # the hospital helipads around home
+        self.assertEqual(med["helipads"], 1)                                 # only the hospital helipad the medical flight is heading to
         self.assertTrue(d["medicalNote"] and d["medicalNote"][0].startswith("A medical helicopter heading for"))
         self.assertEqual(d["focus"], {"same": True, "redrawn": True})        # the keyboard keeps its place in the list
         self.assertTrue(d["simple"]["side"] and d["simple"]["radar"])        # Simple: the side panel, the simpler radar
@@ -159,12 +160,17 @@ class BrowserTest(unittest.TestCase):
         m = c["map"]
         self.assertEqual(m["layers"], ["places", "roads", "sat"])            # satellite, with roads and names over it
         self.assertEqual(c["streets"], ["streets"])
+        self.assertEqual(c["heat"], {"pressed": "true", "drawn": 1})
+        self.assertTrue(c["byHeight"])          # today's traffic laid over the map
         self.assertTrue(m["names"] and all(" " in n or n.isalpha() for n in m["names"]))   # "Delta 178", "Glider": words
         self.assertTrue(any(line.endswith(" ft") for line in m["lines"]))
         self.assertNotEqual(m["box"], "-112 -112 224 224")                   # the shape of its panel, not the radar's square
         self.assertEqual(m["home"], 1)
         self.assertRegex(m["note"], r"within [\d.]+ nm of home")
         self.assertTrue(c["backToRadar"])
+        self.assertTrue(c["radarFills"])
+        self.assertIn("Its height in feet, under it: ↑ climbing, ↓ descending", c["key"])    # the key says what the radar shows
+        self.assertTrue(c["keyClosed"])        # the chart radar is the shape of its panel, not a square in it
         self.assertTrue(c["nightChanges"])
         self.assertEqual(sorted(c["nightPressed"]), ["auto", "sound-off"])      # one choice pressed in each setting
         self.assertTrue(c["settingsCloses"])
@@ -195,6 +201,8 @@ class BrowserTest(unittest.TestCase):
         # the type is the headline, and the way into the panel about it; the flight is said once
         self.assertEqual((east["head"], east["about"], east["flight"], east["sub"]), ("Boeing 737-800", "B738", "DL 178", ""))
         self.assertNotIn("Aircraft", east["facts"])                          # the headline says it
+        # a sentence says what it is doing now, without the type, the airports or the figures the card already shows
+        self.assertEqual((east["doing"], west["doing"]), ("Climbing out of PDX", "Landing second at PDX, on 28L"))
         self.assertEqual(west["sub"], "DAL21K")                              # a callsign that isn't the flight number again is worth showing
         # origin on the left, destination on the right, whichever way the flight is going on the map
         self.assertEqual((east["airports"], east["rev"]), (["From PDX", "To JFK"], False))
@@ -220,6 +228,8 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(c["panel"]["title"], "Boeing 737-800")
         self.assertRegex(c["panel"]["heads"][0], "^This aircraft")
         self.assertGreaterEqual(c["panel"]["lines"], 1)
+        # opened from a flight in the air: what it is doing for the controllers, worked out by the server
+        self.assertEqual(c["panel"]["now"][:2], ["Doing", "Talking to"])
 
     def test_the_route_maps_shape_follows_the_route(self):
         m = self.scenario("routeShape")
@@ -299,7 +309,7 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(c["pressed"], "true")                               # on by itself on a phone
         self.assertRegex(c["legend"], r"nm around you")
         self.assertAlmostEqual(c["homeX"], -20, delta=0.2)                   # home, 3 nm west at 15 nm a side
-        self.assertRegex(c["offLegend"], r"nm around home")
+        self.assertNotRegex(c["offLegend"], r"around you")                   # centred on home again: the outer ring gives the range, the key says nothing of it
         self.assertEqual(c["offPressed"], "false")
         self.assertRegex(c["far"]["note"], r"^You're 500 nm from home, .*Use my location")
         self.assertFalse(c["far"]["me"])                                     # too far: it stays on home

@@ -55,14 +55,17 @@ companion program that runs on the receiver Pi.
 ## Checking a change
 
 ```
-python3 -m unittest discover -s tests                         # ~80 s, no network needed
-CLOUDWALL_BROWSER_TESTS=1 python3 -m unittest discover -s tests   # also drives the page in Chromium
+python3 tools/test.py                                         # the suite on every core, ~35 s on 4; no network needed
+CLOUDWALL_BROWSER_TESTS=1 python3 tools/test.py               # also drives the page in Chromium
 (cd coverage3d && python3 -m unittest discover -s tests)
 python3 -m pyflakes cloudwall tests tools coverage3d
 npx eslint cloudwall/web/js coverage3d/coverage3d/web           # catches a forgotten import
 python3 -m cloudwall --demo --port 5050                       # simulated traffic, to look at it
 ```
 
+`tools/test.py` runs each test class (or a share of a big one) in its own process, longest first;
+`python3 -m unittest discover -s tests` is the same suite on one core, and what CI runs. Run
+independent checks side by side too (pyflakes, eslint and the coverage3d suite take seconds).
 Run the browser tests after anything under `cloudwall/web/`: `node --check` does not catch a
 missing import, and a broken module leaves the page blank. Tests are split by area
 (`tests/test_feeds.py`, `test_tracker.py`, `test_weather.py`, ...); shared helpers and the guard

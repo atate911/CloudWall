@@ -70,6 +70,7 @@
         <button data-mode="map" title="The flights on an everyday map">Map</button>
         <button data-mode="sky" title="Looking up from home: where the aircraft are in the sky, with the sun and moon">Sky</button>
       </div>
+      <div class="seg key-seg"><button id="btn-key" aria-expanded="false" aria-controls="scope-key" title="What the marks on the map mean">Key</button></div>
       <button class="compass-btn" id="btn-compass" aria-pressed="false" title="Turn the sky with the phone: point it where you're looking">
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path class="needle" d="M10 3.6l2.2 6.4h-4.4z"/><path d="M10 16.4l2.2-6.4h-4.4z"/></svg>Compass</button>
       <div class="compass-note" id="compass-note" role="status"></div>
@@ -78,7 +79,10 @@
         <div class="seg" id="mapstyle-seg" role="group" aria-label="Map style">
           <button data-map="sat" title="Satellite photos, with roads and place names">Satellite</button>
           <button data-map="streets" title="A street map">Streets</button>
+          <button data-map="sectional" id="ms-chart" title="The FAA's sectional chart: the map pilots fly by, with airspace, airfields and landmarks" hidden>Chart</button>
         </div>
+        <div class="seg heat-seg"><button id="btn-heat" aria-pressed="false" title="Today's traffic: every flight's line since midnight">Today's traffic</button></div>
+        <div class="seg heat-by" id="heat-by" role="group" aria-label="Colour today's traffic by"><button data-by="count" title="Brighter where more flights have flown">Busiest</button><button data-by="height" title="Each line in the colour of its height">Height</button></div>
         <div class="seg" id="style-seg" role="group" aria-label="Radar style">
           <button data-style="chart" title="Radar drawn as a chart">Chart</button>
           <button data-style="atc" title="Radar drawn like an air traffic control screen">ATC</button>
@@ -90,6 +94,7 @@
       </div>
       <svg id="radar" viewBox="-112 -112 224 224" role="img" aria-label="Nearby aircraft"></svg>
       <div class="attrib" id="scope-attrib"></div>
+      <div class="scope-key" id="scope-key" role="dialog" aria-label="Key" hidden></div>
     </div>
     <div class="pane-split" id="pane-split" role="separator" aria-orientation="vertical" aria-controls="mini-board"
       aria-valuemin="0" aria-valuemax="100" tabindex="0" title="Drag to give the radar more or less room. Double-click for the usual width.">

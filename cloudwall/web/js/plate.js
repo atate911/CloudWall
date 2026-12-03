@@ -2,7 +2,8 @@
 // real length beneath them like an engineering drawing's dimension line.
 import { drawing, silhouetteScale } from "./silhouette.js";
 import { hasProfile } from "./profiles.js";
-import { esc, num } from "./util.js";
+import { esc, num, tidyName } from "./util.js";
+import { shortType } from "./parts.js";
 import { iconFor } from "./icons.js";
 
 export const feet = (m) => Math.round(m * 3.28084);
@@ -32,7 +33,8 @@ export function plate(info, { share = silhouetteScale(info.length), dim = true, 
 
 // Lay drawings out at one scale (px per metre) in rows, smallest first, in a W x H px box.
 // items: [{ w, h }] in metres. The scale is capped so the longest spans at most maxShare of the
-// width. Returns { k, rows } with rows as arrays of indexes into items.
+// width. An item's slot is at least its `min` (its caption), or minSlot. Returns { k, rows } with rows
+// as arrays of indexes into items.
 export function lineup(items, W, H, { gap = 18, minSlot = 48, label = 30, rowGap = 10, maxShare = 0.5 } = {}) {
   if (!items.length || W <= 0 || H <= 0) return { k: 0, rows: [] };
   const longest = Math.max(...items.map((i) => i.w));
@@ -40,7 +42,7 @@ export function lineup(items, W, H, { gap = 18, minSlot = 48, label = 30, rowGap
     const rows = [];
     let row = [], x = 0;
     items.forEach((it, i) => {
-      const slot = Math.max(it.w * k, minSlot);
+      const slot = Math.max(it.w * k, it.min || minSlot);
       if (row.length && x + gap + slot > W) { rows.push(row); row = []; x = 0; }
       x += (row.length ? gap : 0) + slot;
       row.push(i);
@@ -73,20 +75,44 @@ export function kindPlate(kind) {
   return `<figure class="plate kindplate"><svg viewBox="${-r} ${-r} ${2 * r} ${2 * r}" aria-hidden="true"><path d="${ic.d}"${ic.upright ? "" : ' transform="rotate(90)"'}/></svg></figure>`;
 }
 
-// types: [{ info, n }] already filtered with drawn(). box: the element to fill.
-export function renderLineup(box, types) {
-  const items = types.map((t) => ({ ...t, ...drawing(t.info.type, t.info.shape, t.info.length, t.info.name) }))
+// Today's types from the logbook's answer, each with how many and its name in words, those with a drawing.
+export function todaysFleet(L) {
+  return ((L && L.types_today) || []).map((t) => ({ info: typeInfo(t), n: t.n, words: shortType(tidyName(t.name || t.model || "")) }))
+    .filter((t) => drawn(t.info)).slice(0, 36);
+}
+
+// "Boeing 737 MAX 8" -> ["Boeing", "737 MAX 8"]: the maker over the model, split before the first word
+// with a figure in it ("de Havilland Canada" over "DHC-8-400").
+export function makerModel(words, type) {
+  const w = (words || "").split(" ").filter(Boolean);
+  if (!w.length) return ["", type];
+  const at = w.findIndex((x, i) => i > 0 && /\d/.test(x));
+  const cut = at > 0 ? at : w.length > 1 ? 1 : 0;
+  return [w.slice(0, cut).join(" "), w.slice(cut).join(" ")];
+}
+
+// types: [{ info, n, words }] from todaysFleet, or with lines: [small, bold] naming each its own way
+// (the in-range line-up: its type over its flight). box: the element to fill. Each drawing is named in
+// words, and its slot is at least as wide as that name, measured as drawn. about: a tap opens the type.
+export function renderLineup(box, types, { maxShare = 0.72, about = false } = {}) {
+  const items = types.map((t) => ({ ...t, ...drawing(t.info.type, t.info.shape, t.info.length, t.info.name), name: t.lines || makerModel(t.words, t.info.type) }))
     .filter((t) => t.svg)
     .sort((a, b) => a.info.length - b.info.length);
+  const caption = (t) => `<figcaption>${t.name[0] ? `<span>${esc(t.name[0])}</span>` : ""}<b>${esc(t.name[1])}${t.n > 1 ? ` <i>×${num(t.n)}</i>` : ""}</b></figcaption>`;
+  box.innerHTML = `<div class="fleet-row fleet-probe" aria-hidden="true">${items.map((t) => `<figure class="fleet-item">${caption(t)}</figure>`).join("")}</div>`;
+  const caps = [...box.querySelectorAll(".fleet-probe figcaption")].map((c) => c.getBoundingClientRect());
+  items.forEach((t, i) => { t.min = Math.ceil(caps[i].width) + 10; });
+  const capH = Math.ceil(Math.max(26, ...caps.map((c) => c.height))) + 4;
   const W = box.clientWidth, H = box.clientHeight - 24;   // room for the scale bar
-  const { k, rows } = lineup(items, W, H);
+  const { k, rows } = lineup(items, W, H, { label: capH, maxShare });
   if (!rows.length) { box.innerHTML = ""; return; }
   const bar = scaleBar(k);
+  box.style.setProperty("--cap", `${capH}px`);
   box.innerHTML = rows.map((r) => `<div class="fleet-row">${r.map((i) => {
-    const t = items[i];
-    return `<figure class="fleet-item" style="width:${Math.max(t.w * k, 48).toFixed(1)}px">
-      <div class="fleet-draw" style="width:${(t.w * k).toFixed(1)}px;height:${(t.h * k).toFixed(1)}px">${t.svg}</div>
-      <figcaption><code>${esc(t.info.type)}</code>${t.n > 1 ? `<b>×${num(t.n)}</b>` : ""}</figcaption></figure>`;
+    const t = items[i], label = [t.name.join(" "), `${t.info.length.toFixed(1)} m`].join(", ");
+    return `<figure class="fleet-item" style="width:${Math.max(t.w * k, t.min).toFixed(1)}px"${about
+      ? ` data-about="${esc(t.info.type)}" role="button" tabindex="0" aria-label="About the ${esc(label)}"` : ` title="${esc(label)}"`}>
+      <div class="fleet-draw" style="width:${(t.w * k).toFixed(1)}px;height:${(t.h * k).toFixed(1)}px">${t.svg}</div>${caption(t)}</figure>`;
   }).join("")}</div>`).join("") +
     `<div class="fleet-scale"><i style="width:${bar.px.toFixed(1)}px"></i><span>${bar.m} m · ${feet(bar.m)} ft</span></div>`;
 }

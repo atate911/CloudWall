@@ -1,14 +1,15 @@
 // The left-hand panel: the flight card for the aircraft overhead, or a rotating idle display.
-import { $, esc, num, mmss, ident, offset, clamp, tidyName, projected, azEl, POINTS, seatWords, phone, since, dataAge, runwayList, store, timeOf, dateOf } from "./util.js";
-import { plate, kindPlate, renderLineup, drawn, typeInfo } from "./plate.js";
+import { $, esc, num, mmss, ident, offset, clamp, tidyName, projected, azEl, POINTS, seatWords, phone, since, dataAge, runwayList, store, timeOf, dateOf, api } from "./util.js";
+import { plate, kindPlate, renderLineup, todaysFleet, drawn, typeInfo } from "./plate.js";
 import { drawing } from "./silhouette.js";
 import { flap, roll } from "./fx.js";
 import { map, tileLayout, runwaysFor } from "./map.js";
 import { weatherSlide } from "./weather.js";
-import { showLogo, badges, boardFlight, localPlace, localWords, recordsHtml, heardGroups } from "./parts.js";
+import { heatImage, heatLegend, hex3 } from "./heat.js";
+import { showLogo, badges, boardFlight, localPlace, localWords, recordsHtml, heardGroups, shortType } from "./parts.js";
 import { latest, refresh } from "./fresh.js";
 import { mappable, drawRouteMap, moveRouteMap, routeScale, routeHeight } from "./routemap.js";
-import { medIcon, hospitalLine, skyLook } from "./situation.js";
+import { medIcon, hospitalLine, skyLook, nowLine } from "./situation.js";
 
 function enter(el) {
   el.classList.add("enter");
@@ -22,7 +23,7 @@ const SLIDE_SECONDS = 14;
 
 const SKELETON = `
   <div class="h-id">
-  <div class="h-kicker"><span class="label" id="h-why"></span><span class="heard-by" id="h-heard" hidden></span><span class="pin-chip" id="h-pin" hidden>Tap the card to go back to what's overhead</span><span class="est-chip" id="h-est" hidden></span>
+  <div class="h-kicker"><span class="label" id="h-why"></span><span class="heard-by" id="h-heard" hidden></span><button type="button" class="pin-chip so-let" id="h-pin" hidden>Back to overhead</button><span class="est-chip" id="h-est" hidden></span>
     <div class="seg pic" id="h-pic" role="group" aria-label="The card's picture" hidden><button data-pic="map" title="The route on a map">Route</button><button data-pic="plate" title="The aircraft's drawing, and its photo">Aircraft</button></div></div>
   <div class="h-top">
     <div class="h-what">
@@ -32,6 +33,7 @@ const SKELETON = `
     </div>
     <div class="logo-tile" id="h-logo" hidden><img class="logo" id="h-logo-img" alt=""></div>
   </div>
+  <p class="h-doing" id="h-doing"></p>
   </div>
   <div class="h-route" id="h-route"></div>
   <div class="metrics">
@@ -196,6 +198,8 @@ function showHero(el, a, state) {
   const bh = badges(a.medical ? ["MEDICAL", ...(a.badges || []).filter((b) => b !== "MEDICAL")] : a.badges);
   if ($("h-badges").innerHTML !== bh) $("h-badges").innerHTML = bh;
   $("h-pin").hidden = !state.pinned;
+  const doing = nowLine(a, state);
+  if ($("h-doing").textContent !== doing) $("h-doing").textContent = doing;
   // why this flight, as the Simple panel says it
   const t0 = since(state), coming = a.cpa_s > 0 && a.cpa_nm <= state.tracking.overhead_nm && a.cpa_s - t0 > 5;
   $("h-why").textContent = state.pinned ? "Selected" : coming ? "Over the house next" : a.dist < 1 ? "Overhead now" : a.cpa_s - t0 <= 5 ? "Just passed" : "Nearest now";
@@ -259,7 +263,7 @@ function showHero(el, a, state) {
   const look = skyLook(a, state);
   $("h-dist2").textContent = `${(a.dist * 1.15078).toFixed(1)} mi ${a.compass}${look ? `, ${Math.round(look.el)}° up` : ""}`;
   $("h-hdg").textContent = a.track == null ? "–" : String(Math.round(a.track)).padStart(3, "0") + "°";
-  $("h-phase").textContent = a.local ? localWords(a, state)
+  $("h-phase").textContent = a.local && !doing ? localWords(a, state)
     : a.track == null ? "" : `Toward the ${POINTS[Math.round(a.track / 22.5) % 16]}`;
 
   const sil = $("h-sil");
@@ -440,7 +444,9 @@ function renderFacts(a, state, elapsed = 0) {
   const left = a.cpa_s - elapsed;
   // a drifting balloon or a circling glider has no time worth counting down to
   const slow = (a.gs || 0) <= 40 || left > 1800;
-  rows.push(["Overhead", left > 5 ? (slow ? `not for a while; ${a.cpa_nm.toFixed(1)} nm away at the closest` : `in ${mmss(left)}, ${a.cpa_nm.toFixed(1)} nm away`)
+  // the clock time, not a count down: the strip's timeline already places it among the next ten minutes
+  const at = clock(state.now + a.cpa_s), over = a.cpa_nm <= state.tracking.overhead_nm;
+  rows.push(["Overhead", left > 5 ? (slow ? `not for a while; ${a.cpa_nm.toFixed(1)} nm away at the closest` : over ? `at ${at}, right over the house` : `closest at ${at}, ${a.cpa_nm.toFixed(1)} nm away`)
     : a.dist < 1.5 ? "now" : "passed, heading away"]);
   if (a.contrail) rows.push(["Contrail", a.contrail === "persistent" ? "Likely, long-lasting" : "Likely, short-lived"]);
   const seats = seatWords(a.seats);
@@ -546,13 +552,30 @@ function quietSlide(el, state, dots, changed) {
     $("nu-raw").textContent = (state.weather && state.weather.raw) || "";
     return;
   }
-  const airborne = state.aircraft.filter((a) => !a.on_ground).length;
-  const html = `<h1>Quiet skies</h1>
+  const airborne = state.aircraft.filter((a) => !a.on_ground).length, around = inRange(state);
+  const html = `<div class="dim">Over the house</div><h1>Quiet skies</h1>
     <div class="next">${airborne ? `${airborne} aircraft within ${state.tracking.radius_nm} nm, none heading this way yet.` : `No aircraft within ${state.tracking.radius_nm} nm right now.`}</div>
+    ${around.length ? `<div class="dim idle-label">In range now, side by side at their true relative size</div><div class="fleet-box idle-fleet" id="quiet-fleet"></div>` : ""}
     <div class="nu-foot">${quietFoot(state)}</div>`;
   const box = el.querySelector(".idle.quiet");
-  if (box._html !== html) box.innerHTML = box._html = html;
+  if (box._html !== html) { box.innerHTML = box._html = html; box._fleet = null; }
+  // drawn again only when what's in range changes, not with every answer
+  const seen = around.map((t) => t.lines.join(":")).join(",");
+  if (around.length && box._fleet !== seen) { box._fleet = seen; renderLineup($("quiet-fleet"), around, { maxShare: 0.6 }); }
 }
+
+// Everything in the air in range, each under the name the radar gives it, for the quiet-skies line-up
+function inRange(state) {
+  return state.aircraft.filter((a) => !a.on_ground).map((a) => ({ info: typeInfo(a), n: 1, lines: [shortType(tidyName(a.type_name || "")) || a.type || "", boardFlight(ident(a))] }))
+    .filter((t) => drawn(t.info)).slice(0, 24);
+}
+// A type's shape and length, for a drawing of an aircraft that sends no position (the military slide)
+const shapes = new Map();
+const typeShape = (t) => {
+  if (!shapes.has(t)) shapes.set(t, api(`api/type?type=${encodeURIComponent(t)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+  return shapes.get(t);
+};
+
 function lastSlide(s) {
   const when = timeOf(s.ts);
   return `<div class="dim">Last flyover, ${when}</div><h1>${esc(s.flight || s.callsign || s.reg || s.hex)}</h1>
@@ -562,119 +585,7 @@ function lastSlide(s) {
 }
 
 // ---- today's traffic: every position since midnight, as a heatmap over the map around home ----
-// The colour ramp from one flight to the busiest corridor. Each stop is [t, colour, opacity].
-// By day the ramp darkens at the top (deep red), as gold would fade into the pale chart.
-const HEAT_RAMP = {
-  night: [[0, "#4b3aa8", 0], [0.06, "#5a46c0", 0.2], [0.25, "#7a3cb0", 0.5], [0.5, "#d0407e", 0.86], [0.78, "#f6853a", 0.97], [1, "#ffe7a3", 1]],
-  // by day, t is the flights on a log scale from one (see heatImage)
-  day: [[0, "#9a9cc4", 0.12], [0.18, "#8571c4", 0.24], [0.4, "#8a3fae", 0.5], [0.62, "#c0306a", 0.8], [0.82, "#d9461f", 0.94], [1, "#7c1416", 1]],
-};
-const hex3 = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-const rampCache = {};
-function heatLut(night) {
-  const k = night ? "night" : "day";
-  if (rampCache[k]) return rampCache[k];
-  const stops = HEAT_RAMP[k], lut = new Uint8ClampedArray(256 * 4);
-  for (let i = 0; i < 256; i++) {
-    const t = i / 255;
-    let j = 1;
-    while (j < stops.length - 1 && t > stops[j][0]) j++;
-    const [t0, c0, a0] = stops[j - 1], [t1, c1, a1] = stops[j], f = clamp((t - t0) / (t1 - t0), 0, 1);
-    const A = hex3(c0), B = hex3(c1);
-    for (let c = 0; c < 3; c++) lut[i * 4 + c] = A[c] + (B[c] - A[c]) * f;
-    lut[i * 4 + 3] = 255 * (a0 + (a1 - a0) * f);
-  }
-  return (rampCache[k] = lut);
-}
-const heatLegend = (night) => `linear-gradient(90deg, ${HEAT_RAMP[night ? "night" : "day"].filter(([, , a]) => a > 0)
-  .map(([t, c, a]) => `color-mix(in srgb, ${c} ${Math.round(a * 100)}%, transparent) ${Math.round(t * 100)}%`).join(", ")})`;
-
-// The traffic: every flight's line laid down on a buffer of device pixels, each pixel counting the
-// flights that crossed it (once per flight where its segments meet), then coloured on a log scale
-// so the busiest corridor (not its single busiest pixel) reaches the top of the ramp.
-// Smoothed without blurring: the lines stay pixel-sharp, but each pixel is coloured by the count
-// averaged over the lines within `soft` device pixels, weighted by coverage, so the empty map
-// around doesn't thin it out and crossings make no bright bead.
-let heatDrawn = null;
-
-// Three passes of a box blur (near enough a Gaussian), in time proportional to the pixels whatever the radius.
-function smooth(a, size, r) {
-  const tmp = new Float32Array(a.length), w = 2 * r + 1;
-  const pass = (src, dst, stride, step) => {
-    for (let line = 0; line < size; line++) {
-      const base = line * stride;
-      let acc = 0;
-      for (let i = -r; i <= r; i++) acc += src[base + Math.min(size - 1, Math.max(0, i)) * step];
-      const last = base + (size - 1) * step, first = src[base], end = src[last];
-      for (let i = 0, o = base; i < size; i++, o += step) {
-        dst[o] = acc / w;
-        // the pixel entering the window and the one leaving it, held at the edge beyond the image
-        const inn = i + r + 1 < size ? src[o + (r + 1) * step] : end, out = i - r >= 0 ? src[o - r * step] : first;
-        acc += inn - out;
-      }
-    }
-  };
-  for (let n = 0; n < 3; n++) { pass(a, tmp, size, 1); pass(tmp, a, 1, size); }
-  return a;
-}
-
-function heatImage(heat, size, k, width, night, soft) {
-  const buf = new Float32Array(size * size), mine = new Float32Array(size * size), touched = [];
-  const mid = size / 2, unit = heat.unit || 100, hw = width / 2, edge2 = (hw + 0.5) ** 2;
-  for (const p of heat.paths) {
-    for (let i = 2; i < p.length; i += 2) {
-      const x0 = mid + (p[i - 2] / unit) * k, y0 = mid - (p[i - 1] / unit) * k, x1 = mid + (p[i] / unit) * k, y1 = mid - (p[i + 1] / unit) * k;
-      const dx = x1 - x0, dy = y1 - y0, L2 = dx * dx + dy * dy || 1e-9, reach = hw + 1;
-      const bx0 = Math.max(0, Math.floor(Math.min(x0, x1) - reach)), bx1 = Math.min(size - 1, Math.ceil(Math.max(x0, x1) + reach));
-      const by0 = Math.max(0, Math.floor(Math.min(y0, y1) - reach)), by1 = Math.min(size - 1, Math.ceil(Math.max(y0, y1) + reach));
-      for (let py = by0; py <= by1; py++) for (let px = bx0; px <= bx1; px++) {
-        const cx = px + 0.5, cy = py + 0.5;
-        let t = ((cx - x0) * dx + (cy - y0) * dy) / L2;
-        t = t < 0 ? 0 : t > 1 ? 1 : t;
-        const ex = cx - x0 - dx * t, ey = cy - y0 - dy * t, d2 = ex * ex + ey * ey;
-        if (d2 >= edge2) continue;                     // clear of the line: no square root needed
-        const cover = hw + 0.5 - Math.sqrt(d2);
-        const j = py * size + px, c = cover > 1 ? 1 : cover;
-        if (mine[j] === 0) touched.push(j);
-        if (c > mine[j]) mine[j] = c;
-      }
-    }
-    for (const j of touched) { buf[j] += mine[j]; mine[j] = 0; }
-    touched.length = 0;
-  }
-  // each lit pixel's smoothed count: sum of counts over sum of coverage, both smoothed alike
-  const cover = new Float32Array(buf.length);
-  for (let j = 0; j < buf.length; j++) cover[j] = buf[j] > 1 ? 1 : buf[j];
-  const num = smooth(Float32Array.from(buf), size, soft), den = smooth(Float32Array.from(cover), size, soft);
-  const lvl = new Float32Array(buf.length);
-  for (let j = 0; j < buf.length; j++) if (buf[j] > 0 && den[j] > 1e-4) lvl[j] = Math.max(1, num[j] / den[j]);
-  // the busiest corridor's level: the 99.5th percentile of the lit pixels, from a histogram
-  // (sorting a million pixels is too slow for a Raspberry Pi)
-  let max = 0, lit = 0;
-  for (let j = 0; j < lvl.length; j++) if (lvl[j] > max) max = lvl[j];
-  const bins = new Uint32Array(1024), lmax = Math.log1p(max) || 1;
-  for (let j = 0; j < lvl.length; j++) if (buf[j] > 0.5) { bins[Math.min(1023, (Math.log1p(lvl[j]) / lmax) * 1024 | 0)]++; lit++; }
-  let level = lmax, above = lit * 0.005;
-  for (let i = 1023; i >= 0 && above > 0; i--) { above -= bins[i]; if (above <= 0) level = ((i + 0.5) / 1024) * lmax; }
-  const top = Math.max(Math.log1p(8), level), lut = heatLut(night);
-  // by day the scale starts at one flight: log(n) / log(busiest), each doubling an even step
-  const dayTop = Math.log(Math.max(8, Math.expm1(level)));
-  const c = document.createElement("canvas");
-  c.width = c.height = size;
-  const img = c.getContext("2d").createImageData(size, size), d = img.data;
-  for (let j = 0; j < buf.length; j++) {
-    const b = buf[j], v = lvl[j];
-    if (b <= 0) continue;
-    // coloured by the smoothed count; a pixel only partly covered takes the coverage as opacity
-    const t = night ? Math.min(1, Math.log1p(v) / top) ** 1.1 : Math.min(1, Math.log(v) / dayTop);
-    const i = Math.max(night ? 1 : 0, Math.round(t * 255)) * 4, o = j * 4;
-    d[o] = lut[i]; d[o + 1] = lut[i + 1]; d[o + 2] = lut[i + 2]; d[o + 3] = lut[i + 3] * (b > 1 ? 1 : b);
-  }
-  c.getContext("2d").putImageData(img, 0, 0);
-  let flights = 0;                     // the most flights over any one spot, as counted, for the busiest route's mark
-  for (let j = 0; j < buf.length; j++) if (buf[j] > flights) flights = buf[j];
-  return { canvas: c, buf: lvl, cover, max, flights };
-}
+let heatDrawn = null;          // the slide's last drawing, kept while the heat, size and night are the same
 
 // The heatmap is square, beside the caption on a wide card, under it on a tall one. Sized here
 // because CSS can't keep a canvas square in a flex layout.
@@ -828,7 +739,7 @@ function showIdle(el, state) {
   if ((state.tfrs || []).some((t) => t.active && !t.drones_only)) slides.push("airspace");
   if (W && W.now && !W.stale) slides.push("weather");
   if (H && H.paths && H.paths.length >= 3) slides.push("heat");
-  const fleet = fleetToday(L);
+  const fleet = todaysFleet(L);
   if (fleet.length >= 2) slides.push("fleet");
   if (L && L.today > 0) slides.push("records");
   if (L && L.recent.length) slides.push("last");
@@ -848,6 +759,13 @@ function showIdle(el, state) {
   el._key = null;
   if (kind === "military") {
     el.innerHTML = `<div class="idle">${militaryHtml(state.heard, state.airport.city)}</div>${dots}`;
+    const t = (state.heard[0] || {}).type;
+    if (t) typeShape(t).then((d) => {
+      const box = $("idle-pic");
+      if (!box) return;
+      if (d && d.known) box.innerHTML = plate({ type: t, shape: d.shape, length: d.length, known: true, name: d.name || "" }) || "";
+      if (!box.innerHTML) box.remove();
+    });
   } else if (kind === "airspace") {
     el.innerHTML = `<div class="idle">${airspaceHtml(state)}</div>${dots}`;
   } else if (kind === "weather") {
@@ -862,12 +780,12 @@ function showIdle(el, state) {
       <div class="heat-fig"><canvas id="heat" role="img" aria-label="Map of today's traffic around home"></canvas></div></div>${dots}`;
     drawHeat($("heat"), state, H);
   } else if (kind === "fleet") {
-    el.innerHTML = `<div class="idle fleet"><div class="fleet-head"><h1>Today’s fleet</h1>
+    el.innerHTML = `<div class="idle fleet"><div class="fleet-head"><div class="dim">Since midnight</div><h1>Today’s fleet</h1>
       <div class="dim">${fleet.length} types seen since midnight, side by side at their true relative size</div></div>
       <div class="fleet-box" id="fleet-box"></div></div>${dots}`;
     renderLineup($("fleet-box"), fleet);
   } else if (kind === "records") {
-    el.innerHTML = `<div class="idle"><h1>Today’s records</h1><div class="dim">${L.today} flyovers so far, ${L.types.length} aircraft types seen since CloudWall started</div>${recordsHtml("", L.records_today)}</div>${dots}`;
+    el.innerHTML = `<div class="idle"><div class="dim">Since midnight</div><h1>Today’s records</h1><div class="dim">${L.today} flyovers so far, ${L.types.length} aircraft types seen since CloudWall started</div>${recordsHtml("", L.records_today)}</div>${dots}`;
   } else {
     const s = L.recent[0];
     const info = typeInfo(s);
@@ -876,11 +794,6 @@ function showIdle(el, state) {
       : drawn(info) ? `<div class="last-plate sil-box">${plate(info)}</div>` : "";
     el.innerHTML = `<div class="idle last">${pic}<div>${lastSlide(s)}</div></div>${dots}`;
   }
-}
-
-function fleetToday(L) {
-  return ((L && L.types_today) || []).map((t) => ({ info: typeInfo(t), n: t.n }))
-    .filter((t) => drawn(t.info)).slice(0, 36);
 }
 
 export function nextSlide() { slide++; slideAt = Date.now(); }
@@ -894,6 +807,7 @@ function militaryHtml(heard, city) {
   const groups = heardGroups(heard);
   const lines = groups.map((g) => `<div class="mil-row"><b>${g.n > 1 ? `${g.n} × ` : ""}${esc(g.name)}</b><span>${g.alts.length ? `around ${num(Math.min(...g.alts))}${g.alts.length > 1 && Math.max(...g.alts) - Math.min(...g.alts) > 400 ? `–${num(Math.max(...g.alts))}` : ""} ft` : "altitude unknown"}</span></div>`).join("");
   return `<div class="dim">Heard nearby, position unknown</div><h1>Military jets up</h1>${lines}
+    <div class="idle-pic sil-box" id="idle-pic"></div>
     <p class="dim">Their transponders send altitude but no position, so receivers near ${esc(city || "here")} can hear them without placing them on the map. Look and listen: they're usually within a few dozen miles.</p>`;
 }
 

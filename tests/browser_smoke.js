@@ -6,7 +6,7 @@ const { chromium, devices } = require("playwright");
 
 const BASE = process.argv[2];
 const SIZES = { desktop: { viewport: { width: 1600, height: 950 } }, kiosk: { viewport: { width: 1024, height: 600 } }, panel: { viewport: { width: 1280, height: 400 }, hasTouch: true },
-  wide: { viewport: { width: 2000, height: 730 } }, phone: { ...devices["iPhone 13"] } };
+  wide: { viewport: { width: 2000, height: 730 } }, tall: { viewport: { width: 1600, height: 1050 } }, phone: { ...devices["iPhone 13"] } };
 
 async function open(browser, size, path, errors, tamper, before) {
   const page = await (await browser.newContext(SIZES[size])).newPage();
@@ -52,6 +52,8 @@ const SCENARIOS = {
     out.groups = await count(page, "#mini-board .gh");
     out.profile = await count(page, "#mini-board svg.profile");
     out.phrases = await count(page, "#strip .pic .ph");
+    // the summary keeps to one line by taking short words or leaving phrases off, never by cutting one
+    out.stripFits = await page.evaluate(() => { const p = document.querySelector("#strip .pic"); return !p || p.scrollWidth <= p.clientWidth + 1; });
     // the demo's air ambulance: its cross on the radar, the hospital helipads, the one it's heading for named
     out.medical = await page.evaluate(() => ({
       badges: [...document.querySelectorAll("#s-craft g.craft .med")].filter((g) => g.style.display !== "none").length,
@@ -209,14 +211,35 @@ const SCENARIOS = {
     await page.click('#mapstyle-seg button[data-map="streets"]');
     await page.waitForFunction(() => [...document.querySelectorAll("#s-base image")].some((i) => i.getAttribute("href").startsWith("tiles/streets/")));
     out.streets = (await mapFacts()).layers;
+    // today's traffic over the map: the day's heatmap, drawn once there are lines, and taken away again
+    await page.click("#btn-heat");
+    await page.waitForSelector("#s-heat image", { state: "attached", timeout: 20000 });
+    out.heat = await page.evaluate(() => ({ pressed: document.getElementById("btn-heat").getAttribute("aria-pressed"), drawn: document.querySelectorAll("#s-heat image").length }));
+    await page.click('#heat-by button[data-by="height"]');               // each line in the colour of its height
+    await page.waitForSelector("#s-heat.by-height image", { state: "attached", timeout: 10000 });
+    out.byHeight = true;
+    await page.click('#heat-by button[data-by="count"]');
+    await page.click("#btn-heat");
+    await page.waitForFunction(() => !document.querySelector("#s-heat image"));
     // the Sky view: a dome of the sky above home, no map under it, the radar's options put away
     await page.click('#scope-seg button[data-mode="sky"]');
     await page.waitForFunction(() => document.getElementById("scope").classList.contains("sky") && document.querySelector("#radar .ring.horizon"));
     out.sky = await page.evaluate(() => ({ box: document.getElementById("radar").getAttribute("viewBox"), tiles: document.querySelectorAll("#s-base image").length,
       tools: getComputedStyle(document.querySelector("#scope .scope-tools")).display, legend: (document.querySelector("#radar .legend") || {}).textContent || "" }));
     await page.click('#scope-seg button[data-mode="radar"]');
-    await page.waitForFunction(() => document.getElementById("radar").getAttribute("viewBox") === "-112 -112 224 224");
+    // the chart radar fills its panel: the range's disc in the middle, the chart going on to the edges
+    await page.waitForFunction(() => !document.getElementById("scope").matches(".map, .sky, .atc") && document.querySelector("#radar .beyond"));
+    out.radarFills = await page.evaluate(() => {
+      const svg = document.getElementById("radar"), [, , w, h] = svg.getAttribute("viewBox").split(" ").map(Number), r = svg.getBoundingClientRect();
+      return Math.abs(w / h - r.width / r.height) < 0.02;
+    });
     out.backToRadar = true;
+    // the key lists what is drawn now, and closes again
+    await page.click("#btn-key");
+    await page.waitForSelector("#scope-key li");
+    out.key = await page.evaluate(() => [...document.querySelectorAll("#scope-key li span")].map((s) => s.textContent));
+    await page.click("#scope-key [data-key-close]");
+    out.keyClosed = await page.evaluate(() => document.getElementById("scope-key").hidden);
     const night = () => page.evaluate(() => document.body.classList.contains("night"));
     const before = await night(), seen = new Set([before]);
     await page.click("#btn-settings");
@@ -433,7 +456,7 @@ const SCENARIOS = {
     out.homeX = await page.evaluate(() => { const t = document.querySelector("#radar .home-label"); return t ? +t.getAttribute("x") : null; });
     await page.tap("#btn-here");
     await page.waitForFunction(() => !document.querySelector("#radar .me-mark"));
-    out.offLegend = await page.evaluate(() => document.querySelector("#radar .legend").textContent);
+    out.offLegend = await page.evaluate(() => (document.querySelector("#radar .legend") || {}).textContent || "");
     out.offPressed = await page.getAttribute("#btn-here", "aria-pressed");
     await page.tap("#btn-here");
     await page.waitForSelector("#radar .me-mark", { state: "attached" });
@@ -576,7 +599,9 @@ const SCENARIOS = {
   },
 
   // the flight card's route on a real map: switched on, with a flight across the Pacific (over the
-  // date line) and stand-in tiles, so that nothing is fetched from the map provider
+  // date line) and stand-in tiles, so that nothing is fetched from the map provider. On a taller
+  // desktop: at 950 the card sits on its line between keeping the drawing and giving the map its room,
+  // and which side it falls depends on the aircraft
   async routeMap(browser, errors) {
     const tiles = [];
     const pacific = (state) => {
@@ -587,7 +612,7 @@ const SCENARIOS = {
         flown_nm: 3900, left_nm: 430 } });
       state.hero = a;
     };
-    const page = await open(browser, "desktop", "/", errors, pacific, fakeTiles(tiles)), out = {};
+    const page = await open(browser, "tall", "/", errors, pacific, fakeTiles(tiles)), out = {};
     await page.waitForSelector("#h-map svg.rm .rm-border", { state: "attached" });      // once the borders and cities are in
     out.tiles = tiles.length;
     out.zooms = [...new Set(tiles.map((u) => +u.split("/tiles/world/")[1].split("/")[0]))];
@@ -629,6 +654,7 @@ const SCENARIOS = {
       const apts = [...el.querySelectorAll(".route .apt")].map((e) => ({ x: e.querySelector(".flaps").getBoundingClientRect().left, words: e.querySelector("small").textContent.trim() })).sort((a, b) => a.x - b.x);
       return { head: el.querySelector("#h-type").textContent.replace("›", "").trim(), about: (el.querySelector("#h-type [data-about]") || { dataset: {} }).dataset.about || null,
         flight: shown("#h-flight") ? el.querySelector("#h-flight").dataset.text : null, sub: el.querySelector("#h-sub").textContent.trim(),
+        doing: (el.querySelector("#h-doing") || {}).textContent || "",
         facts: [...el.querySelectorAll("#h-facts dt")].map((d) => d.textContent), airports: apts.map((p) => p.words), rev: !!el.querySelector(".route.rev"),
         // the aircraft riding the line between the airports: drawn, and which way it faces (-1: turned to fly leftwards)
         rider: (() => { const r = el.querySelector(".prog .rider"); if (!r || !r.querySelector("svg")) return 0; const m = new DOMMatrix(getComputedStyle(r).transform); return m.a < 0 ? -1 : 1; })(),
@@ -636,7 +662,7 @@ const SCENARIOS = {
         map: shown(".rmap"), drawing: shown("#h-media"), toggle: shown("#h-pic"), on: (el.querySelector("#h-pic .on") || { dataset: {} }).dataset.pic || null, overflow: el.scrollHeight - el.clientHeight };
     });
     const out = {};
-    const cases = [["east", "desktop", PDX, JFK, {}], ["west", "desktop", JFK, PDX, { callsign: "DAL21K" }],
+    const cases = [["east", "desktop", PDX, JFK, { activity: "dep" }], ["west", "desktop", JFK, PDX, { callsign: "DAL21K", activity: "arr", seq: 2, rwy: "28L" }],
       ["private", "desktop", PDX, JFK, { flight_no: null, ident: "N3765", callsign: "N3765" }], ["untyped", "desktop", PDX, JFK, { type: null, type_name: null }]];
     for (const [name, size, o, d, more] of cases) {
       const page = await open(browser, size, "/?density=detailed", errors, pin(o, d, more), fakeTiles());
@@ -670,7 +696,8 @@ const SCENARIOS = {
     await page.click("#h-type [data-about]");
     await page.waitForSelector("#about[open] .ab-here p", { timeout: 8000 });
     out.panel = await page.evaluate(() => ({ title: document.getElementById("ab-title").textContent.trim(),
-      heads: [...document.querySelectorAll("#about .ab-here h3")].map((h) => h.textContent), lines: document.querySelectorAll("#about .ab-here p").length }));
+      heads: [...document.querySelectorAll("#about .ab-here h3")].map((h) => h.textContent), lines: document.querySelectorAll("#about .ab-here p").length,
+      now: [...document.querySelectorAll("#about .ab-now dt")].map((d) => d.textContent) }));
     await page.close();
     return out;
   },

@@ -1,9 +1,9 @@
 // The Board: everything airborne in range as a departure board, grouped by what each aircraft is
 // doing; a two-line version for a phone; and the grouped traffic list beside the radar.
-import { $, esc, num, mmss, ident, altText, phone, since, hasLogo } from "./util.js";
+import { $, esc, num, mmss, ident, altText, phone, since, hasLogo, store } from "./util.js";
 import { boardFlight, shortType, heardGroups } from "./parts.js";
-import { picture, stripHtml, listHtml, catIcon, kind, where, dir8, until, flightName, overheadSoon, keepFocus, medIcon, hospitalShort } from "./situation.js";
-import { profileHtml, profileFrom } from "./profile.js";
+import { picture, stripHtml, listHtml, catIcon, kind, where, dir8, until, flightName, overheadSoon, keepFocus, medIcon, hospitalShort, arrivalsNote } from "./situation.js";
+import { profileHtml, profileFrom, defaultView, VIEWS } from "./profile.js";
 
 const plausible = (a) => (a.route && a.route.plausible ? a.route : null);
 const city = (p) => (p && (p.city || p.name || p.iata)) || "";
@@ -26,11 +26,17 @@ function nextHtml(a, state, arr) {
   if (soon) return `<span class="bs"><span class="bs1">Over the house in ${overIn}</span><small>${a.cpa_nm.toFixed(1)} nm from it at the closest</small></span>`;
   return `<span class="bs"><span class="bs1">Heading ${esc(dir8(a.track))}</span><small>${a.dist.toFixed(1)} nm ${esc(dir8(a.brg))} of home</small></span>`;
 }
+// A local flight's route: its kind, or how it is flying when its kind is only its type, which the
+// aircraft's own column names already
+function localWhat(a) {
+  const k = kind(a);
+  return k === shortType(a.type_name) ? (a.squawk === "1200" ? "Flying visually" : "Flying locally") : k[0].toUpperCase() + k.slice(1);
+}
 function routeHtml(a, state) {
   const r = plausible(a);
   if (a.activity === "loc") {
     const w = a.hospital ? hospitalShort(a.hospital) : where(a, state, { town: true });
-    return `${a.medical ? medIcon(17) : ""}${esc(kind(a)[0].toUpperCase() + kind(a).slice(1))}${w ? `<small>${esc(w[0].toUpperCase() + w.slice(1))}</small>` : ""}`;
+    return `${a.medical ? medIcon(17) : ""}${esc(localWhat(a))}${w ? `<small>${esc(w[0].toUpperCase() + w.slice(1))}</small>` : ""}`;
   }
   if (r) return `${a.medical ? medIcon(17) : ""}<b>${esc(r.origin.iata)}</b> <span class="b-to">to</span> <b>${esc(r.dest.iata)}</b><small>${esc(city(r.origin))} to ${esc(city(r.dest))}</small>`;
   return `<span class="dim">${a.activity === "arr" ? `Landing at ${esc(state.airport.iata)}` : a.activity === "dep" ? `Just took off from ${esc(state.airport.iata)}` : "—"}</span>`;
@@ -49,7 +55,6 @@ export function boardHtml(state) {
       <td class="num">${num(a.gs)} <small class="u">kt</small></td>
       <td class="b-st">${nextHtml(a, state, g.arr)}</td></tr>`;
   const sec = (k, title, note) => (g[k].length ? `<tbody class="g-${k}"><tr class="gsec"><th colspan="8"><span class="gl">${catIcon(k, null, 18)}${title}<b>${g[k].length}</b></span><span class="gn">${esc(note)}</span></th></tr>${g[k].map(row).join("")}</tbody>` : "");
-  const rw = p.rwys.length ? `landing on ${p.rwys.join(" and ")}` : "landing";
   // military aircraft heard with no position
   const hd = state.heard || [], groups = heardGroups(hd);
   const heard = hd.length ? `<tbody class="heard"><tr class="gsec heard"><th colspan="8"><span class="gl">Heard, no position<b>${hd.length}</b></span>` +
@@ -60,7 +65,7 @@ export function boardHtml(state) {
       <td class="b-st"><span class="bs"><span class="bs1">Heard within about ${Math.max(a.rough_nm, 10)} nm</span></span></td></tr>`).join("") + `</tbody>` : "";
   return `<div class="strip board-strip">${stripHtml(state)}</div>
     <table class="board grouped"><thead><tr><th></th><th></th><th>Flight</th><th>Route</th><th>Aircraft</th><th class="num">Altitude</th><th class="num">Speed</th><th>What happens next</th></tr></thead>
-    ${sec("arr", `Arriving ${here}`, `${rw}, in landing order`)}${sec("dep", `Departing ${here}`, "climbing out")}
+    ${sec("arr", `Arriving ${here}`, arrivalsNote(p, state))}${sec("dep", `Departing ${here}`, "climbing out")}
     ${sec("pass", "Passing over", "en route, not landing here")}${sec("loc", "Flying locally", "no published route, or to and from a small field")}
     ${p.air.length ? "" : `<tbody><tr><td colspan="8" class="empty">No airborne traffic within ${state.tracking.radius_nm} nm.</td></tr></tbody>`}${heard}</table>
     <div class="board-foot">Tap a flight to show it on the radar and the flight card.</div>`;
@@ -80,7 +85,7 @@ function phoneBoardHtml(state) {
     return `<button class="pb-row${a.hex === heroHex ? " hero" : ""}" data-hex="${esc(a.hex)}">
       <span class="pb-k">${a.activity === "arr" && a.seq ? `<span class="seq">${a.seq}</span>` : catIcon(a.activity || "pass", a, 18)}</span>
       <span class="pb-id">${esc(boardFlight(ident(a)))}</span>
-      <span class="pb-rt">${a.medical ? medIcon(15) : ""}${r ? `${esc(r.origin.iata)} <span class="dim">to</span> ${esc(r.dest.iata)}` : `<span class="dim">${esc(a.activity === "loc" ? (a.hospital ? `${kind(a)[0].toUpperCase() + kind(a).slice(1)}, ${hospitalShort(a.hospital)}` : kind(a)[0].toUpperCase() + kind(a).slice(1)) : a.activity === "arr" ? "Landing" : a.activity === "dep" ? "Just took off" : "")}</span>`}</span>
+      <span class="pb-rt">${a.medical ? medIcon(15) : ""}${r ? `${esc(r.origin.iata)} <span class="dim">to</span> ${esc(r.dest.iata)}` : `<span class="dim">${esc(a.activity === "loc" ? (a.hospital ? `${kind(a)[0].toUpperCase() + kind(a).slice(1)}, ${hospitalShort(a.hospital)}` : localWhat(a)) : a.activity === "arr" ? "Landing" : a.activity === "dep" ? "Just took off" : "")}</span>`}</span>
       <span class="pb-when${soon || a.seq ? " soon" : ""}">${when}</span>
       <span class="pb-l2"><span class="pb-sub">${logo}${name ? `<span class="pb-name">${esc(name)}</span>` : ""}${a.type ? `<span class="pb-type">${esc(a.type)}</span>` : ""}</span>
       <span class="pb-data">${altText(a)}<small> ft</small>${arrowOf(a)}<span class="pb-gs">${num(a.gs)}<small> kt</small></span></span></span></button>`;
@@ -97,7 +102,8 @@ function phoneBoardHtml(state) {
     <div class="board-foot">Tap a flight to show it on the flight card.</div>`;
 }
 
-// Beside the radar, in Detailed: the grouped list, with the runway side view under it (not on a phone).
+// Beside the radar, in Detailed: the grouped list, with the side view under it (not on a phone).
+let lastState = null;
 export function renderMiniBoard(state) {
   const box = $("mini-board");
   if (!box || getComputedStyle(box).display === "none") return;
@@ -108,12 +114,21 @@ export function renderMiniBoard(state) {
     list = box.querySelector(".mb-list"); prof = box.querySelector(".mb-prof");
   }
   const top = list.scrollTop;
-  keepFocus(list, () => { list.innerHTML = listHtml(state); });
+  keepFocus(list, () => { list.innerHTML = listHtml(state, { times: false }); });      // the strip's timeline says when
   list.scrollTop = top;
   if (!list._more) { list._more = () => list.classList.toggle("more", list.scrollTop + list.clientHeight < list.scrollHeight - 4); list.addEventListener("scroll", list._more, { passive: true }); }
   list._more();
-  const from = profileFrom(state), note = from ? `along the runways, seen from the ${from}` : "along the runways";
-  if (prof.querySelector(".gn").textContent !== note) prof.querySelector(".gn").textContent = note;
+  // seen from a compass point this screen chose, else side-on to the runways in use
+  lastState = state;
+  const pick = store("sideFrom"), from = VIEWS.includes(pick) ? pick : defaultView(state);
+  const note = `<span class="pf-from-l">Seen from the ${esc(profileFrom(state, from))}</span><span class="seg mini pf-from" role="group" aria-label="Seen from">${
+    VIEWS.map((v) => `<button data-from="${v}" class="${v === from ? "on" : ""}" aria-pressed="${v === from}" title="Seen from the ${esc(profileFrom(state, v))}">${v}</button>`).join("")}</span>`;
+  const gn = prof.querySelector(".gn");
+  if (gn._html !== note) gn.innerHTML = gn._html = note;
+  if (!box._from) {
+    box._from = true;
+    box.addEventListener("click", (e) => { const b = e.target.closest("[data-from]"); if (b) { store("sideFrom", b.dataset.from); renderMiniBoard(lastState); } });
+  }
   const pb = prof.querySelector(".prof-box"), r = pb.getBoundingClientRect();
-  pb.innerHTML = r.width > 50 && r.height > 50 ? profileHtml(state, Math.round(r.width), Math.round(r.height)) : "";
+  pb.innerHTML = r.width > 50 && r.height > 50 ? profileHtml(state, Math.round(r.width), Math.round(r.height), { from }) : "";
 }
