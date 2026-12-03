@@ -25,7 +25,7 @@ class Tracks:
         """heat_nm: how far out the heatmap keeps lines (the tracking radius when not given)."""
         self.radius_nm, self.store = radius_nm, store
         self.heat_nm = heat_nm or radius_nm
-        self.trails = {}          # hex -> deque of (lat, lon), every update
+        self.trails = {}          # hex -> deque of (lat, lon, alt ft or None), every update
         self.paths = {}           # hex -> deque of (lat, lon, alt in hundreds of ft), since it came in range
         self.heat_day = time.strftime("%Y-%m-%d")
         # cached as "heat-paths", so an old heatmap kept as a grid of squares isn't misread
@@ -48,7 +48,7 @@ class Tracks:
             if a.get("coasting"):       # carried on from its last report: nothing new, nothing forgotten
                 continue
             trail = self.trails.setdefault(a["hex"], deque(maxlen=TRAIL_POINTS))
-            trail.append((round(a["lat"], 4), round(a["lon"], 4)))
+            trail.append((round(a["lat"], 4), round(a["lon"], 4), None if a.get("alt") is None else int(a["alt"])))   # (the side view draws its height)
             path = self.paths.setdefault(a["hex"], deque(maxlen=PATH_POINTS))
             alt = round(a["alt"] / 100) if a.get("alt") is not None else (path[-1][2] if path else 0)
             if (not path or abs(alt - path[-1][2]) * 100 >= PATH_CLIMB_FT

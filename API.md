@@ -124,7 +124,7 @@ One record for each aircraft, built up in three steps. Every record has the firs
 | `notable` | when it is worth a look | Why: "emergency", "medical", "military", "rare" (a rare type) or "unusual" (a balloon, airship, glider, gyrocopter or twin-rotor helicopter). |
 | `medical` | for a medical flight | True: its transponder's lifeguard status, an air ambulance's operator or callsign, or a helicopter landing at or lifting off from a hospital's helipad (one with nothing medical in its name must be seen right at the helipad on two updates running). |
 | `hospital` | when a helicopter's hospital is clear | The helipad it is landing at, has just lifted off from or (a medical one) is heading for: `code`, `name`, `short`, `city`, `lat`, `lon`, `state` ("landing", "left" or "heading"), `dist_nm`, and `eta_s` (seconds to get there, from `now`) unless it has left. |
-| `tail` | in the air | Its last two minutes as reported, `[lat, lon]` oldest first, at most 16 points: the radar's short track behind it. |
+| `tail` | in the air | Its last two minutes as reported, `[lat, lon, alt]` oldest first (`alt` in feet, or null), at most 16 points: the radar's short track behind it, and the side view's path in height. |
 | `coasting` | while the feed has lost it | A followed flight the feed left out is carried on along its track for up to 30 s: since when. Its position is then an estimate. |
 
 #### Looked up, for the aircraft that matter
@@ -175,7 +175,7 @@ appears a few seconds after the aircraft does.
 | `lands_s` | with `seq` | Seconds until it lands, about: along the final approach when it is on it, else by way of joining it 6 nm out. |
 | `gap_s` | with `seq` | Seconds after the one ahead of it lands; null for the first. |
 | `path` | on `hero` | Where it has been since it came in range: `[lat, lon, altitude in hundreds of feet]`, a point each time it moved 0.15 nm or 300 ft. |
-| `trail` | on `hero` | Its last positions as reported, `[lat, lon]`, `trail_s` apart. |
+| `trail` | on `hero` | Its last positions as reported, `[lat, lon, alt]` as in `tail`, `trail_s` apart. |
 
 ### A route
 

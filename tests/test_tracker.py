@@ -215,6 +215,7 @@ class TrackerTest(unittest.TestCase):
         tail = {a["hex"]: a for a in self.t.snapshot()["aircraft"]}["a2"]["tail"]
         self.assertEqual(len(tail), 2)
         self.assertAlmostEqual(tail[-1][0], round(far["lat"] + 0.001, 4))
+        self.assertEqual(tail[-1][2], far["alt"])                    # with its height, for the side view
 
     def test_ordinal(self):
         self.assertEqual([ordinal(n) for n in (1, 2, 3, 4, 11, 12, 21)],

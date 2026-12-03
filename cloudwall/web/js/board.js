@@ -1,9 +1,9 @@
 // The Board: everything airborne in range as a departure board, grouped by what each aircraft is
 // doing; a two-line version for a phone; and the grouped traffic list beside the radar.
-import { $, esc, num, mmss, ident, altText, phone, since, hasLogo } from "./util.js";
+import { $, esc, num, mmss, ident, altText, phone, since, hasLogo, store } from "./util.js";
 import { boardFlight, shortType, heardGroups } from "./parts.js";
 import { picture, stripHtml, listHtml, catIcon, kind, where, dir8, until, flightName, overheadSoon, keepFocus, medIcon, hospitalShort, arrivalsNote } from "./situation.js";
-import { profileHtml, profileFrom } from "./profile.js";
+import { profileHtml, profileFrom, defaultView, VIEWS } from "./profile.js";
 
 const plausible = (a) => (a.route && a.route.plausible ? a.route : null);
 const city = (p) => (p && (p.city || p.name || p.iata)) || "";
@@ -102,7 +102,8 @@ function phoneBoardHtml(state) {
     <div class="board-foot">Tap a flight to show it on the flight card.</div>`;
 }
 
-// Beside the radar, in Detailed: the grouped list, with the runway side view under it (not on a phone).
+// Beside the radar, in Detailed: the grouped list, with the side view under it (not on a phone).
+let lastState = null;
 export function renderMiniBoard(state) {
   const box = $("mini-board");
   if (!box || getComputedStyle(box).display === "none") return;
@@ -117,8 +118,17 @@ export function renderMiniBoard(state) {
   list.scrollTop = top;
   if (!list._more) { list._more = () => list.classList.toggle("more", list.scrollTop + list.clientHeight < list.scrollHeight - 4); list.addEventListener("scroll", list._more, { passive: true }); }
   list._more();
-  const from = profileFrom(state), note = from ? `along the runways, seen from the ${from}` : "along the runways";
-  if (prof.querySelector(".gn").textContent !== note) prof.querySelector(".gn").textContent = note;
+  // seen from a compass point this screen chose, else side-on to the runways in use
+  lastState = state;
+  const pick = store("sideFrom"), from = VIEWS.includes(pick) ? pick : defaultView(state);
+  const note = `<span class="pf-from-l">Seen from the ${esc(profileFrom(state, from))}</span><span class="seg mini pf-from" role="group" aria-label="Seen from">${
+    VIEWS.map((v) => `<button data-from="${v}" class="${v === from ? "on" : ""}" aria-pressed="${v === from}" title="Seen from the ${esc(profileFrom(state, v))}">${v}</button>`).join("")}</span>`;
+  const gn = prof.querySelector(".gn");
+  if (gn._html !== note) gn.innerHTML = gn._html = note;
+  if (!box._from) {
+    box._from = true;
+    box.addEventListener("click", (e) => { const b = e.target.closest("[data-from]"); if (b) { store("sideFrom", b.dataset.from); renderMiniBoard(lastState); } });
+  }
   const pb = prof.querySelector(".prof-box"), r = pb.getBoundingClientRect();
-  pb.innerHTML = r.width > 50 && r.height > 50 ? profileHtml(state, Math.round(r.width), Math.round(r.height)) : "";
+  pb.innerHTML = r.width > 50 && r.height > 50 ? profileHtml(state, Math.round(r.width), Math.round(r.height), { from }) : "";
 }
