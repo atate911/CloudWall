@@ -2,7 +2,7 @@
 // dome: centre straight up, the edge the horizon).
 // Two layers: the static layer is rebuilt only when the data or mode changes; the aircraft layer is
 // persistent elements moved every frame, dead-reckoned from the last report and eased to each new one.
-import { esc, num, ident, projected, offset, azEl, clamp, POINTS, brackets } from "./util.js";
+import { esc, ident, projected, offset, azEl, clamp, POINTS, brackets } from "./util.js";
 import { sky } from "./sky.js";
 import { moonPosition, moonPhase, moonGlyph } from "./astro.js";
 import { map, tileLayout, runwaysFor } from "./map.js";
@@ -340,11 +340,11 @@ function plainLine(a, state) {
 // and height; an arrival by its landing number; anything worth a look by what it is; everything
 // else has none.
 function simpleLabel(a, isHero, close) {
-  const v = a.vrate || 0, trend = v > 300 ? " ↑" : v < -300 ? " ↓" : "";
-  if (isHero || a.notable === "emergency") return { text: boardFlight(ident(a)), sub: a.alt == null ? "" : `${num(a.alt)} ft${trend}` };
+  // (its height is under its icon, so no label says it)
+  if (isHero || a.notable === "emergency") return { text: boardFlight(ident(a)), sub: "" };
   if (a.activity === "arr" && a.seq) return { text: String(a.seq), sub: "", seq: true };
   if (a.notable) { const k = kind(a); return { text: k[0].toUpperCase() + k.slice(1), sub: a.hospital ? hospitalShort(a.hospital) : "" }; }
-  if (close) return { text: boardFlight(ident(a)), sub: a.alt == null ? "" : `${feet(a.alt)} ft${trend}` };
+  if (close) return { text: boardFlight(ident(a)), sub: "" };
   return { text: "", sub: "" };
 }
 // A short track as segments, fading with age.
@@ -743,6 +743,7 @@ function craftFor(svg, hex) {
   for (let i = 0; i < HISTORY; i++) el("circle", { r: 1.05, class: `h${i}`, style: "display:none" }, hist);
   const l0 = el("text", { class: "tag-top" }, g), seqring = el("circle", { class: "seqring", style: "display:none" }, g);
   const plate = el("rect", { class: "tag-plate", rx: 1.2, style: "display:none" }, g);      // the Map view's label, on a plate
+  const altTag = el("text", { class: "alt-tag", "text-anchor": "middle", style: "display:none" }, g);   // the chart radar: its height, under it
   // the label stays hidden until it's first placed, on the next update
   const tag = el("text", { class: "tag", style: "display:none" }, g), sub = el("text", { class: "tag-sub", style: "display:none" }, g);
   // the chart style's short track behind every other aircraft: its last two minutes
@@ -750,7 +751,7 @@ function craftFor(svg, hex) {
   // the selected aircraft's track: runs rebuilt on each update, and the stretch from its last
   // point to the aircraft, moved every frame
   const trk = el("g", { class: "trk" }, svg.querySelector("#s-trails")), segs = el("g", {}, trk), tail = el("line", {}, trk);
-  c = { g, glow, icon, med, pos, sym, vec, leader, hist, l0, tag, sub, trk, segs, tail, ring, seqring, tl, tlSegs, tlEnd, plate, x: null, y: null, rot: 0, slot: 0, text: "", symbol: null, vx: 0, vy: 0, subs: [""], act: null, pri: 9, hide: false };
+  c = { g, glow, icon, med, pos, sym, vec, leader, hist, l0, tag, sub, trk, segs, tail, ring, seqring, tl, tlSegs, tlEnd, plate, altTag, x: null, y: null, rot: 0, slot: 0, text: "", symbol: null, vx: 0, vy: 0, subs: [""], act: null, pri: 9, hide: false };
   live.set(hex, c);
   requestAnimationFrame(() => g.classList.remove("entering"));
   return c;
@@ -838,6 +839,7 @@ function placeLabels(heroHex) {
     { x0: -5, x1: 5, y0: -112, y1: -100 }, { x0: 101, x1: 112, y0: -6, y1: 6 }, { x0: -5, x1: 5, y0: 102, y1: 114 }, { x0: -112, x1: -101, y0: -6, y1: 6 }];
   const all = [...live.values()].filter((c) => c.x != null), r = (c) => (opt.atc ? 3 : Math.max(3.5, c.reach || 4.5));
   const blips = all.map((c) => ({ x0: c.x - r(c), x1: c.x + r(c), y0: c.y - r(c), y1: c.y + r(c), c }));
+  for (const c of all) if (c.altOn) blips.push({ x0: c.x - 6, x1: c.x + 6, y0: c.y + r(c), y1: c.y + r(c) + (c.hex === heroHex ? 7.6 : 4.6), c: null });     // its height, under it
   for (const c of all) if (c.medOn) blips.push({ x0: c.x + c.medX - c.medR, x1: c.x + c.medX + c.medR, y0: c.y + c.medY - c.medR, y1: c.y + c.medY + c.medR, c: null });
   for (const c of all) for (const f of [0.4, 0.7, 1]) {
     const x = c.x + c.vx * f, y = c.y + c.vy * f;
@@ -1069,6 +1071,14 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
       c.reach = c.ic.r * size;
       c.icon.setAttribute("transform", `rotate(${c.ic.upright ? 0 : c.rot.toFixed(1)}) scale(${size})`);
     }
+    // every aircraft's height under it on the chart radar, labelled or not (the label then needn't say it)
+    const altOn = !opt.atc && !opt.map && !opt.sky && a.alt != null && !a.on_ground;
+    if (altOn !== !!c.altOn) { c.altOn = altOn; c.altTag.style.display = altOn ? "" : "none"; }
+    if (altOn) {
+      const v = a.vrate || 0, t = `${feet(a.alt)}${v > 300 ? "↑" : v < -300 ? "↓" : ""}`, y = ((c.reach || 4) + (isHero ? 6.4 : 3.3)).toFixed(2);      // the selected one's clear of its brackets
+      if (c.altTag.textContent !== t) c.altTag.textContent = t;
+      if (c.altTag.getAttribute("y") !== y) c.altTag.setAttribute("y", y);
+    }
     const medOn = !opt.atc && !!a.medical;
     if (medOn !== !!c.medOn) { c.medOn = medOn; c.med.style.display = medOn ? "" : "none"; c.g.classList.toggle("medc", medOn); }
     if (medOn) {             // off the icon's upper left corner, as large as the icon is boosted; never turned
@@ -1137,13 +1147,14 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
     } else {
       const r = a.route && a.route.plausible ? a.route : null;
       text = ident(a);
-      c.subs = [p.sub + (a.activity === "arr" && a.rwy ? ` ${a.rwy}${a.seq ? ` #${a.seq}` : ""}` : a.activity === "dep" && r && r.dest.iata ? ` ${r.dest.iata}`
-        : a.hospital ? ` ${a.hospital.state === "left" ? "from" : "to"} ${a.hospital.short}` : a.medical ? " medical" : "")];
+      // its height is under its icon: the second line says only where it's going
+      c.subs = [(a.activity === "arr" && a.rwy ? `${a.rwy}${a.seq ? ` #${a.seq}` : ""}` : a.activity === "dep" && r && r.dest.iata ? `to ${r.dest.iata}`
+        : a.hospital ? `${a.hospital.state === "left" ? "from" : "to"} ${a.hospital.short}` : a.medical ? "medical" : "")];
       c.full = { text, sub: c.subs[0] };
       // an arrival whose whole label found no room keeps its landing number until the next update
       if (c.fallback && c.seqNum) { text = String(c.seqNum); c.subs = [""]; seqtag = true; }
-      // what it keeps where the whole line finds no room: its height, and its place in the landing order
-      const short = p.sub + (a.activity === "arr" && a.seq ? ` #${a.seq}` : "");
+      // what it keeps where the whole line finds no room: its place in the landing order
+      const short = a.activity === "arr" && a.seq ? `#${a.seq}` : "";
       if (!seqtag && short !== c.subs[0]) c.short = short;
       if (c.short && c.shortened) c.subs = [c.short];      // kept until the next update tries the whole line
     }
