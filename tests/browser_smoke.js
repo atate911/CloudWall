@@ -178,6 +178,28 @@ const SCENARIOS = {
       return [...document.querySelectorAll("#scope .scope-tools > *")].filter((e) => e.offsetWidth)
         .every((e) => e.getBoundingClientRect().right <= scope.right + 0.5 && e.getBoundingClientRect().left >= scope.left - 0.5);
     });
+    // another tab and back, and today's traffic on and off, leave the width as it was (measured while
+    // hidden, it once came back as Infinity%, every column then sized by its contents)
+    const kept = () => page.evaluate(() => ({ leftW: document.getElementById("view-now").style.getPropertyValue("--left-w"),
+      hero: Math.round(document.getElementById("hero").getBoundingClientRect().width),
+      strip: Math.round(document.getElementById("strip").getBoundingClientRect().width), row: document.getElementById("view-now").clientWidth }));
+    out.set = await kept();
+    await tab(page, "board");
+    await tab(page, "now");
+    await page.click('#scope-seg button[data-mode="map"]');
+    await page.waitForFunction(() => document.getElementById("scope").classList.contains("map"));
+    await page.click("#btn-heat");
+    await page.waitForTimeout(500);
+    out.heated = await kept();
+    await page.click("#btn-heat");
+    await page.click('#scope-seg button[data-mode="radar"]');
+    await page.waitForTimeout(500);
+    out.back = await kept();
+    // a width kept from a wider window comes back no narrower than the card's narrowest
+    await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("cloudwall.cardWidth.")) localStorage.setItem(k, "5"); });
+    await page.reload();
+    await page.waitForSelector("#s-craft g.craft", { state: "attached", timeout: 15000 });
+    out.least = await page.evaluate(() => document.getElementById("hero").getBoundingClientRect().width / parseFloat(getComputedStyle(document.documentElement).fontSize));
     await page.close();
     return out;
   },

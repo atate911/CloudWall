@@ -60,7 +60,7 @@ body.night #radar .in-range { opacity: .04; }
 #radar .basemap .outside { filter: grayscale(1) contrast(.8); opacity: .75; }
 #radar .ring.oh { stroke: var(--magenta); stroke-dasharray: 1.4 2.2; stroke-width: .6; opacity: .8; }
 #radar .ring-label { font-size: 4.2px; }
-#radar :is(.ring-label, .apt-label, .field-label, .place, .tfr-label, .final-label, .helipad-label, .helipad) { transition: opacity .5s; }
+#radar :is(.ring-label, .apt-label, .field-label, .place, .tfr-label, .final-label, .helipad-label, .helipad, .airspace-label, .navaid-label) { transition: opacity .5s; }
 #radar .yield { opacity: 0; }
 #radar .compass { font-size: 5.6px; font-weight: 700; fill: var(--ink-2); }
 #radar .compass.north { fill: var(--ink); }

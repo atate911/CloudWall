@@ -207,11 +207,13 @@ function pickRegions(regions, toPx, path, W, H, taken, z, fs) {
 }
 
 // A round length for the map's scale bar, 40 to 110 px long at pxPerNm: [nm, px].
-function scaleBar(pxPerNm) {
+function scaleBar(pxPerNm, most = 110) {
+  const NM = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000], words = (nm) => `${nm.toLocaleString("en-US")} nm`.length * 5.8 + 6;
   let best = [1, pxPerNm];
-  for (const nm of [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000]) {
-    if (nm * pxPerNm <= 110) best = [nm, nm * pxPerNm];
-  }
+  for (const nm of NM) if (nm * pxPerNm <= most) best = [nm, nm * pxPerNm];
+  // never shorter than its own words, or they'd run through its end
+  const longer = NM.find((nm) => nm * pxPerNm >= words(nm));
+  if (best[1] < words(best[0]) && longer) best = [longer, longer * pxPerNm];
   return best;
 }
 
@@ -284,7 +286,12 @@ export function drawRouteMap(box, r, layer, here) {
 
   // the scale bar, measured at the map's middle latitude
   const midLat = Math.atan(Math.sinh(Math.PI * (1 - (2 * cy) / 256))) / RAD;
-  const [barNm, barPx] = scaleBar((s * (256 / 360)) / 60 / Math.cos(midLat * RAD));
+  const [barNm, barPx] = scaleBar((s * (256 / 360)) / 60 / Math.cos(midLat * RAD), Math.min(110, W * 0.38));
+  // the imagery credit keeps to the room the scale bar leaves, on two lines if it must; where that's
+  // too little, the bar gives up its miles
+  const credit = layer && layer.enabled ? layer.attribution : "", lines = (w) => Math.ceil((credit.length * 4.3) / Math.max(1, w));
+  const miles = !credit || lines(W - barPx - 92) <= 2, creditW = Math.max(60, W - barPx - (miles ? 92 : 22));
+  const creditLines = credit ? lines(creditW) : 0;
   // an arrowhead, its tip just short of the destination
   const [qx, qy] = full[full.length - 4], al = Math.hypot(dx - qx, dy - qy) || 1, ux = (dx - qx) / al, uy = (dy - qy) / al;
   const tipX = dx - ux * 6 * px, tipY = dy - uy * 6 * px, backX = tipX - ux * 10 * px, backY = tipY - uy * 10 * px;
@@ -306,8 +313,8 @@ export function drawRouteMap(box, r, layer, here) {
       return x >= other ? [X - 5 - m, Y - h - m, X + 8 + w + m, Y + h + m] : [X - 8 - w - m, Y - h - m, X + 5 + m, Y + h + m];
     };
     const taken = [codeBox(ox, oy, dx, r.origin.iata || ""), codeBox(dx, dy, ox, r.dest.iata || "")];
-    if (layer && layer.enabled) taken.push([W - layer.attribution.length * 4.3 - 12, H - 18, W, H]);   // the imagery credit
-    taken.push([0, H - 30, barPx + 78, H]);                                                             // the scale bar, and its miles beside it
+    if (credit) taken.push([W - Math.min(credit.length * 4.3, creditW) - 12, H - 7 - creditLines * 11, W, H]);
+    taken.push([0, H - 30, barPx + (miles ? 78 : 8), H]);                                               // the scale bar, and its miles beside it
     // the cities first, which are where they are; then the regions, wherever there is room left
     const cityList = pickCities(world.cities, toPx, pathPx, W, H, taken, Math.log2(s), fs);
     for (const c of cityList) taken.push([c.x - 6, c.y - 6, c.x + 6, c.y + 6]);      // their dots too: no state's name across one
@@ -334,7 +341,7 @@ export function drawRouteMap(box, r, layer, here) {
       ${label(ox, oy, dx, r.origin.iata || "", cls(r.origin))}${label(dx, dy, ox, r.dest.iata || "", cls(r.dest))}
       <g class="rm-at"><path class="rm-ring" d="${brackets(15 * px)}"/></g>
       <g class="rm-craft"><path class="edge" d="M0,-8.5L5.6,6L0,3.2L-5.6,6Z" transform="translate(0 0.5) scale(1.42)"/><path class="body" d="M0,-8.5L5.6,6L0,3.2L-5.6,6Z"/></g>
-    </svg><div class="rm-scale" style="width:${barPx.toFixed(1)}px">${barNm.toLocaleString("en-US")} nm<i>${Math.round(barNm * 1.15078).toLocaleString("en-US")} mi</i></div>${layer && layer.enabled ? `<div class="rm-credit">${esc(layer.attribution)}</div>` : ""}`;
+    </svg><div class="rm-scale" style="width:${barPx.toFixed(1)}px">${barNm.toLocaleString("en-US")} nm${miles ? `<i>${Math.round(barNm * 1.15078).toLocaleString("en-US")} mi</i>` : ""}</div>${credit ? `<div class="rm-credit" style="max-width:${creditW.toFixed(0)}px">${esc(credit)}</div>` : ""}`;
   box._rm.at = at;
   box._rm.px = px;
   moveRouteMap(box, box._rm.progress);
