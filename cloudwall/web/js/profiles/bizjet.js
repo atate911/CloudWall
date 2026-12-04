@@ -766,6 +766,76 @@ F.c510 = {
   stab: { le: 0.33, z: "T", drop: 0.18, span: 5.6, root: 0.2, cr: 1.45, ct: 0.67, sweep: 25, dih: 0 },
 };
 
+// ---------- Beechcraft Beechjet 400A / Hawker 400XP / T-1A Jayhawk (BE40) ----------
+// No drawing reachable: proportions from the near side-on photo of Hawker 400 G-FXDT (Commons), corrected for
+// its yaw and scaled to the 14.76 m overall length; windows, door and glass checked on N1980R
+F.be40 = {
+  kind: "bizjet", L0: 12.97, over: 1.79, D: 1.81, W: 1.7, fwd: 0.5, fair: 0.05,
+  nose: {
+    tip: 0.27,
+    top: [[0.076, 0.335], [0.24, 0.414], [0.4, 0.473], [0.555, 0.528], [0.72, 0.584], [0.875, 0.643], [1.02, 0.688, "c"], [1.33, 0.862], [1.51, 0.942], [1.67, 0.975], [1.83, 1]],
+    bot: [[0.076, 0.193], [0.19, 0.152], [0.3, 0.119], [0.54, 0.087], [0.78, 0.06], [1.02, 0.037], [1.26, 0.018], [1.5, 0.005], [1.74, 0]],
+  },
+  tail: {
+    top: [[3.9, 1], [2.8, 0.95], [2.0, 0.9], [1.4, 0.84], [0.9, 0.76], [0.4, 0.68], [0, 0.64]],
+    bot: [[2.2, 0], [2.08, 0.028], [1.6, 0.12], [1.13, 0.2], [0.77, 0.29], [0.35, 0.39], [0.09, 0.47], [0, 0.58]],
+  },
+  glass: [
+    [[1.04, 0.675], [1.43, 0.87], [1.48, 0.62]],
+    [[1.47, 0.87], [1.77, 0.843], [1.775, 0.69, ""], [1.61, 0.612, ""], [1.49, 0.617]],
+  ],
+  frame: 0.03,
+  // the raked blade and two low domes on the spine
+  extras: [hatch(4.5, 0.76, 0.23, 1.31, 0.14), (k) => k.aerials([["dome", 3.53, 3.75, 0.04, 1], ["dome", 6.99, 7.34, 0.04, 1]]),
+    ({ sk, top }) => sk.poly("strut", [[5.56, top(5.56) - 0.02], [5.82, 2.04], [5.98, 2.05], [5.78, top(5.78) - 0.02]])],
+  // the ventral strakes under the tail cone
+  overlays: [ventral([[2.85, 0.24], [2.3, 0.26], [1.61, 0.33], [0.96, 0.4], [0.36, 0.566, "c"], [0.17, 0.86, "c"], [0.63, 0.74], [1.39, 0.56], [2.05, 0.4]])],
+  win: [{ z: 0.652, from: 3.71, to: 6.67, pitch: 0.74, w: 0.27, h: 0.35 }],
+  wing: { le: 5.45, root: 0.85, span: 13.26, cr: 2.35, ct: 0.9, sweep: 22, dih: 3.5, z: 0.06, t: [0.13, 0.1] },
+  eng: { kind: "fan", aft: { s: 5.48, z: 0.557 }, len: 2.51, dia: 0.88, style: "long", fx: 0.95, plug: 0.3 },
+  fin: { le: 2.59, cr: 2.36, ct: 1.64, h: 1.57, sweep: 51, fillet: [2.08, 0.54], round: 0.15, rudder: 0.75 },
+  stab: { le: 0.55, z: "T", drop: 0.18, span: 4.6, root: 0.15, cr: 1.5, ct: 1.0, sweep: 32, dih: 0 },
+};
+
+// ---------- IAI Galaxy / Gulfstream G200 (GALX) ----------
+// No drawing reachable: proportions from the side-on photo of G200 G-GZOO (Commons), levelled on its window line
+// and scaled to the 18.97 m overall length; the G280 kept its fuselage but not its nose, tail or engines here
+F.galx = {
+  kind: "bizjet", L0: 18.4, over: 0.57, D: 2.32, W: 2.38, fwd: 0.5,
+  belly: [[-3.06, 0], [-2.0, -0.02], [-1.2, -0.06], [-0.6, -0.075], [1.0, -0.085], [2.6, -0.07], [3.3, -0.02], [3.6, 0.04]],
+  nose: {
+    tip: 0.2,
+    top: [[0.027, 0.245], [0.08, 0.294], [0.15, 0.343], [0.27, 0.414], [0.445, 0.507], [0.62, 0.583], [0.8, 0.667], [0.98, 0.796], [1.157, 0.899], [1.335, 0.961], [1.51, 0.988], [1.69, 1]],
+    bot: [[0.044, 0.16], [0.116, 0.12], [0.19, 0.089], [0.356, 0.044], [0.534, 0.012], [0.75, 0]],
+  },
+  tail: {
+    top: [[3.2, 1], [1.582, 0.977, "l"], [1.263, 0.958], [0.8, 0.93], [0.3, 0.86], [0.06, 0.82], [0, 0.77]],
+    bot: [[3.05, 0.036], [2.43, 0.187], [1.82, 0.27], [1.3, 0.33], [0.5, 0.47], [0.15, 0.53], [0, 0.56]],
+  },
+  glass: [
+    [[0.761, 0.623], [1.034, 0.801], [1.174, 0.796], [1.05, 0.629]],
+    [[1.123, 0.629], [1.241, 0.792], [1.441, 0.792], [1.435, 0.629]],
+  ],
+  frame: 0.04,
+  // the three blades on the spine; the APU outlet in the blunt tail cone; overlays: the stepped dorsal fin and the ventral strake
+  extras: [hatch(4.17, 0.88, 0.19, 1.79, 0.12), nozzle(1.56, 0.15, 0.2), ({ sk, top }) => {
+    for (const [a, b, c, d, h] of [[5.91, 6.07, 6.0, 6.25, 0.19], [11.06, 11.22, 11.15, 11.42, 0.19], [12.38, 12.54, 12.47, 12.61, 0.17]]) {
+      sk.poly("strut", [[a, top(a) - 0.02], [c, top(a) + h], [d, top(a) + h], [b, top(b) - 0.02]]);
+    }
+  }],
+  // the dorsal is left open along the fin, so its fill covers the fin's straight fillet without a seam; its foot is
+  // the straight piece of tail.top between 14.73 and 15.47 m
+  overlays: [({ sk, top, tan }) => sk.smooth("fin", [[15.47, top(15.47), "cl"], [14.73, top(14.73), "c"], [14.73, 2.47, "c"],
+    [15.43 + 0.44 * tan(40), top(15.43) + 0.44, "c"]], false),
+    ventral([[3.6, 0.74], [3.45, 0.6, "c"], [3.19, 0.46], [1.39, 0.72, "c"], [1.17, 1.15, "c"], [2.3, 0.93]])],
+  win: [{ z: 0.603, from: 5.03, to: 8.03, pitch: 0.75, w: 0.28, h: 0.36 }, { z: 0.603, from: 8.84, to: 9.67, pitch: 0.83, w: 0.28, h: 0.36 }],
+  wing: { le: 7.6, root: 1.19, span: 17.7, cr: 3.6, kink: [0.3, 2.3], ct: 0.9, sweep: 30, dih: 2.5, z: 0.06, t: [0.13, 0.1] },
+  tip: { h: 0.7, sweep: 55, top: 0.3, base: 0.8, blend: 0.15 },
+  eng: { kind: "fan", aft: { s: 5.49, z: 0.642 }, len: 2.85, dia: 1.2, style: "long", fx: 0.82 },
+  fin: { le: 2.97, cr: 2.83, ct: 1.04, h: 2.88, sweep: 40, fillet: [0.7, 0.44, "l"], rudder: 0.5 },
+  stab: { le: 2.09, fz: 0.2, span: 6.0, root: 0.2, cr: 1.7, ct: 0.8, sweep: 33, dih: 0 },
+};
+
 export const families = F;
 export const types = {
   F2TH: "f2th", F900: "f900",
@@ -781,4 +851,5 @@ export const types = {
   LJ45: "lj45", LJ75: ["lj45", { tip: { h: 1.1, sweep: 35, top: 0.35, base: 0.85, blend: 0.2 } }],
   C25C: "c25c",
   C560: "c560", C510: "c510",
+  BE40: "be40", GALX: "galx",
 };
