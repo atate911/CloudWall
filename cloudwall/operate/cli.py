@@ -11,7 +11,7 @@ from . import backup as backups, doctor as doc, install as inst
 from .system import System
 
 COMMANDS = ("upgrade", "rollback", "install", "uninstall", "doctor", "backup", "restore", "report",
-            "owner", "helper")
+            "types", "owner", "helper")
 
 
 def parser():
@@ -62,6 +62,14 @@ def parser():
     p.add_argument("--yes", action="store_true", help="really replace the files (without it, only says what)")
 
     sub.add_parser("report", help="a report to paste when asking for help (keys and positions masked)")
+
+    p = sub.add_parser("types", help="the aircraft types the logbooks have seen, how often, and what CloudWall "
+                                     "knows of each, as JSON (with sudo on an installed CloudWall)",
+                       description="Every aircraft type the logbooks have seen, most often first, and what CloudWall "
+                                   "knows of each (its drawing, measurements, wake category, seats and write-up) and "
+                                   "lacks, as JSON. Run it with sudo on an installed CloudWall: only its service can "
+                                   "read the logbooks.")
+    p.add_argument("--to", metavar="FILE", help="write it to this file (default: print it)")
 
     p = sub.add_parser("owner", help="set the owner's password for the control board (/admin)")
     p.add_argument("--remove", action="store_true", help="take the owner's password away")
@@ -157,6 +165,8 @@ def main(argv=None):
         except Exception:
             port = 5050
         print(f"Set ({where}). Sign in on the control board: http://<this machine>:{port}/admin")
+    elif cmd == "types":
+        types(args)
     elif cmd == "helper":
         from . import helper
         if os.geteuid() != 0:
@@ -169,6 +179,28 @@ def main(argv=None):
         print(health.render(found))
         if path and path.exists():
             print(f"\n--- {path} ---\n" + mask(path.read_text()))
+
+
+def types(args):
+    import sqlite3
+    from pathlib import Path
+    from . import fleet
+    cfg = config.load(args.config)
+    folder = Path(cfg["storage"]["db_path"] or config.default_db_path()).expanduser().parent
+    if folder.is_dir() and not os.access(folder, os.R_OK | os.X_OK):
+        raise SystemExit(f"cloudwall types: the logbooks in {folder} can't be read from this account: run it with sudo")
+    try:
+        got = fleet.from_files(cfg)
+    except sqlite3.Error as e:
+        raise SystemExit(f"cloudwall types: a logbook in {folder} couldn't be read ({e}); with sudo, if it isn't yours")
+    text = json.dumps(got, indent=1, ensure_ascii=False) + "\n"
+    if not args.to:
+        sys.stdout.write(text)
+        return
+    Path(args.to).write_text(text, encoding="utf-8")
+    top = ", ".join(f"{t['type']} ({t['flyovers']})" for t in [t for t in got["seen"] if "drawing" in t["missing"]][:8])
+    print(f"{got['flyovers']} flyovers of {got['types']} types, from {len(got['logbooks'])} logbook(s), written to "
+          f"{args.to}." + (f" Seen most without a drawing of their own: {top}." if top else ""))
 
 
 def is_command(argv):
