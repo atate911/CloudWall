@@ -691,6 +691,81 @@ F.c25c = {
   stab: { le: 0.1, z: 2.0, span: 6.6, root: 0.2, cr: 1.5, ct: 0.75, sweep: 35.5, dih: 5 },
 };
 
+// ---------- Cessna Citation V/Ultra/Encore (C560) ----------
+// No drawing reachable: proportions from the three-quarter photo of N563TM (Commons), rectified for
+// perspective and scaled to the 14.90 m overall length
+F.c560 = {
+  kind: "bizjet", L0: 14.22, over: 0.68, D: 1.65, W: 1.62, fwd: 0.5, fair: 0.06, fairAft: 1.0,
+  nose: {
+    tip: 0.24,
+    top: [[0.03, 0.28], [0.06, 0.31], [0.12, 0.35], [0.27, 0.43], [0.58, 0.51], [0.88, 0.573], [1.11, 0.618, "c"], [1.5, 0.94],
+      [1.64, 0.97], [1.82, 0.99], [2.12, 1]],
+    bot: [[0.03, 0.194], [0.06, 0.17], [0.12, 0.139], [0.27, 0.103], [0.58, 0.048], [0.88, 0.021], [1.18, 0.006], [1.52, 0]],
+  },
+  tail: {
+    top: [[3.2, 1], [2.0, 1.015], [1.0, 1.04], [0, 1.06]],
+    bot: [[3.5, 0], [3.345, 0.036], [3.164, 0.091], [2.861, 0.17], [2.558, 0.242], [1.952, 0.364], [1.345, 0.479], [0.739, 0.588],
+      [0.436, 0.642], [0.133, 0.676], [0, 0.682]],
+  },
+  glass: [
+    [[1.09, 0.66], [1.5, 0.92], [1.67, 0.92], [1.56, 0.6]],
+    [[1.73, 0.92], [1.97, 0.92], [2.02, 0.86, ""], [2.02, 0.64, ""], [1.97, 0.59], [1.62, 0.59]],
+  ],
+  frame: 0.03,
+  // from the photo of N563TM: the swept whip and the two low domes on the spine, and the beacon on the fin
+  extras: [hatch(4.42, 0.66, 0.27, 1.2, 0.15), ({ sk, top }) => {
+    const t = (s) => top(s) - 0.02;
+    sk.poly("strut", [[9.13, t(9.13)], [9.33, top(9.33) + 0.31], [9.4, top(9.4) + 0.31], [9.22, t(9.22)]]);
+    for (const [a, w, h] of [[3.4, 0.22, 0.04], [7.72, 0.41, 0.055]]) {
+      sk.smooth("hull", [[a, t(a), "c"], [a + w * 0.2, top(a) + h, ""], [a + w * 0.8, top(a) + h, ""], [a + w, t(a + w), "c"]]);
+    }
+  }],
+  overlays: [({ sk }) => sk.ellipse("hub", 14.4, 4.05, 0.07, 0.035)],
+  win: [{ z: 0.733, from: 4.42, to: 7.52, pitch: 0.516, w: 0.27, h: 0.33 }],
+  wing: { le: 5.8, root: 0.8, span: 15.91, cr: 2.6, ct: 1.15, sweep: 8, dih: 3, z: 0.2, t: [0.14, 0.12] },
+  eng: { kind: "fan", aft: { s: 5.77, z: 0.71 }, len: 2.75, dia: 0.8, style: "long", fx: 0.75, plug: 0.45 },
+  fin: { le: 2.27, cr: 2.26, ct: 1.03, h: 2.37, sweep: 39, fillet: [1.95, 0.47], round: 0.12 },
+  stab: { le: 1.62, z: 1.09, span: 6.45, root: 0.35, cr: 1.6, ct: 0.7, sweep: 9, dih: 11 },
+};
+
+// ---------- Cessna Citation Mustang (C510) ----------
+// No drawing reachable: proportions from the three-quarter photo of F-HKIL (Commons), rectified for
+// perspective and scaled to the 12.37 m overall length, checked against the photo of LX-FGC
+F.c510 = {
+  kind: "bizjet", L0: 10.82, over: 1.55, D: 1.69, W: 1.55, fwd: 0.5, fair: 0.03, fairAft: 1.1,
+  nose: {
+    tip: 0.213,
+    top: [[0.059, 0.302], [0.148, 0.373], [0.266, 0.435], [0.456, 0.494], [0.663, 0.541], [0.899, 0.598], [1.107, 0.651],
+      [1.254, 0.719], [1.402, 0.79], [1.55, 0.861], [1.698, 0.905], [1.846, 0.935], [2.071, 0.95], [2.515, 0.962]],
+    bot: [[0.059, 0.136], [0.148, 0.086], [0.296, 0.047], [0.444, 0.027], [0.592, 0.018], [0.888, 0.006], [1.183, 0]],
+  },
+  // the cabin roof keeps rising to the engines, and the tail cone sweeps up hard behind the wing
+  tail: {
+    top: [[2.26, 1], [1.4, 0.985], [0.9, 0.95], [0.45, 0.9], [0.15, 0.862], [0.06, 0.845], [0.015, 0.815], [0, 0.78]],
+    bot: [[2.14, 0], [1.9, 0.012], [1.67, 0.041], [1.43, 0.101], [1.2, 0.183], [0.96, 0.278], [0.74, 0.373], [0.62, 0.426],
+      [0.5, 0.491], [0.385, 0.55], [0.266, 0.592], [0.148, 0.633], [0.05, 0.66], [0.012, 0.69], [0, 0.735]],
+  },
+  glass: [
+    [[1.154, 0.663], [1.391, 0.763, ""], [1.55, 0.831, ""], [1.698, 0.855], [1.633, 0.536], [1.432, 0.574, ""], [1.207, 0.633, ""]],
+    [[1.746, 0.686, ""], [1.822, 0.769, ""], [1.923, 0.781, ""], [2.024, 0.74, ""], [2.047, 0.663, ""], [2.0, 0.58, ""],
+      [1.893, 0.544, ""], [1.787, 0.58, ""]],
+  ],
+  frame: 0.03,
+  // the starboard emergency exit round the middle window (the photos are of that side); from the photo
+  // of F-HKIL: two swept blades on the spine, the rear one with a rod along its top, and a low fairing
+  extras: [hatch(5.34, 0.6, 0.97, 0.54, 0.1), marks([
+    ["strut", [[7.23, 1.67], [7.37, 1.89], [7.47, 1.89], [7.44, 1.67]]],
+    ["strut", [[5.99, 1.66], [6.15, 1.93], [6.47, 1.945], [6.47, 1.93], [6.22, 1.915], [6.21, 1.66]]],
+    ["hull", [[4.94, 1.64], [4.97, 1.705, ""], [5.27, 1.705, ""], [5.3, 1.645]]],
+  ])],
+  overlays: [ventral([[1.5, 0.99], [0.11, 0.96], [0.5, 0.86, ""], [1.0, 0.88, ""]])],
+  win: [{ z: 0.734, from: 4.67, to: 6.01, pitch: 0.67, w: 0.42, h: 0.25 }],
+  wing: { le: 4.95, root: 0.72, span: 13.16, cr: 2.0, ct: 1.0, sweep: 12, dih: 2, z: 0.1, t: [0.15, 0.12] },
+  eng: { kind: "fan", aft: { s: 3.85, z: 0.775 }, len: 1.95, dia: 0.72, style: "long", fx: 0.96, plug: 0.3 },
+  fin: { le: 2.344, cr: 1.94, ct: 1.25, h: 1.74, sweep: 52, fillet: [0.5, 0.1], round: 0.28 },
+  stab: { le: 0.33, z: "T", drop: 0.18, span: 5.6, root: 0.2, cr: 1.45, ct: 0.67, sweep: 25, dih: 0 },
+};
+
 export const families = F;
 export const types = {
   F2TH: "f2th", F900: "f900",
@@ -705,4 +780,5 @@ export const types = {
   C56X: "c56x", C680: "c680", C68A: "c68a", C700: "c700",
   LJ45: "lj45", LJ75: ["lj45", { tip: { h: 1.1, sweep: 35, top: 0.35, base: 0.85, blend: 0.2 } }],
   C25C: "c25c",
+  C560: "c560", C510: "c510",
 };
