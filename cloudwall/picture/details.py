@@ -19,6 +19,19 @@ def shown_ident(a):
     m = re.fullmatch(r"([A-Z0-9]{2})(\d{1,4}[A-Z]?)", f)
     return f"{m[1]} {m[2]}" if m and re.search("[A-Z]", m[1]) else f
 
+
+def named(a):
+    """An aircraft that isn't looked up is still named as one that is, from its callsign alone: its
+    flight number, the name every view gives it, and the airline a passenger would book."""
+    a["flight_no"] = airlines.flight_number(a.get("callsign"))
+    a["ident"] = shown_ident(a)
+    code = airlines.code(a.get("callsign"))
+    brand = airlines.flies_as(code)
+    airline = airlines.name(brand) or airlines.name(code)
+    if airline:
+        a["airline"] = airline
+
+
 class Details:
     def __init__(self, cfg, enricher):
         self.cfg, self.enricher = cfg, enricher

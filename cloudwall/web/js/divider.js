@@ -30,6 +30,7 @@ export function paneDividers(shown) {
   const grid = $("view-now"), bar = $("pane-split"), btn = $("ps-toggle"), cbar = $("card-split");
   let share = clamp(+store("nearbyShare") || DEFAULT, 0.1, PAIR - 0.1), open = store("nearby") !== "closed", hideTimer = null, drawn = false;
   let lay = null, left = null;      // the layout, and the card's width in it as a % of the row (null: as the stylesheet has it)
+  let given = null;                 // narrower than `left` while the radar needs the room; null: as chosen
   const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   // MIN_RADAR, or as wide as the row of buttons along its foot, which can't wrap
   function minRadar() {
@@ -61,7 +62,8 @@ export function paneDividers(shown) {
   // hold the radar's column to its disc: when it would be wider, the card and the list grow in step
   function fit(m) {
     const r = PAIR - m, scope = $("scope"), sc = getComputedStyle(scope);
-    const want = (scope.clientHeight - parseFloat(sc.paddingTop) - parseFloat(sc.paddingBottom)) * RADAR_ASPECT + parseFloat(sc.paddingLeft) + parseFloat(sc.paddingRight);
+    // (never narrower than its row of buttons, or the card would give way to room the list then took)
+    const want = Math.max(minRadar(), (scope.clientHeight - parseFloat(sc.paddingTop) - parseFloat(sc.paddingBottom)) * RADAR_ASPECT + parseFloat(sc.paddingLeft) + parseFloat(sc.paddingRight));
     if (left != null && (lay === "wide" || lay === "laptop")) {
       // the card's width is the one dragged to, so the list alone takes up what the radar doesn't need
       grid.style.removeProperty("--card-w");
@@ -81,6 +83,7 @@ export function paneDividers(shown) {
   const refit = new ResizeObserver(() => {
     relayout();
     if (grid.classList.contains("dragging")) return;
+    showLeft();
     keepRadar();
     fit(open ? share : 0);
   });
@@ -145,12 +148,15 @@ export function paneDividers(shown) {
   const minLeft = () => MIN_LEFT[lay === "simple" ? "simple" : "detailed"] * rem();
   const listW = () => ((lay === "wide" || lay === "laptop") && open ? $("mini-board").getBoundingClientRect().width : 0);
   function showLeft() {
-    if (left == null || !lay) grid.style.removeProperty("--left-w");
-    else grid.style.setProperty("--left-w", `${left.toFixed(2)}%`);
+    // never under its narrowest, though a share kept from a wider window would be
+    const w = given ?? left, row = box().width, least = row > 0 ? (minLeft() / row) * 100 : 0;
+    // (a width that isn't a number would void the whole row's columns, every panel then sized by its contents)
+    if (w == null || !lay || !Number.isFinite(w)) grid.style.removeProperty("--left-w");
+    else grid.style.setProperty("--left-w", `${Math.max(w, least).toFixed(2)}%`);
     const what = lay === "simple" ? "the side panel" : "the flight card";
     cbar.title = `Drag to give ${what} more or less room. Double-click for the usual width.`;
     cbar.setAttribute("aria-label", `Width of ${what}`);
-    if (lay) cbar.setAttribute("aria-valuenow", String(Math.round((leftPx() / box().width) * 100)));
+    if (lay && box().width > 0) cbar.setAttribute("aria-valuenow", String(Math.round((leftPx() / box().width) * 100)));
   }
   // on a layout change: the card's width as it was last left in this one
   function relayout() {
@@ -159,19 +165,27 @@ export function paneDividers(shown) {
     lay = now;
     const saved = lay ? +store(`cardWidth.${lay}`) : 0;
     left = saved > 0 && saved < 100 ? saved : null;
+    given = null;
     showLeft();
   }
-  // a window narrowed: the card gives way before the radar goes below its narrowest
+  // the card gives way while the radar would be narrower than its narrowest (a window narrowed),
+  // and takes its width back once there's room again. Not while the view is hidden: it measures nothing.
   function keepRadar() {
     if (left == null || !lay) return;
-    const short = minRadar() - $("scope").getBoundingClientRect().width;
-    if (short > 1) {
-      left = (Math.max(minLeft(), leftPx() - short) / box().width) * 100;
-      showLeft();
-    }
+    const row = box().width, scope = $("scope").getBoundingClientRect().width;
+    if (row <= 0 || scope <= 0) return;
+    const now = given ?? left, spare = scope - minRadar();
+    let next = now;
+    if (spare < -1) next = Math.max((minLeft() / row) * 100, now + (spare / row) * 100);
+    else if (now < left && spare > 1) next = Math.min(left, now + (spare / row) * 100);
+    if (Math.abs(next - now) < 0.01) return;
+    given = next >= left - 0.01 ? null : next;
+    showLeft();
   }
   function setLeft(px, max, list) {
+    if (box().width <= 0) return;
     left = (clamp(px, minLeft(), Math.max(minLeft(), max)) / box().width) * 100;
+    given = null;
     showLeft();
     if (list) { setList(list); apply(false); } else fit(open ? share : 0);
   }
@@ -201,7 +215,7 @@ export function paneDividers(shown) {
   cbar.addEventListener("dblclick", () => {
     if (!lay) return;
     const list = listW();
-    left = null;
+    left = given = null;
     store(`cardWidth.${lay}`, "");
     showLeft();
     if (list) setList(list);
@@ -212,7 +226,7 @@ export function paneDividers(shown) {
     e.preventDefault();
     const list = listW();
     setLeft(leftPx() + (e.key === "ArrowLeft" ? -1 : 1) * STEP * rem(), most(), list);
-    store(`cardWidth.${lay}`, left.toFixed(2));
+    if (left != null) store(`cardWidth.${lay}`, left.toFixed(2));
     if (list) save();
   });
   // Simple and Detailed switch the layout without the window changing size

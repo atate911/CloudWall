@@ -37,13 +37,14 @@ export function axisHtml(state) {
   const ticks = [0, 2, 4, 6, 8, 10].map((m) => `<span class="tl-tick${m ? (m === 10 ? " end" : "") : " start"}" style="left:${m * 10}%">${m ? (m === 10 ? "10 min" : m) : "now"}</span>`).join("");
   // each mark drawn where it stands, so a redraw doesn't slide it in from the start
   const at = (e) => (Math.max(0, Math.min(1, (e.t - t0) / SPAN_S)) * 100).toFixed(2);
-  // a flight already named over the house is "then lands" beside its landing number, not named again
-  const over = new Set(), label = (e) => {
-    if (e.kind === "over") over.add(e.a.hex);
-    return e.kind === "land" && over.has(e.a.hex) ? "then lands" : e.short || e.text;
+  // a flight named over the house just before is "then lands" beside its landing number, not named
+  // again; with anything between, or minutes apart, the words would be read as another flight's
+  const label = (e, i, all) => {
+    const prev = all[i - 1];
+    return e.kind === "land" && prev && prev.kind === "over" && prev.a.hex === e.a.hex && e.t - prev.t < 120 ? "then lands" : e.short || e.text;
   };
-  return `<div class="tl axis" aria-label="The next ten minutes"><div class="tl-track">${ticks}${[...ev].sort((a, b) => a.t - b.t).map((e) =>
-    `<span class="tl-ev k-${e.kind}" style="left:${at(e)}%" data-at="${e.t}" data-hex="${esc(e.a.hex)}" title="${esc(e.text)}"><i class="tl-mk">${mark(e)}</i><span class="tl-lb">${esc(label(e))}</span></span>`).join("")}` +
+  return `<div class="tl axis" aria-label="The next ten minutes"><div class="tl-track">${ticks}${[...ev].sort((a, b) => a.t - b.t).map((e, i, all) =>
+    `<span class="tl-ev k-${e.kind}" style="left:${at(e)}%" data-at="${e.t}" data-hex="${esc(e.a.hex)}" title="${esc(e.text)}"><i class="tl-mk">${mark(e)}</i><span class="tl-lb">${esc(label(e, i, all))}</span></span>`).join("")}` +
     `</div></div>`;
 }
 

@@ -15,7 +15,7 @@ function entries(svg, map) {
     if (has(".tag-plate")) out.push([sw(`<rect x="-7.5" y="-4" width="15" height="8" rx="1.2" fill="rgb(14 24 38 / .86)"/><path d="M-5,0H5" stroke="#fff" stroke-width="1.4"/>`), "A flight's name; those that matter say where to and how high"]);
   } else {
     if (has("#s-craft .alt-tag")) out.push([sw(`<text x="0" y="3" text-anchor="middle" class="key-alt">2,800↓</text>`, "-11 -6 22 12"), "Its height in feet, under it: ↑ climbing, ↓ descending"]);
-    if (has("#s-craft .seqtag, #s-craft .seqring:not([style*='none'])")) out.push([sw(`<circle r="4.6" class="key-seq"/><text y="2.4" text-anchor="middle" class="key-seq-n">1</text>`), "Its place in the landing order"]);
+    if (has("#s-tags .seqtag, #s-tags .seqring:not([style*='none'])")) out.push([sw(`<circle r="4.6" class="key-seq"/><text y="2.4" text-anchor="middle" class="key-seq-n">1</text>`), "Its place in the landing order"]);
     if (has("#s-craft .vec:not([style*='none'])")) out.push([sw(`<path d="M-7,0H7" class="key-vec"/>`), "Where it will be in a minute"]);
     if (has("#s-trails .trk:not([style*='none']) polyline, #s-trails .trk:not([style*='none']) line")) out.push([sw(`<path d="M-7,3L0,-1L7,-3" class="key-trk"/>`), "The selected aircraft's track, coloured by height"]);
     if (has("#s-static .approach")) out.push([sw(`<path d="M-7,0H7" class="key-appr"/>`), "The approach to a runway in use"]);

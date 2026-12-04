@@ -193,18 +193,18 @@ const SCENARIOS = {
     out.ranges = await count(page, "#range-seg button");
     await page.click('#style-seg button[data-style="atc"]');
     await page.waitForFunction(() => document.getElementById("scope").classList.contains("atc"));
-    out.atc = { scope: await scope(), status: await count(page, "#radar text.ssa tspan"), blocks: await count(page, "#s-craft .tag") };
+    out.atc = { scope: await scope(), status: await count(page, "#radar text.ssa tspan"), blocks: await count(page, "#s-tags .tag") };
     await page.click('#style-seg button[data-style="chart"]');
     await page.waitForFunction(() => !document.getElementById("scope").classList.contains("atc"));
     // the Map view: the flights on an everyday map, filling the panel, labelled in words
     await page.click('#scope-seg button[data-mode="map"]');
     await page.waitForFunction(() => document.getElementById("scope").classList.contains("map"));
-    await page.waitForSelector("#s-craft g.craft .tag", { state: "attached" });
+    await page.waitForSelector("#s-tags g.craft .tag", { state: "attached" });
     await page.waitForSelector("#s-base image", { state: "attached" });
     const mapFacts = () => page.evaluate(() => ({
       layers: [...new Set([...document.querySelectorAll("#s-base image")].map((i) => i.getAttribute("href").split("/")[1]))].sort(),
-      names: [...document.querySelectorAll("#s-craft .tag")].map((t) => t.textContent).filter(Boolean),
-      lines: [...document.querySelectorAll("#s-craft .tag-sub")].map((t) => t.textContent).filter(Boolean),
+      names: [...document.querySelectorAll("#s-tags .tag")].map((t) => t.textContent).filter(Boolean),
+      lines: [...document.querySelectorAll("#s-tags .tag-sub")].map((t) => t.textContent).filter(Boolean),
       box: document.getElementById("radar").getAttribute("viewBox"), home: document.querySelectorAll("#radar .map-home").length,
       note: (document.querySelector("#radar .map-note text") || {}).textContent || "" }));
     out.map = await mapFacts();
@@ -274,7 +274,7 @@ const SCENARIOS = {
       }
       const svg = document.getElementById("radar"), k = Math.min(svg.clientWidth, svg.clientHeight) / 224;
       if (!k) return out;                             // the card alone: no radar
-      for (const t of svg.querySelectorAll("#s-craft :is(.tag, .tag-sub), .compass, .apt-label")) {
+      for (const t of svg.querySelectorAll("#s-tags :is(.tag, .tag-sub), .compass, .apt-label")) {
         if (!t.textContent || t.style.display === "none" || getComputedStyle(t).display === "none") continue;
         out.radar = Math.min(out.radar, (parseFloat(getComputedStyle(t).fontSize) * k) / H);
       }
@@ -303,7 +303,7 @@ const SCENARIOS = {
     // every label shown on the radar has been placed, and inside it (the wall panel's type is large)
     out.labelsInside = await page.evaluate(() => {
       const svg = document.getElementById("radar"), r = svg.getBoundingClientRect(), bad = [];
-      for (const t of svg.querySelectorAll("#s-craft :is(.tag, .tag-sub)")) {
+      for (const t of svg.querySelectorAll("#s-tags :is(.tag, .tag-sub)")) {
         if (t.style.display === "none" || !t.textContent) continue;
         const q = t.getBoundingClientRect();
         if (t.getAttribute("x") == null || q.left < r.left - 2 || q.right > r.right + 2 || q.top < r.top - 2 || q.bottom > r.bottom + 2) bad.push(t.textContent);
@@ -590,7 +590,7 @@ const SCENARIOS = {
     out.red = await page.evaluate(() => document.body.classList.contains("emergency"));
     out.title = await text(page, "#hero .em-title");
     out.chip = await text(page, "#em-chip");
-    out.onRadar = await page.evaluate(() => [...document.querySelectorAll("#s-craft .tag-top")].map((t) => t.textContent).filter(Boolean));
+    out.onRadar = await page.evaluate(() => [...document.querySelectorAll("#s-tags .tag-top")].map((t) => t.textContent).filter(Boolean));
     await page.click("#em-hide");
     await page.waitForFunction(() => !document.body.classList.contains("emergency"));
     out.hidden = true;

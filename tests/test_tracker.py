@@ -277,6 +277,15 @@ class RadarRangeTest(unittest.TestCase):
         t.range_wanted[30] -= 120                                     # the screen stopped asking
         self.assertEqual(t.fetch_radius(), 30)
 
+    def test_far_targets_are_named_as_near_ones(self):
+        t = Tracker(config.load(), Store(":memory:"), StubEnricher())
+        t.want_range(30)
+        t.update([plane("a1", "ASA1", 2.0), plane("f1", "SWA4608", 25.0), plane("f2", "QXE2116", 24.0), plane("f3", "N160WC", 26.0)], "test")
+        far = {a["hex"]: (a["ident"], a["flight_no"], a.get("airline")) for a in t.snapshot()["beyond"]}
+        self.assertEqual(far["f1"], ("WN 4608", "WN4608", "Southwest Airlines"))
+        self.assertEqual(far["f2"], ("AS 2116", "AS2116", "Alaska Airlines"))      # flown for Alaska: booked as one
+        self.assertEqual(far["f3"], ("N160WC", None, None))
+
     def test_a_square_display_reaches_into_its_corners(self):
         t = Tracker(config.load(), Store(":memory:"), StubEnricher())
         t.want_range(20, square=True)                                 # the ATC style at 20 nm

@@ -12,7 +12,7 @@ from ..core import geo
 from ..gather import contrails as contrail_mod
 from . import situation
 from ..reference import aircraft, airlines, placing
-from .details import Details
+from .details import Details, named
 from ..memory.logbook import Logbook
 from ..memory.tracks import Tracks
 
@@ -299,6 +299,9 @@ class Tracker:
                     a["local"] = self.details.infer_local(a)
                 except Exception as e:
                     self._left_out("the activity", a, e)
+        for a in raw + beyond:
+            if "ident" not in a:
+                named(a)
         by_hex = {a["hex"]: a for a in raw}
         v = self.vitals
         v["updates"] += 1

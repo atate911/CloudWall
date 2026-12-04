@@ -117,6 +117,9 @@ One record for each aircraft, built up in three steps. Every record has the firs
 | `cpa_nm` | always | How close that will be. |
 | `phase` | always | "ground", "climbing", "descending" or "level". |
 | `cwt` | always | Its type's wake category, "A" (super) to "I" (small), or null. |
+| `flight_no` | always | Its flight number as a departure board shows it ("AS512"), or null: from its route once looked up, else from its callsign. |
+| `ident` | always | The name every view gives it: `flight_no` spaced as a board shows it ("AS 512"), else its callsign, registration or hex. |
+| `airline` | for an airline's flight | The airline's name: the one a passenger would book with (from its callsign, until it is looked up). |
 | `emergency` | always | The badge for a trouble code it is showing ("EMERGENCY 7700"), or null. |
 | `spc` | with a trouble code | The code itself: "7500", "7600" or "7700", by its squawk or its transponder's status. |
 | `icon` | when its kind is known | Which kind of traffic the radar draws it as: "light", "twin", "turboprop", "bizjet", "regional", "airliner", "heavy", "quad", "fighter", "heli", "tandem", "tiltrotor", "gyro", "glider", "seaplane", "ultralight", "drone", "airship" or "balloon". |
@@ -143,8 +146,6 @@ appears a few seconds after the aircraft does.
 | `known` | always | False when `shape` and `length` are a guess from its emitter category, not from the table of types. |
 | `airline_iata` | always | The code its airline's logo is served under (`/logos/AS`), or null. |
 | `seats` | always | Seats on board, estimated: `n`, `lo`, `hi` and `basis` ("airline", "type" or "cargo"); or null. |
-| `flight_no` | always | Its flight number as a departure board shows it ("AS512"), or null. |
-| `ident` | always | The name every view gives it: `flight_no` spaced as a board shows it ("AS 512"), else its callsign, registration or hex. |
 | `local` | always | "arriving" at or "departing" the place's airport or a small field nearby, "local" (low over a small field), or null. An aircraft that isn't looked up gets it too, from how it is flying near the airport. |
 | `local_inferred` | when `local` isn't from its route | True if `local` was made out from how it is flying; false if there was nothing to go on. |
 | `local_field` | at a small field | The field: `code`, `name`, `city`. |
@@ -153,7 +154,6 @@ appears a few seconds after the aircraft does.
 | `model` | once its airframe is found | The registry's name for the model, which tells variants apart. |
 | `owner` | once its airframe is found, or the feed names one | Its registered owner; null for a `private_owner`. |
 | `age` | when its year is known | Years since it was built. |
-| `airline` | for an airline's flight | The airline's name: the one a passenger would book with. |
 | `operated_by` | when another airline flies it | The airline operating the flight for `airline`. |
 | `photo` | once a credited photo is found | A photo of this airframe: its address. |
 | `photo_link` | with `photo` | The photo's page at planespotters.net. |
