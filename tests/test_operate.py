@@ -377,6 +377,33 @@ class SurveyTest(MachineTest):
         _, codes = self.survey()
         self.assertIn("caddy.auth-removed", codes)
 
+    CADDY = "sky.example.com {\n\tbasic_auth {\n\t\tme $2a$14$hash\n\t}\n\treverse_proxy 127.0.0.1:5050\n}\n"
+
+    def test_caddys_password_and_the_private_link(self):
+        """At the link and behind a password: Caddy's password must spare /k/, and the repair makes it so."""
+        from cloudwall.operate import repair
+        from cloudwall.operate.survey import Machine
+        inst.install(inst.Options("wall"), self.system())
+        self.write(inst.CONFIG, '[server]\nhost = "127.0.0.1"\nkey = "tafo-kemi-luza-nobe"\nlink_only = false\n', 0o640)
+        self.write(inst.CADDYFILE, self.CADDY)
+        found, codes = self.survey()
+        self.assertIn("caddy.link-asks-password", codes)
+        self.assertNotIn("caddy.open", codes)
+        repair.fix(found, self.system(), Machine(self.root, ask=lambda cmd: None), say=lambda *a: None)
+        self.assertEqual(self.at(inst.CADDYFILE).read_text(),
+                         "sky.example.com {\n\t@not_private_link not path /k/*\n\tbasic_auth @not_private_link {\n"
+                         "\t\tme $2a$14$hash\n\t}\n\treverse_proxy 127.0.0.1:5050\n}\n")
+        self.assertEqual(self.at(inst.CADDYFILE + ".before-link").read_text(), self.CADDY)
+        _, codes = self.survey()
+        self.assertFalse({"caddy.link-asks-password", "caddy.open"} & codes)
+        # no password at all, and the link isn't the only way in: open to anyone
+        self.write(inst.CADDYFILE, "sky.example.com {\n\treverse_proxy 127.0.0.1:5050\n}\n")
+        _, codes = self.survey()
+        self.assertIn("caddy.open", codes)
+        self.write(inst.CONFIG, '[server]\nhost = "127.0.0.1"\nkey = "tafo-kemi-luza-nobe"\n', 0o640)     # only at the link
+        _, codes = self.survey()
+        self.assertNotIn("caddy.open", codes)
+
     def test_the_receivers_extras(self):
         self.write("/etc/systemd/system/coverage3d.service", "[Service]\n")
         _, codes = self.survey()
@@ -386,6 +413,35 @@ class SurveyTest(MachineTest):
         found, codes = self.survey()
         self.assertEqual(codes, set())
         self.assertTrue(any(f.part == "install" and f.state == "off" for f in found))
+
+
+class CaddyTest(unittest.TestCase):
+    def test_the_password_spares_the_link_and_nothing_else(self):
+        from cloudwall.operate import caddy
+        text = ("{\n\temail owner@example.com\n}\n\n(common) {\n\tencode gzip\n}\n\n"
+                "files.example.com {\n\tbasic_auth {\n\t\tme hash\n\t}\n\tfile_server\n}\n\n"
+                "sky.example.com {  # the wall\n\timport common\n\tbasicauth /* bcrypt Wall {\n\t\tme hash\n\t}\n"
+                "\treverse_proxy localhost:5050 {\n\t\theader_up X-Real-IP {remote_host}\n\t}\n}\n")
+        self.assertTrue(caddy.password_covers_link(text, 5050))
+        new = caddy.let_link_past(text, 5050)
+        self.assertIn("\t@not_private_link not path /k/*\n\tbasicauth @not_private_link bcrypt Wall {\n", new)
+        self.assertIn("files.example.com {\n\tbasic_auth {\n", new)          # another site's password is its own
+        self.assertEqual(new.count("@not_private_link"), 2)
+        self.assertFalse(caddy.password_covers_link(new, 5050))
+        self.assertEqual(caddy.let_link_past(new, 5050), new)               # once is enough
+        self.assertTrue(caddy.guarded(new, 5050))
+        self.assertIsNone(caddy.guarded(text, 5051))                        # no site for that port
+        # laid out by hand: said, not changed
+        for hand in ("sky.example.com {\n\thandle {\n\t\tbasic_auth {\n\t\t\tme hash\n\t\t}\n\t\treverse_proxy :5050\n\t}\n}\n",
+                     "sky.example.com {\n\tbasic_auth /k/* {\n\t\tme hash\n\t}\n\treverse_proxy :5050\n}\n"):
+            self.assertTrue(caddy.password_covers_link(hand, 5050), hand)
+            with self.assertRaises(ValueError):
+                caddy.let_link_past(hand, 5050)
+        some = "sky.example.com {\n\tbasic_auth /admin* {\n\t\tme hash\n\t}\n\treverse_proxy :5050\n}\n"
+        self.assertFalse(caddy.password_covers_link(some, 5050))
+        self.assertEqual(caddy.let_link_past(some, 5050), some)
+        self.assertFalse(caddy.guarded("sky.example.com {\n\t# basic_auth {\n\treverse_proxy :5050\n}\n", 5050))
+        self.assertIsNone(caddy.guarded("sky.example.com {\n\timport auth\n\treverse_proxy :5050\n}\n", 5050))
 
 
 class UpgradeTest(unittest.TestCase):

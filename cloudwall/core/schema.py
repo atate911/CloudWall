@@ -145,8 +145,10 @@ SECTIONS = (
     _s("server", "Network", "access", "Who can reach CloudWall, and how.",
        S("host", "Listen on", "0.0.0.0 for every address (a home network); 127.0.0.1 for this machine only (behind Caddy or a tunnel).", costs="screens may lose it", advanced=True),
        S("port", "Port", "The port screens connect to.", example="5050", costs="every bookmark changes", advanced=True),
-       S("key", "Private link", "With a key, CloudWall answers only at <address>/k/<key>/: a password in the address. Make one from Access.", secret=True,
+       S("key", "Private link", "With a key, CloudWall answers at <address>/k/<key>/: a password in the address. Make one from Access.", secret=True,
          costs="every screen needs the new link"),
+       S("link_only", "Only at the private link", "On: with a key, every other address is turned away. Off: the private link is one "
+         "more way in, and every other address answers as before, so keep a password on those (Caddy's).", costs="screens may lose it"),
        S("address", "Domain name", "The name Caddy serves it at (cloudwall.example.com), for the links it prints and the address stations join at.", example="cloudwall.example.com")),
     _s("storage", "Storage", "backups", "Where logbooks and caches live. Left empty, the install's own folders.",
        S("db_path", "Logbook file", "The house's logbook; each other place's is beside it.", advanced=True),

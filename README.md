@@ -459,44 +459,81 @@ the house is, and spend any paid route lookups as they watched. A private
 link keeps it yours without a password to type each time: the key is part of the address, so a
 bookmark or a favourite carries it.
 
-Run:
+It works one of two ways:
 
-    sudo cloudwall --private-link
+- **Only at the link** (`sudo cloudwall --private-link only`): every other address is turned away.
+  For a wall with nothing else in front of it.
+- **At the link, and behind a password** (`sudo cloudwall --private-link also`): the link is one
+  more way in. Every other address answers as it did, behind Caddy's password, so a browser that
+  can type it still can; the link opens the wall with no password, for a car's browser or a wall
+  panel that can't. CloudWall checks the key at the link itself, and Caddy is told to let addresses
+  under `/k/` past its password (in CloudWall's site in the Caddyfile, `basic_auth` gets a matcher
+  for every other address; the old file is kept as `.before-link`).
 
-(the control board's Access page does the same; from a checkout run with `make run`, use
-`.venv/bin/cloudwall` in place of `sudo cloudwall` here and below). It makes a key that is easy to type once on a
-touchscreen and hard to guess, sixteen lower-case letters in four groups you can say aloud such
-as `tafo-kemi-luza-nobe`; writes it into the settings under `[server]`; restarts CloudWall's service; and prints the links to open, with this machine's address filled in:
+(The control board's Access page does the same; from a checkout run with `make run`, use
+`.venv/bin/cloudwall` in place of `sudo cloudwall` here and below.) Either makes a key that is easy
+to type once on a touchscreen and hard to guess, sixteen lower-case letters in four groups you can
+say aloud such as `tafo-kemi-luza-nobe`; writes it into the settings under `[server]`; restarts
+CloudWall's service; and prints the links to open, with CloudWall's name on the internet
+(`[server] address`) or this machine's address filled in:
 
 ```
-  On the home network (a PC, a phone):   http://192.168.1.20:5050/k/tafo-kemi-luza-nobe/
-  The wall panel:                        http://192.168.1.20:5050/k/tafo-kemi-luza-nobe/kiosk
-  From outside the house:                https://<your address>/k/tafo-kemi-luza-nobe/
+  Anywhere (a phone, a car's browser):  https://sky.example.com/k/tafo-kemi-luza-nobe/
+  A wall panel:                         https://sky.example.com/k/tafo-kemi-luza-nobe/kiosk
 ```
 
-Open each once on its screen and keep it as a bookmark or favourite. The key works typed with or
-without its hyphens, and in capitals or not.
+The link with nothing after it is the full page, as on a PC (a car's screen is wide enough for
+it); with `kiosk` after it, the wall panel's page, made to read from across a room. Open each once
+on its screen and keep it as a bookmark or favourite. The key works typed with or without its
+hyphens, and in capitals or not.
 
 | Command | What it does |
 |---|---|
 | `cloudwall --private-link` | Shows the links when a key is set; makes one when not |
+| `cloudwall --private-link also` | The link as one more way in, past Caddy's password (makes a key if there is none) |
+| `cloudwall --private-link only` | The link as the only way in (makes a key if there is none) |
 | `cloudwall --private-link new` | A fresh key: the old link stops working at once |
-| `cloudwall --private-link off` | Takes the key away: CloudWall is open again, as on a home network |
+| `cloudwall --private-link off` | Takes the key away: CloudWall answers as it did before the link |
 
 To do it by hand instead: `cloudwall --new-key` prints a key; put it in the config file as
-`key = "..."` under `[server]` and restart CloudWall.
+`key = "..."` under `[server]`, with `link_only = false` for the second way, and restart CloudWall.
+For Caddy, in CloudWall's site:
+
+```
+sky.example.com {
+	@not_private_link not path /k/*
+	basic_auth @not_private_link {
+		...
+	}
+	reverse_proxy 127.0.0.1:5050
+}
+```
+
+then `sudo systemctl reload caddy`. `cloudwall doctor` says when Caddy still asks for its password
+at the link, and `sudo cloudwall doctor --fix` (or the button on the Access page) makes that change.
+
+A wall panel at home, showing a wall that runs elsewhere (on a server on the internet): on the
+panel's machine, with CloudWall's code there, run
+
+    sudo cloudwall install --role panel --wall https://sky.example.com/k/tafo-kemi-luza-nobe
+
+and it opens that wall's kiosk page full-screen whenever its desktop starts. `[kiosk]` in the
+wall's settings says what it shows (above), and the Wall panel page of the control board sets it.
 
 What to know:
 
-- **Every screen needs the link once a key is set**, the ones at home too. A wall panel on
+- **Only at the link, every screen needs it**, the ones at home too. A wall panel on
   CloudWall's own machine finds the key by itself when installed (`cloudwall install --role panel`);
-  one on another machine is given the link with `--wall http://<server>:5050/k/<key>`. Any other
-  address, for the page or for its data, answers only "This CloudWall is private".
+  one on another machine is given the link with `--wall` as above. Any other address, for the page
+  or for its data, answers only "This CloudWall is private".
+- **At the link and behind a password, nothing else changes**: bookmarks without the key go on
+  asking for the password. Turn the link off and the password is all there is again.
 - **Nothing expires.** The key travels in the address of everything the page asks for, so there
   is no cookie to be cleared and nothing to sign in to again.
 - **Whatever put CloudWall on the internet** (a reverse proxy, a tunnel) should serve it over
-  HTTPS, so the key isn't sent in the clear, and no longer needs a password of its own for
-  CloudWall's address.
+  HTTPS, so the key isn't sent in the clear. Only at the link, it no longer needs a password of its
+  own for CloudWall's address; at the link and behind a password, it keeps one, and `cloudwall
+  doctor` says if it hasn't.
 - **Anyone who has the link has CloudWall.** To take it back, run
   `sudo cloudwall --private-link new`: the old link stops working at once. Joined stations carry
   on: they prove who they are with their own keys.

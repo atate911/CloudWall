@@ -225,8 +225,9 @@ CATALOGUE = {
     "access.open": _t(
         "CloudWall is on the internet with nothing to keep strangers out",
         "Anyone who finds the address can watch, add places and spend paid lookups.",
-        ["it listens on every address with no private link, on a machine reachable from the internet"],
-        ["On the control board's Access page, make a private link (or `sudo cloudwall --private-link`).",
+        ["it listens on every address with no private link, on a machine reachable from the internet",
+         "the private link isn't the only way in, and the port can be reached without going through Caddy"],
+        ["On the control board's Access page, make a private link that is the only way in (or `sudo cloudwall --private-link only`).",
          "Or, on the same page, have it answer this machine only, so only Caddy reaches it."]),
     "access.key-in-log": _t(
         "the private link's key is in the service's old log",
@@ -442,6 +443,23 @@ CATALOGUE = {
         "The private link is all that keeps CloudWall private on the internet.",
         ["an early `--public` set-up did this on purpose"],
         ["Keep the private link (it is checked here), or put basic_auth back in the Caddyfile."]),
+    "caddy.link-asks-password": _t(
+        "Caddy asks for its password at the private link too",
+        "A screen opened at the private link (a car's browser, a wall panel) still has to type Caddy's password, "
+        "and a wall panel can't.",
+        ["Caddy's password covers every address, and the private link was made after it"],
+        ["`sudo cloudwall doctor --fix` lets addresses under /k/ past Caddy's password: CloudWall checks their key "
+         "itself, and every other address still asks for the password.",
+         "Or by hand, in CloudWall's site in the Caddyfile: add the line `@not_private_link not path /k/*`, change "
+         "`basic_auth {` to `basic_auth @not_private_link {`, then `sudo systemctl reload caddy`."],
+        repair="caddy-link"),
+    "caddy.open": _t(
+        "CloudWall is on the internet with nothing to keep strangers out",
+        "Anyone who finds the address can watch, add places and spend paid lookups.",
+        ["Caddy asks for no password, and CloudWall answers at more than its private link"],
+        ["On the control board's Access page, have the wall answer only at its private link "
+         "(or `sudo cloudwall --private-link only`).",
+         "Or give CloudWall's site in the Caddyfile a password (basic_auth), then `sudo systemctl reload caddy`."]),
     "caddy.down": _t(
         "Caddy isn't running",
         "CloudWall's address on the internet doesn't answer.",

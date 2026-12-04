@@ -81,11 +81,14 @@ def main():
     ap.add_argument("--db", help="override the logbook database path")
     ap.add_argument("--new-key", action="store_true",
                     help="print a fresh key for a private link and exit (--private-link sets one up for you)")
-    ap.add_argument("--private-link", nargs="?", const="", choices=["", "new", "show", "off", "url"], metavar="new|show|off|url",
+    ap.add_argument("--private-link", nargs="?", const="", choices=["", "also", "only", "new", "show", "off", "url"],
+                    metavar="also|only|new|show|off|url",
                     help="set up a private link, to reach CloudWall from outside the house: makes a key and writes it "
                          "into the config file, restarts the service if it runs as one, and prints the links to open "
-                         "(with no word: shows the link if there is one, makes one if not). new: a fresh key, ending "
-                         "the old link; off: open again, as on a home network")
+                         "(with no word: shows the link if there is one, makes one if not). also: the link is one more "
+                         "way in, every other address keeps answering behind Caddy's password, and Caddy lets the link "
+                         "past it; only: the link is the only way in; new: a fresh key, ending the old link; off: no "
+                         "link, as on a home network")
     ap.add_argument("--init-config", action="store_true",
                     help="write a starter config file (to --config, or the user config dir) and exit")
     ap.add_argument("--version", action="version", version=f"cloudwall {__version__}")
@@ -207,7 +210,9 @@ def main():
     log.info("config: %s", cfg["_path"] or "built-in defaults")
     if cfg["server"]["key"]:
         # the key itself is not logged: logs are read by more people and kept longer than the config
-        log.info("private link: answering only under /k/<key>/ (cloudwall --private-link show prints the links)")
+        log.info("private link: answering %s (cloudwall --private-link show prints the links)",
+                 "only under /k/<key>/" if cfg["server"]["link_only"] else
+                 "under /k/<key>/ and at every other address too (keep a password in front of those)")
     incidents = Incidents(":memory:" if db == ":memory:" else str(Path(db).with_name("health.db")))
     incidents.close_all(time.time())
     # the stations joined to this wall (memory/stations.py): the machines with antennas, reporting in

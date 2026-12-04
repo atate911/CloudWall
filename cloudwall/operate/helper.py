@@ -46,6 +46,7 @@ def set_timezone(system, args):
 ALLOWED = {
     "tunnel-keepalive": ("add a keepalive for the receiver's tunnel to SSH", lambda s, a: repair.tunnel_keepalive(s, Machine())),
     "fix-ownership": ("give CloudWall's files back to its service", lambda s, a: repair.fix_ownership(s, Machine())),
+    "caddy-link": ("let the private link past Caddy's password", lambda s, a: repair.caddy_link(s, Machine())),
     "enable-service": ("start CloudWall at boot", lambda s, a: repair.enable_service(s, Machine())),
     "set-timezone": ("set this machine's time zone", set_timezone),
 }

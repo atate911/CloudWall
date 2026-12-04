@@ -55,9 +55,9 @@ DEFAULTS = {
     # place: a place's name (empty: the first); range_nm: 0 for the tracking radius;
     # quiet: hours of dim clock only ("23:00-06:30"; "" for none)
     "kiosk": {"place": "", "view": "card", "radar": "chart", "tracks": True, "range_nm": 0, "density": "simple", "quiet": ""},
-    # key: when set, CloudWall answers only under /k/<key>/ (access.py, keys.py);
+    # key: when set, CloudWall answers under /k/<key>/ (access.py, keys.py), and with link_only there alone;
     # address: its name on the internet, for the links it prints
-    "server": {"host": "0.0.0.0", "port": 5050, "key": "", "address": ""},
+    "server": {"host": "0.0.0.0", "port": 5050, "key": "", "link_only": True, "address": ""},
     # db_path empty: <data dir>/cloudwall.db; cache_dir empty: beside it; keep_days: flyovers older are
     # deleted (0: kept for ever); backup_days: a backup made by
     # itself when the newest is this old (0: only by hand)

@@ -1,5 +1,5 @@
-"""`cloudwall --private-link [new|show|off|url]`: makes a key, writes it into the config file,
-restarts the service and prints the links. What the key does to requests is serve/access.py's.
+"""`cloudwall --private-link [also|only|new|show|off|url]`: makes a key, writes it into the config
+file, restarts the service and prints the links. What the key does to requests is serve/access.py's.
 """
 import os
 import socket
@@ -23,13 +23,21 @@ def lan_address():
         return socket.gethostname()
 
 
-def links(key, host, port):
-    """The addresses to open, as [(what, address)]."""
-    here = lan_address() if host in ("0.0.0.0", "::", "") else host
+def links(key, host, port, address=""):
+    """The addresses to open, as [(what, address)]: at its name on the internet when it has one,
+    and on the network it listens on unless that is this machine alone."""
     k = f"/k/{key}" if key else ""
-    return [("On the home network (a PC, a phone)", f"http://{here}:{port}{k}/"),
-            ("The wall panel", f"http://{here}:{port}{k}/kiosk"),
-            ("From outside the house", f"https://<your address>{k}/  (through your tunnel or reverse proxy)")]
+    out = []
+    if address:
+        out += [("Anywhere (a phone, a car's browser)", f"https://{address}{k}/"),
+                ("A wall panel", f"https://{address}{k}/kiosk")]
+    if host not in ("127.0.0.1", "::1", "localhost"):
+        here = lan_address() if host in ("0.0.0.0", "::", "") else host
+        out += [("On the home network (a PC, a phone)", f"http://{here}:{port}{k}/"),
+                ("The wall panel", f"http://{here}:{port}{k}/kiosk")]
+    if not address:
+        out.append(("From outside the house", f"https://<your address>{k}/  (through your tunnel or reverse proxy)"))
+    return out
 
 
 def restart_service():
@@ -44,27 +52,56 @@ def restart_service():
         return None
 
 
+def spare_from_caddy():
+    """Let the link past Caddy's password, when Caddy has one here and this is root. Says what came of it."""
+    from . import repair
+    from .survey import Machine
+    from .system import System
+    if not os.path.exists("/etc/caddy/Caddyfile"):
+        return None
+    if os.geteuid() != 0:
+        return "Caddy is here: run this with sudo so that it lets the link past Caddy's password too."
+    try:
+        return repair.caddy_link(System(say=lambda *a: None), Machine())
+    except RuntimeError as e:
+        return f"Caddy's password still covers the link: {e}"
+
+
 def private_link(path, what):
-    """what: "", new, show, off, or url (prints only the panel's local address; deploy/kiosk.sh asks for it)."""
+    """what: "", also, only, new, show, off, or url (prints only the panel's local address; deploy/kiosk.sh asks for it)."""
     try:
         cfg = config.load(path)
     except ValueError as e:
         raise SystemExit(f"cloudwall: {config.find(path)}: {e}")
-    key, port, host = cfg["server"]["key"], cfg["server"]["port"], cfg["server"]["host"]
+    s = cfg["server"]
+    key, port, host, only = s["key"], s["port"], s["host"], s["link_only"]
     if what == "url":
         print(f"http://localhost:{port}" + (f"/k/{key}" if key else ""))
         return
     file = config.find(path)
-    if what in ("new", "off") or (what == "" and not key):
+    changed = []
+    if what in ("new", "off") or (what in ("", "also", "only") and not key):
         if file is None:                         # start one from the example
             file, _ = config.init(path)
         key = keys.new_key() if what != "off" else ""
+        changed.append(("key", key))
+    if what in ("also", "only") and only != (what == "only"):
+        only = what == "only"
+        changed.append(("link_only", only))
+    for name, value in changed:
         try:
-            write_key(file, key)
+            config.write_setting(file, "server", name, value)
         except (OSError, ValueError) as e:
             raise SystemExit(f"cloudwall: {e}")
+    if any(name == "key" for name, _ in changed):
         print(f"{'Private link made' if key else 'Private link taken away'}: [server] key in {file} "
               f"{'set to ' + key if key else 'cleared'}.")
+    if any(name == "link_only" for name, _ in changed):
+        print(f"[server] link_only in {file} set to {'true' if only else 'false'}.")
+    said = spare_from_caddy() if what == "also" else None
+    if said:
+        print(said)
+    if changed:
         restarted = restart_service()
         print("CloudWall's service restarted, so it takes effect now." if restarted
               else "Restart CloudWall (sudo systemctl restart cloudwall) for it to take effect." if restarted is False
@@ -73,11 +110,18 @@ def private_link(path, what):
             print("Any link made before stops working: open the new one on each screen.")
     if not key:
         print("\nCloudWall is open to whoever can reach it, as on a home network:")
-    else:
+    elif only:
         print(f"\nCloudWall answers only under /k/{key}/. Open these once on each screen and keep them as a\n"
               "bookmark or favourite (the key works typed with or without its hyphens):")
-    for label, url in links(key, host, port):
+    else:
+        print(f"\nCloudWall answers under /k/{key}/ with no password, and at its other addresses as before\n"
+              "(behind Caddy's password). Open these once on each screen and keep them as a bookmark or\n"
+              "favourite (the key works typed with or without its hyphens):")
+    for label, url in links(key, host, port, s["address"]):
         if key or not label.startswith("From outside"):
             print(f"  {label + ':':<38} {url}")
-    if key:
+    if key and s["address"]:
+        print(f"\nA wall panel elsewhere (a Raspberry Pi at home): on it, run\n"
+              f"  sudo cloudwall install --role panel --wall https://{s['address']}/k/{key}")
+    elif key:
         print("\nThe wall panel started by deploy/kiosk.sh finds the key by itself.")
