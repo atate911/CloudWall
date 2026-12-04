@@ -249,7 +249,20 @@ F.a306 = {
   stab: { le: 7.68, z: 0.82, span: 16.26, root: 1.5, cr: 4.9, ct: 2.0, sweep: 37, dih: 7 },
 };
 
+// ---------- A300B2/B4 ----------
+// Reference: the side-view line drawing "Airbus A300B4 GE.tif" (Commons), scaled to the 53.62 m overall length, and the
+// photo of Finnair B4-203 OH-LAA for the windows; what they show the same as the A300-600 keeps the -600's numbers
+F.a30b = {
+  ...F.a306, L0: 53.62, over: 0,
+  // two seat rows shorter behind the wing than the -600: the aft door 1.85 m nearer the Type I exit, with a window behind it
+  doors: [[5.76, 1.07], [12.96, 1.0], [30.05, 0.76], [39.42, 1.07]],
+  win: [{ ...WIN, from: 7.15, to: 11.0 }, { ...WIN, from: 14.0, to: 29.4 }, { ...WIN, from: 31.3, to: 38.4 }, { ...WIN, from: 40.56, to: 40.6 }],
+  tip: null,
+  // CF6-50C2: shorter than the -600's CF6-80C2 nacelle, inlet 0.5 m further back, longer fan cowl; diameter from its smaller fan
+  eng: { kind: "fan", at: [0.261], fwd: 5.33, drop: 2.1, len: 6.9, dia: 2.8, fx: 0.66, cx: 0.91 },
+};
+
 export const families = F;
 export const types = {
-  A306: "a306", A332: "a332", A333: "a333", A338: "a338", A339: "a339", A342: "a342", A343: "a343", A345: "a345", A346: "a346", A359: "a359", A35K: "a35k", A388: "a388",
+  A306: "a306", A332: "a332", A333: "a333", A338: "a338", A339: "a339", A342: "a342", A343: "a343", A345: "a345", A346: "a346", A359: "a359", A35K: "a35k", A388: "a388", A30B: "a30b",
 };
