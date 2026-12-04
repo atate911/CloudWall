@@ -166,6 +166,29 @@ class SettingsFileTest(unittest.TestCase):
         config.write_setting(self.path, "home", "lon", -122.474)
         self.assertEqual(config.load(self.path)["home"]["lon"], -122.474)
 
+    def test_settings_asked_for_while_they_are_read_are_never_none(self):
+        """Two requests at once (the Scanner and the page): the second mustn't get the settings before
+        the first has finished reading them."""
+        import threading
+        import time
+        from unittest import mock
+        self.path.write_text("[radio]\nenabled = true\n")
+        saved = config.Saved({"_path": str(self.path)})
+        real, reading = config.load, threading.Event()
+
+        def slow(path):
+            reading.set()
+            time.sleep(0.3)
+            return real(path)
+        with mock.patch.object(config, "load", slow):
+            first = threading.Thread(target=saved.cfg)
+            first.start()
+            reading.wait(5)
+            got = saved.cfg()
+            first.join()
+        self.assertIsNotNone(got)
+        self.assertIs(saved.cfg()["radio"]["enabled"], True)
+
 
 class SmallFixesTest(unittest.TestCase):
     def test_an_airport_named_by_its_iata_code_alone(self):

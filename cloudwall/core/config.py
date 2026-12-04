@@ -5,6 +5,7 @@ import math
 import os
 import re
 import shutil
+import threading
 import tomllib
 from pathlib import Path
 
@@ -90,23 +91,25 @@ class Saved:
 
     def __init__(self, running):
         self.running, self.stamp, self.read = running, None, None
+        self.lock = threading.Lock()        # requests come on many threads: none may see a read half done
 
     def cfg(self):
         path = self.running.get("_path")
         if not path:
             return self.running
-        try:
-            st = os.stat(path)
-        except OSError:
-            return self.read or self.running
-        stamp = (st.st_mtime_ns, st.st_size, st.st_ino)
-        if stamp != self.stamp:
-            self.stamp = stamp
+        with self.lock:
             try:
-                self.read = load(path)
-            except Exception:
-                self.read = self.read or self.running
-        return self.read
+                st = os.stat(path)
+            except OSError:
+                return self.read or self.running
+            stamp = (st.st_mtime_ns, st.st_size, st.st_ino)
+            if stamp != self.stamp:
+                try:
+                    self.read = load(path)
+                except Exception:
+                    self.read = self.read or self.running
+                self.stamp = stamp
+            return self.read
 
     def section(self, name):
         return self.cfg().get(name) or {}
