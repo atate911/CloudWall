@@ -2,6 +2,7 @@ import json
 import math
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from cloudwall.core import config, geo
@@ -356,6 +357,43 @@ class EmergencyTest(unittest.TestCase):
         self.assertEqual(t.snapshot()["aircraft"][0]["spc"], "7600")    # on the record, for the radar's data block
         t.update([plane("a1", "ASA1", 6)], "test")
         self.assertNotIn("spc", t.snapshot()["aircraft"][0])
+
+
+class FastAndLowTest(unittest.TestCase):
+    def setUp(self):
+        self.t = Tracker(config.load(), Store(":memory:"), StubEnricher())
+
+    def icons(self, *planes, now=None):
+        if now is not None:
+            with mock.patch("cloudwall.picture.tracker.time.time", return_value=now):
+                self.t.update(list(planes), "test")
+        else:
+            self.t.update(list(planes), "test")
+        return {a["hex"]: a.get("icon") for a in self.t.snapshot()["aircraft"]}
+
+    def test_an_unknown_aircraft_too_fast_below_10000_feet_is_taken_for_a_fighter(self):
+        bare = dict(typ=None, category=None)
+        got = self.icons(plane("f1", "VIPER11", 4, alt=3000, gs=420, **bare),
+                         plane("f2", "N123AB", 5, alt=3000, gs=300, **bare),            # within the allowance for wind
+                         plane("f3", "N456CD", 6, alt=9000, gs=350, **bare),            # 250 indicated is about 295 true up there
+                         plane("f4", "N789EF", 7, alt=14000, gs=480, **bare),           # no limit above 10,000 feet
+                         plane("f5", "ASA512", 8, alt=3000, gs=420, **bare),            # an airline's
+                         plane("f6", "N111GH", 9, alt=3000, gs=420, typ="C172"),        # its type is known
+                         plane("f7", "N222IJ", 3, alt=3000, gs=420, typ=None, category="A1"),
+                         plane("f8", "N333KL", 2, alt=3000, gs=420, typ=None, category="A0"))  # "no information"
+        self.assertEqual(got["f1"], "fighter")
+        self.assertEqual(got["f8"], "fighter")
+        for h, icon in [("f2", None), ("f3", None), ("f4", None), ("f5", None), ("f6", "light"), ("f7", "light")]:
+            self.assertEqual(got[h], icon, h)
+        f1 = next(a for a in self.t.snapshot()["aircraft"] if a["hex"] == "f1")
+        self.assertEqual((f1["shape"], f1["known"]), ("fighter", False))
+
+    def test_it_stays_a_fighter_as_it_slows_to_land(self):
+        bare = dict(typ=None, category=None)
+        now = time.time()
+        self.assertEqual(self.icons(plane("f1", "VIPER11", 6, gs=450, **bare), now=now)["f1"], "fighter")
+        self.assertEqual(self.icons(plane("f1", "VIPER11", 4, alt=1500, gs=160, **bare), now=now + 600)["f1"], "fighter")
+        self.assertIsNone(self.icons(plane("f1", "VIPER11", 4, alt=1500, gs=160, **bare), now=now + 3600)["f1"])
 
 
 class PathTest(unittest.TestCase):

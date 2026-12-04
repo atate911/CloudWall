@@ -122,7 +122,7 @@ One record for each aircraft, built up in three steps. Every record has the firs
 | `airline` | for an airline's flight | The airline's name: the one a passenger would book with (from its callsign, until it is looked up). |
 | `emergency` | always | The badge for a trouble code it is showing ("EMERGENCY 7700"), or null. |
 | `spc` | with a trouble code | The code itself: "7500", "7600" or "7700", by its squawk or its transponder's status. |
-| `icon` | when its kind is known | Which kind of traffic the radar draws it as: "light", "twin", "turboprop", "bizjet", "regional", "airliner", "heavy", "quad", "fighter", "heli", "tandem", "tiltrotor", "gyro", "glider", "seaplane", "ultralight", "drone", "airship" or "balloon". |
+| `icon` | when its kind is known | Which kind of traffic the radar draws it as: "light", "twin", "turboprop", "bizjet", "regional", "airliner", "heavy", "quad", "fighter", "heli", "tandem", "tiltrotor", "gyro", "glider", "seaplane", "ultralight", "drone", "airship" or "balloon". An aircraft nothing identifies (no type, description, airline or emitter category) is drawn as a "fighter" once it flies faster than the FAA allows below 10,000 feet (250 knots, allowing for height and wind from its ground speed), and for half an hour after. |
 | `colors` | for an airline CloudWall has colours for | Its livery: `[main, accent]`, each "#rrggbb". |
 | `contrail` | in the air, within the tracking radius | "persistent" or "short" if it is likely leaving a contrail, else null. |
 | `activity` | in the air | What it is doing: "arr" (arriving at the place's airport), "dep" (departing it), "loc" (flying locally: no flight plan, or to and from a small field nearby) or "pass" (passing over). Every screen colours it by this. |
@@ -143,7 +143,7 @@ appears a few seconds after the aircraft does.
 |---|---|---|
 | `shape` | always | Its type's broad shape, for its drawing: "piston", "heli", "turboprop", "bizjet", "regional", "narrow", "wide", "quad" or "fighter". |
 | `length` | always | Its type's overall length in metres. |
-| `known` | always | False when `shape` and `length` are a guess from its emitter category, not from the table of types. |
+| `known` | always | False when `shape` and `length` are a guess from its emitter category (or, for one taken for a fighter, its speed), not from the table of types. |
 | `airline_iata` | always | The code its airline's logo is served under (`/logos/AS`), or null. |
 | `seats` | always | Seats on board, estimated: `n`, `lo`, `hi` and `basis` ("airline", "type" or "cargo"); or null. |
 | `local` | always | "arriving" at or "departing" the place's airport or a small field nearby, "local" (low over a small field), or null. An aircraft that isn't looked up gets it too, from how it is flying near the airport. |
