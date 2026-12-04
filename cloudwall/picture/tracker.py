@@ -12,7 +12,7 @@ from ..core import geo
 from ..gather import contrails as contrail_mod
 from . import situation
 from ..reference import aircraft, airlines, placing
-from .details import Details
+from .details import Details, named
 from ..memory.logbook import Logbook
 from ..memory.tracks import Tracks
 
@@ -36,11 +36,31 @@ PIN_HOLD_S = 15             # a followed flight counts as wanted this long after
 PIN_GRACE_S = 30            # and is coasted from its last report this long when the feed leaves it out
 FLOW_KEEP_S = 60 * 60       # the runways in use are forgotten when nothing has landed for this long
 FLOW_LOG_S = 30 * 3600      # how far back the changes of landing direction are kept (the Weather tab shows a day)
+LOW_FT, LOW_KT = 10_000, 250  # the FAA's limit below 10,000 feet: 250 knots indicated (14 CFR 91.117)
+WIND_KT = 60                # the tailwind allowed for, as the feed gives only ground speed
+FAST_KEEP_S = 30 * 60       # one taken for a fighter stays one this long after it was last too fast (slowing to land)
 
 
 def emergency_code(a):
     """The trouble code an aircraft shows, by squawk or transponder status; or None."""
     return a.get("squawk") if a.get("squawk") in EMERGENCIES else EMERGENCY_STATUS.get(a.get("emergency_status"))
+
+
+def too_fast_low(a):
+    """Faster than the FAA allows below 10,000 feet, as far as ground speed can show it: true airspeed
+    runs about 2% over indicated for each 1,000 feet up, and a tailwind is allowed for, so an
+    airliner at the limit isn't caught."""
+    alt, gs = a.get("alt"), a.get("gs")
+    return (not a["on_ground"] and alt is not None and gs is not None and alt < LOW_FT
+            and gs > LOW_KT * (1 + 0.02 * max(alt, 0) / 1000) + WIND_KT)
+
+
+def unidentified(a):
+    """Nothing says what it is: no type, description, airline or emitter category (one ending in 0
+    is "no information")."""
+    category = a.get("category") or ""
+    return not (a.get("type") or a.get("desc") or a.get("type_name") or a.get("airline") or a.get("icon")
+                or (category and not category.endswith("0")))
 
 
 MAX_PINS = 40             # flights followed at once, across every screen
@@ -78,6 +98,7 @@ class Tracker:
         self.every = cfg["tracking"]["poll_seconds"]     # seconds between updates: the place's loop sets it
         self.status = {"source": None, "ok": False, "updated": 0, "error": None, "storage": None, "every": self.every}
         self.emergency_seen = {}  # hex -> (consecutive updates squawking, first seen)
+        self.fast_seen = {}       # hex -> when last seen too fast and low with nothing to say what it is
         self.emergency = []
 
     # -- per-aircraft derivations
@@ -299,6 +320,10 @@ class Tracker:
                     a["local"] = self.details.infer_local(a)
                 except Exception as e:
                     self._left_out("the activity", a, e)
+        for a in raw + beyond:
+            if "ident" not in a:
+                named(a)
+        self._fighters(raw + beyond, now)
         by_hex = {a["hex"]: a for a in raw}
         v = self.vitals
         v["updates"] += 1
@@ -348,6 +373,17 @@ class Tracker:
         for a in raw + beyond:
             if not a["on_ground"]:
                 a["tail"] = situation.tail(self.tracks.trails.get(a["hex"], ()), self.trail_s)
+
+    def _fighters(self, crafts, now):
+        """An aircraft nothing identifies, flying faster than the FAA allows below 10,000 feet (as the
+        military may be cleared to), is taken for a fighter."""
+        for a in crafts:
+            if unidentified(a) and too_fast_low(a):
+                self.fast_seen[a["hex"]] = now
+            if now - self.fast_seen.get(a["hex"], -math.inf) < FAST_KEEP_S and unidentified(a):
+                a["icon"] = "fighter"
+                a.update(aircraft.shape(None, "A6"))
+        self.fast_seen = {h: t for h, t in self.fast_seen.items() if now - t < FAST_KEEP_S}
 
     def _emergencies(self, raw, now):
         """Aircraft showing a trouble code for EMERGENCY_CONFIRM updates running, nearest first."""

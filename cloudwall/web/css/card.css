@@ -72,7 +72,7 @@ body.night .logo-tile.small { height: 2.1rem; } body.night .logo-tile.tiny { hei
 #h-arc { stroke: var(--magenta); }
 #h-arc-dot { fill: var(--magenta); }
 .arc-head { fill: var(--slate); stroke: none; }
-.arc-note { text-align: center; font-size: var(--fs-xs); color: var(--slate); margin-top: .3rem; line-height: 1.5; }
+.arc-note { text-align: center; font-size: var(--fs-xs); color: var(--slate); margin-top: .3rem; line-height: 1.5; text-wrap: balance; }
 .arc-time { color: var(--ink-2); }
 .arc-time:empty { display: none; }
 .apt-when { display: flex; flex-direction: column; gap: .15rem; margin-top: .7rem; }
@@ -121,7 +121,7 @@ body.night .rm-tiles.light { filter: invert(1) hue-rotate(180deg) brightness(.8)
   filter: drop-shadow(0 0 1px rgb(0 0 0 / .7)); }
 .rm-scale i { position: absolute; left: 100%; bottom: -.12rem; padding-left: .45rem; font-style: normal; font-weight: 400; color: rgb(255 255 255 / .88); }
 .rm-credit { position: absolute; right: .3rem; bottom: .2rem; font-size: .5rem; color: rgb(255 255 255 / .75);
-  text-shadow: 0 0 3px #000; max-width: 70%; text-align: right; pointer-events: none; }
+  text-shadow: 0 0 3px #000; max-width: 70%; text-align: right; line-height: 1.25; pointer-events: none; }
 
 .route.inferred .arc-note { color: var(--ink-2); }
 .route.inferred .arc-note .why { color: var(--slate); font-size: var(--fs-xs); }

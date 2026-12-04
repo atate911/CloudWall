@@ -14,7 +14,11 @@
 .scope-tools { position: absolute; bottom: var(--edge); left: var(--edge); right: var(--edge); z-index: 3; display: flex; gap: .5rem; }
 .scope-tools #range-seg { margin-left: auto; }
 .seg .seg-unit { font: var(--fs-s) var(--sans); color: var(--slate); padding: 0 .7rem 0 .2rem; display: flex; align-items: center; }
-#scope:not(.map) #mapstyle-seg, #scope:not(.map) :is(.heat-seg, .heat-by), #scope.map #style-seg, #scope.map #btn-tracks { display: none; }
+#scope:not(.map) #mapstyle-seg, #scope:not(.map) .heat-wrap, #scope.map #style-seg, #scope.map .seg:has(> #btn-tracks) { display: none; }
+/* how to colour today's traffic: just over its button, so turning it on doesn't widen the row (and
+   with it the radar's column, which the card would give way to) */
+.heat-wrap { position: relative; display: flex; }
+.heat-wrap > .heat-by { position: absolute; left: 0; bottom: calc(100% + .45rem); background: var(--sheet); box-shadow: 0 1px 4px rgb(10 20 30 / .3); }
 #scope :is(.heat-by, .scope-key)[hidden] { display: none; }
 #scope:is(.atc, .sky) .key-seg { display: none; }
 #scope.sky .scope-tools { display: none; }
@@ -56,7 +60,7 @@ body.night #radar .in-range { opacity: .04; }
 #radar .basemap .outside { filter: grayscale(1) contrast(.8); opacity: .75; }
 #radar .ring.oh { stroke: var(--magenta); stroke-dasharray: 1.4 2.2; stroke-width: .6; opacity: .8; }
 #radar .ring-label { font-size: 4.2px; }
-#radar :is(.ring-label, .apt-label, .field-label, .place, .tfr-label, .final-label, .helipad-label, .helipad) { transition: opacity .5s; }
+#radar :is(.ring-label, .apt-label, .field-label, .place, .tfr-label, .final-label, .helipad-label, .helipad, .airspace-label, .navaid-label) { transition: opacity .5s; }
 #radar .yield { opacity: 0; }
 #radar .compass { font-size: 5.6px; font-weight: 700; fill: var(--ink-2); }
 #radar .compass.north { fill: var(--ink); }
@@ -178,6 +182,11 @@ body.night #scope.map #radar .basemap.plain-map.streets { filter: invert(1) hue-
 #scope.map #radar .tag { fill: #fff; font-size: 5.4px; stroke: none; }
 #scope.map #radar .tag-sub { font-family: var(--sans); font-size: 4.4px; fill: #dfe6ec; stroke: none; }
 #scope.map #radar .hero .tag { fill: #ffd2e6; }
+/* a label set further out than beside its aircraft: a hairline back to it */
+#scope:not(.atc) #radar .leader { stroke: var(--slate); stroke-width: .35; stroke-linecap: round; }
+#scope:not(.atc, .map) #radar .hero .leader { stroke: var(--magenta); }
+#scope.map #radar .leader { stroke: #fff; stroke-width: .45; opacity: .85; }
+body:not(.night) #scope.map #radar.light-map:not(.heated) .leader { stroke: var(--ink); }
 #radar .map-home circle { fill: rgb(255 255 255 / .25); stroke: #fff; stroke-width: .8; }
 #radar .map-home .dot { fill: var(--blue); stroke: #fff; stroke-width: .6; }
 #radar .map-home.me .dot { fill: var(--magenta); }

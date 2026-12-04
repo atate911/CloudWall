@@ -144,6 +144,11 @@ class BrowserTest(unittest.TestCase):
         self.assertAlmostEqual(d["reloaded"]["hero"], a["hero"], delta=2)   # remembered
         self.assertAlmostEqual(d["reset"]["hero"], b["hero"], delta=3)      # a double-click puts it back
         self.assertTrue(d["toolsFit"])                                       # and it never squeezes the radar's buttons off it
+        for later in ("heated", "back"):                                     # another tab, the Map view, today's traffic
+            self.assertRegex(d[later]["leftW"], r"^\d+(\.\d+)?%$", later)
+            self.assertAlmostEqual(d[later]["hero"], d["set"]["hero"], delta=3, msg=later)
+            self.assertGreater(d[later]["strip"], d[later]["row"] * 0.9, later)   # the strip across the top keeps the row's width
+        self.assertGreaterEqual(d["least"], 23.9)                            # a width kept from a wider window: never under 24rem
 
     def test_the_radars_switches_the_night_chart_and_the_place_menu(self):
         c = self.scenario("controls")

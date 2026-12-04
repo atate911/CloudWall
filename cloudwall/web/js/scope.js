@@ -59,8 +59,8 @@ const CHAR_W = 3.35;                          // estimated label width per chara
 const ICON_UNIT_PX = 2.5, ICON_BOOST_MAX = 1.5;
 let placeBoxes = [];        // where the place names sit, so aircraft labels can avoid them
 const MOVE_ON_S = 30;       // how long aircraft are moved on from their last reports
-// The chart style's fixed names give way to traffic: while an aircraft or its label is over one, it fades out.
-const YIELDING = ".ring-label, .apt-label, .field-label, .place, .tfr-label, .final-label, .helipad-label, .helipad:not(.dest), .map-label";
+// The fixed names give way to traffic: while an aircraft or its label is over one, it fades out.
+const YIELDING = ".ring-label, .apt-label, .field-label, .field-mark, .place, .tfr-label, .final-label, .helipad-label, .helipad:not(.dest), .map-label, .airspace-label, .navaid-label";
 let yielders = [];
 
 // The selected aircraft's track fades with height: the bands' lower edges in feet.
@@ -162,7 +162,17 @@ function runwayLayer(state, k) {
   }
   if (ticks) s += `<path class="approach-tick" d="${ticks}"/>`;
   s += finals;
-  for (const r of rws) s += `<line class="runway" x1="${r.a.x * k}" y1="${-r.a.y * k}" x2="${r.b.x * k}" y2="${-r.b.y * k}"/>`;
+  for (const r of rws) {
+    s += `<line class="runway" x1="${r.a.x * k}" y1="${-r.a.y * k}" x2="${r.b.x * k}" y2="${-r.b.y * k}"/>`;
+    // labels steer well off the runways (weighed as more than a name): a box every couple of units
+    // along each, as a diagonal one's whole box would be mostly empty
+    if (opt.atc) continue;
+    const n = Math.max(1, Math.round((r.len * k) / 2));
+    for (let i = 0; i <= n; i++) {
+      const x = (r.a.x + (r.b.x - r.a.x) * (i / n)) * k, y = -(r.a.y + (r.b.y - r.a.y) * (i / n)) * k;
+      placeBoxes.push({ x0: x - 1.2, x1: x + 1.2, y0: y - 1.2, y1: y + 1.2, soft: true, w: 4 });
+    }
+  }
   return s;
 }
 
@@ -322,7 +332,8 @@ function domeStatic(state, dt) {
 
 // ---- the Map view's words ----
 const city = (p) => (p && (p.city || p.name || p.iata)) || "";
-const feet = (alt) => (alt >= 950 ? (Math.round(alt / 100) * 100).toLocaleString("en-US") : String(Math.max(0, Math.round(alt / 50) * 50)));
+// (not toLocaleString, which is slow, and this runs for every aircraft on every frame)
+const feet = (alt) => (alt >= 950 ? String(Math.round(alt / 100) * 100).replace(/\B(?=(\d{3})+$)/g, ",") : String(Math.max(0, Math.round(alt / 50) * 50)));
 // Coming close to the house soon: within half as far again as overhead counts, in the next ten minutes.
 const comingClose = (a, state) => a.cpa_s > 0 && a.cpa_s < 600 && a.cpa_nm != null && a.cpa_nm < state.tracking.overhead_nm * 1.5;
 function plainLine(a, state) {
@@ -400,6 +411,9 @@ function ssa(state) {
   return s;
 }
 
+// A name that fades under a label (as measured again among the yielders) weighs little against it.
+const GIVES_WAY = { soft: true, w: 0.5 };
+
 // Class B, C and D outlines, each labelled with its ceiling over its floor in hundreds of feet ("40/17"; SFC).
 function airspaceLayer(state, k) {
   let s = "";
@@ -410,7 +424,7 @@ function airspaceLayer(state, k) {
     const box = { x0: x - t.length * 1.1, x1: x + t.length * 1.1, y0: y - 2, y1: y + 2 };
     if (Math.max(Math.abs(x), Math.abs(y)) > SQ - 12 || placeBoxes.some((b) => overlap(box, b))) continue;
     s += `<text class="airspace-label" x="${x.toFixed(1)}" y="${(y + 1.1).toFixed(1)}" text-anchor="middle">${t}</text>`;
-    placeBoxes.push(box);
+    placeBoxes.push({ ...box, ...GIVES_WAY });
   }
   return s;
 }
@@ -430,7 +444,7 @@ function navaidLayer(state, k) {
       .find((c) => !placeBoxes.some((b) => overlap(c.box, b)));
     if (spot) {
       s += `<text class="navaid-label" x="${spot.tx.toFixed(1)}" y="${spot.ty.toFixed(1)}" text-anchor="${spot.anchor}">${esc(n.ident)}</text>`;
-      placeBoxes.push(spot.box);
+      placeBoxes.push({ ...spot.box, ...GIVES_WAY });
     }
     placeBoxes.push({ x0: x - 2, x1: x + 2, y0: y - 2, y1: y + 2 });
   }
@@ -705,7 +719,8 @@ function ensureLayers(svg) {
   el("g", { id: "s-bg" }, svg);
   el("g", { id: "s-base", "clip-path": "url(#scope-clip)" }, svg);
   el("g", { id: "s-heat", "clip-path": "url(#scope-clip)" }, svg);
-  for (const id of ["s-static", "s-trails", "s-craft"]) el("g", { id }, svg);
+  // the labels on a layer of their own, over every aircraft: no aircraft is drawn across another's label
+  for (const id of ["s-static", "s-trails", "s-craft", "s-tags"]) el("g", { id }, svg);
 }
 
 // The display's outline, which also clips the map: a disc, or the ATC style's square screen.
@@ -723,7 +738,9 @@ function craftFor(svg, hex) {
   el("circle", { r: 10, fill: "transparent" }, g);                    // generous touch target
   const ring = el("path", { class: "sel-ring", style: "display:none" }, g);        // chart style: the selected aircraft, in the mark's brackets
   const vec = el("line", { class: "vec" }, g);                         // where it will be in a minute
-  const leader = el("line", { class: "leader" }, g);                   // ATC style: target to data block
+  // its label, on the labels' layer, moved with it and carrying its classes (syncTags)
+  const lg = el("g", { "data-hex": hex, class: "craft craft-tags entering" }, svg.querySelector("#s-tags"));
+  const leader = el("line", { class: "leader", style: "display:none" }, lg);     // to a data block (ATC), or a label set further out
   const glow = el("circle", { class: "glow" }, g);                     // a soft ring, once, for something new
   const icon = el("path", { class: "blip", d: opt.atc ? OCTAGON : "" }, g);
   // a medical flight's mark (chart style and Map view)
@@ -735,20 +752,25 @@ function craftFor(svg, hex) {
   const hist = el("g", { class: "hist" }, svg.querySelector("#s-trails"));
   // hidden until placed: a dot without a position would sit on home
   for (let i = 0; i < HISTORY; i++) el("circle", { r: 1.05, class: `h${i}`, style: "display:none" }, hist);
-  const l0 = el("text", { class: "tag-top" }, g), seqring = el("circle", { class: "seqring", style: "display:none" }, g);
-  const plate = el("rect", { class: "tag-plate", rx: 1.2, style: "display:none" }, g);      // the Map view's label, on a plate
+  const plate = el("rect", { class: "tag-plate", rx: 1.2, style: "display:none" }, lg);      // the Map view's label, on a plate
+  const l0 = el("text", { class: "tag-top" }, lg), seqring = el("circle", { class: "seqring", style: "display:none" }, lg);
   const altTag = el("text", { class: "alt-tag", "text-anchor": "middle", style: "display:none" }, g);   // the chart radar: its height, under it
   // the label stays hidden until it's first placed, on the next update
-  const tag = el("text", { class: "tag", style: "display:none" }, g), sub = el("text", { class: "tag-sub", style: "display:none" }, g);
+  const tag = el("text", { class: "tag", style: "display:none" }, lg), sub = el("text", { class: "tag-sub", style: "display:none" }, lg);
   // the chart style's short track behind every other aircraft: its last two minutes
   const tl = el("g", { class: "tl" }, svg.querySelector("#s-trails")), tlSegs = el("g", {}, tl), tlEnd = el("line", {}, tl);
   // the selected aircraft's track: runs rebuilt on each update, and the stretch from its last
   // point to the aircraft, moved every frame
   const trk = el("g", { class: "trk" }, svg.querySelector("#s-trails")), segs = el("g", {}, trk), tail = el("line", {}, trk);
-  c = { g, glow, icon, med, pos, sym, vec, leader, hist, l0, tag, sub, trk, segs, tail, ring, seqring, tl, tlSegs, tlEnd, plate, altTag, x: null, y: null, rot: 0, slot: 0, text: "", symbol: null, vx: 0, vy: 0, subs: [""], act: null, pri: 9, hide: false };
+  c = { g, lg, glow, icon, med, pos, sym, vec, leader, hist, l0, tag, sub, trk, segs, tail, ring, seqring, tl, tlSegs, tlEnd, plate, altTag, x: null, y: null, rot: 0, slot: 0, text: "", symbol: null, vx: 0, vy: 0, subs: [""], act: null, pri: 9, hide: false };
   live.set(hex, c);
   requestAnimationFrame(() => g.classList.remove("entering"));
   return c;
+}
+// The label's group takes the aircraft's classes, so the stylesheet's rules for each kind reach it.
+function syncTags(c) {
+  const cls = c.g.getAttribute("class") + " craft-tags";
+  if (c.lg.getAttribute("class") !== cls) c.lg.setAttribute("class", cls);
 }
 
 // Something new: a ring round the aircraft swells and fades twice.
@@ -766,25 +788,39 @@ export function flashCraft(hex) {
 function dropCraft(hex) {
   const c = live.get(hex);
   c.g.remove();
+  c.lg.remove();
   c.trk.remove();
   c.tl.remove();
   c.hist.remove();
   live.delete(hex);
 }
 
-// Where a label can go. Chart style: a corner beside the aircraft. ATC style: the end of a leader
-// line in any of the eight directions.
+// Where a label can go. Chart style and Map view: beside the aircraft (a corner, a side, above or
+// below), else a little further out on a short leader line. ATC style: the end of a leader line
+// in any of the eight directions.
 const CHART_CORNERS = [[7, -2.5, "start"], [7, 7.5, "start"], [-7, -2.5, "end"], [-7, 7.5, "end"], [7, 2.5, "start"], [-7, 2.5, "end"]];
-const slotCount = () => (opt.atc ? DIRS.length : CHART_CORNERS.length);
+const ABOVE = 6, BELOW = 7, FAR = 8;          // slot numbers: over it, under it, and the corners further out from here
+const FAR_OUT = [9, 6];                       // how much further out, across and up or down
+const FAR_COST = 14, MID_COST = 2;            // what each costs over a corner beside it, as overlapping drawing units
+const slotCount = (c) => (opt.atc ? LEADS.length * DIRS.length : c.seqtag ? CHART_CORNERS.length : FAR + CHART_CORNERS.length);
+const LEADS = [[1, 0], [2, 4], [3, 12]];      // the ATC style's leader lengths, and what each costs over the usual one
 function slot(c, i) {
-  if (!opt.atc) {             // further out beside a large icon (a heavy, the selected aircraft)
-    const [tx, ty, anchor] = CHART_CORNERS[i], out = Math.max(0, (c.reach || 0) - 6.5), k = c.k || 1;
+  if (!opt.atc) {             // further out beside a large icon (a heavy), or round the selected aircraft's brackets
+    const ringed = !!c.ringOn, out = Math.max(0, (c.reach || 0) + (ringed ? 3.2 : 0) - 6.5), k = c.k || 1;
+    const r = Math.max(3.5, c.reach || 4.5) + (ringed ? 2.2 : 0);
+    if (i === ABOVE) return { tx: 0, ty: -(r + 1.2) - c.down, anchor: "middle" };
+    if (i === BELOW) return { tx: 0, ty: r + 1.2 + c.up, anchor: "middle" };
+    const far = i >= FAR, [tx, ty, anchor] = CHART_CORNERS[far ? i - FAR : i];
     // a landing number's ring sits close in, just off the icon
     if (c.seqtag) return { tx: Math.sign(tx) * Math.max(3.4, (c.reach || 4) * 0.8), ty: (ty === -2.5 ? -1.4 : ty === 7.5 ? 7.6 : 3.2) * k, anchor };
-    return { tx: tx * k + Math.sign(tx) * out, ty: ty * k, anchor };
+    if (!far) return { tx: tx * k + Math.sign(tx) * out, ty: ty * k, anchor };
+    // (the extra distance not spread with larger lettering: the wall panel's would float off across the radar)
+    const dy = ty === -2.5 ? -FAR_OUT[1] : ty === 7.5 ? FAR_OUT[1] : 0;
+    return { tx: tx * k + Math.sign(tx) * (FAR_OUT[0] + out), ty: ty * k + dy, anchor, far: true };
   }
-  const d = DIRS[i], ex = d.ux * c.lead, ey = d.uy * c.lead;
-  return { d, ex, ey, tx: ex + (d.right ? -c.gap : c.gap), ty: ey, anchor: d.right ? "end" : "start" };
+  // each direction at the usual leader, and longer ones, as a controller would set them in a crowd
+  const [n, cost] = LEADS[Math.floor(i / DIRS.length)], d = DIRS[i % DIRS.length], ex = d.ux * c.lead * n, ey = d.uy * c.lead * n;
+  return { d, ex, ey, tx: ex + (d.right ? -c.gap : c.gap), ty: ey, anchor: d.right ? "end" : "start", cost };
 }
 
 // A label hidden last time (or not yet placed) is shown for the measuring, as hidden text
@@ -820,76 +856,134 @@ function measure(c) {
     c.w = 2 * c.ringR; c.up = 3.2 * k + c.ringR; c.down = c.ringR - 3.2 * k;
   }
 }
+const PLATE = [1, 0.6];      // the Map view's plate, beyond the words: across, and up or down
 function labelBox(c, i) {
-  const s = slot(c, i), x0 = s.anchor === "start" ? c.x + s.tx : c.x + s.tx - c.w;
-  return { x0, x1: x0 + c.w, y0: c.y + s.ty - c.up, y1: c.y + s.ty + c.down };
+  const s = slot(c, i), x0 = s.anchor === "start" ? c.x + s.tx : s.anchor === "middle" ? c.x + s.tx - c.w / 2 : c.x + s.tx - c.w;
+  const [px, py] = opt.map ? PLATE : [0, 0];
+  return { x0: x0 - px, x1: x0 + c.w + px, y0: c.y + s.ty - c.up - py, y1: c.y + s.ty + c.down + py };
 }
 const overlap = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+// The chart radar's height under an aircraft, as drawn (its size measured on each update, not each frame).
+function altBox(c) {
+  const f = c.altFs || 3.9, w = (c.altTag.textContent.length * 0.56 + 0.4) * f, y = c.y + (c.altY || 0);
+  return { x0: c.x - w / 2, x1: c.x + w / 2, y0: y - f * 0.78, y1: y + f * 0.22 };
+}
 
-// Place each label clear of other labels, aircraft, the compass and the edge. Run on each data
-// update, not every frame, keeping the current place unless clearly worse, so labels don't flicker.
+// Place each label clear of other labels, aircraft, heights, the compass and the edge. Run on each
+// data update, not every frame, keeping the current place unless clearly worse, so labels don't
+// flicker. In order of what matters, each takes the best place left: beside its aircraft if it can,
+// further out on a leader if not; then shorter; then (an arrival) only its landing number. One that
+// still has nowhere clear is left off, except the selected aircraft's. Last, a height a label had
+// to cover is left off rather than drawn under it.
 function placeLabels(heroHex) {
   const placed = opt.atc || opt.map ? [...placeBoxes] : opt.heading != null ? [...placeBoxes, { x0: -6, x1: 6, y0: -98, y1: -91 }] : [...placeBoxes, ...BEARING_BOXES,
     { x0: -5, x1: 5, y0: -112, y1: -100 }, { x0: 101, x1: 112, y0: -6, y1: 6 }, { x0: -5, x1: 5, y0: 102, y1: 114 }, { x0: -112, x1: -101, y0: -6, y1: 6 }];
-  const all = [...live.values()].filter((c) => c.x != null), r = (c) => (opt.atc ? 3 : Math.max(3.5, c.reach || 4.5));
+  const all = [...live.values()].filter((c) => c.x != null);
+  // the selected aircraft's brackets are part of it
+  const r = (c) => (opt.atc ? 3 : Math.max(3.5, c.reach || 4.5) + (c.ringOn ? 2.2 : 0));
   const blips = all.map((c) => ({ x0: c.x - r(c), x1: c.x + r(c), y0: c.y - r(c), y1: c.y + r(c), c }));
-  for (const c of all) if (c.altOn) blips.push({ x0: c.x - 6, x1: c.x + 6, y0: c.y + r(c), y1: c.y + r(c) + (c.hex === heroHex ? 7.6 : 4.6), c: null });     // its height, under it
   for (const c of all) if (c.medOn) blips.push({ x0: c.x + c.medX - c.medR, x1: c.x + c.medX + c.medR, y0: c.y + c.medY - c.medR, y1: c.y + c.medY + c.medR, c: null });
   for (const c of all) for (const f of [0.4, 0.7, 1]) {
     const x = c.x + c.vx * f, y = c.y + c.vy * f;
     if (Math.hypot(c.vx, c.vy) * f > 5) blips.push({ x0: x - 2, x1: x + 2, y0: y - 2, y1: y + 2, c: null });   // its own line too
   }
+  // each height is text a label keeps off: its own aircraft's, and any more important aircraft's,
+  // always; a less important one's gives way (it's left off below, if covered)
+  // (their size read once for the selected aircraft's and once for the rest's, not once for each)
+  const sized = {};
+  for (const c of all) if (c.altOn) c.altFs = sized[c.hex === heroHex] ??= parseFloat(getComputedStyle(c.altTag).fontSize) || 3.9;
+  const heights = all.filter((c) => c.altOn).map((c) => ({ ...altBox(c), c, pri: c.hex === heroHex ? -1 : c.pri }));
   const labelled = all.filter((c) => c.text);
   for (const c of labelled) if (c.fallback || c.shortened) { c.fallback = c.shortened = false; showFull(c); }
   labelled.forEach(measure);
   labelled.sort((a, b) => (b.hex === heroHex) - (a.hex === heroHex) || a.pri - b.pri);
   const edge = opt.atc ? SQ - 9.5 : fills() ? MX - 1.5 : 112;          // the ATC style keeps data blocks inside the compass
   const edgeY = fills() ? MY - 1.5 : edge;
+  const offBy = (b) => Math.max(0, b.x1 - edge) + Math.max(0, -edge - b.x0) + (square() || filled() ? Math.max(0, b.y1 - edgeY) + Math.max(0, -edgeY - b.y0) : 0);
+  const firm = (c, h) => h.c === c || h.pri <= (c.hex === heroHex ? -1 : c.pri);
+  const gap = (b, o) => Math.hypot(Math.max(b.x0 - o.x, 0, o.x - b.x1), Math.max(b.y0 - o.y, 0, o.y - b.y1)) - r(o);
   const pick = (c) => {
     // the chart style never leaves off the selected aircraft's label, so running off the edge
     // costs it far more than sitting over a neighbour
     const offCost = !opt.atc && !opt.map && c.hex === heroHex ? 400 : 20;
+    // only what lies near enough to matter, gathered once for all its places (a crowd of a hundred
+    // would otherwise be checked over again for each of them)
+    const n0 = slotCount(c), boxes = Array.from({ length: n0 }, (_, i) => labelBox(c, i));
+    const U = { x0: Math.min(...boxes.map((b) => b.x0)), x1: Math.max(...boxes.map((b) => b.x1)), y0: Math.min(...boxes.map((b) => b.y0)), y1: Math.max(...boxes.map((b) => b.y1)) };
+    U.x0 = Math.min(U.x0, c.x); U.x1 = Math.max(U.x1, c.x); U.y0 = Math.min(U.y0, c.y); U.y1 = Math.max(U.y1, c.y);
+    const touches = (p) => p.x1 > U.x0 && p.x0 < U.x1 && p.y1 > U.y0 && p.y0 < U.y1;
+    const nearPlaced = placed.filter(touches), nearBlips = blips.filter((p) => p.c !== c && touches(p)), nearHeights = heights.filter(touches);
+    const ownMost = Math.max(...boxes.map((b) => gap(b, c))) + 1.5, nearAll = all.filter((o) => o !== c && gap(U, o) < ownMost);
     const score = (i) => {
-      const b = labelBox(c, i);
-      let s = placed.reduce((n, p) => n + overlap(b, p), 0) + blips.reduce((n, p) => n + (p.c === c ? 0 : overlap(b, p)), 0);
-      s += (Math.max(0, b.x1 - edge) + Math.max(0, -edge - b.x0)) * offCost;
-      if (square() || filled()) s += (Math.max(0, b.y1 - edgeY) + Math.max(0, -edgeY - b.y0)) * 20 + (opt.atc && i ? 1.5 : 0);
-      return s - (i === c.slot ? 6 : 0);                                    // stickiness
+      const b = boxes[i], s = slot(c, i);
+      let n = nearPlaced.reduce((t, p) => t + overlap(b, p) * (p.w || (p.soft ? 1 : 2)), 0) + nearBlips.reduce((t, p) => t + overlap(b, p) * 2, 0);
+      n += nearHeights.reduce((t, h) => t + overlap(b, h) * (firm(c, h) ? 2 : 0.5), 0);
+      n += (Math.max(0, b.x1 - edge) + Math.max(0, -edge - b.x0)) * offCost;
+      if (square() || filled()) n += (Math.max(0, b.y1 - edgeY) + Math.max(0, -edgeY - b.y0)) * 20 + (opt.atc && i ? 1.5 : 0);
+      if (opt.atc) {
+        // its leader not across another target or block, and the block not right against another target
+        n += s.cost;
+        for (const f of [0.35, 0.65, 0.95]) {
+          const x = c.x + s.ex * f, y = c.y + s.ey * f, q = { x0: x - 0.8, x1: x + 0.8, y0: y - 0.8, y1: y + 0.8 };
+          n += nearPlaced.reduce((t, p) => t + (p.soft ? 0 : overlap(q, p) * 2), 0) + nearBlips.reduce((t, p) => t + (p.c ? overlap(q, p) * 2 : 0), 0);
+        }
+        const own = gap(b, c) + 1.5;
+        for (const o of nearAll) { const d = gap(b, o); if (d < own) n += own - d; }
+      } else {
+        n += s.far ? FAR_COST : s.anchor === "middle" ? MID_COST : 0;
+        // nearer another aircraft than its own, a label reads as that one's
+        const own = gap(b, c) + 1.5;
+        for (const o of nearAll) { const d = gap(b, o); if (d < own) n += (own - d) * 3; }
+        if (s.far) {          // its leader too: not across a runway or another aircraft
+          const bx = clamp(c.x, b.x0, b.x1), by = clamp(c.y, b.y0, b.y1);
+          for (const f of [0.35, 0.6, 0.85]) {
+            const x = c.x + (bx - c.x) * f, y = c.y + (by - c.y) * f, q = { x0: x - 0.8, x1: x + 0.8, y0: y - 0.8, y1: y + 0.8 };
+            n += nearPlaced.reduce((t, p) => t + (p.w ? overlap(q, p) * p.w : 0), 0) + nearBlips.reduce((t, p) => t + (p.c ? overlap(q, p) * 2 : 0), 0);
+          }
+        }
+      }
+      return n - (i === c.slot ? 6 : 0);                                    // stickiness
     };
     let best = 0, bestScore = Infinity;
-    for (let i = 0; i < slotCount(); i++) { const s = score(i); if (s < bestScore) { bestScore = s; best = i; } }
+    for (let i = 0; i < n0; i++) { const n = score(i); if (n < bestScore) { bestScore = n; best = i; } }
     c.slot = best;
-    return labelBox(c, best);
+    return boxes[best];
   };
-  const fit = (c, b) => ({ area: (b.x1 - b.x0) * (b.y1 - b.y0),
-    text: placed.reduce((n, p) => n + (p.soft ? 0 : overlap(b, p)), 0), icon: blips.reduce((n, p) => n + (p.c === c ? 0 : overlap(b, p)), 0),
-    off: Math.max(0, b.x1 - edge) + Math.max(0, -edge - b.x0) + (square() || filled() ? Math.max(0, b.y1 - edgeY) + Math.max(0, -edgeY - b.y0) : 0) });
+  // another aircraft right against a label, its own further off: it would be read as that one's
+  const misread = (c, b) => { const own = gap(b, c); return !opt.atc && all.some((o) => o !== c && gap(b, o) < Math.min(3, own - 2)); };
+  const fit = (c, b) => ({ area: (b.x1 - b.x0) * (b.y1 - b.y0), off: offBy(b), wrong: misread(c, b),
+    text: placed.reduce((n, p) => n + (p.soft ? 0 : overlap(b, p)), 0) + heights.reduce((n, h) => n + (firm(c, h) ? overlap(b, h) : 0), 0),
+    icon: blips.reduce((n, p) => n + (p.c === c ? 0 : overlap(b, p)), 0) });
+  // what a label may cover: an arrival or departure may sit over part of an icon in a crowd (the
+  // Map view's, those that matter); the rest keep clear
+  const key = (c) => (opt.map ? c.g.classList.contains("lead") : c.act === "arr" || c.act === "dep");
+  const bad = (c, h) => h.text > 0.03 * h.area || h.off > 1.5 || h.icon > (key(c) ? 0.3 : 0.1) * h.area || h.wrong;
   for (const c of labelled) {
-    // the chart style leaves off a label that would touch another label or the compass, cover an
-    // aircraft by more than a quarter of itself, or run off the edge. A fixed name (soft) only
-    // steers a label: if there's no better place, the name fades under it (giveWay).
     let b = pick(c), h = fit(c, b);
-    if (c.short != null && (h.text > 0.03 * h.area || h.off > 1.5)) {        // first, the shorter second line (the Map view's: none)
+    if (!opt.atc && c.short != null && bad(c, h)) {        // first, the shorter second line (the Map view's: none)
       c.shortened = true; c.subs = [c.short]; c.sub.textContent = c.short;
       measure(c); b = pick(c); h = fit(c, b);
     }
-    const { area, text: textHit, icon: iconHit, off } = h;
-    const key = c.act === "arr" || c.act === "dep";          // arrivals and departures may sit over an icon
-    // (the Map view labels everything, except on the wall panel, whose large lettering can't)
-    // (the Map view keeps those that matter and leaves off any other that would sit on a label or run off)
-    c.hide = !opt.atc && c.hex !== heroHex && !c.seqtag && (opt.map && !opt.wall
-      ? !c.g.classList.contains("lead") && (textHit > 0.03 * area || off > 1.5)
-      : textHit > 0.03 * area || (!key && iconHit > 0.25 * area) || off > 1.5);
     // an arrival keeps its landing number in its ring (until the next update tries its whole label again)
-    if (c.hide && c.seqNum && c.full) {
+    if (!opt.atc && bad(c, h) && c.seqNum && c.full) {
       c.fallback = c.seqtag = true; c.tag.classList.add("seqtag");
       c.text = c.tag.textContent = String(c.seqNum); c.subs = [""]; c.sub.textContent = "";
-      measure(c);
-      b = pick(c);
-      c.hide = false;
+      measure(c); b = pick(c); h = fit(c, b);
     }
-    // with a soft margin round it, so two labels side by side don't read as one block (the chart style)
-    if (!c.hide) placed.push(b, ...(opt.atc || opt.map ? [] : [{ x0: b.x0 - 1.5, x1: b.x1 + 1.5, y0: b.y0 - 1.5, y1: b.y1 + 1.5, soft: true }]));
+    // (the wall panel's Map view leaves off more: its large lettering can't share the room)
+    c.hide = !opt.atc && c.hex !== heroHex && !c.seqtag && (opt.map && !opt.wall && key(c) ? h.text > 0.15 * h.area || h.off > 1.5 : bad(c, h));
+    // with a soft margin round it, so two labels side by side don't read as one block
+    const m = opt.map ? 1.2 : 1.5;
+    if (!c.hide) placed.push(b, { x0: b.x0 - m, x1: b.x1 + m, y0: b.y0 - m, y1: b.y1 + m, soft: true });
+  }
+  // a height left showing only where no label (but its own aircraft's) and no more important height covers it
+  const kept = [];
+  for (const h of heights.sort((a, b) => a.pri - b.pri)) {
+    const area = (h.x1 - h.x0) * (h.y1 - h.y0), own = h.c.text && !h.c.hide ? labelBox(h.c, h.c.slot) : null;
+    const covered = placed.some((p) => !p.soft && p !== own && overlap(h, p) > 0.1 * area) || kept.some((k) => overlap(h, k) > 0.1 * area)
+      || blips.some((p) => p.c && p.c !== h.c && overlap(h, p) > 0.25 * area);
+    h.c.altHide = h.pri >= 0 && covered;
+    if (!h.c.altHide) kept.push(h);
   }
 }
 
@@ -900,16 +994,26 @@ function showFull(c) {
 }
 
 function applyLabel(c) {
+  if (c.altOn) c.altTag.style.display = c.altHide ? "none" : "";
   const shown = !!c.text && !c.hide;
   c.tag.style.display = c.sub.style.display = shown ? "" : "none";
   c.seqring.style.display = shown && c.seqtag ? "" : "none";
   c.plate.style.display = shown && opt.map ? "" : "none";
+  if (!opt.atc) c.leader.style.display = "none";
   if (!shown) return;
   const s = slot(c, c.slot);
+  const x0 = s.anchor === "start" ? s.tx : s.anchor === "middle" ? s.tx - c.w / 2 : s.tx - c.w;
   if (opt.map) {           // the plate behind the words: its box as placed, a little padding round it
-    const x0 = s.anchor === "start" ? s.tx : s.tx - c.w, pad = 1;
-    c.plate.setAttribute("x", (x0 - pad).toFixed(2)); c.plate.setAttribute("y", (s.ty - c.up - pad * 0.6).toFixed(2));
-    c.plate.setAttribute("width", (c.w + 2 * pad).toFixed(2)); c.plate.setAttribute("height", (c.up + c.down + pad * 1.2).toFixed(2));
+    const [px, py] = PLATE;
+    c.plate.setAttribute("x", (x0 - px).toFixed(2)); c.plate.setAttribute("y", (s.ty - c.up - py).toFixed(2));
+    c.plate.setAttribute("width", (c.w + 2 * px).toFixed(2)); c.plate.setAttribute("height", (c.up + c.down + 2 * py).toFixed(2));
+  }
+  if (!opt.atc && s.far) {            // further out: a line from the aircraft's edge to the label's nearest point
+    const bx = clamp(0, x0, x0 + c.w), by = clamp(0, s.ty - c.up, s.ty + c.down), d = Math.hypot(bx, by) || 1;
+    const r0 = Math.max(3, c.reach || 4.5) + 0.8, end = Math.max(r0, d - 0.9);
+    c.leader.setAttribute("x1", ((bx / d) * r0).toFixed(2)); c.leader.setAttribute("y1", ((by / d) * r0).toFixed(2));
+    c.leader.setAttribute("x2", ((bx / d) * end).toFixed(2)); c.leader.setAttribute("y2", ((by / d) * end).toFixed(2));
+    c.leader.style.display = "";
   }
   const put = (e, y) => { e.setAttribute("x", s.tx.toFixed(2)); e.setAttribute("y", y.toFixed(2)); e.setAttribute("text-anchor", s.anchor); };
   if (c.seqtag) {
@@ -977,7 +1081,7 @@ function mapShape(svg) {
   const u = 224 / Math.min(r.width, r.height);           // drawing units per CSS px
   const vx = (r.width * u) / 2, vy = (r.height * u) / 2;
   MX = vx - 1; MY = vy - 1;
-  UI = [...svg.parentElement.querySelectorAll(":scope > .seg, :scope > .scope-tools > .seg, :scope > .attrib")]
+  UI = [...svg.parentElement.querySelectorAll(":scope > .seg, :scope > .scope-tools .seg, :scope > .attrib")]
     .map((e) => e.getBoundingClientRect()).filter((b) => b.width && b.height)
     .map((b) => ({ x0: (b.left - r.left) * u - vx - 2, x1: (b.right - r.left) * u - vx + 2, y0: (b.top - r.top) * u - vy - 2, y1: (b.bottom - r.top) * u - vy + 2 }));
   const box = `${(-vx).toFixed(2)} ${(-vy).toFixed(2)} ${(2 * vx).toFixed(2)} ${(2 * vy).toFixed(2)}`;
@@ -1022,7 +1126,7 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
     staticKey = key;
     svg.querySelector("#s-static").innerHTML = opt.map ? mapStatic(state) : opt.sky ? domeStatic(state, dt) : radarStatic(state);
     if (opt.map) fitMapNote(svg);
-    if (!opt.atc) measureYielders(svg);         // the Map's names too: an aircraft over one fades it
+    measureYielders(svg);                       // the Map's and the ATC style's names too: an aircraft over one fades it
     layoutPathKey(svg);
     if (!opt.map && !opt.atc) clearKey(svg);
   }
@@ -1056,7 +1160,8 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
       c.x += (p.x - c.x) * ease; c.y += (p.y - c.y) * ease;
       c.rot += (((p.rot - c.rot + 540) % 360) - 180) * ease;
     }
-    c.g.setAttribute("transform", `translate(${c.x.toFixed(2)},${c.y.toFixed(2)})`);
+    const at = `translate(${c.x.toFixed(2)},${c.y.toFixed(2)})`;
+    c.g.setAttribute("transform", at); c.lg.setAttribute("transform", at);
     // the selected one a little larger, but not so much that an airliner passes for a heavy
     const size = (isHero ? 1.25 : 1) * p.scale * boost;
     if (!opt.atc) {
@@ -1067,11 +1172,12 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
     }
     // every aircraft's height under it on the chart radar, labelled or not (the label then needn't say it)
     const altOn = !opt.atc && !opt.map && !opt.sky && a.alt != null && !a.on_ground;
-    if (altOn !== !!c.altOn) { c.altOn = altOn; c.altTag.style.display = altOn ? "" : "none"; }
+    if (altOn !== !!c.altOn) { c.altOn = altOn; c.altTag.style.display = altOn && !c.altHide ? "" : "none"; }
     if (altOn) {
       const v = a.vrate || 0, t = `${feet(a.alt)}${v > 300 ? "↑" : v < -300 ? "↓" : ""}`, y = ((c.reach || 4) + (isHero ? 6.4 : 3.3)).toFixed(2);      // the selected one's clear of its brackets
       if (c.altTag.textContent !== t) c.altTag.textContent = t;
       if (c.altTag.getAttribute("y") !== y) c.altTag.setAttribute("y", y);
+      c.altY = +y;
     }
     const medOn = !opt.atc && !!a.medical;
     if (medOn !== !!c.medOn) { c.medOn = medOn; c.med.style.display = medOn ? "" : "none"; c.g.classList.toggle("medc", medOn); }
@@ -1111,8 +1217,11 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
     c.g.classList.toggle("lead", marked && !opt.atc);
     c.g.classList.toggle("away", away && !opt.atc && !opt.map);
     c.g.classList.toggle("far", filled() && Math.hypot(p.x, p.y) > 100);
+    // past the tracking radius, or going away: labelled last, so the rest find room first
+    if (a.dist > state.tracking.radius_nm) c.pri += 10;
+    else if (away) c.pri += 1;
     const ringed = (isHero && !opt.atc && !opt.map) || (talk && !isHero && !opt.sky);
-    c.ring.style.display = ringed ? "" : "none";
+    c.ring.style.display = ringed ? "" : "none"; c.ringOn = ringed;
     if (ringed) { const h = (c.reach || 4) + 2.2; if (c.ringH !== h) { c.ringH = h; c.ring.setAttribute("d", brackets(h)); } }
     let text, line0 = "", seqtag = false;
     c.full = null; c.short = null;              // Detailed's whole label, while an arrival shows only its landing number
@@ -1128,9 +1237,13 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
       }
       text = b.l1; line0 = b.l0; c.subs = b.subs;
     } else if (opt.map) {
-      // in words; a second line only for the selected aircraft and those that matter, so the map stays readable
-      text = plainName(a); c.subs = [isHero || marked ? p.sub : ""];
-      if (c.subs[0]) { c.full = { text, sub: c.subs[0] }; c.short = ""; if (c.shortened) c.subs = [""]; }
+      // in words; a second line only for the selected aircraft and those that matter, so the map stays
+      // readable, and for one named only by its kind ("Small plane"), its registration, to tell two apart
+      text = plainName(a);
+      const reg = a.airline ? "" : ident(a), own = reg && reg.toLowerCase() !== a.hex.toLowerCase() ? reg : "";
+      c.subs = [[own, isHero || marked ? p.sub : ""].filter(Boolean).join(" · ")];
+      // shorter: the registration alone, else no second line
+      if (c.subs[0]) { c.full = { text, sub: c.subs[0] }; c.short = own && c.subs[0] !== own ? own : ""; if (c.shortened) c.subs = [c.short]; }
     } else if (opt.sky) {
       // near the horizon only the selected aircraft is named: the rest crowd the edge
       const named = isHero || a.notable || p.el > 6;
@@ -1160,7 +1273,7 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
     // the data block's timeshared field: phase 1 shows the first text, phases 2 and 3 the second
     const line2 = c.subs[phase === 1 || c.subs.length < 2 ? 0 : 1];
     if (c.sub.textContent !== line2) c.sub.textContent = line2;
-    c.leader.style.display = opt.atc && text ? "" : "none";
+    if (opt.atc) c.leader.style.display = text ? "" : "none";
     // only the selected aircraft shows where it has been: history dots (ATC) or its whole track (chart)
     const dots = opt.atc && opt.tracks && isHero;
     if (dots && (fresh || arrived)) historyDots(c, state.hero.trail, k, state.home, state.trail_s);
@@ -1186,10 +1299,11 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
     } else if (!tl && c.tlDrawn) { c.tlSegs.innerHTML = ""; c.tlDrawn = false; }
     c.tl.style.display = tl ? "" : "none";
     if (tl) { c.tlEnd.setAttribute("x2", c.x.toFixed(1)); c.tlEnd.setAttribute("y2", c.y.toFixed(1)); }
+    syncTags(c);
   }
   for (const hex of [...live.keys()]) if (!seen.has(hex)) dropCraft(hex);
   if (fresh) { placeLabels(heroHex); for (const c of live.values()) applyLabel(c); }
-  if (!opt.atc) giveWay();
+  giveWay();
 }
 
 // Each fixed name's box as drawn, added to the boxes aircraft labels keep clear of. The layer is
@@ -1223,6 +1337,7 @@ function giveWay() {
     over.push({ x0: c.x - r, x1: c.x + r, y0: c.y - r, y1: c.y + r });
     // a label's box is its letters' cap height and descent: allow for the rest of the line above
     if (c.text && !c.hide && c.w) { const l = labelBox(c, c.slot); over.push({ x0: l.x0 - 0.5, x1: l.x1 + 0.5, y0: l.y0 - 1.2, y1: l.y1 + 0.5 }); }
+    if (c.altOn && !c.altHide && c.altY) over.push(altBox(c));
   }
   for (const y of yielders) {
     const m = y.off ? 1.2 : 0, b = { x0: y.box.x0 - m, x1: y.box.x1 + m, y0: y.box.y0 - m, y1: y.box.y1 + m };

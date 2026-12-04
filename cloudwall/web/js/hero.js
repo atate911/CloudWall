@@ -335,6 +335,7 @@ function showHero(el, a, state) {
 const FITS = ["fit-tight", "fit-nomap", "fit-noplate"];
 const STEPS = { across: FITS, wide: ["fit-tight", "fit-nomap"], beside: ["fit-tight", "fit-noplate", "fit-nomap"] };
 const picture = () => (store("card") === "plate" ? "plate" : "map");
+const MAP_LEAST = 10;       // rem: a map narrower (beside the facts on a narrow card) draws a route as a line, its scale under its credit
 function fitCard(el, again = false) {
   if (!el.classList.contains("hero-card")) return;
   const map = $("h-map"), r = cur.a && cur.a.route, sw = $("h-pic");
@@ -358,7 +359,8 @@ function fitCard(el, again = false) {
       if (f === "fit-nomap" && !map) continue;
       el.classList.add(f);
     }
-    return map && !el.classList.contains("fit-nomap") ? routeScale(r, map.clientWidth, map.clientHeight) : 0;
+    const least = MAP_LEAST * parseFloat(getComputedStyle(document.documentElement).fontSize);
+    return map && !el.classList.contains("fit-nomap") && map.clientWidth >= least ? routeScale(r, map.clientWidth, map.clientHeight) : 0;
   };
   if (!map) { fit("across"); return; }
   // decided again only when the route, the card's size or the room its words take changes, so it

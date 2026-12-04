@@ -138,6 +138,7 @@ html.phone #scope-seg { position: static; grid-area: mode; justify-self: start; 
 html.phone #scope > .key-seg { display: none; }      /* no room beside the switch on a phone */
 html.phone #scope-attrib { position: static; grid-area: attrib; max-width: none; font-size: .56rem; }
 html.phone .scope-tools { position: static; grid-area: tools; flex-wrap: wrap; row-gap: .4rem; }
+html.phone .heat-wrap { display: contents; } html.phone .heat-wrap > .heat-by { position: static; box-shadow: none; }      /* a row that wraps has room */
 html.phone #radar { grid-area: radar; justify-self: center; }
 html.phone:not(.land) #radar { width: 100%; height: auto; aspect-ratio: 1; }
 html.phone.land #radar { width: 100%; height: 100%; min-height: 0; }

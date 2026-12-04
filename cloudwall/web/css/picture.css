@@ -520,6 +520,20 @@ html.desk:not(.phone) .hero-card.fit-tight .h-doing { font-size: var(--fs-m); }
 html.desk:not(.phone) .hero-card.fit-tight .h-what { gap: .35rem; }
 html.desk:not(.phone) .hero-card.fit-tight .h-top > .logo-tile { height: min(3.3rem, 11cqi); }
 html.desk:not(.phone) .hero-card.fit-tight .metric { padding-top: .5rem; padding-bottom: .55rem; }
+/* a narrow card (its divider dragged in): the figures two by two, as on a phone, and the facts across in two columns under them */
+@container card (width < 30rem) {
+  html.desk:not(.phone) .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html.desk:not(.phone) .metric:nth-child(odd) { padding-left: 0; border-left: 0; }
+  html.desk:not(.phone) .metric:nth-child(n + 3) { border-top: 1px solid var(--rule); }
+  html.desk:not(.phone) .hero-card:is(:not(.mapped), .fit-nomap, .fit-noplate:not(.map-beside)) #h-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html.desk:not(.phone) .hero-card:is(:not(.mapped), .fit-nomap, .fit-noplate:not(.map-beside)) #h-facts > div:nth-child(odd) { padding-left: 0; }
+  /* the arrival's "about" over its time, and the airports closer in, so the words between them have room */
+  html.desk:not(.phone) .route.mapped { column-gap: 1rem; }
+  html.desk:not(.phone) .apt-when b i { display: block; }
+  /* beside the drawing: each fact's name over it */
+  html.desk:not(.phone) .hero-card.mapped:not(.fit-nomap, .fit-noplate) #h-facts { grid-template-columns: minmax(0, 1fr); row-gap: .7rem; }
+  html.desk:not(.phone) .hero-card.mapped:not(.fit-nomap, .fit-noplate) #h-facts > div { display: flex; flex-direction: column; gap: .15rem; }
+}
 
 /* CloudWall's check of itself: a problem that stops it working, across the top of every screen */
 .trouble { position: sticky; top: 0; z-index: 50; background: #9b1c14; color: #fff; padding: .55rem 1rem;
