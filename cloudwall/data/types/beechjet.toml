@@ -1,0 +1,69 @@
+name = "Mitsubishi Diamond, Beechjet 400 and Hawker 400"
+types = ["BE40", "MU30"]
+production = [1982, 2010]
+checked = "2026-12"
+sources = [
+  "https://en.wikipedia.org/wiki/Hawker_400",
+  "https://en.wikipedia.org/wiki/Raytheon_T-1_Jayhawk",
+  "https://en.wikipedia.org/wiki/Nextant_Aerospace",
+  "https://en.wikipedia.org/wiki/Pratt_%26_Whitney_Canada_JT15D",
+  "https://www.aopa.org/news-and-media/all-news/1992/march/pilot/beechjet-400a",
+  "https://www.aopa.org/news-and-media/all-news/1997/june/pilot/beechjet",
+  "https://www.ainonline.com/aviation-news/business-aviation/2010-11-16/hawker-beech-suspend-400xp-production-and-sales",
+  "https://www.avbuyer.com/articles/blogs/beechjet-hawker-400-series-under-the-spotlight-62904",
+  "https://www.aopa.org/news-and-media/all-news/2012/may/03/hawker-beechcraft-files-for-bankruptcy",
+  "https://www.airuniversity.af.edu/News/MAJCOM/Display/Article/4584635/an-autographed-t-1a-launches-from-vance-ending-a-training-legacy/",
+  "https://theaviationist.com/2026/08/31/vance-afb-hosts-t-1a-jayhawk-sunset/",
+  "https://www.faa.gov/air_traffic/publications/atpubs/CNT/5-1-M.htm",
+  "https://en.wikipedia.org/wiki/List_of_aircraft_type_designators",
+]
+
+text = """
+Mitsubishi designed it in the 1970s as a jet to sell alongside its MU-2 turboprop, and the MU-300
+Diamond first flew in August 1978. The company chose to certify it to the FAA's airliner rules, Part
+25, just as the FAA grew more cautious after the 1979 crash of a DC-10 at Chicago; the changes it
+asked for added 600 lb and held certification back until November 1981. Diamonds were assembled at
+San Angelo, Texas, from kits shipped from Japan. In December 1985 Mitsubishi sold the design, with
+64 unbuilt kits, to Beech, which renamed it the Beechjet 400 and moved it to Wichita; by 1989 none
+of it came from Japan. Raytheon, which owned Beech, later sold it as the Hawker 400XP. Its next
+owner, Hawker Beechcraft, announced a pause in production in November 2010, meaning to restart in
+2013, and went bankrupt in 2012 instead.
+
+Its wing, swept at 20° and of a supercritical section, has no ailerons. Spoilers on top of the wing,
+raised on one side, roll the aircraft, and raised together serve as speed brakes and lift dumpers.
+That leaves about 80% of the trailing edge for flaps, and the spoilers avoid the adverse yaw that
+ailerons give in a turn at a high angle of attack. Two Pratt & Whitney Canada JT15D turbofans sit on
+the rear fuselage below a T-tail, and from beneath, the swept wing tells it from the straight-winged
+Citations of its size.
+"""
+
+[facts]
+"First flight" = "August 1978 (Diamond)"
+"Roll control" = "spoilers; no ailerons"
+"Built" = "over 900 in all, T-1As included"
+
+[variants.BE40]
+name = "Beechjet 400 and 400A, Hawker 400XP"
+production = [1986, 2010]
+more = """
+The US Air Force bought 180 as the T-1A Jayhawk, delivered from 1992 to 1997, to train pilots bound
+for tankers and transports, with an instructor and two students in the cockpit. They were
+strengthened for many landings in each flight hour and against bird strikes, carried an extra fuel
+tank in the fuselage, and were retired in 2026; Japan's air force has flown 13 as the T-400. Since
+2011 Nextant has remanufactured 400As and 400XPs as the 400XT, with Williams FJ44 engines and a new
+cockpit, and Textron's own conversion, the 400XPR of 2016, adds FJ44s and winglets.
+"""
+[variants.BE40.facts]
+"Engines" = "2 × Pratt & Whitney Canada JT15D-5, 2,900 lb thrust"
+"Max takeoff weight" = "up to 16,300 lb (7,394 kg)"
+
+[variants.MU30]
+name = "Mitsubishi MU-300 Diamond"
+production = [1982, 1985]
+more = """
+Mitsubishi built the Diamond I, the Diamond 1A of 1984, with JT15D-4D engines, more weight and
+electronic flight instruments, and the Diamond II, with JT15D-5 engines and thrust reversers, whose
+few examples were renamed Beechjet 400s when Beech took the design over.
+"""
+[variants.MU30.facts]
+"Engines" = "2 × Pratt & Whitney Canada JT15D-4, 2,500 lb thrust"

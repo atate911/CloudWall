@@ -1,0 +1,123 @@
+name = "Cessna Citation I, II and V"
+types = ["C500", "C501", "C550", "C551", "C55B", "C560"]
+production = [1972, 2011]
+checked = "2026-12"
+sources = [
+  "https://en.wikipedia.org/wiki/Cessna_Citation_I",
+  "https://en.wikipedia.org/wiki/Cessna_Citation_II",
+  "https://en.wikipedia.org/wiki/Cessna_Citation_V",
+  "https://en.wikipedia.org/wiki/Cessna_Citation_family",
+  "https://en.wikipedia.org/wiki/Pratt_%26_Whitney_Canada_JT15D",
+  "https://aviation-safety.net/database/types/Cessna-550-Citation-II/specs",
+  "https://aviation-safety.net/database/types/Cessna-560-Citation-V/specs",
+  "https://www.faa.gov/air_traffic/publications/atpubs/cnt/5-2-C.htm",
+  "https://cfapps.icao.int/doc8643/8643_List3.cfm?mfc=CESSNA",
+  "https://en.wikipedia.org/wiki/List_of_aircraft_type_designators",
+]
+
+text = """
+Cessna announced its first business jet in October 1968 as the Fanjet 500, for the owner-pilots who
+bought its piston twins and for the gap between the King Air turboprop and the Learjet, which was
+fast but demanding to fly and needed long runways. It gave the jet a straight wing and two of Pratt
+& Whitney Canada's new JT15D turbofans, whose fan was scaled down from the 747's JT9D, so that it would
+be gentle at low speed and get into small airports, and named it Citation, after the Triple Crown
+winner. It first flew in September 1969 and was certified two years later, after a development said
+to have cost half of what Cessna was worth. Learjet salesmen mocked it as the Nearjet, so slow it
+was at risk of bird strikes from behind, and others called it the Slowtation, but it was equipped
+from the start to be flown by one pilot, and it sold.
+
+The Citation II of 1978 stretched it by 3 ft 9 in, for up to eight passengers, with a longer wing
+and stronger engines; the S/II of 1984 brought a supercritical wing with swept roots, and the Bravo
+of 1997 Pratt & Whitney Canada PW530A engines and trailing-link landing gear. The Citation V,
+stretched again, followed in 1989. All keep the first Citation's round fuselage and its look: a
+rounded nose, a long straight wing set low, the engines on the rear fuselage, and a tailplane with
+dihedral set a little way up the fin. The CitationJet of 1993 grew from the same line, and the
+Citations together have become the largest fleet of business jets in the world.
+"""
+
+[facts]
+"First flight" = "September 1969 (Fanjet 500)"
+
+[variants.C500]
+name = "Cessna Citation and Citation I"
+production = [1972, 1985]
+more = """
+The first 349 were sold simply as the Citation. The Citation I of 1976 had a wing 3 ft 2 in longer,
+JT15D-1A engines and more weight, and its ceiling rose from 35,000 to 41,000 ft; many earlier
+Citations were given the new engines.
+"""
+[variants.C500.facts]
+"Engines" = "2 × Pratt & Whitney Canada JT15D-1, 2,200 lb thrust"
+"Ceiling" = "41,000 ft (Citation I)"
+"Built" = "689, I/SP included"
+
+[variants.C501]
+name = "Cessna Citation I/SP"
+production = [1977, 1985]
+more = """
+The I/SP, delivered from early 1977, is the Citation I certified to be flown by one pilot, something
+the FAA had been reluctant to allow until the type had built up experience in service.
+"""
+[variants.C501.facts]
+"Engines" = "2 × Pratt & Whitney Canada JT15D-1, 2,200 lb thrust"
+"Built" = "689, Citation I included"
+
+[variants.C550]
+name = "Cessna Citation II and S/II"
+production = [1978, 1994]
+more = """
+The S/II's new wing and its reshaped fuselage and engine pylons took its cruise to 403 kt, past the
+400 knots Cessna thought mattered to buyers. The US Navy bought 15 S/IIs as T-47A radar trainers,
+with shorter wings, stronger windscreens and a window in the cockpit roof; in 1993 ten of them were
+destroyed when a roofing contractor set fire to the hangar at Topeka where Cessna was storing them.
+"""
+[variants.C550.facts]
+"First flight" = "January 1977"
+"Engines" = "2 × Pratt & Whitney Canada JT15D-4, 2,500 lb thrust"
+"Built" = "688 with the II/SP; 160 S/II"
+
+[variants.C551]
+name = "Cessna Citation II/SP"
+production = [1978, 1994]
+more = """
+The II/SP is the single-pilot Citation II, certified to the lighter Part 23 rules with a maximum
+takeoff weight 800 lb below the II's, which often means taking off with less fuel and so less range.
+"""
+[variants.C551.facts]
+"First flight" = "January 1977 (Citation II)"
+"Max takeoff weight" = "12,500 lb (5,670 kg)"
+"Built" = "688, Citation II included"
+
+[variants.C55B]
+name = "Cessna Citation Bravo"
+production = [1997, 2006]
+more = """
+The Bravo is an S/II with PW530A engines, giving 15% more thrust at takeoff and 23% more at
+altitude, a Honeywell Primus glass cockpit, the Citation Ultra's cabin and trailing-link main gear.
+The CJ3 replaced it.
+"""
+[variants.C55B.facts]
+"First flight" = "April 1995"
+"Engines" = "2 × Pratt & Whitney Canada PW530A"
+"Built" = "336"
+
+[variants.C560]
+name = "Cessna Citation V, Ultra, Encore and Encore+"
+production = [1989, 2011]
+more = """
+The Citation V stretched the S/II by 18 in, with seven windows a side, a dropped aisle and 400 lb
+more thrust from each engine, and was the best-selling business jet of its time. The Ultra of 1994
+had JT15D-5D engines with the thrust to make it the first straight-winged Citation able to fly past
+its critical Mach number in level flight, and a Honeywell Primus glass cockpit; Flying named it the
+best business jet of the year. The Encore of 2000 had PW535A engines and trailing-link gear, the
+Encore+ of 2007 digital engine control and a Pro Line 21 cockpit. The US Army and Marine Corps
+bought it as the UC-35, and five Ultras became OT-47B drug-interdiction trackers with an F-16's
+radar.
+"""
+[variants.C560.facts]
+"First flight" = "August 1987"
+"Engines" = "2 × Pratt & Whitney Canada JT15D-5A (V), JT15D-5D (Ultra); PW535 on the Encore"
+"Range" = "1,960 nm (3,630 km), Ultra"
+"Max takeoff weight" = "16,630 lb (7,543 kg), Encore"
+"Ceiling" = "45,000 ft"
+"Built" = "774"

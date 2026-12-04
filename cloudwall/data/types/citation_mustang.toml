@@ -1,0 +1,38 @@
+name = "Cessna Citation Mustang"
+types = ["C510"]
+production = [2006, 2017]
+checked = "2026-12"
+sources = [
+  "https://en.wikipedia.org/wiki/Cessna_Citation_Mustang",
+  "https://en.wikipedia.org/wiki/Pratt_%26_Whitney_Canada_PW600",
+  "https://www.aopa.org/news-and-media/all-news/2006/september/09/cessna-mustang-first-vlj-to-be-fully-faa-certified",
+  "https://www.ainonline.com/aviation-news/business-aviation/2006-09-22/mustang-wins-first-vlj-type-certificate",
+  "https://avweb.com/briefs/cessna-beats-out-eclipse-in-first-vlj-delivery/",
+  "https://www.aopa.org/news-and-media/all-news/2007/june/pilot/turbine-pilot-(3)",
+  "https://www.aopa.org/news-and-media/all-news/2017/may/12/cessna-mustang-light-jet-production-ended",
+  "https://en.wikipedia.org/wiki/List_of_aircraft_type_designators",
+]
+
+text = """
+The Mustang was Cessna's entry in the race, in the early 2000s, to build very light jets: small
+twinjets simple and cheap enough for their owners to fly themselves. Cessna launched it in 2002, and
+on 8 September 2006 it became the first very light jet to be fully type-certified by the FAA, three
+weeks ahead of the Eclipse 500 it had been racing, and it was delivered first too, that November. It
+is the smallest Citation, with four passenger seats and a toilet in the cabin behind one or two
+pilots, a Garmin G1000 glass cockpit, and two Pratt & Whitney Canada PW615F turbofans, from a new
+family of small engines first run in 2001.
+
+In build it is a conventional little jet, all aluminium, with a tapered three-spar wing set low, the
+engines in pods on the rear fuselage and a T-tail, and it was built at Independence, Kansas.
+Deliveries peaked at 125 in 2009. From 2013 Cessna's own Citation M2, faster, roomier and flown on
+the same type rating as the larger CitationJets, took its buyers, and production ended in 2017 after
+479.
+"""
+
+[facts]
+"First flight" = "April 2005"
+"Engines" = "2 × Pratt & Whitney Canada PW615F, 1,460 lb thrust"
+"Cruise" = "340 kt"
+"Range" = "1,167 nm (2,161 km)"
+"Max takeoff weight" = "8,645 lb (3,921 kg)"
+"Built" = "479"
