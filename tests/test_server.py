@@ -94,6 +94,42 @@ class ServerTest(unittest.TestCase):
             urllib.request.urlopen(req, timeout=5)
         self.assertEqual(e.exception.code, 401)
 
+    def test_a_private_link_beside_a_password(self):
+        """With link_only off, the link is one more way in: every other address answers as before
+        (behind Caddy's password, which spares /k/), and only the key admits anything Caddy would
+        take for an address under /k/, however it is spelled."""
+        import urllib.error
+        import urllib.request
+        cfg = config.load()
+        cfg["server"]["key"], cfg["server"]["link_only"] = "tafo-kemi-luza-nobe", False
+        base, _ = self.serve(cfg)
+        home = self.get(base + "/")
+        self.assertIn(b"<html", home.lower())
+        for path in ("/k/tafo-kemi-luza-nobe/", "/K/TafoKemiLuzaNobe/", "/kiosk", "/k/tafo-kemi-luza-nobe/kiosk"):
+            self.assertEqual(self.get(base + path), home, path)
+        for prefix in ("", "/k/tafo-kemi-luza-nobe"):
+            self.assertIn("aircraft", json.loads(self.get(f"{base}{prefix}/api/state?range=15")))
+        for path in ("/k/", "/k", "/k/wrong/", "/k/wrong/api/state", "/K/wrong/api/state", "/%6b/wrong/api/state",
+                     "/%6B/tafo/api/state", "//k/wrong/api/state", "/api/../k/wrong/api/state", "/js/%2e%2e/k/x/api/state",
+                     "/k%2fwrong/api/state", "/k/tafo-kemi-luza-nobx/kiosk"):
+            req = urllib.request.Request(base + path)
+            with self.assertRaises(urllib.error.HTTPError, msg=path) as e:
+                urllib.request.urlopen(req, timeout=5)
+            self.assertEqual(e.exception.code, 401, path)
+            self.assertNotIn(b"aircraft", e.exception.read())
+
+    def test_what_a_proxy_takes_for_the_link(self):
+        from cloudwall.serve import access
+        for path in ("/k", "/k/", "/K/x", "/%6b/x", "//k/x", "/a/../k/x", "/a/%2E%2E/k/x?q", "/k%2Fx", "/k/x/..", "/\u212a/x"):
+            self.assertTrue(access.link_like(path), path)
+        for path in ("/", "/kiosk", "/kiosk/", "/api/state?q=/k/x", "/js/k.js", "/k/../api/state", "/admin"):
+            self.assertFalse(access.link_like(path), path)
+        key = "tafokemiluzanobe"
+        self.assertEqual(access.admit("/api/state", key, only=False), ("in", "/api/state"))
+        self.assertEqual(access.admit("/api/state", key), ("out", None))
+        self.assertEqual(access.admit("/k/tafo-kemi-luza-nobe", key, only=False), ("slash", "tafo-kemi-luza-nobe/"))
+        self.assertEqual(access.admit("/k/nope/api/state", key, only=False), ("out", None))
+
     def test_a_key_worth_having(self):
         from cloudwall.core import keys
         from cloudwall.serve import access
@@ -142,6 +178,37 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(config.load(str(e))["server"]["key"], "tafo-kemi-luza-nobe")
         links = dict(privatelink.links("tafo-kemi-luza-nobe", "192.168.1.20", 5050))
         self.assertEqual(links["The wall panel"], "http://192.168.1.20:5050/k/tafo-kemi-luza-nobe/kiosk")
+        # behind Caddy: at its name, and not at an address only Caddy can reach
+        links = dict(privatelink.links("tafo-kemi-luza-nobe", "127.0.0.1", 5050, "sky.example.com"))
+        self.assertEqual(links, {"Anywhere (a phone, a car's browser)": "https://sky.example.com/k/tafo-kemi-luza-nobe/",
+                                 "A wall panel": "https://sky.example.com/k/tafo-kemi-luza-nobe/kiosk"})
+
+    def test_the_link_beside_a_password_from_the_command_line(self):
+        import contextlib
+        import io
+        import tempfile
+        from unittest import mock
+        from cloudwall.core import keys
+        from cloudwall.operate import privatelink
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(privatelink, "restart_service", return_value=False), \
+                mock.patch.object(privatelink, "spare_from_caddy", return_value="spared") as spare:
+            p = Path(d) / "config.toml"
+            p.write_text('[server]\nhost = "127.0.0.1"\naddress = "sky.example.com"\n')
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                privatelink.private_link(str(p), "also")
+            s = config.load(str(p))["server"]
+            self.assertFalse(s["link_only"])
+            self.assertTrue(s["key"] and not keys.problem(s["key"]))
+            self.assertIn(f"https://sky.example.com/k/{s['key']}/", out.getvalue())
+            self.assertIn(f"install --role panel --wall https://sky.example.com/k/{s['key']}", out.getvalue())
+            self.assertIn("spared", out.getvalue())
+            key = s["key"]
+            with contextlib.redirect_stdout(io.StringIO()):
+                privatelink.private_link(str(p), "only")                    # the same key, the only way in now
+            s = config.load(str(p))["server"]
+            self.assertEqual((s["key"], s["link_only"]), (key, True))
+            self.assertEqual(spare.call_count, 1)
 
     def test_a_screen_asks_for_its_radar_range(self):
         base, places = self.serve(config.load())

@@ -80,11 +80,12 @@ class _Nowhere:
 def make_server(cfg, places, charts=None, logos=None):
     """places: a place.Places. A screen names its place with ?place=; without one, the kiosk
     (?kiosk=1) gets its configured place and any other screen the first. With [server] key set,
-    everything is answered only under /k/<key>/ (access.py)."""
+    everything is answered under /k/<key>/, and with link_only there alone (access.py)."""
 
     code_changed = CodeWatch()
     started = int(time.time())
     key = keys.tidy(cfg["server"].get("key"))
+    link_only = cfg["server"].get("link_only", True)
     display = {"basemap": charts.map.info() if charts else None, "charts": charts.info() if charts else None,
                "logos": bool(logos and logos.enabled)}
 
@@ -142,15 +143,15 @@ def make_server(cfg, places, charts=None, logos=None):
             return True
 
         def _admitted(self):
-            """With a key set, answer only under /k/<key>/ (prefix stripped). Every request method
-            must come through here first."""
+            """With a key set, answer under /k/<key>/ (prefix stripped), and with link_only nowhere
+            else. Every request method must come through here first."""
             if not key:
                 return True
             own = STATION_OWN.match(self.path)
             if own and self.command == "POST":
                 self.path = own.group(1)        # its own key admits it, so a new link doesn't cut off every station
                 return True
-            how, to = access.admit(self.path, key)
+            how, to = access.admit(self.path, key, link_only)
             if how == "in":
                 self.path = to
                 return True

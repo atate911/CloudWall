@@ -7,8 +7,9 @@ import os
 from pathlib import Path
 
 from ..core import config
+from . import caddy
 from . import install as inst
-from .survey import installs
+from .survey import installs, wall_server
 
 TUNNEL_KEEPALIVE = "/etc/ssh/sshd_config.d/cloudwall-tunnel.conf"
 TUNNEL_KEEPALIVE_TEXT = """# Written by `cloudwall doctor --fix`: check the receiver's tunnel is alive every 30 s, so a dropped
@@ -79,6 +80,39 @@ def tunnel_keepalive(system, machine):
     return None
 
 
+def caddy_link(system, machine):
+    """Spare the private link from Caddy's password: CloudWall judges the key under /k/ itself."""
+    port = (wall_server(machine) or config.DEFAULTS["server"])["port"]
+    changed = []
+    for p in (inst.CADDYFILE, inst.CADDY_SITE):
+        text = system.read(p)
+        if text is None:
+            continue
+        try:
+            new = caddy.let_link_past(text, port)
+        except ValueError as e:
+            raise RuntimeError(f"{e}, so it was left as it is: make the change by hand (cloudwall doctor says how)") from None
+        if new != text:
+            st = system.path(p).stat()
+            system.write(f"{p}.before-link", text, mode=st.st_mode & 0o777)
+            system.write(p, new, mode=st.st_mode & 0o777)
+            if system.real and not system.dry_run:            # Caddy may read it as its group
+                os.chown(system.path(p), st.st_uid, st.st_gid)
+            changed.append((p, text, st))
+    if not changed:
+        return None
+    got = system.ask(["caddy", "validate", "--config", inst.CADDYFILE, "--adapter", "caddyfile"])
+    if got is not None and got.returncode != 0:
+        for p, text, st in changed:                            # never leave Caddy unable to reload
+            system.write(p, text, mode=st.st_mode & 0o777)
+            if system.real and not system.dry_run:
+                os.chown(system.path(p), st.st_uid, st.st_gid)
+        raise RuntimeError("Caddy refused the change, so the Caddyfile was put back as it was: " + (got.stderr or got.stdout).strip())
+    system.run(["systemctl", "reload", "caddy"], check=False)
+    return (f"Caddy lets the private link past its password now, and asks for it everywhere else "
+            f"({', '.join(p for p, _, _ in changed)}; as it was: .before-link)")
+
+
 def reopen_store(system, machine):
     return None                     # the running CloudWall's own repair (app/watch.py)
 
@@ -91,6 +125,7 @@ REPAIRS = {
     "restart-service": ("restart the CloudWall service", True, restart_service),
     "enable-service": ("start the CloudWall service at boot", True, enable_service),
     "tunnel-keepalive": ("add a keepalive for the receiver's tunnel to this server's SSH", True, tunnel_keepalive),
+    "caddy-link": ("let the private link past Caddy's password", True, caddy_link),
     "reopen-store": ("reopen a logbook file that can't be written", False, reopen_store),
 }
 

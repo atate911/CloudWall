@@ -157,8 +157,10 @@ def server(ctx):
         yield trouble("server.port-taken", f"port {port} answered HTTP {e.code}: another program has it, or the key differs")
     except Exception as e:
         yield trouble("server.port-taken", f"port {port} is open but didn't answer as CloudWall: {e}")
-    if s["host"] in ("0.0.0.0", "::", "") and not key and s.get("address"):
-        yield trouble("access.open", f"listening on every address with no private link, as {s['address']}")
+    if s["host"] in ("0.0.0.0", "::", "") and not (key and s.get("link_only", True)) and s.get("address"):
+        yield trouble("access.open", f"listening on every address, as {s['address']}, "
+                      + ("with no private link" if not key else "and answering at more than its private link: "
+                         "Caddy's password can be gone round at the port"))
 
 
 def feeds(ctx):

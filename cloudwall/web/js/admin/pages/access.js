@@ -1,5 +1,5 @@
-// Access page: who can see the wall (anyone, or only with its private link), the board's password,
-// and how CloudWall is reached.
+// Access page: who can see the wall (anyone, only with its private link, or with it as well as
+// behind Caddy's password), the board's password, and how CloudWall is reached.
 import { el, S, call, toast, value, button, loadSettings, emit, title, ask } from "../core.js";
 import { head, pageTroubles, copyable } from "../parts.js";
 import { text, cards, stepper, group, line, advanced } from "../controls.js";
@@ -30,7 +30,9 @@ function privateLink() {
     await changed();
     emit("page");
   }, "small quiet danger"));
-  const r = line("Private link", `<span class="line-val"><span class="dot ${on ? "ok" : ""}"></span> ${on ? "On: screens open the wall at its private link" : "Off: anyone who can reach this server sees the wall"}</span>`, acts);
+  const says = !on ? "Off: anyone who can reach this server sees the wall"
+    : value("server", "link_only") ? "On: screens open the wall at its private link" : "On: the private link opens the wall with no password";
+  const r = line("Private link", `<span class="line-val"><span class="dot ${on ? "ok" : ""}"></span> ${says}</span>`, acts);
   r.querySelector(".line-body").append(show);
   r.dataset.setting = "server.key";
   return r;
@@ -63,7 +65,12 @@ export default {
     const t = pageTroubles("access");
     if (t) page.append(t);
 
-    page.append(group("Wall", "Who can open the screens", [privateLink()]));
+    page.append(group("Wall", "Who can open the screens", [privateLink(),
+      cards("server", "link_only", { options: [
+        { value: true, title: "Only at the link", body: "Every other address is turned away. For a wall with no password in front of it.", icon: "lock" },
+        { value: false, title: "At the link, and behind a password", body: "The link opens the wall with no password (a car's browser, a wall panel); every other address asks for Caddy's password, as before.", icon: "key" },
+      ] }),
+    ]));
     page.append(group("Control board", "Who can change CloudWall", [password()]));
 
     page.append(group("Network", "", [

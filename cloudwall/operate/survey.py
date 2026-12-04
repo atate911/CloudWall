@@ -4,9 +4,11 @@ Coverage3D). Everything goes through a Machine, so tests build a pretend machine
 import re
 import subprocess
 import time
+import tomllib
 from pathlib import Path
 
-from ..core import health
+from ..core import config, health
+from . import caddy
 
 
 class Machine:
@@ -52,6 +54,18 @@ def installs(m):
              "config": "/etc/cloudwall/config.toml", "data": "/var/lib/cloudwall",
              "active": active.stdout.strip() == "active" if active else None,
              "enabled": enabled.stdout.strip() == "enabled" if enabled else None}]
+
+
+def wall_server(m):
+    """The installed wall's [server] settings, its defaults filled in; None when there is no install
+    or its settings can't be read (doctor without sudo)."""
+    for i in installs(m):
+        text = m.read(i["config"])
+        try:
+            return dict(config.DEFAULTS["server"], **(tomllib.loads(text).get("server") or {})) if text is not None else None
+        except tomllib.TOMLDecodeError:
+            return None
+    return None
 
 
 def check_installs(m):
@@ -131,12 +145,19 @@ def check_caddy(m):
     if caddyfile is None:
         return
     site = m.read("/etc/caddy/cloudwall.caddy")
-    proxies = re.search(r"reverse_proxy\s+\S*:5050", caddyfile + (site or ""))
-    if not proxies:
+    wall = wall_server(m)
+    port = (wall or config.DEFAULTS["server"])["port"]
+    text = caddyfile + "\n" + (site or "")
+    if not re.search(rf"reverse_proxy\s+\S*:{port}\b", text):
         return
     yield health.ok("caddy", "Caddy puts CloudWall on the internet")
-    if re.search(r"^\s*#\s*basic_?auth", caddyfile, re.M | re.I):
+    if wall and not (wall["key"] and wall["link_only"]) and caddy.guarded(text, port) is False:
+        yield health.trouble("caddy.open", "Caddy asks for no password for CloudWall's site, and CloudWall answers "
+                             + ("every address" if not wall["key"] else "at more than its private link ([server] link_only is off)"))
+    elif re.search(r"^\s*#\s*basic_?auth", caddyfile, re.M | re.I):
         yield health.trouble("caddy.auth-removed")
+    if wall and wall["key"] and caddy.password_covers_link(text, port):
+        yield health.trouble("caddy.link-asks-password")
     active = m.ask(["systemctl", "is-active", "caddy"])
     if active is not None and active.stdout.strip() != "active":
         yield health.trouble("caddy.down", f"caddy.service is {active.stdout.strip()}")

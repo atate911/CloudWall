@@ -5,6 +5,7 @@ import math
 import os
 import re
 import shutil
+import threading
 import tomllib
 from pathlib import Path
 
@@ -55,9 +56,9 @@ DEFAULTS = {
     # place: a place's name (empty: the first); range_nm: 0 for the tracking radius;
     # quiet: hours of dim clock only ("23:00-06:30"; "" for none)
     "kiosk": {"place": "", "view": "card", "radar": "chart", "tracks": True, "range_nm": 0, "density": "simple", "quiet": ""},
-    # key: when set, CloudWall answers only under /k/<key>/ (access.py, keys.py);
+    # key: when set, CloudWall answers under /k/<key>/ (access.py, keys.py), and with link_only there alone;
     # address: its name on the internet, for the links it prints
-    "server": {"host": "0.0.0.0", "port": 5050, "key": "", "address": ""},
+    "server": {"host": "0.0.0.0", "port": 5050, "key": "", "link_only": True, "address": ""},
     # db_path empty: <data dir>/cloudwall.db; cache_dir empty: beside it; keep_days: flyovers older are
     # deleted (0: kept for ever); backup_days: a backup made by
     # itself when the newest is this old (0: only by hand)
@@ -90,23 +91,25 @@ class Saved:
 
     def __init__(self, running):
         self.running, self.stamp, self.read = running, None, None
+        self.lock = threading.Lock()        # requests come on many threads: none may see a read half done
 
     def cfg(self):
         path = self.running.get("_path")
         if not path:
             return self.running
-        try:
-            st = os.stat(path)
-        except OSError:
-            return self.read or self.running
-        stamp = (st.st_mtime_ns, st.st_size, st.st_ino)
-        if stamp != self.stamp:
-            self.stamp = stamp
+        with self.lock:
             try:
-                self.read = load(path)
-            except Exception:
-                self.read = self.read or self.running
-        return self.read
+                st = os.stat(path)
+            except OSError:
+                return self.read or self.running
+            stamp = (st.st_mtime_ns, st.st_size, st.st_ino)
+            if stamp != self.stamp:
+                try:
+                    self.read = load(path)
+                except Exception:
+                    self.read = self.read or self.running
+                self.stamp = stamp
+            return self.read
 
     def section(self, name):
         return self.cfg().get(name) or {}
