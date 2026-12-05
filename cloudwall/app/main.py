@@ -14,6 +14,7 @@ from ..operate import cli, privatelink
 from ..reference import aggregators, placing
 from ..gather.flightaware import FlightAware
 from ..gather.flightradar24 import Flightradar24
+from ..gather.opensky import OpenSky
 from ..serve.server import make_server
 from ..gather.logos import Logos
 from .place import AnyActivity, Place, Places
@@ -148,7 +149,8 @@ def main():
     # shared by every place, kept in the first place's file: one paid provider and budget, one lookup cache
     providers = [Flightradar24(cfg, store0), FlightAware(cfg, store0)]
     fa = next((p for p in providers if p.enabled), None)    # first one with a key wins
-    shared = Shared(Enricher(store0, demo=demo.Demo() if args.demo else None, live=fa))
+    opensky = OpenSky(cfg)
+    shared = Shared(Enricher(store0, demo=demo.Demo() if args.demo else None, live=fa, opensky=opensky))
     named = len(place_cfgs) > 1 or not args.demo   # place names in the log
 
     # the networks your receiver's station asks for this wall (gather/feeds.Relay), and the keys set for any
@@ -205,6 +207,8 @@ def main():
                  if b["period_budget"] is not None else f"up to {b['daily_limit']} {fa.unit} a day")
     else:
         log.info("live routes: off (free route database only)")
+    log.info("OpenSky: %s", f"on, up to {opensky.daily_limit or 'its credits'} requests a day" if opensky.enabled
+             else "off (no API client set)")
     log.info("radar map: %s; ATC radar chart: %s (cached in %s)", charts.map.style if charts.map.enabled else "off",
              charts.atc.style if charts.atc else "off", tiles_dir)
     log.info("config: %s", cfg["_path"] or "built-in defaults")
@@ -219,7 +223,8 @@ def main():
     from ..memory.stations import Stations
     stations = Stations(None if db == ":memory:" else Path(db).with_name("stations.json"))
     watch = Watch(cfg, places, fa, demo=args.demo, code_changed=server.code_changed, incidents=incidents,
-                  data_dir=None if db == ":memory:" else Path(db).parent, cache_dir=tiles_dir.parent, stations=stations)
+                  data_dir=None if db == ":memory:" else Path(db).parent, cache_dir=tiles_dir.parent, stations=stations,
+                  opensky=opensky)
     server.watch = watch
     # the radio's calls, as the stations send them (memory/calls.py)
     from ..memory.calls import Calls

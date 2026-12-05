@@ -78,6 +78,15 @@ def post_json(url, body, timeout=12, headers=None, limit=64 * 1024):
         return r.read(limit)
 
 
+def post_form(url, fields, timeout=12, headers=None):
+    """POST a form (an OAuth token request) and read a JSON answer. Raises on HTTP errors."""
+    req = urllib.request.Request(url, data=urllib.parse.urlencode(fields).encode(), method="POST",
+                                 headers={"User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded",
+                                          "Accept": "application/json", **(headers or {})})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read(1024 * 1024).decode("utf-8"))
+
+
 def post_alert(url, body, timeout=10):
     """An alert (body: event, title, means, steps, major...) to [health] notify_url. An ntfy topic
     shows what it is sent as the message, so it gets words with a title; anything else the JSON."""

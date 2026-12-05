@@ -73,6 +73,12 @@ class Details:
             a["airline"], a["operated_by"] = airlines.name(brand), airlines.name(airline)
         a["seats"] = seat_estimate(airline, a.get("type"))
         route = self._with_geometry(a, free)
+        took_off = getattr(self.enricher, "takeoff", None)
+        off = took_off(a["hex"], a.get("callsign"), fetch=wanted and not idle) if took_off and not a["on_ground"] else None
+        if off:
+            a["takeoff"] = off
+            if route and not route.get("source") and route["plausible"] and not self._same_airport(route["origin"], off):
+                route["plausible"] = False          # it took off somewhere else: the free database has an old route
         state, live = self._live_route(a, route, wanted and not idle)
         if live:
             route = live
@@ -98,6 +104,11 @@ class Details:
         a["flight_no"] = (r["flight"] if r and r.get("plausible") and r.get("source") else None) \
             or airlines.flight_number(a.get("callsign")) or (r["flight"] if r and r.get("plausible") else None)
         a["ident"] = shown_ident(a)
+
+    @staticmethod
+    def _same_airport(end, off):
+        codes = {c for c in (end.get("iata"), end.get("icao")) if c}
+        return bool(codes & {c for c in (off.get("iata"), off.get("icao"), off.get("code")) if c})
 
     def _airline_from_route(self, a, route):
         """A regional partner flying for a bigger airline: show the airline you'd book, and who operates it."""

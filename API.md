@@ -166,6 +166,7 @@ appears a few seconds after the aircraft does.
 | `photo_link` | with `photo` | The photo's page at planespotters.net. |
 | `photo_by` | with `photo` | Its photographer. A photo must be shown with this credit and that link. |
 | `route` | once a route is found | [A route](#a-route). |
+| `takeoff` | in the air, once OpenSky says where it took off | The airport its flight left from, from the start of the OpenSky Network's track of it (needs `[opensky]` set up): `code`, `icao`, `iata`, `name`, `city`, `lat`, `lon`, and `at` (when it was first heard there). A free route that starts elsewhere is marked not `plausible`. |
 | `route_pending` | while a paid route is on its way | True: the free route, which may be out of date, is held back for the second or two it takes. |
 
 #### Only sometimes
@@ -383,7 +384,7 @@ to draw it, and what this place's logbook knows of it.
 | `cwt` | always | Its wake category, as on an aircraft, or null. |
 | `seats` | always | Its usual seats in North America, as `seats` on an aircraft (with `basis` "type"), or null. |
 | `seen` | always | The type in this place's logbook: [its sightings](#a-types-sightings). |
-| `airframe` | always | With `hex`: that airframe in the logbook, `n` (times it has come over) and `first` (when first, or null). Without, null. |
+| `airframe` | always | With `hex`: that airframe in the logbook, `n` (times it has come over) and `first` (when first, or null), and `flights`, its flights of the last two days as the OpenSky Network has them, newest first (each `callsign`, `from` and `to` (each `icao`, `iata`, `name`, `city`, or null where OpenSky couldn't tell), `left`, `arrived`; OpenSky works flights out overnight, so today's appear tomorrow), or null without `[opensky]` set up or until they have been fetched (ask again in a few seconds). Without `hex`, null. |
 | `now` | always | With `hex`, while that aircraft is in the air here: [what it is doing in the air traffic system](#what-a-flight-is-doing-in-the-air-traffic-system). Otherwise null. |
 
 ### What a flight is doing in the air traffic system

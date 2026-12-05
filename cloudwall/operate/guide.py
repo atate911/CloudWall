@@ -62,6 +62,11 @@ def answer(code, name, value, ctx, system=None, machine=None, finding=None):
         name_ = "flightradar24" if cfg["flightradar24"]["api_key"] or not cfg["flightaware"]["api_key"] else "flightaware"
         config.write_setting(path, name_, "api_key", value)
         return f"[{name_}] api_key replaced; restart CloudWall to use it"
+    if code == "routes.opensky-refused":
+        if not value:
+            return None
+        config.write_setting(path, "opensky", "client_secret", value)
+        return "[opensky] client_secret replaced; restart CloudWall to use it"
     if code == "server.port-taken":
         try:
             port = int(value)

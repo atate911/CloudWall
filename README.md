@@ -632,6 +632,36 @@ Lookups are billed, so CloudWall is frugal with them:
 Flightradar24 also offers a free sandbox token for testing: set `sandbox = true`. It
 returns fixed sample data, so routes will not match what is overhead.
 
+## Where a flight took off, from OpenSky (optional, free)
+
+With a free [OpenSky Network](https://opensky-network.org) account, CloudWall asks OpenSky for
+two things it can't hear itself: where the flight overhead took off (the start of OpenSky's track
+of it, when that is on or low over an airport), and an airframe's flights of the last two days
+(on the panel a tap on its drawing opens; OpenSky works flights out overnight, so today's appear
+tomorrow). A free route that starts somewhere other than where the flight took off is marked
+doubtful. Create an API client on your OpenSky account page and add it:
+
+```toml
+[opensky]
+client_id = "you-api-client"
+client_secret = "its secret"
+daily_limit = 400      # the most requests a day (UTC), whatever OpenSky's credits allow; 0: no limit of its own
+```
+
+Only the aircraft overhead, coming over or followed on a screen are asked about, and only while
+a screen is open; each answer is kept half an hour (an airframe's flights six hours). When OpenSky
+says the day's credits are used up, CloudWall waits as long as it says.
+
+## What the transponders say
+
+Besides positions, readsb decodes what many transponders answer when ground radars question them,
+and CloudWall keeps all of it (`air`, `transponder`, `reception` and `pos_source` on each aircraft,
+in API.md): airspeed and Mach, the wind and temperature measured aboard, bank, headings, the
+altimeter setting the crew dialled in, how good the position is, and how loud your own receiver
+hears it. From those the board works out the wind and temperature aloft by height (`aloft`),
+whether aircraft are losing GPS accuracy together as jamming makes them (`gps`), which aircraft are
+flying circles (`circling`), and how far your receiver hears today (`hearing`).
+
 ## Only while someone is looking
 
 CloudWall makes requests to the flight-data and weather services only while a screen

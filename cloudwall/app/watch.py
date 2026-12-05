@@ -56,8 +56,9 @@ def sd_notify(message):
 
 class Watch:
     def __init__(self, cfg, places, provider=None, demo=False, code_changed=None, incidents=None,
-                 data_dir=None, cache_dir=None, clock=time.time, stations=None):
+                 data_dir=None, cache_dir=None, clock=time.time, stations=None, opensky=None):
         self.cfg, self.places, self.provider, self.demo = cfg, places, provider, demo
+        self.opensky = opensky
         self.stations = stations
         self.code_changed = code_changed
         self.data_dir = Path(data_dir) if data_dir else None
@@ -241,6 +242,9 @@ class Watch:
                 yield health.trouble("service.crashing", f"{place.name}: a thread was restarted {len(recent)} times in the last hour")
 
     def routes(self):
+        o = self.opensky
+        if o and o.enabled and o.status().get("problem"):
+            yield health.trouble("routes.opensky-refused", f"OpenSky: {o.status()['problem']}")
         p = self.provider
         if not p or not getattr(p, "enabled", False):
             return

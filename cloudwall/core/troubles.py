@@ -168,6 +168,13 @@ CATALOGUE = {
         ["Check the key in your Flightradar24 / FlightAware account.",
          "Put the new key in on the control board's Routes page (it says if CloudWall needs a restart)."],
         asks=[Ask("key", "The new key, from your account (typed unseen; Enter leaves it as it is)", "secret")]),
+    "routes.opensky-refused": _t(
+        "OpenSky refuses CloudWall's API client",
+        "Where flights took off and airframes' recent flights aren't fetched; everything else carries on.",
+        ["the API client was deleted or its secret renewed in your OpenSky account", "a typo in the ID or secret"],
+        ["On your OpenSky account page, check the API client (or create a new one) and copy its ID and secret.",
+         "Put them in on the control board's Routes page, under OpenSky Network, and restart CloudWall."],
+        asks=[Ask("secret", "The API client's secret, from your OpenSky account (typed unseen; Enter leaves it as it is)", "secret")]),
     "routes.budget-low": _t(
         "the paid lookups will run out before the plan renews",
         "When they do, routes come from the free database until the plan renews.",

@@ -80,6 +80,13 @@ SECTIONS = (
        S("daily_limit", "Daily cap", "An extra cap per day; 0 for none.", "lookups", "0", advanced=True),
        S("mode", "When to look up", "always or fallback, as for Flightradar24."),
        S("general_aviation", "Private aircraft too", "Also look up private aircraft.", advanced=True)),
+    _s("opensky", "OpenSky Network", "routes", "Free, with an OpenSky account: where a flight took off, from the track OpenSky has of it, "
+       "and an airframe's flights of the last two days. Asked only for the aircraft overhead, coming over or followed.",
+       S("client_id", "API client ID", "From your OpenSky account page: create an API client there. Also taken from CLOUDWALL_OPENSKY_ID."),
+       S("client_secret", "API client secret", "That API client's secret. Also taken from CLOUDWALL_OPENSKY_SECRET.", secret=True,
+         costs="OpenSky lookups start"),
+       S("daily_limit", "Requests a day", "The most CloudWall asks OpenSky in a day (UTC), whatever its credits allow; 0 for no limit of its own.",
+         "requests", "400", advanced=True)),
     _s("map", "Maps", "maps", "The maps under the radar and behind the flight card's route, downloaded once and cached.",
        S("style", "Radar map", "The chart-style radar's map: dark or light grey streets, satellite, osm, an FAA chart (sectional, terminal, ifr-low, ifr-high), or off."),
        S("opacity", "Map strength", "How strongly the map shows under the radar, 0 to 1.", example="0.45"),

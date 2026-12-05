@@ -95,6 +95,14 @@ class Lookups:
     def route(self, callsign):
         return self.FREE if callsign in ("DAL178", "DAL99") else None
 
+    def takeoff(self, hexid, callsign, fetch):
+        return {"code": "SFO", "icao": "KSFO", "iata": "SFO", "name": "San Francisco Intl", "city": "San Francisco",
+                "lat": 37.619, "lon": -122.375, "at": 1_700_000_000} if hexid == "a1" else None
+
+    def history(self, hexid, fetch=True):
+        return [{"callsign": "SKW3400", "from": {"icao": "KSFO", "iata": "SFO", "name": "San Francisco Intl", "city": "San Francisco"},
+                 "to": None, "left": 1_700_000_000, "arrived": 1_700_004_000}] if hexid == "a1" else None
+
     def live_route(self, callsign, fetch):
         if callsign in self.paid:
             return "done", self.paid[callsign]
@@ -232,6 +240,7 @@ class ShapeTest(unittest.TestCase):
             place = Place(pc, Store(":memory:"), demo.Demo(), demo=True)
             place.tracker = self.tracker                        # the traffic above, logbook and all
             place.store = self.tracker.store
+            place.shared.enricher.history = self.tracker.enricher.history       # an airframe's recent flights, as OpenSky had them
             place.weather, place.weather_full = weather.demo("KPDX", "Portland")
             place.tfrs, place.contrails, place.heard = restrictions(pc["home"]), contrails.demo(), demo.demo_heard()
             return place
@@ -301,6 +310,7 @@ class ShapeTest(unittest.TestCase):
         self.assertTrue(logged["now"]["doing"] and logged["now"]["talking"].startswith("Probably"))
         self.assertEqual((logged["type"], logged["name"], logged["family"], logged["seen"]["rank"], logged["airframe"]["n"]),
                          ("B739", "Boeing 737-900", "Boeing 737 Next Generation", 1, 1))
+        self.assertEqual(logged["airframe"]["flights"][0]["from"]["iata"], "SFO")
         self.assertTrue(logged["text"] and logged["facts"] and logged["production"])
         self.assertEqual((unwritten["name"], unwritten["family"], unwritten["text"], unwritten["facts"], unwritten["production"],
                           unwritten["airframe"], unwritten["seen"]["n"]), (None, None, [], [], None, None, 0))

@@ -16,7 +16,9 @@ LIVE_ROUTE_TTL = 45 * 60   # a callsign flies several legs a day; don't reuse a 
 LIVE_RETRY = 5 * 60        # a paid lookup that failed or was refused: leave that flight alone this long
 PHOTO_TTL = DAY            # photos are added and taken down
 MEM_MAX = 5000             # lookups kept in memory
-KINDS = ("route", "aircraft", "photo", "live_route")     # its kinds in the store's cache
+TAKEOFF_TTL = 30 * 60      # where the flight in the air took off (OpenSky): its next leg has another callsign or a new track
+HISTORY_TTL = 6 * 3600     # an airframe's recent flights (OpenSky works them out overnight)
+KINDS = ("route", "aircraft", "photo", "live_route", "takeoff", "history")     # its kinds in the store's cache
 PRUNE_EVERY = 6 * 3600
 
 
@@ -70,15 +72,15 @@ class Enricher:
     """Non-blocking lookups: returns what is cached now, fetches the rest in the background.
     One for the whole process (shared.py), so each lookup is paid for and cached once."""
 
-    def __init__(self, store, demo=None, live=None):
-        self.store, self.demo, self.live = store, demo, live
+    def __init__(self, store, demo=None, live=None, opensky=None):
+        self.store, self.demo, self.live, self.opensky = store, demo, live, opensky
         self.mem, self.pending = {}, set()
-        # photos have their own queue, so a slow photo site never holds up a route
-        self.q, self.photo_q = queue.Queue(), queue.Queue()
+        # photos and OpenSky have their own queues, so a slow site never holds up a route
+        self.q, self.photo_q, self.opensky_q = queue.Queue(), queue.Queue(), queue.Queue()
         self.lock = threading.Lock()
         self.pruned = time.time() - PRUNE_EVERY + 600      # first prune ten minutes in
         if not demo:
-            for q in (self.q, self.photo_q):
+            for q in (self.q, self.photo_q, self.opensky_q):
                 threading.Thread(target=self._worker, args=(q,), daemon=True).start()
 
     def _keep(self, k, value, at=None):
@@ -132,6 +134,31 @@ class Enricher:
                 return "pending", None
         return "skipped", None
 
+    def takeoff(self, hexid, callsign, fetch):
+        """Where the flight now in the air took off (OpenSky.takeoff), or None. fetch: worth asking."""
+        return self._opensky("takeoff", f"{hexid}|{callsign or ''}", TAKEOFF_TTL, fetch)
+
+    def history(self, hexid, fetch=True):
+        """The airframe's flights of the last two days (OpenSky.flights), or None before they come."""
+        return self._opensky("history", hexid, HISTORY_TTL, fetch)
+
+    def _opensky(self, kind, key, max_age, fetch):
+        o = self.opensky
+        if self.demo or not o or not o.enabled or not key:
+            return None
+        k = (kind, key)
+        with self.lock:
+            if k in self.mem and time.time() - self.mem[k][1] < max_age:
+                return self.mem[k][0]
+            hit, value = self.store.cache_get(kind, key, max_age)
+            if hit:
+                self._keep(k, value)
+                return value
+            if fetch and k not in self.pending and o.available():
+                self.pending.add(k)
+                self.opensky_q.put(k)
+        return None
+
     def _get(self, kind, key, max_age):
         k = (kind, key)
         with self.lock:
@@ -153,6 +180,10 @@ class Enricher:
             return self.live.route(key.split(":", 1)[1])
         if kind == "photo":
             return fetch_photo(*key.split("|"))
+        if kind == "takeoff":
+            return self.opensky.takeoff(*key.split("|"))
+        if kind == "history":
+            return self.opensky.flights(key)
         return fetch_aircraft(key)
 
     def _later(self, k):
@@ -166,6 +197,8 @@ class Enricher:
             kind, key = k = q.get()
             try:
                 value = self._fetch(kind, key)
+                if kind in ("takeoff", "history") and value is None and not self.opensky.available():
+                    continue            # out of credits or refused: not "nothing known", so not kept
                 if kind == "live_route" and value is None and not self.live.available():
                     # not asked, or turned away: that isn't "no route" to keep for 45 minutes
                     self._later(k)

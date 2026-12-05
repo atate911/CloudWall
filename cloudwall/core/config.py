@@ -46,6 +46,8 @@ DEFAULTS = {
     "flightaware": {"api_key": "", "monthly_limit": 0, "safety_margin": 0.15, "billing_day": 1,
                     "daily_limit": 0, "mode": "always",
                     "general_aviation": False},
+    # the OpenSky Network's API client (free, with an account): where flights took off, an airframe's recent flights
+    "opensky": {"client_id": "", "client_secret": "", "daily_limit": 400},
     # url: a tile URL template instead of a style; route: the map on the flight card (a style, not a url);
     # cache_mb: the most disk all tile layers together may take
     "map": {"style": "dark", "opacity": 0.45, "url": "", "attribution": "", "route": "satellite", "atc": "off", "cache_mb": 2000},
@@ -154,10 +156,10 @@ BETWEEN = {("map", "opacity"): (0, 1), ("storage", "backup_days"): (0, 30), ("st
            ("flightradar24", "daily_limit"): (0, 10 ** 9), ("flightaware", "monthly_limit"): (0, 10 ** 9),
            ("flightaware", "monthly_credits"): (0, 10 ** 9), ("flightaware", "daily_limit"): (0, 10 ** 9),
            ("extras", "military_radius_nm"): (0, 250), ("extras", "tfr_radius_nm"): (0, 250),
-           ("extras", "airports_radius_nm"): (10, 150),
+           ("extras", "airports_radius_nm"): (10, 150), ("opensky", "daily_limit"): (0, 100000),
            ("radio", "gain"): (0, 49.6), ("radio", "squelch"): (0, 40), ("radio", "ppm"): (-200, 200), ("radio", "keep_days"): (1, 365)}
 WHOLE = {("flightradar24", "billing_day"), ("flightaware", "billing_day"), ("radio", "ppm"), ("radio", "keep_days"),
-         ("storage", "keep_days")}
+         ("storage", "keep_days"), ("opensky", "daily_limit")}
 MORE_THAN_ZERO = {"tracking": ("radius_nm", "overhead_nm", "max_overhead_alt_ft", "poll_seconds", "idle_after_seconds")}
 
 
