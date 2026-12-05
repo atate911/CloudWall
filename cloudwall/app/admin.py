@@ -5,6 +5,7 @@ CloudWall doesn't answer to is refused, and so is one a browser says comes from 
 """
 import base64
 import binascii
+import json
 import logging
 import os
 import re
@@ -168,6 +169,8 @@ class Admin:
             return {"ok": True, "said": f"backup written: {out.name}", "name": out.name}
         if get and name.startswith("backups/"):
             return self.download_backup(name.split("/", 1)[1])
+        if get and name == "types":
+            return self.types_seen()
         if method == "POST" and name == "private-link":
             return self.private_link(body)
         if method == "POST" and name == "password":
@@ -1003,6 +1006,13 @@ class Admin:
             return None
         p = backups.default_folder(self.cfg) / name
         return ("file", p.read_bytes(), "application/gzip", name) if p.is_file() else None
+
+    def types_seen(self):
+        """The aircraft types every place's logbook has seen, as `cloudwall types` gives them, as a file."""
+        from ..operate import fleet
+        got = fleet.export([(p.name, p.store.query(fleet.ROWS)) for p in list(self.places)])
+        return ("file", (json.dumps(got, indent=1, ensure_ascii=False) + "\n").encode(), "application/json",
+                f"cloudwall-types-{time.strftime('%Y-%m-%d')}.json")
 
     def private_link(self, body):
         action = body.get("action")

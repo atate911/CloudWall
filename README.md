@@ -241,6 +241,7 @@ does, and every problem it finds with what to do, fixable from the page.
 | `sudo cloudwall doctor --fix` | Goes through each problem with you: repairs what it can, asks for what only you know, walks you through the rest |
 | `sudo cloudwall backup` | Settings, keys, stations and logbooks into one file (`restore` puts one back). One is made by itself every day (`[storage] backup_days`), the last 7 kept: download one from the Backups page now and then to keep a copy off the machine |
 | `cloudwall report` | A report to paste when asking for help, with keys and positions masked |
+| `sudo cloudwall types` | Every aircraft type the logbooks have seen, most often first, and what CloudWall lacks for each (its drawing, measurements, wake category, seats, write-up), as JSON (`--to FILE` saves it; the Backups page downloads the same) |
 | `sudo cloudwall uninstall` | Takes CloudWall off the machine; settings and logbooks are kept unless `--purge` |
 
 ### Where things live

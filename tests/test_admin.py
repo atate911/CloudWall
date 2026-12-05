@@ -58,6 +58,7 @@ class Served(unittest.TestCase):
         for pc in placing.places(cfg):
             places.add_config(pc)
         srv = make_server(cfg, places)
+        self.places = places
         self.store = Store(":memory:")
         srv.admin = Admin(cfg, places, store=self.store)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -221,6 +222,14 @@ class AdminTest(Served):
         code, data = self.call(f"/api/admin/backups/{got['name']}")
         self.assertEqual((code, data[:2]), (200, b"\x1f\x8b"))                  # a gzip file
         self.assertEqual(self.call("/api/admin/backups/..%2Fconfig.toml")[0], 404)
+
+    def test_the_types_seen_from_the_page(self):
+        self.serve()
+        place = next(iter(self.places))
+        place.store.add_sighting(ts=1.0, day="2026-12-04", hex="h1", type="B738", type_name="Boeing 737-800")
+        code, got = self.call("/api/admin/types")
+        self.assertEqual(code, 200)
+        self.assertEqual([(t["type"], t["flyovers"]) for t in got["seen"]], [("B738", 1)])
 
     def test_the_board_page_is_served(self):
         self.serve()
