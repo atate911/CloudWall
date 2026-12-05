@@ -151,6 +151,17 @@ class MergedTest(unittest.TestCase):
         self.assertEqual(self.m.name, "receiver.local + public.example")
         self.assertEqual((got["aaa111"]["heard_by"], got["bbb222"]["heard_by"]), ("receiver", "public"))
 
+    def test_signal_strength_is_your_receivers_alone(self):
+        air = {"wd": 250, "ws": 40, "oat": -30, "mach": 0.78, "nic": 8, "nac_p": 10, "version": 2, "type": "adsb_icao"}
+        self.answers = {"rx": [self.rec("aaa111", 45.6, -122.7, seen_pos=20, rssi=-14.2, r_dst=31.5, r_dir=12)],
+                        "pub": [self.rec("aaa111", 45.6, -122.6, seen_pos=1, rssi=-3.0, **air), self.rec("bbb222", 46.0, -122.0, rssi=-2.0)]}
+        got = self.fetch()
+        a = got["aaa111"]                                       # the public feed's position, newer, and its air data
+        self.assertEqual((a["air"], a["transponder"], a["pos_source"]),
+                         ({"wind_dir": 250, "wind_kt": 40, "oat_c": -30, "mach": 0.78}, {"version": 2, "nic": 8, "nac_p": 10}, "adsb"))
+        self.assertEqual(a["reception"], {"rssi": -14.2, "dist_nm": 31.5, "dir": 12})    # but how loud is your receiver's
+        self.assertIsNone(got["bbb222"]["reception"])           # a network's receivers' signal isn't yours
+
     def test_lagging_report_is_moved_on_to_now(self):
         # 360 kt due east, reported 5 s ago: 0.5 nm further east now
         self.answers = {"rx": [], "pub": [self.rec("ccc333", 45.0, -122.0, seen_pos=5)]}

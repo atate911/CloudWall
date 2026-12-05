@@ -153,8 +153,36 @@ class Relay:
         return got[1:]
 
 
-def normalise(a):
-    """Convert a readsb/adsb.lol aircraft record to CloudWall's shape."""
+# readsb's names for what it heard -> CloudWall's, in three groups; each group is null when none was sent
+AIR = (("ias", "ias"), ("tas", "tas"), ("mach", "mach"), ("wd", "wind_dir"), ("ws", "wind_kt"), ("oat", "oat_c"),
+       ("tat", "tat_c"), ("roll", "roll"), ("track_rate", "turn_rate"), ("mag_heading", "heading_mag"),
+       ("true_heading", "heading"), ("nav_heading", "heading_sel"), ("nav_qnh", "qnh_hpa"), ("nav_altitude_fms", "fms_alt"))
+TRANSPONDER = (("version", "version"), ("nic", "nic"), ("rc", "rc_m"), ("nac_p", "nac_p"), ("nac_v", "nac_v"), ("sil", "sil"),
+               ("gva", "gva"), ("sda", "sda"), ("nic_baro", "nic_baro"))
+RECEPTION = (("rssi", "rssi"), ("messages", "messages"), ("seen", "seen_s"), ("r_dst", "dist_nm"), ("r_dir", "dir"))
+# readsb's "type": where the position came from
+SOURCES = {"adsb_icao": "adsb", "adsb_icao_nt": "adsb", "adsb_other": "adsb", "adsr_icao": "adsr", "adsr_other": "adsr",
+           "tisb_icao": "tisb", "tisb_other": "tisb", "tisb_trackfile": "tisb", "adsc": "adsc", "mlat": "mlat",
+           "mode_s": "modes", "other": "other"}
+
+
+def _group(a, names):
+    got = {ours: _num(a.get(theirs)) for theirs, ours in names if _num(a.get(theirs)) is not None}
+    return got or None
+
+
+def _transponder(a):
+    t = _group(a, TRANSPONDER)
+    flags = {k: True for k in ("spi", "alert") if a.get(k) in (1, True)}
+    lost = _num(a.get("gpsOkBefore"))           # readsb: its position was good until then, and hasn't been since
+    if flags or lost is not None:
+        t = dict(t or {}, **flags, **({"gps_lost_at": round(lost / 1000 if lost > 1e11 else lost)} if lost is not None else {}))
+    return t
+
+
+def normalise(a, own=True):
+    """Convert a readsb/adsb.lol aircraft record to CloudWall's shape. own: from your receiver, whose
+    signal strength and message counts are kept (a network's would be its receivers', not yours)."""
     alt = a.get("alt_baro", a.get("alt_geom"))
     on_ground = alt == "ground"
     if not isinstance(alt, (int, float)):
@@ -186,6 +214,10 @@ def normalise(a):
         "modes": [m for m in a.get("nav_modes") or [] if isinstance(m, str)],
         "alt_gps": _num(a.get("alt_geom")),
         "track": _num(a.get("track") if a.get("track") is not None else a.get("true_heading")),
+        "air": _group(a, AIR),
+        "transponder": _transponder(a),
+        "reception": _group(a, RECEPTION) if own else None,
+        "pos_source": SOURCES.get(a.get("type")) if isinstance(a.get("type"), str) else None,
     }
 
 
@@ -276,7 +308,7 @@ class Feeds:
                 self.moved_at = now if i else None
             self.current, self.name = i, self._host(self.urls[i])
             received = clock()
-            placed = placed_with_times(data, received)
+            placed = placed_with_times(data, received, own=is_own(self.urls[i]))
             self.vitals.answered(data, placed, received, self.name, near=(lat, lon, radius_nm))
             self.vitals.via = self.state[self.urls[i]]["via"]
             self.last_placed = (placed, received)
@@ -386,12 +418,12 @@ def feed_time(data, received):
     return received
 
 
-def placed_with_times(data, received):
+def placed_with_times(data, received, own=True):
     """[(aircraft, time its position was reported)] for those with a position: the answer's time
-    less seen_pos."""
+    less seen_pos. own: the answer is your receiver's (normalise)."""
     made, out = feed_time(data, received), []
     for a in (data or {}).get("ac") or (data or {}).get("aircraft") or []:
-        n = normalise(a)
+        n = normalise(a, own)
         if n["hex"] and n["lat"] is not None and n["lon"] is not None:
             age = _num(a.get("seen_pos"))
             out.append((n, made - max(0.0, age) if age is not None else made))
@@ -526,7 +558,7 @@ def heard_near(unplaced, home, radius_nm):
     for a in unplaced:
         d = haversine_nm(home["lat"], home["lon"], a["rr_lat"], a["rr_lon"])
         if d <= radius_nm:
-            n = normalise(a)
+            n = normalise(a, own=False)
             n.update(rough_nm=round(d), lat=None, lon=None)
             out.append(n)
     return out

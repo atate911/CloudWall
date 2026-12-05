@@ -68,6 +68,9 @@ is fetched only while something asks (see "Only while someone is looking" in the
 | `basemap` | always | The radar's map: `enabled`, `style`, `attribution`, `opacity`, `zooms`, `reach_nm` (how far from home its tiles are served). |
 | `charts` | always | The chart layers the server can serve as tiles: `map`, `atc` (or null) and `layers` by name, among them `world`, the flight card's route map, served everywhere at zooms 0 to 6 (absent when `[map] route` is off). |
 | `logos` | always | Whether airline logos are served at `/logos/<IATA>`. |
+| `aloft` | always | The wind and temperature aloft as the aircraft measured them in the last half hour (their `air`), or null when none reported any: `bands` (each 3,000 ft deep, lowest first: `ft` (its middle), `wind_dir`, `wind_kt` (the aircraft's winds averaged as arrows), `temp_c`, `isa_c` (how much warmer than the standard atmosphere, negative colder), `n` (aircraft), `at` (the latest report)), `aircraft` (how many reported) and `words` (the strongest wind and the temperature high up, in sentences). |
+| `gps` | always | Whether aircraft nearby are losing their GPS accuracy, as jamming makes them: over the last ten minutes, `degraded` (aircraft in range whose position has fallen below GPS's accuracy after being good, or that readsb marks so), `of` (aircraft judged), `likely` (true when enough have, together, that interference is the likely cause), `hexes` (those aircraft) and `words` (or null when none has); null with no aircraft to judge by. |
+| `hearing` | always | How far your own receiver hears, or null when it isn't one of the feeds: `heard` (aircraft it hears now), `mlat` and `tisb` (of those, placed by multilateration or relayed from radar), `furthest_nm` (the furthest it hears itself now) and `record` (today's furthest: `dist_nm`, `dir`, `hex`, `ident`, `type`, `alt`, `at`; or null). |
 | `restart` | always | True when the server's code has changed on disk since it started: it wants restarting. |
 | `started` | always | When this server started (unix seconds). A page that sees it change loads itself again, to run the page that came with the new server. |
 | `health` | always | How CloudWall's own check of itself stands (`/api/health` has it in full): `worst` ("ok", "warn" or "fail"), `problems` (how many open), `checked` (when it last looked, or null before it has), `major` (the summary of a problem that stops CloudWall doing its job, or null: every screen says it), `major_title` (that problem in a few words) and `subtle` (the title of a problem the screens don't show, where what they show looks right but isn't, such as a frozen feed or a deaf receiver; or null). |
@@ -103,6 +106,10 @@ One record for each aircraft, built up in three steps. Every record has the firs
 | `owner_op` | always | Its owner or operator, as the feed has it. |
 | `target_alt` | always | The altitude selected on its autopilot. |
 | `modes` | always | What its autopilot says it is doing: any of "autopilot", "approach", "lnav", "vnav", "althold", "tcas". |
+| `air` | always | What its own instruments say, from the transponder's replies to radar interrogations (mostly airliners and bizjets), or null when it sent none: any of `ias` and `tas` (indicated and true airspeed), `mach`, `wind_dir` and `wind_kt` (the wind it is flying in, as worked out aboard: the way it blows from), `oat_c` (outside air temperature), `tat_c` (total air temperature, warmed by its speed), `roll` (degrees of bank, negative left), `turn_rate` (degrees a second), `heading` and `heading_mag` (where its nose points, true and magnetic), `heading_sel` (the heading selected on its autopilot), `qnh_hpa` (the altimeter setting its crew dialled in), `fms_alt` (the altitude its flight computer is flying to). |
+| `transponder` | always | How good its transponder says its position is, or null: any of `version` (its ADS-B version, 0 to 2), `nic` (integrity, 0 to 11: 8 or more is a GPS fix to within 0.1 nm), `rc_m` (that containment radius, metres), `nac_p` (position accuracy, 0 to 11: 8 or more is within 93 m, 10 within 10 m), `nac_v` (velocity accuracy), `sil` (0 to 3, the chance the integrity is wrong), `gva`, `sda`, `nic_baro` (whether its pressure altitude is cross-checked); `spi` (true while its pilot presses IDENT, as a controller asks), `alert` (true just after its squawk was changed), `gps_lost_at` (when its position was last good, while it has lost GPS accuracy since). |
+| `reception` | always | How your own receiver hears it, or null when your receiver didn't (or isn't one of the feeds): `rssi` (signal strength in dBFS, 0 the loudest), `messages` (heard since it came in range), `seen_s` (seconds since its last message), `dist_nm` and `dir` (how far and which way from the receiver). |
+| `pos_source` | always | How its position was found: "adsb" (sent by itself from GPS), "mlat" (worked out from when several receivers heard it), "tisb" (relayed from ground radar), "adsr" (relayed from the other ADS-B frequency), "adsc" (by satellite), "modes" or "other"; null when the feed doesn't say. |
 
 #### Worked out for every aircraft
 
@@ -166,6 +173,7 @@ appears a few seconds after the aircraft does.
 <!-- shape: aircraft.other -->
 | Key | Present | What it is |
 |---|---|---|
+| `circling` | once it has flown a full circle in the last ten minutes | `turns` (whole circles in that time) and `dir` ("left" or "right"): holding, orbiting, sightseeing or training. |
 | `heard_by` | with your receiver merged in | "receiver" when your own receiver heard it in the last minute, else "public" (only the public feed had it). |
 | `badges` | once it has come overhead | What is notable about the flyover: "NEW TYPE", "NEW AIRLINE", "RARE TYPE", "HEAVY", "HELICOPTER", "MILITARY", "MEDICAL", "3rd VISIT", an emergency. |
 | `emergency_code` | in `emergency` | "7500", "7600" or "7700". |
@@ -253,6 +261,7 @@ first report has arrived.
 | `contrails` | always | The forecast in full, or null: as `contrails` in the state, plus `levels` (each `hpa`, `ft`, `temp_c`, `rhi`, `threshold_c`, `state`). |
 | `tfrs` | always | As `tfrs` in the state. |
 | `airports` | always | The airports around, nearest first (the Reports view's list; `GET /api/airport` gives one's day in full), or null when off or not fetched yet: each `icao`, `name`, `lat`, `lon`, `nm`, `bearing`, `time`, `category`, `wind`, `visibility`, `visibility_plus`, `ceiling`, `weather`, `temp_c`, `dew_c`, `raw`, `summary` (in words), `forecast` (its periods' `from`, `to`, `category`, `change`, `probability`; null for an airport with no forecast). |
+| `aloft` | always | As `aloft` in the state. |
 | `temps` | always | The next day's temperatures at the house from the GFS model (the airport's forecast gives none), or null when off or not fetched yet: `at`, `temps` (each hour: `time`, `temp_c`), `source`. |
 
 ### A weather report

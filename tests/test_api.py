@@ -146,7 +146,9 @@ class ShapeTest(unittest.TestCase):
         to_hospital = dict(plane("a8", "LIFE7", 0, gs=80, vrate=-600, track=180, category="A7", type="EC35",
                                  alt=pad["elevation_ft"] + 600), lat=pad["lat"] + 0.012, lon=pad["lon"])
         traffic = [
-            plane("a1", "SKW3400", 1.0, year=2015, heard_by="receiver"),   # overhead: a regional partner on a paid route, with a photo; your receiver heard it
+            plane("a1", "SKW3400", 1.0, year=2015, heard_by="receiver", pos_source="adsb",   # overhead: a regional partner on a paid
+                  air={"tas": 190, "wind_dir": 250, "wind_kt": 20, "oat_c": 5},                 # route, with a photo; your receiver heard it
+                  transponder={"version": 2, "nic": 8, "nac_p": 10}, reception={"rssi": -12.0, "dist_nm": 4.0, "dir": 10}),
             plane("a2", "UAL99", 6.0),                          # its paid route is still being looked up
             at_field,                                           # a light aircraft landing at the small field
             plane("a4", "N999EM", 5.0, squawk="7700"),          # squawking an emergency
@@ -155,6 +157,10 @@ class ShapeTest(unittest.TestCase):
             plane("a7", "FDX12", 28.0),                         # past the tracking radius
             to_hospital,                                        # an air ambulance landing at the hospital
         ]
+        orbit = plane("a9", "N500TV", 9.0, gs=60, category="A7", type="AS50")        # a news helicopter circling
+        for track in range(0, 480, 120):
+            t.update([dict(orbit, track=track)], "test")
+        traffic.append(dict(orbit, track=120))
         t.want_range(30)
         t.want_pin("a5")
         for _ in range(2):                                      # twice: an emergency takes two updates to count
@@ -168,7 +174,8 @@ class ShapeTest(unittest.TestCase):
     def test_an_aircraft(self):
         s = self.snapshot
         near, far, hero = s["aircraft"], s["beyond"], s["hero"]
-        self.assertEqual(([a["hex"] for a in far], hero["hex"], len(near)), (["a7"], "a5", 7))
+        self.assertEqual(([a["hex"] for a in far], hero["hex"], len(near)), (["a7"], "a5", 8))
+        self.assertEqual(next(a for a in near if a["hex"] == "a9")["circling"], {"turns": 1, "dir": "right"})
         life = next(a for a in near if a["hex"] == "a8")
         self.assertEqual((life["medical"], life["hospital"]["state"]), (True, "landing"))
         feed, derived, details, other = (shape("aircraft." + part) for part in ("feed", "derived", "details", "other"))

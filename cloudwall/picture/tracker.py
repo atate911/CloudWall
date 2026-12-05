@@ -11,6 +11,7 @@ import time
 from ..core import geo
 from ..gather import contrails as contrail_mod
 from . import situation
+from .airdata import AirData
 from ..reference import aircraft, airlines, placing
 from .details import Details, named
 from ..memory.logbook import Logbook
@@ -100,6 +101,8 @@ class Tracker:
         self.emergency_seen = {}  # hex -> (consecutive updates squawking, first seen)
         self.fast_seen = {}       # hex -> when last seen too fast and low with nothing to say what it is
         self.emergency = []
+        self.airdata = AirData()  # winds aloft, GPS interference, circling, your receiver's reach
+        self.air_summary = self.airdata.summary()
 
     # -- per-aircraft derivations
     def _on_ground(self, a):
@@ -324,6 +327,12 @@ class Tracker:
             if "ident" not in a:
                 named(a)
         self._fighters(raw + beyond, now)
+        try:
+            self.airdata.add(raw, beyond, now, self.cfg["airport"].get("elevation_ft") or 0)
+            air_summary = self.airdata.summary()
+        except Exception as e:
+            self._left_out("the air data", {"hex": "-"}, e)
+            air_summary = self.air_summary
         by_hex = {a["hex"]: a for a in raw}
         v = self.vitals
         v["updates"] += 1
@@ -348,6 +357,7 @@ class Tracker:
             self.aircraft = raw
             self.beyond = beyond
             self.emergency = emergency
+            self.air_summary = air_summary
             self.status = {"source": source, "ok": True, "updated": now, "error": None, "storage": self.storage_error,
                            "every": self.every}
 
@@ -446,4 +456,5 @@ class Tracker:
                 "trail_s": round(self.trail_s or self.cfg["tracking"]["poll_seconds"], 2),
                 "today": today, "seats_today": seats_today,
                 "emergency": self.emergency if self.aircraft else [],
+                **self.air_summary,
             }

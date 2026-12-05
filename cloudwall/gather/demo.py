@@ -55,6 +55,17 @@ DEMO_FLIGHTS = [
 ]
 
 
+def _air(alt, gs, track):
+    """What an airliner's transponder would say of the air it is in: a westerly growing with height,
+    and the standard atmosphere a few degrees warm."""
+    oat = max(-56.5, 15 - 1.98 * alt / 1000) + 3
+    wind = min(110, alt / 1000 * 2.8)
+    tas = gs - wind * math.cos(math.radians(track - 70))       # a wind from 250° pushes towards 70°
+    return {"ias": round(tas / (1 + 0.02 * alt / 1000)), "tas": round(tas), "mach": round(tas / (38.97 * math.sqrt(oat + 273.15)), 3),
+            "wind_dir": 250, "wind_kt": round(wind), "oat_c": round(oat), "tat_c": round(oat + (tas / 87) ** 2),
+            "heading": round(track) % 360, "qnh_hpa": 1013.2 if alt >= 18000 else 1016.8}
+
+
 def _airport(code):
     city, name, lat, lon = AIRPORTS[code]
     return {"iata": code, "city": city, "name": name, "lat": lat, "lon": lon}
@@ -234,6 +245,12 @@ class Demo:
                 "vrate": vrate, "lat": lat + n / 60,
                 "lon": lon + e / (60 * math.cos(math.radians(lat))),
                 "squawk": a["squawk"], "category": a["category"], "military": False,
+                "air": _air(alt, a["gs"], a["track"]) if a["category"] in ("A3", "A4", "A5") and alt > 5000 else None,
+                "transponder": {"version": 2, "nic": 8, "nac_p": 10, "sil": 3} if a["category"] != "A7" else None,
+                "reception": {"rssi": round(-8 - 25 * min(1, math.hypot(n + 4, e - 3) / 40), 1), "messages": 1000,
+                              "seen_s": 0.4, "dist_nm": round(math.hypot(n + 4, e - 3), 1),
+                              "dir": round(math.degrees(math.atan2(e - 3, n + 4)) % 360)},
+                "pos_source": "adsb",
             })
         for a in self.active:
             if a["kind"] == "medevac" and a["along"] >= a["pad"]["along"] and not self.liftoff:

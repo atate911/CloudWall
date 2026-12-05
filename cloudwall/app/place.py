@@ -74,7 +74,7 @@ class Place:
         self.activity.touch()
         full = self.weather_full or {}
         stale = weather.is_stale((full.get("now") or {}).get("time")) if full else None
-        out = dict(full, stale=stale, contrails=self.contrails, tfrs=self.tfrs)
+        out = dict(full, stale=stale, contrails=self.contrails, tfrs=self.tfrs, aloft=self.tracker.air_summary["aloft"])
         if full.get("now"):
             # (worked out here: the landing direction is the tracker's, the runways and time zone the place's)
             ap, flow = self.cfg["airport"], self.tracker.flow
