@@ -468,7 +468,8 @@ It works one of two ways:
   can type it still can; the link opens the wall with no password, for a car's browser or a wall
   panel that can't. CloudWall checks the key at the link itself, and Caddy is told to let addresses
   under `/k/` past its password (in CloudWall's site in the Caddyfile, `basic_auth` gets a matcher
-  for every other address; the old file is kept as `.before-link`).
+  for every other address, or a `handle /k/*` goes beside the `handle` it is in; the old file is
+  kept as `.before-link`).
 
 (The control board's Access page does the same; from a checkout run with `make run`, use
 `.venv/bin/cloudwall` in place of `sudo cloudwall` here and below.) Either makes a key that is easy
@@ -509,8 +510,33 @@ sky.example.com {
 }
 ```
 
-then `sudo systemctl reload caddy`. `cloudwall doctor` says when Caddy still asks for its password
-at the link, and `sudo cloudwall doctor --fix` (or the button on the Access page) makes that change.
+or, where the password is inside a `handle { }` (beside the stations' own, say), a `handle` for
+the link beside it, which Caddy picks over the open one for addresses under `/k/`:
+
+```
+sky.example.com {
+	handle /api/stations/* {
+		reverse_proxy 127.0.0.1:5050
+	}
+
+	# the private link: CloudWall checks its key itself, so no password here
+	handle /k/* {
+		reverse_proxy 127.0.0.1:5050
+	}
+
+	handle {
+		basic_auth {
+			...
+		}
+		reverse_proxy 127.0.0.1:5050
+	}
+}
+```
+
+then `sudo systemctl reload caddy`. `cloudwall --private-link also` makes either change, and says
+when it can't (a password on some paths only, or inside a `route`); `cloudwall doctor` says when
+Caddy still asks for its password at the link, and `sudo cloudwall doctor --fix` (or the button on
+the Access page) makes the change too.
 
 A wall panel at home, showing a wall that runs elsewhere (on a server on the internet): on the
 panel's machine, with CloudWall's code there, run

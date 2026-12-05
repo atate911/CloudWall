@@ -108,9 +108,12 @@ def caddy_link(system, machine):
             if system.real and not system.dry_run:
                 os.chown(system.path(p), st.st_uid, st.st_gid)
         raise RuntimeError("Caddy refused the change, so the Caddyfile was put back as it was: " + (got.stderr or got.stdout).strip())
-    system.run(["systemctl", "reload", "caddy"], check=False)
-    return (f"Caddy lets the private link past its password now, and asks for it everywhere else "
-            f"({', '.join(p for p, _, _ in changed)}; as it was: .before-link)")
+    reloaded = system.run(["systemctl", "reload", "caddy"], check=False)
+    files = f"{', '.join(p for p, _, _ in changed)}; as it was: .before-link"
+    if reloaded.returncode != 0:
+        return (f"the Caddyfile now lets the private link past its password ({files}), but Caddy didn't reload: "
+                f"run `sudo systemctl reload caddy` (it said: {(reloaded.stderr or reloaded.stdout or '').strip() or 'nothing'})")
+    return f"Caddy lets the private link past its password now, and asks for it everywhere else ({files})"
 
 
 def reopen_store(system, machine):

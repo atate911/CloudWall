@@ -450,8 +450,10 @@ CATALOGUE = {
         ["Caddy's password covers every address, and the private link was made after it"],
         ["`sudo cloudwall doctor --fix` lets addresses under /k/ past Caddy's password: CloudWall checks their key "
          "itself, and every other address still asks for the password.",
-         "Or by hand, in CloudWall's site in the Caddyfile: add the line `@not_private_link not path /k/*`, change "
-         "`basic_auth {` to `basic_auth @not_private_link {`, then `sudo systemctl reload caddy`."],
+         "Or by hand, in CloudWall's site in the Caddyfile. If its password is inside a `handle { }`, add beside it "
+         "`handle /k/* { reverse_proxy 127.0.0.1:5050 }`. If it is straight in the site, add the line "
+         "`@not_private_link not path /k/*` and change `basic_auth {` to `basic_auth @not_private_link {`. "
+         "Then `sudo systemctl reload caddy`."],
         repair="caddy-link"),
     "caddy.open": _t(
         "CloudWall is on the internet with nothing to keep strangers out",

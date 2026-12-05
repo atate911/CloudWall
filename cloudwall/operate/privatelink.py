@@ -62,9 +62,30 @@ def spare_from_caddy():
     if os.geteuid() != 0:
         return "Caddy is here: run this with sudo so that it lets the link past Caddy's password too."
     try:
-        return repair.caddy_link(System(say=lambda *a: None), Machine())
+        said = repair.caddy_link(System(say=lambda *a: None), Machine())
     except RuntimeError as e:
-        return f"Caddy's password still covers the link: {e}"
+        return f"Caddy still asks for its password at the link: {e}"
+    if said:
+        return said
+    return found_in_caddy()
+
+
+def found_in_caddy():
+    """What Caddy's files say about the link, when nothing in them was changed."""
+    from . import caddy
+    from . import install as inst
+    from .survey import Machine, wall_server
+    port = (wall_server(Machine()) or config.DEFAULTS["server"])["port"]
+    texts = [t for t in (Machine().read(p) for p in (inst.CADDYFILE, inst.CADDY_SITE)) if t]
+    if not any(caddy.sites(t, port) for t in texts):
+        return (f"No site in {inst.CADDYFILE} hands requests to port {port}, so Caddy was left as it is. If Caddy asks "
+                "for a password at the link, let addresses under /k/ past it by hand (the README's private link section says how).")
+    if any(caddy.has_password(t, port) for t in texts):
+        return "Caddy already lets the private link past its password."
+    if any(caddy.guarded(t, port) for t in texts):
+        return ("Caddy keeps strangers from CloudWall with something other than a password (basic_auth), so it was "
+                "left as it is: let addresses under /k/ past that by hand.")
+    return None
 
 
 def private_link(path, what):

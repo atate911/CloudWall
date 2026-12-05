@@ -431,8 +431,12 @@ class CaddyTest(unittest.TestCase):
         self.assertEqual(caddy.let_link_past(new, 5050), new)               # once is enough
         self.assertTrue(caddy.guarded(new, 5050))
         self.assertIsNone(caddy.guarded(text, 5051))                        # no site for that port
-        # laid out by hand: said, not changed
-        for hand in ("sky.example.com {\n\thandle {\n\t\tbasic_auth {\n\t\t\tme hash\n\t\t}\n\t\treverse_proxy :5050\n\t}\n}\n",
+        # laid out another way: said, not changed (a route keeps its order; a handle with a matcher, or one
+        # that goes elsewhere, isn't where every other address goes to CloudWall; a password on the link alone)
+        for hand in ("sky.example.com {\n\troute {\n\t\tbasic_auth {\n\t\t\tme hash\n\t\t}\n\t\treverse_proxy :5050\n\t}\n}\n",
+                     "sky.example.com {\n\thandle /wall/* {\n\t\tbasic_auth {\n\t\t\tme hash\n\t\t}\n\t\treverse_proxy :5050\n\t}\n}\n",
+                     "sky.example.com {\n\thandle /api/* {\n\t\treverse_proxy :5050\n\t}\n\thandle {\n\t\tbasic_auth {\n"
+                     "\t\t\tme hash\n\t\t}\n\t\tfile_server\n\t}\n}\n",
                      "sky.example.com {\n\tbasic_auth /k/* {\n\t\tme hash\n\t}\n\treverse_proxy :5050\n}\n"):
             self.assertTrue(caddy.password_covers_link(hand, 5050), hand)
             with self.assertRaises(ValueError):
@@ -442,6 +446,25 @@ class CaddyTest(unittest.TestCase):
         self.assertEqual(caddy.let_link_past(some, 5050), some)
         self.assertFalse(caddy.guarded("sky.example.com {\n\t# basic_auth {\n\treverse_proxy :5050\n}\n", 5050))
         self.assertIsNone(caddy.guarded("sky.example.com {\n\timport auth\n\treverse_proxy :5050\n}\n", 5050))
+
+    def test_a_password_inside_a_handle_gets_a_handle_for_the_link_beside_it(self):
+        """The password in an open handle, the stations given their own (as one owner's Caddyfile has it)."""
+        from cloudwall.operate import caddy
+        text = ("# CloudWall flight board\nsky.example.com {\n    encode zstd gzip\n\n"
+                "    handle /api/stations/* {\n         reverse_proxy 127.0.0.1:5050\n    }\n\n"
+                "    handle {\n        basic_auth {\n            one $2a$14$hash\n            two $2a$14$hash\n        }\n"
+                "        reverse_proxy 127.0.0.1:5050 {\n            header_up X-Real-IP {remote_host}\n        }\n    }\n}\n")
+        self.assertTrue(caddy.password_covers_link(text, 5050))
+        new = caddy.let_link_past(text, 5050)
+        self.assertEqual(new, text.replace("    handle {\n", "    # the private link: CloudWall checks its key itself, so no password here\n"
+                                                         "    handle /k/* {\n        reverse_proxy 127.0.0.1:5050 {\n"
+                                                         "            header_up X-Real-IP {remote_host}\n        }\n    }\n\n    handle {\n"))
+        self.assertFalse(caddy.password_covers_link(new, 5050))
+        self.assertEqual(caddy.let_link_past(new, 5050), new)               # once is enough
+        self.assertTrue(caddy.has_password(new, 5050) and caddy.guarded(new, 5050))
+        # a handle for the link with a password of its own spares nothing
+        locked = new.replace("    handle /k/* {\n", "    handle /k/* {\n        basic_auth {\n            one $2a$14$hash\n        }\n")
+        self.assertTrue(caddy.password_covers_link(locked, 5050))
 
 
 class UpgradeTest(unittest.TestCase):
