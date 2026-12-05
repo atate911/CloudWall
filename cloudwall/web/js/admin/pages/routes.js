@@ -4,7 +4,7 @@ import { el, esc, S, setting, value, num, plural, title, redrawer } from "../cor
 import { icon } from "../icons.js";
 import { fuel, burn } from "../draw.js";
 import { head, pageTroubles, reading } from "../parts.js";
-import { secret, cards, toggle, stepper, slider, group, custom, advanced } from "../controls.js";
+import { secret, text, cards, toggle, stepper, slider, group, custom, advanced } from "../controls.js";
 
 const PROVIDERS = {
   flightradar24: { label: "Flightradar24", allowance: "monthly_credits", unit: "credits", about: "Live routes for airliners, paid in credits from a monthly allowance (the Explorer plan: 30,000).", plan: [[30000, "Explorer 30,000"]] },
@@ -53,15 +53,32 @@ function chooseHero(page) {
   return hero;
 }
 
+/** OpenSky: free, with an account; where flights took off, and an airframe's recent flights. */
+function openskyGroup(page) {
+  const o = S.overview.opensky, on = value("opensky", "client_id") && value("opensky", "client_secret")?.set;
+  const state = !on ? `<p class="dim">Not set up: create an API client on your OpenSky account page (opensky-network.org, Account) and put its ID and secret here.</p>`
+    : !o || !o.enabled ? `<p class="dim">Saved. CloudWall starts asking OpenSky once it restarts.</p>`
+    : `<div class="fuel-top">${reading(num(o.used_today), `asked today${o.daily_limit ? `, of at most ${num(o.daily_limit)}` : ""}`)}${o.remaining != null ? reading(num(o.remaining), "credits OpenSky says are left today") : ""}</div>
+       ${o.problem ? `<p class="fuel-problem">${icon("problems")} OpenSky: ${esc(o.problem)}</p>` : ""}`;
+  return group("OpenSky Network", "Free, with an account: where each flight overhead took off, and an airframe's flights of the last two days", [
+    el(`<div class="opensky-state">${state}</div>`),
+    text("opensky", "client_id", { mono: true, empty: "No API client" }),
+    secret("opensky", "client_secret", { setLabel: "Saved", unsetLabel: "Not set", add: "Add the secret", replace: "Replace the secret", removeAsk: "Remove the secret? CloudWall stops asking OpenSky.", saved: () => page.redraw() }),
+    advanced(() => value("opensky", "daily_limit") ? `at most ${num(value("opensky", "daily_limit"))} requests a day` : "no daily cap of its own", [
+      stepper("opensky", "daily_limit", { step: 100, min: 0, says: (v) => v ? `Never more than ${num(v)} requests in a day (UTC); OpenSky's own credits may stop it sooner.` : "No cap of its own: until OpenSky says the day's credits are used." }),
+    ]),
+  ]);
+}
+
 export default {
   id: "routes", async draw(page) {
     page.redraw = redrawer(page, this);
     const pr = S.overview.provider, act = active();
     shown = shown || act || "flightradar24";
-    page.append(head(title("routes"), "Flight routes: from the free flight-number database, or exact and live from a paid provider."));
+    page.append(head(title("routes"), "Flight routes: from the free flight-number database, or exact and live from a paid provider; and where flights took off, from OpenSky."));
     const t = pageTroubles("routes");
     if (t) page.append(t);
-    if (!act) { page.append(chooseHero(page)); return; }
+    if (!act) { page.append(chooseHero(page), openskyGroup(page)); return; }
     page.append(pr ? gaugeHero(pr) : el(`<section class="glass choose-hero"><div class="choose-now">${icon("restart", "big-ico")}<div><b>${esc(PROVIDERS[act].label)} is connected</b><p>Its key is saved. Once CloudWall restarts and starts using it, its allowance shows here as a gauge.</p></div></div></section>`));
 
     const tabs = el(`<div class="seg provider-tabs" role="tablist">${Object.entries(PROVIDERS).map(([n, p]) =>
@@ -97,5 +114,6 @@ export default {
         toggle(act, "sandbox", { on: "Every route is Flightradar24's sample data, free. Only with a sandbox key; never with a real one.", off: "Real lookups." }),
       ]) : null,
     ]));
+    page.append(openskyGroup(page));
   },
 };

@@ -83,6 +83,7 @@ body.night .moon .moon-lit { fill: #f3eedb; }
 /* ===================== idle slides and board ===================== */
 .mil-row { display: flex; justify-content: space-between; gap: 1rem; font-size: var(--fs-l); padding: .5rem 0; border-top: 1px solid var(--rule); }
 .mil-row span { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.al-mini { width: 1em; height: 1em; vertical-align: -.15em; fill: var(--ink-2); }
 .k-dim { color: var(--slate); }
 table.board tbody.heard th { padding-top: 1.2rem; position: static; }
 #tfr-chip { cursor: pointer; color: var(--red); }

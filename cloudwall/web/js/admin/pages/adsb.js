@@ -22,6 +22,19 @@ function readings(r) {
   if (m.messages_s != null && m.messages_s < 20 && (r.with_pos || 0) < 2) out.push(["warn", "Hardly hearing anything", `${m.messages_s} messages a second. Check the antenna's cable and connector, and that the dongle is plugged in (the receiver's setup page shows it).`]);
   if (r.ppm != null && Math.abs(r.ppm) > 50) out.push(["tip", "The dongle's clock is off", `It runs ${r.ppm} ppm from true. Most decoders cope; if reception is patchy, set the ppm correction in the receiver's setup page.`]);
   if (m.max_nm) out.push(["ok", `Hearing out to ${num(m.max_nm)} nm`, `The farthest position in the last 15 minutes. From a house, 150 to 250 nm is good; hills and buildings cut it in their direction (the shape on the left).`]);
+  return out.concat(airWords());
+}
+
+const POINTS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+/** What the wall made of the aircraft it hears (the overview's `air`, the first place's): today's furthest, and GPS. */
+function airWords() {
+  const air = (S.overview?.places || [])[0]?.air || {}, h = air.hearing, g = air.gps, out = [];
+  if (h && h.record) {
+    const r = h.record, at = new Date(r.at * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    out.push(["ok", `Furthest today: ${num(r.dist_nm)} nm`, `${r.ident}${r.type ? ` (${r.type})` : ""}${r.alt != null ? ` at ${num(r.alt)} ft` : ""}${r.dir != null ? `, to the ${POINTS[Math.round(r.dir / 22.5) % 16]}` : ""}, at ${at}. `
+      + `It hears ${num(h.heard)} aircraft now${h.mlat || h.tisb ? `, ${[h.mlat ? `${num(h.mlat)} placed by multilateration` : "", h.tisb ? `${num(h.tisb)} relayed from ground radar` : ""].filter(Boolean).join(" and ")}` : ""}.`]);
+  }
+  if (g && g.words) out.push([g.likely ? "warn" : "tip", g.likely ? "GPS interference nearby" : "An aircraft lost its GPS accuracy", `${g.words} Your receiver isn't at fault: this is what the aircraft report.`]);
   return out;
 }
 

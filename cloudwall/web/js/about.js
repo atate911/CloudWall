@@ -1,5 +1,5 @@
 // About a type: the panel a tap on an aircraft's drawing or on a Logbook type opens (data from /api/type).
-import { $, esc, num, seatWords, api } from "./util.js";
+import { $, esc, num, seatWords, api, timeOf, dateOf } from "./util.js";
 import { plate, kindPlate, drawn, typeInfo } from "./plate.js";
 
 // The FAA's wake categories (JO 7110.126), as a controller would say them
@@ -80,11 +80,24 @@ function drawingHtml(d, ctx) {
 }
 
 // What the flight is doing in the air traffic system, while it is in the air here (the server's words)
-const NOW = [["doing", "Doing"], ["talking", "Talking to"], ["airspace", "Airspace"], ["squawk", "Squawk"]];
+const NOW = [["doing", "Doing"], ["talking", "Talking to"], ["airspace", "Airspace"], ["squawk", "Squawk"], ["took_off", "Took off"],
+  ["flying", "Flying"], ["outside", "Outside"], ["altimeter", "Altimeter"], ["circling", "Circling"], ["position", "Position"],
+  ["heard", "Your receiver"]];
 function nowHtml(now) {
   const rows = now ? NOW.filter(([k]) => now[k]).map(([k, label]) => `<dt>${label}</dt><dd>${esc(now[k])}</dd>`).join("") : "";
   return rows ? `<div class="ab-now"><h3 class="label">This flight, now</h3><dl>${rows}</dl>
-    <p>Who it is talking to is worked out from where it is and how high, not heard on the radio.</p></div>` : "";
+    <p>Who it is talking to is worked out from where it is and how high, not heard on the radio. Its speeds, the air outside and its altimeter are what its own transponder reports.</p></div>` : "";
+}
+
+// its flights of the last two days, as the OpenSky Network has them
+const end = (e) => (e ? esc(e.iata || e.icao) : "?");
+const when = (t) => `${dateOf(t)} ${timeOf(t)}`;
+function flightsHtml(af) {
+  const fl = af && af.flights;
+  if (!fl || !fl.length) return "";
+  return `<div class="ab-flights"><h3 class="label">Its last two days</h3><ul>${fl.map((f) =>
+    `<li><b>${end(f.from)} → ${end(f.to)}</b>${f.callsign ? ` <code>${esc(f.callsign)}</code>` : ""} <span class="dim">${esc(when(f.left))}${f.arrived ? ` to ${esc(timeOf(f.arrived))}` : ""}</span></li>`).join("")}</ul>
+    <p class="dim">From the OpenSky Network, which works flights out overnight: today's appear tomorrow. "?" is an airport it couldn't tell.</p></div>`;
 }
 
 function body(d, ctx) {
@@ -99,7 +112,8 @@ function body(d, ctx) {
     ${nowHtml(d.now)}
     ${d.text.length ? `<div class="ab-text">${d.text.map((p) => `<p>${esc(p)}</p>`).join("")}</div>` : ""}
     ${rows.length ? `<dl class="facts ab-facts">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
-    <div class="ab-here">${here}</div>`;
+    <div class="ab-here">${here}</div>
+    ${flightsHtml(d.airframe)}`;
 }
 
 let asked = 0;

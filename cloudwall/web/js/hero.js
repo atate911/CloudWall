@@ -452,6 +452,23 @@ function autopilotWords(modes) {
   return `${on ? "On" : "Off"}${doing ? `, ${doing}` : ""}`;
 }
 
+const SOURCE_WORDS = { mlat: "Multilateration: placed by the receivers that heard it", tisb: "Relayed from ground radar (TIS-B)",
+  adsr: "Relayed from 978 MHz (ADS-R)", adsc: "By satellite (ADS-C)", modes: "No position of its own" };
+// what its own instruments and transponder say (the type panel has them in sentences)
+export function airRows(a) {
+  const rows = [], air = a.air || {}, t = a.transponder || {};
+  if (a.takeoff) rows.push(["Took off", `${a.takeoff.iata || a.takeoff.code}${a.takeoff.city ? `, ${a.takeoff.city}` : ""}, at ${clock(a.takeoff.at)}`]);
+  const speed = [air.ias != null ? `${num(air.ias)} kt indicated` : "", air.mach != null ? `Mach ${air.mach.toFixed(2)}` : air.tas != null ? `${num(air.tas)} kt true` : ""].filter(Boolean);
+  if (speed.length) rows.push(["Airspeed", speed.join(", ")]);
+  const out = [air.oat_c != null ? `${Math.round(air.oat_c)}°C` : "", air.wind_kt != null && air.wind_dir != null ? `wind ${String(Math.round(air.wind_dir) % 360).padStart(3, "0")}° at ${num(air.wind_kt)} kt` : ""].filter(Boolean);
+  if (out.length) rows.push(["Outside", out.join(", ")]);
+  if (a.circling) rows.push(["Circling", `${a.circling.turns === 1 ? "a full circle" : `${a.circling.turns} full circles`} to the ${a.circling.dir}, last 10 min`]);
+  if (SOURCE_WORDS[a.pos_source]) rows.push(["Position", SOURCE_WORDS[a.pos_source]]);
+  if (t.gps_lost_at) rows.push(["GPS", `Lost its accuracy at ${clock(t.gps_lost_at)}`]);
+  if (t.spi) rows.push(["Ident", "Its pilot is pressing IDENT"]);
+  return rows;
+}
+
 function renderFacts(a, state, elapsed = 0) {
   // a light aircraft landing here with no route has no airports to put its landing time under
   const r = a.route && a.route.plausible ? a.route : null, rows = [];
@@ -472,6 +489,7 @@ function renderFacts(a, state, elapsed = 0) {
   else if (a.reg && a.age != null) rows.push(["Built", String(a.year)]);
   const modes = autopilotWords(a.modes);
   if (modes) rows.push(["Autopilot", modes]);
+  rows.push(...airRows(a));
   const html = rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("");
   const dl = $("h-facts");
   if (dl && dl._html !== html) dl.innerHTML = dl._html = html;
@@ -752,7 +770,9 @@ function showIdle(el, state) {
   const L = latest("api/logbook"), H = latest("api/heat"), W = latest("api/weather");
   const slides = ["quiet"];
   if ((state.heard || []).length) slides.unshift("military");
+  if (state.gps && state.gps.likely) slides.unshift("gps");
   if ((state.tfrs || []).some((t) => t.active && !t.drones_only)) slides.push("airspace");
+  if (state.aloft && state.aloft.bands.some((b) => b.wind_kt != null)) slides.push("aloft");
   if (W && W.now && !W.stale) slides.push("weather");
   if (H && H.paths && H.paths.length >= 3) slides.push("heat");
   const fleet = todaysFleet(L);
@@ -784,6 +804,12 @@ function showIdle(el, state) {
     });
   } else if (kind === "airspace") {
     el.innerHTML = `<div class="idle">${airspaceHtml(state)}</div>${dots}`;
+  } else if (kind === "gps") {
+    el.innerHTML = `<div class="idle"><div class="dim">The last ten minutes</div><h1>GPS interference nearby</h1>
+      <div class="next">${esc(state.gps.words)}</div>
+      <p class="dim">Their transponders say how sure they are of their position. When several lose that together, GPS is usually being jammed; the aircraft fly on with their other instruments.</p></div>${dots}`;
+  } else if (kind === "aloft") {
+    el.innerHTML = `<div class="idle">${aloftSlide(state.aloft)}</div>${dots}`;
   } else if (kind === "weather") {
     el.innerHTML = `<div class="wx-slot"></div>${dots}`;
     weatherSlide(el.querySelector(".wx-slot"), W, state);
@@ -818,6 +844,16 @@ export function forgetHero() { cur = { hex: undefined }; }
 // The card changed size: the quiet-sky slide, drawn once to its size, is drawn again at the next
 // render, in place. The flight card fits itself (fitCard).
 export function heroResized() { if (slideShown >= 0) { slideShown = -1; refit = true; } }
+
+// the wind and temperature by height, as the aircraft overhead measured them (the server's `aloft`)
+function aloftSlide(a) {
+  const rows = a.bands.filter((b) => b.wind_kt != null || b.temp_c != null).slice().reverse().slice(0, 8).map((b) => {
+    const arrow = b.wind_kt != null ? `<svg class="al-mini" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2 L15 11 H11.5 V18 H8.5 V11 H5 Z" transform="rotate(${(b.wind_dir + 180) % 360} 10 10)"/></svg>` : "";
+    return `<div class="mil-row"><b>${num(b.ft)} ft</b><span>${arrow}${b.wind_kt != null ? ` ${num(b.wind_kt)} kt from ${String(b.wind_dir).padStart(3, "0")}°` : ""}${b.temp_c != null ? `${b.wind_kt != null ? ", " : ""}${b.temp_c}°C` : ""}</span></div>`;
+  }).join("");
+  return `<div class="dim">Measured by ${a.aircraft} aircraft in the last half hour</div><h1>Winds aloft</h1>${rows}
+    <p class="dim">${esc(a.words || "")}</p>`;
+}
 
 function militaryHtml(heard, city) {
   const groups = heardGroups(heard);

@@ -207,6 +207,12 @@ body > header { display: flex; align-items: baseline; gap: var(--gutter); paddin
 .ab-here p { margin: 0 0 .35rem; font-size: var(--fs-s); line-height: 1.5; color: var(--ink-2); }
 .ab-here h3 { margin: 0 0 .3rem; }
 .ab-here p + h3 { margin-top: .9rem; }
+.ab-flights { margin-top: 1.1rem; padding-top: .9rem; border-top: 1px solid var(--rule); }
+.ab-flights h3 { margin: 0 0 .4rem; }
+.ab-flights ul { list-style: none; margin: 0; padding: 0; display: grid; row-gap: .3rem; }
+.ab-flights li { font-size: var(--fs-s); line-height: 1.45; color: var(--ink-2); }
+.ab-flights code { font-size: var(--fs-xs); color: var(--slate); }
+.ab-flights p { margin: .5rem 0 0; font-size: var(--fs-xs); }
 .about-btn { position: absolute; top: 0; left: 0; padding: .5rem .65rem; z-index: 1; font: 700 var(--fs-s) var(--sans); color: var(--blue); }
 .about-btn:hover { text-decoration: underline; }
 .about-link { font: inherit; color: inherit; text-align: inherit; padding: 0; cursor: pointer; }

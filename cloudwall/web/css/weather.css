@@ -192,3 +192,26 @@ table.rp-dec { width: 100%; border-collapse: collapse; font-size: var(--fs-s); }
   .flow-badge { border-right: 0; padding-right: 0; }
   .seg.wx-views { margin-left: auto; }
 }
+
+/* Aloft: wind and temperature by height, as the aircraft measured them */
+.wx-aloft-view { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.wx-aloft-view h2 { margin: 0 0 .4rem; }
+.al-svg { width: 100%; height: auto; display: block; margin: .4rem 0; }
+.al-grid { stroke: var(--grid-major); stroke-width: 1; }
+.al-tick { font: 400 10px var(--sans); fill: var(--slate); }
+.al-head { font: 700 11px var(--sans); fill: var(--slate); }
+.al-std { fill: none; stroke: var(--slate); stroke-width: 1.2; stroke-dasharray: 4 4; }
+.al-temp { fill: none; stroke: var(--blue); stroke-width: 1.8; }
+.al-dot { fill: var(--blue); }
+.al-arrow { stroke: var(--ink); stroke-width: 2; }
+#al-head path { fill: var(--ink); }
+.al-kt { font: 400 11px var(--sans); fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+.al-trail { fill: color-mix(in srgb, var(--slate) 10%, transparent); }
+.al-trail.persistent { fill: color-mix(in srgb, var(--slate) 22%, transparent); }
+.al-table td.warm { color: var(--red); } .al-table td.cold { color: var(--blue); }
+.al-gps, .al-circ { margin-top: 1.1rem; padding-top: .8rem; border-top: 1px solid var(--rule); }
+.al-gps p, .al-circ li, .al-empty p { font-size: var(--fs-s); line-height: 1.5; color: var(--ink-2); margin: 0 0 .3rem; }
+.al-gps.likely { border-top: 3px solid var(--advisory); }
+.al-gps.likely p { color: var(--ink); font-weight: 700; }
+.al-circ ul { list-style: none; margin: 0; padding: 0; }
+@media (max-width: 900px) { .wx-aloft-view { grid-template-columns: 1fr; } }

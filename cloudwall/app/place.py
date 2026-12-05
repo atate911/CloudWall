@@ -16,7 +16,7 @@ from ..core import config
 from ..core.activity import Activity
 from ..gather.enrich import Enricher
 from ..gather.shared import Shared
-from ..picture import atc
+from ..picture import airdata, atc
 from ..picture.tracker import Tracker
 
 log = logging.getLogger("cloudwall")
@@ -133,7 +133,14 @@ class Place:
                     text=e.get("text", []), facts=e.get("facts", []), production=e.get("production"),
                     icon=aircraft.icon(type_code), cwt=aircraft.wake(type_code), seats=seats.seats(None, type_code),
                     seen=self.store.type_seen(type_code), airframe=self._airframe(hexid) if hexid else None,
-                    now=atc.describe(self.tracker.live(hexid), self.cfg["airport"]) if hexid else None)
+                    now=self._now(hexid) if hexid else None)
+
+    def _now(self, hexid):
+        a = self.tracker.live(hexid)
+        said = atc.describe(a, self.cfg["airport"])
+        if said is None:
+            return None
+        return dict(said, **airdata.describe(a, airport_hpa=((self.weather_full or {}).get("now") or {}).get("altimeter_hpa")))
 
     def _airframe(self, hexid):
         seen = self.store.airframe_seen(hexid)

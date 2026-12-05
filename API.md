@@ -389,8 +389,8 @@ to draw it, and what this place's logbook knows of it.
 
 ### What a flight is doing in the air traffic system
 
-Worked out from where it is, how high, and its squawk code, by US rules; not heard on the radio.
-Each is a plain sentence, or null where it can't be said.
+Worked out from where it is, how high, and its squawk code, by US rules, not heard on the radio;
+and from what its transponder says of itself. Each is a plain sentence, or null where it can't be said.
 
 <!-- shape: type.now -->
 | Key | Present | What it is |
@@ -399,6 +399,13 @@ Each is a plain sentence, or null where it can't be said.
 | `talking` | always | Who it is probably talking to, said as a guess ("Probably Portland Tower"). |
 | `airspace` | always | The class of airspace it is in, and what that means for it. |
 | `squawk` | always | Its squawk code and what the code means, or null without one. |
+| `flying` | always | Its airspeeds and Mach, where its nose points (and how far that is off its track, into the wind) and its bank, from its own `air`; or null when it sent none. |
+| `outside` | always | The temperature outside it against the standard atmosphere's, and the wind it is flying in, with the headwind or tailwind it makes; or null. |
+| `altimeter` | always | The altimeter setting its crew dialled in, and whether that is standard pressure or the same as the airport's report; or null. |
+| `position` | always | How its position is found and how good it is (GPS and to within how far, multilateration, relayed from radar), whether it has lost its GPS accuracy, and whether its pilot is pressing IDENT; or null when the feed doesn't say. |
+| `heard` | always | How your own receiver hears it: how strongly, how far away and which way, and how many messages; or null when your receiver doesn't. |
+| `circling` | always | How many full circles it has flown in the last ten minutes, and which way; or null when none. |
+| `took_off` | always | Where it took off and how long ago, as the OpenSky Network tracked it; or null when that isn't known. |
 
 ### A type's sightings
 
@@ -508,7 +515,7 @@ release.
 |---|---|
 | `GET whoami` | `role` ("owner" or "viewer"), `owner_set`, `local`, `version`, `demo`. |
 | `POST signin` / `signout` | `{"password"}`: sets (or clears) the session cookie. A wrong password is 403; five wrong in five minutes from one address and it waits. A session ends when the password is changed. |
-| `GET overview` | Everything at a glance: the health report, recent incidents, each place's status and feeds' vitals, the paid provider, storage, how CloudWall is installed here. |
+| `GET overview` | Everything at a glance: the health report, recent incidents, each place's status, feeds' vitals and what its aircraft say (`air`: `aloft`, `gps`, `hearing`), the paid provider, OpenSky (`opensky`: `enabled`, `used_today`, `daily_limit`, `remaining`, `problem`), storage, how CloudWall is installed here. |
 | `GET settings`, `POST settings` | Every setting with its words, kind, allowed values, value (secrets as `{"set"}` only) and default, as in the file and as running; `{"section", "key", "value"}` saves one, checked as the file is (`"value": null` takes it out of the file). |
 | `POST tidy` | `{"action": "move" / "remove", ...}`: puts a setting written under the wrong heading where it belongs, or takes out one CloudWall doesn't know. |
 | `GET receiver`, `POST alert-test` | Your own receiver's health, read from its files; send a test message to `[health] notify_url`. |

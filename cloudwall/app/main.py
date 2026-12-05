@@ -234,7 +234,7 @@ def main():
     from ..gather.frequencies import Frequencies
     frequencies = Frequencies(tiles_dir.parent / "frequencies")
     server.admin = Admin(cfg, places, watch, store0, incidents, fa, demo=args.demo, stations=stations, calls=calls,
-                         frequencies=frequencies, relay=relay)
+                         frequencies=frequencies, relay=relay, opensky=opensky)
     watch.start()
     sd_notify("READY=1")                   # systemd Type=notify
     try:

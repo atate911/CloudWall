@@ -7,6 +7,7 @@ import { skyToday, moonSvg } from "./astro.js";
 import { drawDays, readAt, passing } from "./wxtime.js";
 import { skyHtml, drawSky } from "./wxsky.js";
 import { reportsHtml, drawReports } from "./wxreports.js";
+import { aloftHtml } from "./wxaloft.js";
 
 const COVER = { FEW: "Few clouds", SCT: "Scattered", BKN: "Broken", OVC: "Overcast", OVX: "Obscured", VV: "Obscured" };
 // A report may have no category; one no longer current (`old`) keeps its category, dimmed.
@@ -160,7 +161,7 @@ function forecastRows(taf, maxRows = 99) {
 }
 
 // ---------- the tab ----------
-const VIEWS = [["now", "Weather"], ["sky", "Sky"], ["reports", "Reports"]];
+const VIEWS = [["now", "Weather"], ["sky", "Sky"], ["aloft", "Aloft"], ["reports", "Reports"]];
 let last = null;                       // (el, W, state): drawn again when the view changes
 export function renderWeatherTab(el, W, state) {
   if (!W || !W.now) {
@@ -182,12 +183,12 @@ export function renderWeatherTab(el, W, state) {
       <div class="seg wx-views" role="tablist" aria-label="Weather views">${VIEWS.map(([k, label]) =>
         `<button role="tab" data-wxview="${k}" class="${k === view ? "on" : ""}" aria-selected="${k === view}">${label}</button>`).join("")}</div>
     </header>
-    ${view === "now" ? nowHtml(W) : view === "sky" ? skyHtml(W, state) : reportsHtml(W, state)}
+    ${view === "now" ? nowHtml(W) : view === "sky" ? skyHtml(W, state) : view === "aloft" ? aloftHtml(W, state) : reportsHtml(W, state)}
   </div>`;
   el.querySelectorAll("[data-wxview]").forEach((b) => b.addEventListener("click", () => { store("wxview", b.dataset.wxview); renderWeatherTab(...last); }));
   if (view === "now") drawNow(W, state);
   else if (view === "sky") drawSky(el, W, state);
-  else drawReports(el, W, state);
+  else if (view === "reports") drawReports(el, W, state);
 }
 
 // "Straight down 28L/R", from the server's share of the wind on each runway

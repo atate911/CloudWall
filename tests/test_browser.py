@@ -116,6 +116,7 @@ class BrowserTest(unittest.TestCase):
         sk = d["sky"]
         self.assertEqual((sk["picture"], sk["moved"], sk["forecast"]), (1, True, True))
         self.assertGreaterEqual(sk["almanac"], 9)
+        self.assertEqual((d["aloft"]["view"], d["aloft"]["drawn"]), (1, 1))  # the wind and temperature aloft, or why there are none yet
         rp = d["reports"]
         self.assertGreaterEqual(rp["groups"], 10)                            # the latest report, group by group
         self.assertGreaterEqual(rp["forecast"], 3)                           # the forecast's changes as headings

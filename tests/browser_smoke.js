@@ -99,6 +99,10 @@ const SCENARIOS = {
     await page.$eval("#sk-time", (r) => { r.value = String(+r.max); r.dispatchEvent(new Event("input")); });
     out.sky = { picture: await count(page, "#sk-scene svg"), almanac: await count(page, "dl.alm > div"), moved: (await text(page, "#sk-cap")) !== was,
       forecast: /^Forecast for/.test(await text(page, "#sk-cap")) };
+    // Aloft: the wind and temperature by height as the aircraft measured them (the demo's airliners report them)
+    await page.click('[data-wxview="aloft"]');
+    await page.waitForSelector(".wx-aloft-view");
+    out.aloft = { view: await count(page, ".wx-aloft-view"), drawn: await count(page, ".al-svg") + await count(page, ".al-empty") };
     // the Reports: the latest decoded group by group, another picked from the day's, an airport around
     await page.click('[data-wxview="reports"]');
     await page.waitForSelector("#rp-rep-dec tr");

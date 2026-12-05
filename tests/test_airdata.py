@@ -111,5 +111,35 @@ class ReachTest(unittest.TestCase):
         self.assertEqual(r.summary()["record"]["hex"], "r4")
 
 
+class WordsTest(unittest.TestCase):
+    def test_an_airliner_in_words(self):
+        now = 1_780_000_000
+        a = craft("w1", alt=37000, track=80, air={"ias": 268, "tas": 471, "mach": 0.81, "heading": 86, "oat_c": -53,
+                                                  "wind_dir": 260, "wind_kt": 95, "qnh_hpa": 1013.2},
+                  transponder={"version": 2, "nac_p": 10, "spi": True}, pos_source="adsb",
+                  reception={"rssi": -21.4, "dist_nm": 112.4, "dir": 290, "messages": 4812},
+                  circling={"turns": 2, "dir": "right"},
+                  takeoff={"code": "SFO", "iata": "SFO", "name": "San Francisco Intl", "at": now - 7800})
+        said = airdata.describe(a, now, airport_hpa=1019.0)
+        self.assertEqual(said["flying"], "Flying at 268 kt indicated, 471 kt true, Mach 0.81, its nose on 086°, "
+                                         "6° right of the way it is going, into the wind.")
+        self.assertEqual(said["outside"], "Outside it is -53°C (standard at its height is -56°C); "
+                                          "the wind it is flying in is from 260° at 95 kt, a 95 kt tailwind.")
+        self.assertEqual(said["altimeter"], "Its altimeter is set to 29.92 in (1013.2 hPa), standard pressure, as every aircraft sets above 18,000 ft.")
+        self.assertEqual(said["position"], "Its position comes from its own GPS, good to within 10 m (ADS-B version 2). "
+                                           "Its pilot is pressing IDENT, as a controller asked, to pick it out on radar.")
+        self.assertEqual(said["heard"], "Your receiver hears it well, at -21 dBFS, 112 nm away to the WNW; 4,812 messages since it came in range.")
+        self.assertEqual(said["circling"], "It has flown 2 full circles to the right in the last ten minutes: holding, or circling over something.")
+        self.assertEqual(said["took_off"], "It took off from San Francisco Intl (SFO), 2 h 10 min ago, as the OpenSky Network tracked it.")
+
+    def test_little_known_little_said(self):
+        bare = airdata.describe(craft("w2", alt=3000), 0)
+        self.assertEqual(set(v for v in bare.values()), {None})
+        low = craft("w3", alt=4000, air={"qnh_hpa": 1021.0}, pos_source="mlat")
+        self.assertEqual(airdata.altimeter(low, 1021.3), "Its altimeter is set to 30.15 in (1021.0 hPa), the same as the airport's report.")
+        self.assertIn("multilateration", airdata.position(low, 0))
+        self.assertIsNone(airdata.describe(dict(low, on_ground=True)))
+
+
 if __name__ == "__main__":
     unittest.main()

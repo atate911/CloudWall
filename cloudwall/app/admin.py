@@ -41,8 +41,9 @@ UNDER_SYSTEMD = bool(os.environ.get("INVOCATION_ID"))
 
 class Admin:
     def __init__(self, cfg, places, watch=None, store=None, incidents=None, provider=None, demo=False, stations=None, calls=None,
-                 frequencies=None, relay=None):
+                 frequencies=None, relay=None, opensky=None):
         self.cfg, self.places, self.watch, self.incidents = cfg, places, watch, incidents
+        self.opensky = opensky
         self.feeds = FeedBoard(self, relay)
         self.stations, self.calls, self.frequencies = stations, calls, frequencies
         self.pruned = 0
@@ -789,7 +790,7 @@ class Admin:
                            "status": st, "aircraft": len(p.tracker.aircraft), "beyond": len(p.tracker.beyond),
                            "today": p.tracker.today[0], "watched": not p.activity.idle(), "feeds": feeds,
                            "vitals": p.tracker.vitals, "restarts": len([t for t in p.restarts if now - t < 86400]),
-                           "weather_at": (p.weather or {}).get("time")})
+                           "weather_at": (p.weather or {}).get("time"), "air": p.tracker.air_summary})
         path = self.cfg.get("_path")
         data = Path(self.cfg["storage"]["db_path"] or config.default_db_path()).expanduser().parent
         disk = None
@@ -805,6 +806,7 @@ class Admin:
                 "health": self.watch.report() if self.watch else None,
                 "incidents": self.incidents.recent(20) if self.incidents else [],
                 "places": places, "provider": self.provider.status() if self.provider and self.provider.enabled else None,
+                "opensky": self.opensky.status() if self.opensky else None,
                 "storage": {"folder": str(data), "disk": disk, "files": files, "cache": self.cache_size(),
                             "calls": self.calls.size() if self.calls else 0,
                             "last_backup": self.last_backup()}, "helper": helper.available(),
