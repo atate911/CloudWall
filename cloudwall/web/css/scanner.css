@@ -1,17 +1,11 @@
-/* ---------- the scanner: its button beside the settings, and its tab ---------- */
 .settings { display: flex; align-items: center; gap: .15rem; }
 .scan-btn[hidden] { display: none; }
 .scan-btn { position: relative; }
 .scan-btn.on { color: var(--ink); border-color: var(--rule); }
-/* listening: a small green light on the button */
 .scan-btn.live::after { content: ""; position: absolute; top: .3rem; right: .32rem; width: .38rem; height: .38rem; border-radius: 50%;
   background: var(--green); box-shadow: 0 0 0 2px var(--paper); }
 .scan-btn:disabled { opacity: .5; }
 
-/* ---------- the Scanner tab ----------
-   The canvas (the airspace, or the timeline) and the tape of recent calls on the left; the readout,
-   the controls and the channels on the right. Chart blue for channels and calls, ink for what is
-   playing, magenta only when it is probably the flight card's aircraft, red only for guard. */
 #scan { padding: 0; overflow: hidden; }
 .sc-live { display: grid; grid-template-columns: minmax(0, 1fr) minmax(22rem, 27rem); height: 100%; min-height: 0; }
 .sc-main { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; min-height: 0; border-right: 1px solid var(--rule); }
@@ -19,10 +13,8 @@
   scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
 .sc-hint { font-size: var(--fs-s); color: var(--slate); line-height: 1.45; }
 .sc-err { color: var(--red); font-weight: 700; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .sc-side h2, .sc-main h2 { margin: 0; }
 
-/* the state, and the switch */
 .sc-state { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .8rem; }
 .sc-state h1 { font-size: var(--fs-xl); letter-spacing: -.01em; }
 .sc-state p { font-size: var(--fs-s); color: var(--ink-2); margin-top: .1rem; }
@@ -37,14 +29,12 @@
 .sc-switch[aria-checked="true"] .knob { transform: translateX(1.1rem); }
 .sc-switch:disabled { opacity: .5; }
 
-/* the lamps: blue a channel just heard, ink one playing (magenta the card's aircraft, red guard) */
 .sc-lamp { display: inline-block; flex: none; width: .6rem; height: .6rem; border-radius: 50%; background: color-mix(in srgb, var(--ink) 15%, transparent); }
 .sc-lamp.fresh { background: var(--blue); }
 .sc-lamp.now { background: var(--ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 18%, transparent); }
 .hero .sc-lamp.now { background: var(--magenta); box-shadow: 0 0 0 3px color-mix(in srgb, var(--magenta) 25%, transparent); }
 .guard .sc-lamp.now, .guard .sc-lamp.fresh { background: var(--red); }
 
-/* the readout: the radio's display, on the sheet's drawing grid */
 .sc-readout { position: relative; display: grid; gap: .55rem; padding: .9rem 1.1rem 1rem; border: 1px solid var(--frame);
   background-color: color-mix(in srgb, var(--blue) 3%, var(--sheet));
   background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
@@ -60,8 +50,7 @@
 .sc-readout.guard .sc-freq { color: var(--red); }
 .sc-ro-name { display: grid; font: 700 var(--fs-l) var(--sans); color: var(--ink); min-width: 0; }
 .sc-ro-name small { font: 400 var(--fs-s) var(--sans); color: var(--slate); }
-.sc-ro-foot { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; font-size: var(--fs-s); color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.sc-ro-who b.hero, .sc-tbl b.hero, small b.hero { color: var(--magenta); }
+.sc-ro-who b.hero, .sc-tbl b.hero, small b.hero, .sc-who b.hero, .on-air b.hero { color: var(--magenta); }
 @keyframes sc-blink { to { opacity: .25; } }
 @keyframes sc-breathe { 50% { opacity: .35; } }
 
@@ -73,9 +62,7 @@
 
 .sc-ro-time { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--ink-2); }
 .sc-ro-who { font-size: var(--fs-s); color: var(--ink-2); }
-.sc-ro-who b.hero, .sc-who b.hero, .on-air b.hero { color: var(--magenta); }
 
-/* the band scope: the airband as an instrument's scale */
 .sc-band { display: block; width: 100%; height: auto; margin: -.2rem 0 .1rem; overflow: visible; }
 .bs-base { stroke: var(--tick); stroke-width: 1; }
 .bs-tick { stroke: var(--tick); stroke-width: 1; }
@@ -90,18 +77,6 @@
 .bs-now { font: 700 14px var(--sans); fill: var(--ink); font-variant-numeric: tabular-nums; }
 .hero .bs-now { fill: var(--magenta); }
 
-/* the live trace, and the signal meter beside the frequency */
-.sc-scope { display: block; width: 100%; height: 3.4rem; color: var(--blue); border-top: 0 solid var(--grid-major); }
-.sc-readout.hero .sc-scope { color: var(--magenta); }
-.sc-meter { display: inline-flex; align-items: flex-end; gap: 2px; height: 1.9rem; margin-left: auto; align-self: center; }
-.sc-meter i { display: block; width: 4px; background: color-mix(in srgb, var(--ink) 12%, transparent); }
-.sc-meter i:nth-child(n) { height: 30%; }
-.sc-meter i:nth-child(n+5) { height: 50%; } .sc-meter i:nth-child(n+9) { height: 75%; } .sc-meter i:nth-child(n+12) { height: 100%; }
-.sc-meter i.on { background: var(--blue); }
-.sc-meter i.on:nth-child(n+12) { background: var(--ink); }
-.hero .sc-meter i.on { background: var(--magenta); }
-
-/* the live trace, and the signal meter beside the frequency */
 .sc-scope { display: block; width: 100%; height: 2.6rem; color: var(--blue); border-top: 0 solid var(--grid-major); }
 .sc-readout.hero .sc-scope { color: var(--magenta); }
 .sc-meter { display: inline-flex; align-items: flex-end; gap: 2px; height: 1.7rem; margin-left: auto; align-self: center; }
@@ -111,7 +86,6 @@
 .sc-meter i.on:nth-child(n+12) { background: var(--ink); }
 .hero .sc-meter i.on { background: var(--magenta); }
 
-/* the controls */
 .sc-transport { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
 .sc-primary { padding-inline: 1.2rem; }
 .sc-primary.on { background: none; color: var(--ink); }
@@ -127,7 +101,6 @@
 .sc-seg { flex-wrap: wrap; }
 .sc-link { font-size: var(--fs-s); color: var(--blue); text-decoration: underline; text-underline-offset: 2px; }
 
-/* the channels */
 .sc-chans-head { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-bottom: .3rem; }
 .sc-chans-head h2 { font-size: var(--fs-m); color: var(--ink-2); }
 .sc-chans-head h2::after { content: none; }
@@ -167,7 +140,6 @@
 .sc-ticks b { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--blue); }
 .sc-acts { display: flex; gap: .5rem; }
 
-/* the canvas */
 .sc-canvas { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
 .sc-canvas-head { display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; padding: .8rem var(--pad); border-bottom: 1px solid var(--rule); }
 .sc-canvas-head p { font-size: var(--fs-s); color: var(--ink-2); flex: 1 1 14rem; }
@@ -175,7 +147,6 @@
 .sc-canvas-body.air { display: grid; place-items: center; padding: .6rem; overflow: hidden; }
 .sc-canvas-body.time { padding: .8rem var(--pad) var(--pad); display: grid; align-content: start; gap: 1.2rem; }
 
-/* the airspace */
 .sc-air { display: block; width: 100%; height: 100%; max-height: 100%; }
 .as-grid { stroke: var(--grid); stroke-width: 1; }
 .as-ring { fill: none; stroke: var(--grid-major); stroke-width: 1; stroke-dasharray: 3 4; }
@@ -211,7 +182,6 @@
 .as-craft.hero .as-brk { stroke: var(--magenta); }
 .as-craft.quiet { opacity: .4; }
 
-/* the timeline */
 .sc-tracks { display: grid; gap: 3px; }
 .sc-track, .sc-axis { display: grid; grid-template-columns: 10rem minmax(0, 1fr); align-items: center; gap: .7rem; }
 .sc-track-name { display: grid; text-align: left; font-size: var(--fs-s); color: var(--ink-2); white-space: nowrap; overflow: hidden; }
@@ -228,7 +198,6 @@
 .sc-axis > div span { position: absolute; top: .2rem; transform: translateX(-50%); font-size: var(--fs-xs); color: var(--slate); white-space: nowrap; }
 .sc-axis > div span.now { transform: translateX(-100%); color: var(--ink); }
 
-/* the tape: the latest calls, the quiet between them squeezed out */
 .sc-tape { display: grid; gap: .4rem; padding: .8rem var(--pad) var(--pad); border-top: 1px solid var(--rule); }
 .sc-tape h2 { font-size: var(--fs-m); color: var(--ink-2); }
 .sc-reels { display: flex; align-items: center; gap: .3rem; overflow-x: auto; scrollbar-width: thin; padding-bottom: .2rem; }
@@ -242,7 +211,6 @@
 .sc-gap { flex: none; font-size: var(--fs-xs); color: var(--slate); padding: 0 .25rem; border-bottom: 1px dashed var(--rule); line-height: 1.6; }
 .sc-gap.now { color: var(--ink-2); }
 
-/* tables, as the Board's */
 .sc-tbl { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .sc-tbl td, .sc-tbl th { padding: .5rem .5rem; border-top: 1px solid var(--rule); white-space: nowrap; font: 400 var(--fs-m) var(--sans); vertical-align: middle; }
 .sc-tbl th { position: static; font-size: var(--fs-xs); color: var(--slate); border-top: 0; border-bottom: 1px solid var(--rule); background: none; }
@@ -250,14 +218,6 @@
 .sc-tbl td:last-child, .sc-tbl th:last-child { padding-right: 0; }
 .sc-tbl .num { text-align: right; }
 .sc-tbl small { display: block; font-size: var(--fs-xs); color: var(--slate); white-space: normal; }
-.sc-tbl.bank .lamp { width: 1rem; }
-.sc-tbl.bank .f button { font: 700 var(--fs-1) var(--sans); font-variant-numeric: tabular-nums; color: var(--blue); }
-.sc-tbl.bank .nm { white-space: normal; width: 100%; }
-.sc-tbl.bank .nm span { font-weight: 700; }
-.sc-tbl.bank tr.off td { opacity: .5; }
-.sc-tbl.bank tr.muted .f button, .sc-tbl.bank tr.muted .nm span { text-decoration: line-through; text-decoration-color: var(--slate); }
-.sc-tbl.bank tr.picked td { background: color-mix(in srgb, var(--blue) 7%, transparent); }
-.sc-tbl.bank tr.guard .f button { color: var(--red); }
 .sc-tbl .act { text-align: right; }
 .sc-tbl.calls .ch b { color: var(--blue); margin-right: .3rem; }
 .sc-tbl.calls tr.guard .ch b { color: var(--red); }
@@ -267,8 +227,6 @@
 .sc-tbl.calls tr.now td { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .sc-log .sc-seg { margin-bottom: .4rem; }
 
-
-/* on the Overhead tab: the latest call, over the radar */
 .on-air { position: absolute; z-index: 3; top: .4rem; left: 12.4rem; max-width: calc(100% - 13rem); display: flex; align-items: center; gap: .55rem;
   padding: .3rem .4rem .3rem .65rem; border: 1px solid var(--frame); background: color-mix(in srgb, var(--sheet) 88%, transparent); font-size: var(--fs-s); }
 .on-air[hidden] { display: none; }

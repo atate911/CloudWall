@@ -1,9 +1,7 @@
-/* ===================== emergency takeover ===================== */
-/* 7700 / 7600 / 7500: the whole page turns red, in day and night alike */
 body.emergency, body.night.emergency {
   --paper: #8a1712; --sheet: #a01d17; --disc: #741410; --ink: #fff6f2; --ink-2: #ffe1da; --slate: #ffc2b8;
   --rule: #c2443b; --blue: #ffd7cf; --magenta: #ffd84d; --water: #9a2a22; --halo: #741410;
-  /* lettering in its own colour, lifted to a pale tint of it: the day's greens, ambers and navy can't be read on the red */
+  /* pale tints: the day's greens, ambers and navy can't be read on red */
   --med-ink: #dce8ff; --green: #c3f0cf; --advisory: #ffe08a;
   --cat-VFR: #c3f0cf; --cat-MVFR: #d6e4ff; --cat-IFR: #ffd0c6; --cat-LIFR: #ecd6ff;
 }
@@ -28,7 +26,6 @@ body.emergency .em-chip { background: #fff6f2; color: #8a1712; }
 .em-read span { font-size: var(--fs-m); color: var(--slate); }
 .em-more { font-size: var(--fs-1); color: var(--ink-2); }
 .em-hide { align-self: flex-start; background: transparent; color: var(--ink); border: 1px solid var(--ink-2); border-radius: var(--corner); padding: .45rem .9rem; font: var(--fs-m) var(--sans); cursor: pointer; }
-/* on the wall panel the takeover fills the card's place */
 .kiosk .em-card { padding: 0; gap: 1.1vh; justify-content: space-between; height: 100%; overflow: hidden; }
 .kiosk .em-top { font-size: 4.2vh; } .kiosk .em-code b { font-size: 7vh; line-height: 1; }
 .kiosk .em-title { font-size: 9.5vh; }
@@ -40,27 +37,23 @@ body.emergency .em-chip { background: #fff6f2; color: #8a1712; }
 .kiosk .em-read b { font-size: min(8vh, 9cqi); line-height: 1.05; } .kiosk .em-read span { font-size: 4.2vh; }
 .kiosk .em-more { font-size: 4.2vh; }
 
-/* ===================== radar extras ===================== */
 .tfr { fill: url(#tfr-hatch); stroke: var(--red); stroke-width: .7; vector-effect: non-scaling-stroke; }
 .tfr.later { fill: none; stroke-dasharray: 3 2; opacity: .8; }
 #radar .tfr-label { font: 700 4.6px var(--sans); fill: var(--red); paint-order: stroke; stroke: var(--halo); stroke-width: 1.4px; }
 .field { fill: none; stroke: var(--slate); stroke-width: .8; }
 .field-rwy { stroke: var(--ink-2); stroke-width: 1; stroke-linecap: butt; }
 .field-label { font: 4.6px var(--mono); fill: var(--slate); paint-order: stroke; stroke: var(--halo); stroke-width: 1.4px; }
-#radar .heard-note { font: 700 5px var(--sans); fill: var(--red); }
-/* the chart style leaves it to the words beside it (the strip, or what's worth a look); the ATC screen keeps its own */
+#radar .heard-note { font: 700 5px var(--sans); }
+/* the chart style says it in words beside the radar */
 #scope:not(.atc) #radar .heard-note { display: none; }
 .kiosk #radar .heard-note { font-size: 6.5px; }
-/* red on the red takeover would vanish: use its light ink instead */
+/* red on red would vanish */
 body.emergency #scope:not(.atc) #radar :is(.heard-note, .tfr-label) { fill: var(--ink-2); }
 
-/* ===================== weather tab: the moon, contrails, restrictions (weather.css has the rest) ===================== */
-.sm-moon { display: flex; align-items: center; gap: .9rem; margin-top: .7rem; }
 .moon { flex: none; }
 .moon .moon-dark { fill: color-mix(in srgb, var(--ink) 18%, var(--sheet)); }
 .moon .moon-lit { fill: #efe9d2; stroke: color-mix(in srgb, var(--ink) 25%, transparent); stroke-width: .5; }
 body.night .moon .moon-lit { fill: #f3eedb; }
-/* contrails: one cell a level, lowest on the left (chart blue: data) */
 .ct-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; margin: .2rem 0 .35rem; }
 .ct-cell { display: flex; flex-direction: column; gap: .2rem; }
 .ct-cell i, .ct-key i { display: block; height: .8rem; border-radius: 2px; border: 1px solid var(--rule); }
@@ -78,9 +71,7 @@ body.night .moon .moon-lit { fill: #f3eedb; }
 .tfr-top .tag.on { border-color: var(--red); color: var(--red); font-weight: 700; }
 .tfr-item details { margin-top: .3rem; font-size: var(--fs-s); }
 .tfr-item summary { cursor: pointer; color: var(--blue); }
-.notam { font: var(--fs-xs)/1.45 var(--mono); color: var(--ink-2); max-height: 12rem; overflow: auto; margin-top: .3rem; overflow-wrap: anywhere; }
 
-/* ===================== idle slides and board ===================== */
 .mil-row { display: flex; justify-content: space-between; gap: 1rem; font-size: var(--fs-l); padding: .5rem 0; border-top: 1px solid var(--rule); }
 .mil-row span { color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .k-dim { color: var(--slate); }
@@ -89,9 +80,7 @@ table.board tbody.heard th { padding-top: 1.2rem; position: static; }
 .tfr-hatch-line { stroke: var(--red); stroke-width: .6; opacity: .45; }
 body.emergency #tfr-chip { color: var(--ink-2); }
 
-/* ===================== radar: ATC style ===================== */
-/* Drawn like a STARS display, the FAA's terminal radar, day or night. Colours are STARS's
-   defaults, dimmed to about the brightness controllers run them at. */
+/* STARS (FAA terminal radar) defaults, dimmed as controllers run them */
 #scope.atc {
   --sheet: #030403; --disc: #000; --halo: #000;
   --ink: #dcdcdc; --ink-2: #8c8c8c; --slate: #6e6e6e; --rule: #1c1f1c; --red: #ff2a2a;
@@ -102,7 +91,6 @@ body.emergency #tfr-chip { color: var(--ink-2); }
 }
 #scope.atc #radar text { font-family: var(--mono); letter-spacing: 0; }
 #scope.atc #radar .scope-bg { fill: var(--disc); }
-/* the video map */
 #scope.atc #radar .vmap { fill: none; stroke: var(--st-grey); stroke-width: .35; stroke-linejoin: round; opacity: .4; }
 #scope.atc #radar .runway { stroke: var(--st-grey); stroke-width: .6; stroke-linecap: butt; }
 #scope.atc #radar :is(.approach, .approach-tick) { fill: none; stroke: var(--st-grey); stroke-width: .3; stroke-dasharray: none; opacity: .6; }
@@ -120,12 +108,10 @@ body.emergency #tfr-chip { color: var(--ink-2); }
 #scope.atc #radar .tfr { fill: none; stroke: var(--st-restrict); stroke-width: .5; opacity: .85; }
 #scope.atc #radar .tfr.later { stroke-dasharray: 2 1.6; opacity: .6; }
 #scope.atc #radar .tfr-label { font: 3.8px var(--mono); fill: var(--st-restrict); stroke-width: 1px; }
-/* the System Status Area and lists */
 #scope.atc #radar :is(.ssa, .heard-note) { font-size: 4px; fill: var(--st-list); text-transform: uppercase; }
 #scope.atc #radar .ssa .alert { fill: var(--st-alert); }
 #scope.atc #radar .ssa-mark rect { fill: none; stroke: var(--st-list); stroke-width: .35; }
 #scope.atc #radar .ssa-mark .tri { fill: var(--st-alert); }
-/* targets */
 #scope.atc #radar .blip { fill: var(--st-target); stroke: none; opacity: .85; }
 #scope.atc #radar .pos { font-size: 4.1px; font-weight: 700; fill: var(--st-unowned); paint-order: stroke; stroke: #000; stroke-width: .9px; }
 #scope.atc #radar .sym { fill: none; stroke: var(--st-unowned); stroke-width: .5; stroke-linecap: square; }
@@ -136,14 +122,12 @@ body.emergency #tfr-chip { color: var(--ink-2); }
 #scope.atc #radar .hist .h2 { fill: rgb(50, 50, 130); }
 #scope.atc #radar .hist .h3 { fill: rgb(40, 40, 110); }
 #scope.atc #radar .hist .h4 { fill: rgb(30, 30, 90); }
-/* data blocks */
 #scope.atc #radar :is(.tag, .tag-sub, .tag-top) { font-size: 4.6px; font-weight: 400; fill: var(--st-unowned); stroke: #000; stroke-width: .8px; }
 #scope.atc #radar .hero :is(.tag, .tag-sub) { fill: var(--st-owned); }
 #scope.atc #radar .tag-top { fill: var(--st-alert); }
 #scope.atc #radar .leader { stroke: var(--st-unowned); stroke-width: .3; }
 #scope.atc #radar .hero .leader { stroke: var(--st-owned); }
 #scope.atc #radar .vec { stroke: var(--st-ptl); stroke-width: .3; opacity: .9; }
-/* the radar's buttons as the display control bar's */
 #scope.atc .seg { border: 0; border-radius: 0; gap: 2px; overflow: visible; }
 #scope.atc .seg :is(button, .seg-unit) { background: #002c00; color: #fff; border: 0;
   box-shadow: inset 1px 1px 0 #323232, inset -1px -1px 0 #000; }

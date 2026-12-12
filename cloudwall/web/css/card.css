@@ -1,4 +1,3 @@
-/* ---------- flight card ---------- */
 .hero-card { display: flex; flex-direction: column; padding: 1.4rem 1.6rem 1.3rem; gap: .9rem; container-type: inline-size; }
 .h-top { display: flex; align-items: center; gap: 1.4rem; }
 .h-what { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: .5rem; }
@@ -7,9 +6,9 @@
 .h-type .about-link i { font-weight: 400; }
 .h-who { min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .85rem; row-gap: .3rem; font-size: var(--fs-m); font-weight: 700; white-space: nowrap; }
 .h-who > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.h-who > [hidden], .h-top > [hidden], .h-who > small:empty { display: none; }      /* an empty note would still cost the tags a second gap */
+.h-who > [hidden], .h-top > [hidden], .h-who > small:empty { display: none; }      /* an empty note still costs a gap */
 .h-who > .tags { margin: 0; align-self: center; }
-.h-who:not(:has(> .flaps:not([hidden]), > span:not([hidden]):not(:empty), > small:not(:empty), .badge)) { display: none; }      /* nothing to say of who flies it */
+.h-who:not(:has(> .flaps:not([hidden]), > span:not([hidden]):not(:empty), > small:not(:empty), .badge)) { display: none; }
 .flight { font-size: var(--fs-l); letter-spacing: 0; color: var(--ink); white-space: pre; flex: none; }
 .h-who small { display: flex; flex-wrap: wrap; column-gap: .9rem; row-gap: .1rem; max-width: 100%; font: 400 var(--fs-s) var(--sans); color: var(--slate); }
 .h-top > .logo-tile { flex: none; height: min(4.1rem, 13cqi); }
@@ -19,7 +18,7 @@
 .logo-tile img { height: 100%; width: auto; max-width: 11rem; object-fit: contain; display: block; }
 .logo-tile.small { height: 1.8rem; }
 .logo-tile.tiny { height: 1.5rem; } .logo-tile.tiny img { max-width: 5.4rem; }
-/* most logos are drawn for white backgrounds; at night they sit on a pale card, dimmed */
+/* logos are drawn for white backgrounds */
 body.night .logo-tile { background: #dfe4e8; padding: .25rem .5rem; border-radius: var(--corner); filter: brightness(.82); height: 2.6rem; }
 body.night .h-top > .logo-tile { height: min(4.3rem, 13.5cqi); padding: .35rem .7rem; }
 body.night .logo-tile.small { height: 2.1rem; } body.night .logo-tile.tiny { height: 1.7rem; padding: .15rem .35rem; }
@@ -28,7 +27,6 @@ body.night .logo-tile.small { height: 2.1rem; } body.night .logo-tile.tiny { hei
 .c-track { fill: none; stroke: var(--rule); stroke-width: 1.6; }
 .c-fill { fill: none; stroke: var(--magenta); stroke-width: 2.2; stroke-linecap: round; transition: stroke-dasharray 1s linear; }
 .countdown b { position: absolute; inset: 0; display: grid; place-items: center; font: 700 var(--fs-1) var(--sans); font-variant-numeric: tabular-nums; }
-.countdown.gone b { color: var(--slate); font: 400 var(--fs-xs) var(--sans); }
 .h-id { display: flex; flex-direction: column; gap: .5rem; }
 .h-doing { margin: 0; font-size: var(--fs-l); line-height: 1.35; color: var(--ink-2); text-wrap: balance; }
 .h-doing:empty { display: none; }
@@ -40,28 +38,24 @@ body.night .logo-tile.small { height: 2.1rem; } body.night .logo-tile.tiny { hei
   border-radius: var(--corner); border: 1px solid color-mix(in srgb, currentColor 38%, transparent); color: var(--ink-2); }
 .badge.new { color: var(--blue); } .badge.rare { color: var(--ink); }
 .badge.hot { color: var(--sheet); background: var(--red); border-color: var(--red); font-weight: 700; }
-.badge.med { display: inline-flex; align-items: center; gap: .32em; color: #fff; background: var(--med); border-color: var(--med); }      /* the one solid tag: the cross and the word, white on the medical blue */
+.badge.med { display: inline-flex; align-items: center; gap: .32em; color: #fff; background: var(--med); border-color: var(--med); }
 .badge.med svg { width: .8em; height: .8em; fill: currentColor; flex: none; }
 .noroute.med small { color: var(--med-ink); font-weight: 700; }
 .noroute.med { flex-direction: row; align-items: flex-start; gap: .8rem; font-size: var(--fs-xl); line-height: 1.22; }
 .noroute.med > span { display: flex; flex-direction: column; gap: .4rem; }
 .noroute.med .ci.med { flex: none; margin-top: .2rem; }
-.k-note.k-med { display: flex; align-items: center; gap: 2.4vh; font-size: 5.6vh; line-height: 1.15; }
-.k-note.k-med > span { display: flex; flex-direction: column; gap: .8vh; min-width: 0; }
-.k-note.k-med small { font-size: 3vh; font-weight: 400; color: var(--ink-2); letter-spacing: 0; }
-.k-note.k-med .ci.med { flex: none; width: 6vh; height: 6vh; }
 .h-kicker { display: flex; align-items: baseline; gap: 1rem; }
 .h-kicker > :is(.pin-chip, .est-chip):not([hidden]) { margin-left: auto; }
-.h-kicker > #h-why[hidden] + .pin-chip { margin-left: 0; }      /* selected: the button leads the row */
+.h-kicker > #h-why[hidden] + .pin-chip { margin-left: 0; }
 .h-kicker > #h-why[hidden] { display: none; }
 .h-kicker > .est-chip:not([hidden]) ~ .pin-chip, .h-kicker > .pin-chip:not([hidden]) ~ .est-chip { margin-left: 0; }
 .pin-chip { white-space: nowrap; align-self: center; }
 .pin-chip[hidden] { display: none; }
 
-/* the route takes only the room it needs, so the card doesn't open empty bands round a short line */
+/* flex: none, or the card opens empty bands round a short route */
 .h-route { flex: none; display: flex; flex-direction: column; justify-content: flex-start; min-height: 0; padding: .3rem 0 .5rem; }
 .route { display: grid; grid-template-columns: auto 1fr auto; align-items: start; gap: 1.2rem; }
-.apt { font-size: min(2rem, 5.6cqi); color: var(--ink); }      /* the figures' size: the aircraft's name leads the card */
+.apt { font-size: min(2rem, 5.6cqi); color: var(--ink); }
 .apt.unknown { font-size: var(--fs-m); color: var(--slate); align-self: center; max-width: 8rem; line-height: 1.35; }
 .apt small { display: block; font: 400 var(--fs-m) var(--sans); color: var(--slate); margin-bottom: .3rem; max-width: 13.5rem;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -81,7 +75,6 @@ body.night .logo-tile.small { height: 2.1rem; } body.night .logo-tile.tiny { hei
 .apt-when b { font: 700 var(--fs-l) var(--sans); font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
 .apt-when b i { font-style: normal; font-weight: 400; font-size: .75em; color: var(--slate); }
 .route.unsure .apt, .route.unsure .arc { opacity: .35; }
-/* the route on a real map */
 
 .rmap { grid-column: 1 / -1; align-self: stretch; position: relative; min-height: 0; overflow: hidden;
   border: 1px solid var(--rule); background: var(--disc); }
@@ -108,12 +101,11 @@ body.night .rm-tiles.light { filter: invert(1) hue-rotate(180deg) brightness(.8)
 .rm-region.country { fill: rgb(255 255 255 / .62); }
 .rm-code { font-family: var(--mono); font-weight: 700; fill: #fff; stroke: rgb(0 0 0 / .65); paint-order: stroke; letter-spacing: .04em; }
 .rm-code.local { fill: color-mix(in srgb, var(--blue) 55%, #fff); }
-/* the aircraft: two fills, not a fill and its outline (an outline on a shape this small comes out far too thick) */
+/* two fills, not fill and stroke: a stroke this small draws far too thick */
 .rm .rm-craft path { stroke: none; }
 .rm .rm-craft .edge { fill: #fff; }
 .rm .rm-craft .body { fill: var(--magenta); }
 .rm path.rm-ring { fill: none; stroke: var(--magenta); stroke-width: 1.8; stroke-linecap: square; stroke-linejoin: miter; transform-box: fill-box; transform-origin: center; animation: rm-ping 2.4s ease-in-out infinite; }
-/* the brackets breathe in and out round the aircraft, never leaving it */
 @keyframes rm-ping { 0%, 100% { transform: scale(1); opacity: .95; } 50% { transform: scale(1.18); opacity: .6; } }
 @media (prefers-reduced-motion: reduce) { .rm-ring { animation: none; } }
 .rm-scale { position: absolute; left: .5rem; bottom: .4rem; box-sizing: border-box; height: 1rem; border: solid rgb(255 255 255 / .9); border-width: 0 1.5px 1.5px;
@@ -127,7 +119,7 @@ body.night .rm-tiles.light { filter: invert(1) hue-rotate(180deg) brightness(.8)
 .route.inferred .arc-note .why { color: var(--slate); font-size: var(--fs-xs); }
 .noroute { font-size: var(--fs-3xl); font-weight: 700; display: flex; flex-direction: column; gap: .4rem; letter-spacing: -.01em; }
 .noroute small { color: var(--slate); font-size: var(--fs-m); font-weight: 400; letter-spacing: 0; }
-.noroute.quiet { font-size: var(--fs-xl); gap: .3rem; }      /* no flight plan: said, under the type that heads the card, without shouting */
+.noroute.quiet { font-size: var(--fs-xl); gap: .3rem; }
 .noroute.pending { color: var(--slate); animation: pulse 1.8s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .5; } }
 
@@ -142,7 +134,6 @@ body.night .rm-tiles.light { filter: invert(1) hue-rotate(180deg) brightness(.8)
 
 .h-bottom { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 1.6rem; align-items: center; min-height: 0; }
 #h-facts > div { display: contents; }
-.sub { color: var(--slate); font-size: var(--fs-m); }
 .media { display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 3 / 2; max-height: 100%; overflow: hidden; }
 .media .photo { width: 100%; height: 100%; }
 .photo { position: relative; display: block; overflow: hidden; }
@@ -159,7 +150,6 @@ body.night .rm-tiles.light { filter: invert(1) hue-rotate(180deg) brightness(.8)
   font: 700 var(--fs-xs) var(--mono); letter-spacing: .04em; color: var(--slate); }
 .facts { display: grid; grid-template-columns: auto 1fr; column-gap: 1.2rem; row-gap: .55rem; align-content: center; align-items: baseline; font-size: var(--fs-m); margin: 0; }
 .facts dd { margin: 0; font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
-/* type plates: the box is a size container, so a plate is a share of its width, or as wide as its height allows */
 .sil-box { container-type: size; position: relative; display: flex; justify-content: center; align-items: center; height: 100%; width: 100%; padding: 6% 7%; min-height: 0; }
 .sil-box[hidden] { display: none; }
 .plate.kindplate { width: auto; align-items: center; }
@@ -186,10 +176,8 @@ body.night .rm-tiles.light { filter: invert(1) hue-rotate(180deg) brightness(.8)
   color: var(--slate); opacity: .7; }
 .media .media-seg button.on { color: var(--ink); opacity: 1; background: color-mix(in srgb, var(--ink) 9%, transparent); }
 .media .media-seg svg { width: .85rem; height: .85rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-/* the type designator moves down out of the switch's way */
+/* below the photo/plate switch */
 .media.has-photo .sil-box[data-code]::before { top: 1.9rem; }
-/* who heard it: your receiver, or only the public feed. A mark, not a word. */
-/* who heard it, beside its flight: centred on the line, close to the flight it belongs to */
 .heard-by { display: inline-grid; place-items: center; align-self: center; width: 1rem; height: 1rem; margin-left: -.45rem; color: var(--slate); opacity: .6; }
 .heard-by[hidden] { display: none; }
 .heard-by.receiver { color: var(--green); opacity: .8; }
@@ -225,9 +213,8 @@ body.night .rm-tiles.light { filter: invert(1) hue-rotate(180deg) brightness(.8)
 .sil .pant { fill: var(--sil-body); }
 .sil .fen { fill: var(--sil-mid); stroke: var(--sil-line); stroke-width: 1px; }
 
-/* ---------- quiet-sky slides ---------- */
 .idle-card { padding: 1.6rem 1.8rem; }
-.idle { display: flex; flex-direction: column; justify-content: flex-start; height: 100%; gap: .9rem; position: relative; padding-bottom: 1.7rem; }      /* the headline where a flight's name sits */
+.idle { display: flex; flex-direction: column; justify-content: flex-start; height: 100%; gap: .9rem; position: relative; padding-bottom: 1.7rem; }
 .idle .idle-pic { flex: 1 1 auto; min-height: 9rem; border: 1px solid var(--frame); }
 .idle .idle-fleet { flex: 1 1 auto; min-height: 8rem; }
 .idle .idle-label { margin-top: .3rem; }
@@ -249,10 +236,9 @@ body.night .rm-tiles.light { filter: invert(1) hue-rotate(180deg) brightness(.8)
 .heat-legend { display: flex; align-items: center; gap: .6rem; font-size: var(--fs-xs); color: var(--slate); white-space: nowrap; }
 .heat-legend i { flex: 0 1 9rem; height: .5rem; border-radius: 99px; box-shadow: inset 0 0 0 1px var(--frame); }
 .idle.last { align-items: stretch; gap: 1.1rem; }
-.idle.last > div:not(.sil-box) { order: -1; }      /* its words first, then its drawing across the card */
+.idle.last > div:not(.sil-box) { order: -1; display: flex; flex-direction: column; gap: .7rem; min-width: 0; }
 .idle.last .photo { width: 100%; flex: 1 1 auto; min-height: 0; }
 .idle.last .last-plate { width: 100%; flex: 1 1 auto; min-height: 0; border: 1px solid var(--frame); }
-/* today's fleet */
 .idle.fleet { justify-content: flex-start; gap: 1rem; padding-bottom: 1.4rem; }
 .fleet-head { display: flex; flex-direction: column; gap: .35rem; }
 .fleet-head h1 { font-size: var(--fs-3xl); }
@@ -264,7 +250,6 @@ body.night .rm-tiles.light { filter: invert(1) hue-rotate(180deg) brightness(.8)
 .fleet-item { margin: 0; display: flex; flex-direction: column; align-items: center; flex: none; position: relative; z-index: 1; }
 .fleet-draw { flex: none; display: flex; align-items: flex-end; }
 .fleet-draw .sil { width: 100%; height: 100%; }
-/* the maker over the model, in words: "Boeing" over "737 MAX 8" */
 .fleet-item figcaption { align-self: center; height: calc(var(--cap, 30px) - 4px); margin-top: 4px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
   line-height: 1.2; white-space: nowrap; font-size: var(--fs-xs); color: var(--slate); }
 .fleet-probe figcaption { height: auto; }
@@ -275,12 +260,10 @@ body.night .rm-tiles.light { filter: invert(1) hue-rotate(180deg) brightness(.8)
 .fleet-item[data-about]:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .fleet-scale { align-self: flex-end; display: flex; align-items: center; gap: .5rem; font-size: var(--fs-xs); color: var(--slate); margin-top: 2px; }
 .fleet-scale i { display: block; height: .45rem; border: 1px solid var(--slate); border-top: none; }
-.idle.last > div:not(.sil-box) { display: flex; flex-direction: column; gap: .7rem; min-width: 0; }
 .dots { position: absolute; bottom: .9rem; left: 0; right: 0; display: flex; justify-content: center; gap: .45rem; }
 .dots i { width: .4rem; height: .4rem; border-radius: 99px; background: var(--rule); transition: width .3s, background-color .3s; }
 .dots i.on { background: var(--ink-2); width: 1.1rem; }
 
-/* next overhead */
 .next-up { gap: 1.2rem; }
 .nu-row { display: flex; align-items: center; gap: 1.6rem; }
 .nu-id { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .7rem; }

@@ -47,7 +47,7 @@ const ICON_UNIT_PX = 2.5, ICON_BOOST_MAX = 1.5;
 let placeBoxes = [];        // boxes aircraft labels keep clear of
 const MOVE_ON_S = 30;       // s dead-reckoned past the last report
 // fixed names fade while an aircraft or a label is over one
-const YIELDING = ".ring-label, .apt-label, .field-label, .field-mark, .place, .tfr-label, .final-label, .helipad-label, .helipad:not(.dest), .map-label, .airspace-label, .navaid-label";
+const YIELDING = ".ring-label, .apt-label, .field-label, .field-mark, .place, .tfr-label, .final-label, .helipad-label, .map-label, .airspace-label, .navaid-label";
 let yielders = [];
 
 // track shades by height: bands' lower edges, ft
