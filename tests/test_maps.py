@@ -12,7 +12,7 @@ from cloudwall.reference import placing
 import support
 from support import StubEnricher, plane
 
-setUpModule, tearDownModule = support.setUpModule, support.tearDownModule       # the guard that keeps tests off the network
+setUpModule, tearDownModule = support.setUpModule, support.tearDownModule
 
 
 class TilesTest(unittest.TestCase):
@@ -33,18 +33,17 @@ class TilesTest(unittest.TestCase):
             home = (11, 326, 731)                                     # the tile over Portland
             self.assertEqual(t.get(*home), (b"PNGDATA", "image/png"))
             self.assertEqual(t.get(*home)[0], b"PNGDATA")
-            self.assertEqual(len(calls), 1)                           # second request came from disk
-            self.assertIsNone(t.get(11, 100, 100))                    # far away: refused, not fetched
-            self.assertIsNone(t.get(3, 1, 2))                         # too zoomed out
             self.assertEqual(len(calls), 1)
-            # a month-old tile with the provider down: serve the old copy
+            self.assertIsNone(t.get(11, 100, 100))
+            self.assertIsNone(t.get(3, 1, 2))
+            self.assertEqual(len(calls), 1)
             p = next(Path(d).rglob("*.tile"))
             old = time.time() - 40 * 86400
             import os
             os.utime(p, (old, old))
             t.fail = True
             self.assertEqual(t.get(*home)[0], b"PNGDATA")
-            self.assertIsNone(t.get(11, 327, 731))                    # never fetched and offline
+            self.assertIsNone(t.get(11, 327, 731))
 
     def test_template_placeholders(self):
         from cloudwall.gather import tiles as T
@@ -87,13 +86,13 @@ class TilesTest(unittest.TestCase):
         from cloudwall.gather import tiles as T
         t = T.Tiles(config.load(), "/tmp/x")
         h = config.load()["home"]
-        # the zoom-9 tile under the ATC square's north-east corner at 30 nm, 42 nm out
+        # the zoom-9 tile under the 30 nm ATC square's NE corner (42 nm out)
         z, n = 9, 2 ** 9
         lat, lon = h["lat"] + 30 / 60, h["lon"] + 30 / (60 * math.cos(math.radians(h["lat"])))
         x = int((lon + 180) / 360 * n)
         y = int((1 - math.log(math.tan(math.radians(lat)) + 1 / math.cos(math.radians(lat))) / math.pi) / 2 * n)
         self.assertTrue(t.allowed(z, x, y))
-        self.assertFalse(t.allowed(z, x + 3, y - 3))                  # well beyond: refused
+        self.assertFalse(t.allowed(z, x + 3, y - 3))
 
 
 class ChartsTest(unittest.TestCase):
@@ -107,8 +106,8 @@ class ChartsTest(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
             info = self.charts(d).info()
-            self.assertEqual(info["map"]["style"], "dark")              # a street map under the chart radar
-            self.assertIsNone(info["atc"])                              # and nothing under the ATC radar
+            self.assertEqual(info["map"]["style"], "dark")
+            self.assertIsNone(info["atc"])
             info = self.charts(d, atc="ifr-low").info()
             self.assertEqual((info["atc"]["layer"], info["atc"]["name"]), ("ifr-low", "IFR Enroute Low"))
             self.assertIn("FAA", info["atc"]["attribution"])
@@ -122,7 +121,7 @@ class ChartsTest(unittest.TestCase):
             self.assertIsNone(c.info()["atc"])
             c = self.charts(d, atc="ifr-high")
             self.assertEqual(c.info()["atc"]["layer"], "ifr-high")
-            c = self.charts(d, style="sectional", url="https://example.com/{z}/{x}/{y}.png")   # a url wins
+            c = self.charts(d, style="sectional", url="https://example.com/{z}/{x}/{y}.png")
             self.assertEqual(c.map.url, "https://example.com/{z}/{x}/{y}.png")
 
     def test_terminal_falls_back_to_the_sectional_and_remembers_gaps(self):
@@ -140,7 +139,7 @@ class ChartsTest(unittest.TestCase):
             tile = (11, 326, 731)
             self.assertEqual(c.get("terminal", *tile), (b"SEC", "image/png"))
             self.assertEqual(c.get("terminal", *tile), (b"SEC", "image/png"))
-            self.assertEqual([k for k, *_ in calls], ["terminal", "sectional"])   # neither asked twice
+            self.assertEqual([k for k, *_ in calls], ["terminal", "sectional"])
             self.assertEqual(c.get("terminal", 9, 81, 182)[0], b"SEC")  # below the terminal's zooms: the sectional's
             self.assertIsNone(c.get("terminal", 7, 20, 45))             # below both
             self.assertIsNone(c.get("nonsense", *tile))
@@ -153,7 +152,7 @@ class ChartsTest(unittest.TestCase):
             self.assertFalse(c.layers["ifr-low"].allowed(*sfo))
             c.homes = [config.load()["home"], {"lat": 37.62, "lon": -122.38}]
             self.assertTrue(all(t.allowed(*sfo) for lid, t in c.layers.items() if lid not in ("map", "ifr-high", "world")))
-            self.assertFalse(c.layers["streets"].allowed(*[11, 327 + 40, 791]))   # the Map view's layers stay near home too
+            self.assertFalse(c.layers["streets"].allowed(*[11, 327 + 40, 791]))
 
     def test_the_route_maps_borders_and_cities(self):
         w = json.loads((Path(__file__).resolve().parent.parent / "cloudwall/web/maps/world.json").read_text())
@@ -164,8 +163,8 @@ class ChartsTest(unittest.TestCase):
         self.assertTrue({"Seattle", "Denver", "Chicago", "Tokyo", "London"} <= set(names))
         self.assertEqual(names["Washington, D.C."][5], 1)                   # a capital
         self.assertAlmostEqual(names["Denver"][2], 39.74, delta=0.1)
-        self.assertTrue({"Eugene", "Medford", "Redding"} <= set(names))       # the towns between, for a route along the coast
-        self.assertLess(names["Denver"][6], names["Medford"][6])             # ranked: a city is named on a map a town isn't
+        self.assertTrue({"Eugene", "Medford", "Redding"} <= set(names))
+        self.assertLess(names["Denver"][6], names["Medford"][6])             # [6]: rank
         self.assertTrue(all(c[6] <= 67 for c in w["cities"]))
 
     def test_the_route_map_covers_the_whole_world_at_low_zooms_only(self):
@@ -173,12 +172,12 @@ class ChartsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             c = self.charts(d)
             w = c.layers["world"]
-            self.assertIn("World_Imagery", w.url)                      # satellite unless set
+            self.assertIn("World_Imagery", w.url)
             self.assertEqual(c.info()["layers"]["world"]["style"], "satellite")
             self.assertTrue(w.allowed(0, 0, 0))
-            self.assertTrue(w.allowed(6, 56, 25))                       # Tokyo, half a world from home
-            self.assertFalse(w.allowed(7, 112, 50))                     # but no closer than zoom 6
-            self.assertFalse(w.allowed(6, 64, 0))                       # and only real tiles
+            self.assertTrue(w.allowed(6, 56, 25))                       # Tokyo
+            self.assertFalse(w.allowed(7, 112, 50))
+            self.assertFalse(w.allowed(6, 64, 0))
             self.assertIn("Light_Gray", self.charts(d, route="light").layers["world"].url)
             self.assertNotIn("world", self.charts(d, route="off").layers)
             self.assertNotIn("world", self.charts(d, route="nonsense").layers)
@@ -189,9 +188,9 @@ class LogosTest(unittest.TestCase):
         from cloudwall.reference.airlines import iata_for
         self.assertEqual(iata_for("DAL2008"), "DL")
         self.assertEqual(iata_for("QXE2162"), "AS")            # Horizon flies as Alaska
-        self.assertEqual(iata_for("XYZ123", "XY"), "XY")       # unknown airline: trust the database code
-        self.assertIsNone(iata_for("N733NV", "ZZ"))            # private aircraft: no logo
-        self.assertIsNone(iata_for("AMF1977"))                 # known airline with no logo code
+        self.assertEqual(iata_for("XYZ123", "XY"), "XY")
+        self.assertIsNone(iata_for("N733NV", "ZZ"))
+        self.assertIsNone(iata_for("AMF1977"))
 
     def test_cache_and_missing(self):
         import tempfile, urllib.error
@@ -222,7 +221,7 @@ class LogosTest(unittest.TestCase):
                 self.assertIsNone(lg.get("../etc"))
             finally:
                 urllib.request.urlopen = real
-            self.assertEqual(len(calls), 2)                     # one download each, misses remembered
+            self.assertEqual(len(calls), 2)
 
 
 class VideoMapTest(unittest.TestCase):
@@ -249,7 +248,7 @@ class VideoMapTest(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("build_data", Path(__file__).resolve().parent.parent / "tools" / "build_data.py")
         bd = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(bd)
-        # a C-shaped shelf around a gap where its centre of mass falls
+        # C-shaped: its centre of mass falls in the gap
         shelf = [[0, 0], [0, 3], [1, 3], [1, 1], [2, 1], [2, 3], [3, 3], [3, 0]]
         self.assertFalse(bd.inside(1.5, 2, shelf))
         self.assertTrue(bd.inside(*bd.label_point(shelf), shelf))
@@ -258,15 +257,12 @@ class VideoMapTest(unittest.TestCase):
 
 
 class AboutTest(unittest.TestCase):
-    """The write-ups a tap on a type opens (cloudwall/data/types/), held to their format."""
-
     def test_every_file_is_sound(self):
         from cloudwall.reference import about
         self.assertEqual(about.problems(), [])
         self.assertGreater(len(about.covered()), 0)
 
     def test_every_type_cloudwall_knows_is_written_up(self):
-        """A type added to data/types.csv or data/seats.csv needs its write-up too."""
         import csv
         from cloudwall.core import paths
         from cloudwall.reference import about
@@ -281,15 +277,14 @@ class AboutTest(unittest.TestCase):
         from cloudwall.reference import about
         long, short = about.entry("b753"), about.entry("B752")
         self.assertEqual((long["name"], long["family"], short["family"]), ("Boeing 757-300", "Boeing 757", "Boeing 757"))
-        self.assertEqual(long["text"][:len(short["text"])], short["text"])          # the family's text, then its own
+        self.assertEqual(long["text"][:len(short["text"])], short["text"])
         self.assertGreater(len(long["text"]), len(short["text"]))
-        self.assertEqual(long["production"], [1982, 2005])                            # its family's years
+        self.assertEqual(long["production"], [1982, 2005])
         self.assertTrue(all(isinstance(k, str) and isinstance(v, str) for k, v in long["facts"]))
         self.assertIsNone(about.entry("NOPE"))
         self.assertIsNone(about.entry(None))
 
     def test_the_737s_and_a320s_each_have_their_own_write_up(self):
-        """No paragraph of one is its sister's, and each has its own first flight and delivery years."""
         from cloudwall.reference import about
         families = {"Boeing 737 Next Generation": ("B736", "B737", "B738", "B739"), "Boeing 737 MAX": ("B37M", "B38M", "B39M", "B3XM"),
                     "Airbus A320 family": ("A318", "A319", "A320", "A321"), "Airbus A320neo family": ("A19N", "A20N", "A21N")}
@@ -302,7 +297,7 @@ class AboutTest(unittest.TestCase):
             self.assertEqual(len({dict(e["facts"])["First flight"] for e in entries}), len(codes), family)
         nine, eight = about.entry("b39m"), about.entry("B38M")
         self.assertEqual((nine["name"], nine["production"], eight["production"]), ("Boeing 737 MAX 9", [2018, None], [2017, None]))
-        self.assertEqual(dict(nine["facts"])["Engines"], dict(eight["facts"])["Engines"])      # the family's facts, under its own
+        self.assertEqual(dict(nine["facts"])["Engines"], dict(eight["facts"])["Engines"])
         self.assertEqual(about.entry("A318")["production"], [2003, 2015])
 
     def test_what_is_wrong_is_said(self):
@@ -315,7 +310,6 @@ class AboutTest(unittest.TestCase):
             "typo.toml": good.replace('name = "X"', 'name = "Y"\nprodution = [1990]').replace("XA1", "YA1").replace("XB2", "YB2"),
             "twice.toml": good.replace("XB2", "ZZ9"),                        # XA1 is good.toml's
             "bare.toml": 'name = "Z"\ntypes = ["Z1"]\ntext = "Z."\n[facts]\nSeats = "180"\n[variants.Q9]\nname = "Q"\n',
-            # a family whose types each have a text of their own needs none; with one that hasn't, it does
             "own.toml": good.replace('text = "One.\\n\\nTwo."\n', "").replace("XA1", "WA1").replace("XB2", "WB2")
                         + '[variants.WA1]\ntext = "A."\n[variants.WB2]\ntext = "B."\n',
             "half.toml": good.replace('text = "One.\\n\\nTwo."\n', "").replace("XA1", "VA1").replace("XB2", "VB2") + '[variants.VA1]\ntext = "A."\n',
@@ -334,7 +328,7 @@ class AboutTest(unittest.TestCase):
                       "half.toml: needs a text, or a text of its own for every one of its types"):
             self.assertIn(words, found)
         self.assertNotIn("own.toml", found)
-        self.assertEqual(sorted(entries), ["WA1", "WB2", "XA1", "XB2", "ZZ9"])     # sound files count; one with a problem is left out
+        self.assertEqual(sorted(entries), ["WA1", "WB2", "XA1", "XB2", "ZZ9"])
         self.assertEqual(entries["XA1"]["text"], ["One.", "Two."])
         self.assertEqual((entries["WA1"]["text"], entries["WB2"]["text"]), (["A."], ["B."]))
 
@@ -357,13 +351,10 @@ class AboutTest(unittest.TestCase):
         self.assertEqual((st.type_seen("A388")["n"], st.type_seen("A388")["rank"]), (0, None))
         self.assertEqual(st.airframe_seen("a1"), {"n": 2, "first": 1000})
         self.assertEqual(st.airframe_seen("ffffff"), {"n": 0, "first": None})
-        # the name a type without a write-up is shown by: the one it was last logged under
         self.assertEqual((st.type_name("C172"), st.type_name("B39M"), st.type_name("A388")), ("Cessna 172S Skyhawk", None, None))
 
 
 class ReferenceTablesTest(unittest.TestCase):
-    """One table of airlines and one of aircraft types, on the server; the display keeps none."""
-
     def test_airlines(self):
         from cloudwall.reference import airlines
         self.assertEqual((airlines.code("ASA512"), airlines.code("N733NV"), airlines.code(None)), ("ASA", None, None))
@@ -372,18 +363,18 @@ class ReferenceTablesTest(unittest.TestCase):
         self.assertEqual(airlines.colors("SWA1420"), ["#304cb2", "#ffbf27"])
         self.assertIsNone(airlines.colors("N733NV"))
         self.assertEqual((airlines.scheduled("ASA512"), airlines.scheduled("LIFE3"), airlines.scheduled(None)), (True, False, False))
-        # an airline the table has, but with no code of its own to sell flights under: no logo, no flight number
+        # AMF has no IATA code
         self.assertEqual((airlines.iata_for("AMF1977", "ZZ"), airlines.flight_number("AMF1977")), (None, None))
-        # one it knows only by its colours or as a freight carrier: the route database's code is used
+        # known only by colours or as cargo: the database's code is used
         self.assertEqual((airlines.iata_for("EJA512", "1I"), airlines.iata_for("CLX4", "CV")), ("1I", "CV"))
 
     def test_aircraft_types(self):
         from cloudwall.reference import aircraft
         self.assertEqual(aircraft.shape("B738"), {"shape": "narrow", "length": 39.5, "known": True})
-        self.assertEqual(aircraft.shape("zzzz", "A7"), {"shape": "heli", "length": 12, "known": False})   # by its category
+        self.assertEqual(aircraft.shape("zzzz", "A7"), {"shape": "heli", "length": 12, "known": False})
         self.assertEqual(aircraft.shape(None), {"shape": "narrow", "length": 36, "known": False})
-        self.assertEqual(aircraft.shape("BE99", "A6"), {"shape": "turboprop", "length": 13.58, "known": True})   # the table wins
-        # a type the table hasn't, whose transponder calls it high performance (A6) by mistake: its wake category
+        self.assertEqual(aircraft.shape("BE99", "A6"), {"shape": "turboprop", "length": 13.58, "known": True})
+        # not in the table, A6 by mistake: by wake category
         self.assertEqual(aircraft.shape("SW3", "A6"), {"shape": "bizjet", "length": 16, "known": False})
         self.assertEqual(aircraft.shape("CONC")["known"], False)       # known only as rare: no shape of its own
         self.assertEqual([aircraft.rare(t) for t in ("A388", "CONC", "B738", None)], [True, True, False, False])
@@ -400,7 +391,7 @@ class ReferenceTablesTest(unittest.TestCase):
         book = place.logbook()
         self.assertEqual([(t["type"], t["shape"], t["length"]) for t in book["types"]], [("B37M", "narrow", 35.6)])
         self.assertEqual((book["recent"][0]["shape"], book["types_today"][0]["known"]), ("narrow", True))
-        self.assertIn("RARE TYPE", book["recent"][0]["badges"])        # the 737 MAX 7's flag, from the same table
+        self.assertIn("RARE TYPE", book["recent"][0]["badges"])
 
 
 if __name__ == "__main__":

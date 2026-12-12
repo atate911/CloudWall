@@ -1,5 +1,3 @@
-"""The types-seen export (operate/fleet.py, `cloudwall types`) and the list of types with a drawing
-of their own (reference/drawings.py)."""
 import contextlib
 import io
 import json
@@ -46,7 +44,7 @@ class ExportTest(unittest.TestCase):
         self.assertTrue(b738["cloudwall"]["drawing"] and b738["cloudwall"]["measurements"])
         new = got["seen"][2]
         self.assertEqual(new["missing"], ["drawing", "measurements", "wake", "seats", "write_up"])
-        self.assertEqual(new["cloudwall"]["shape"], "narrow")                            # the stand-in it is drawn as
+        self.assertEqual(new["cloudwall"]["shape"], "narrow")
         self.assertEqual(got["types_missing"]["drawing"], ["ZZ9Q"])
         self.assertEqual(got["covered_percent"]["drawing"], round(100 * 8 / 9, 1))
         self.assertEqual(got["without_type"], [{"name": "Vans RV-15", "flyovers": 2}, {"name": "(nothing known)", "flyovers": 1}])

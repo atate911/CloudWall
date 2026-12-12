@@ -1,5 +1,3 @@
-"""CloudWall checking itself (core/health.py, core/troubles.py, app/watch.py): each problem found,
-said once, repaired where safe; the subtle ones found from what the data should look like."""
 import ast
 import re
 import json
@@ -93,7 +91,7 @@ class MonitorTest(unittest.TestCase):
                 self.assertEqual(m.observe([down]), [("started", down)])
             self.assertEqual(len(said.output), 1)
             clock.t += 30
-            self.assertEqual(m.observe([down]), [])                     # still going: not said again
+            self.assertEqual(m.observe([down]), [])
             clock.t += 30
             self.assertEqual([c[0] for c in m.observe([health.ok("feeds", "answering")])], ["ended"])
             [row] = log.recent()
@@ -111,7 +109,7 @@ class MonitorTest(unittest.TestCase):
     def test_the_report_says_the_subtle_ones_look_right_but_arent(self):
         text = health.render([health.trouble("receiver.deaf", "your receiver: 0 aircraft, the public feed 23")])
         self.assertIn("looks right on the screens, but isn't", text)
-        self.assertIn("1. ", text)                                      # numbered steps
+        self.assertIn("1. ", text)
 
 
 class WatchTest(unittest.TestCase):
@@ -138,7 +136,7 @@ class WatchTest(unittest.TestCase):
     def test_a_watched_board_with_no_positions_fails_loudly(self):
         place = FakePlace(self.clock)
         w = watch([place], clock=self.clock)
-        w.checks()                                                      # (it looks as it starts, as Watch.start does)
+        w.checks()                                                      # as Watch.start does
         self.clock.t += 600
         self.assertIn("feeds.no-positions", self.codes(w))
         place.tracker.status["updated"] = self.clock()
@@ -152,7 +150,7 @@ class WatchTest(unittest.TestCase):
         w = watch([place], clock=self.clock)
         [found] = [f for f in w.checks() if f.code == "feeds.refused"]
         self.assertIn("pub refuses this server: it answers only the addresses that feed it", found.summary)
-        m.public.state["https://pub/{lat}/{lon}/{radius}"]["via"] = "station"      # read through the station now: no problem
+        m.public.state["https://pub/{lat}/{lon}/{radius}"]["via"] = "station"
         self.assertNotIn("feeds.refused", self.codes(w))
 
     def test_old_flyovers_and_calls_are_deleted_a_few_times_a_day(self):
@@ -170,7 +168,7 @@ class WatchTest(unittest.TestCase):
         w.checks()
         self.assertEqual(place.store.count("1=1"), 3)                   # not in the first minutes
         w.forgot_at -= wmod.FORGET_EVERY_S
-        old, smod.COMPACT_AFTER = smod.COMPACT_AFTER, 2                # and the file compacted after
+        old, smod.COMPACT_AFTER = smod.COMPACT_AFTER, 2
         try:
             with self.assertLogs("cloudwall", "INFO") as said:
                 w.checks()
@@ -200,36 +198,32 @@ class WatchTest(unittest.TestCase):
         self.assertNotIn("weather.old", self.codes(w))
 
     def test_a_screen_opening_after_an_idle_pause_is_no_alarm(self):
-        """Overnight with no screen (when_idle = pause), the last positions are hours old. The first
-        screen of the morning wakes the poller; until its first answer, that is no fault."""
         place = FakePlace(self.clock)
         idle = [True]
         place.activity.idle = lambda: idle[0]
         w = watch([place], clock=self.clock)
-        self.clock.t += 8 * 3600                                        # the night
+        self.clock.t += 8 * 3600
         self.assertNotIn("feeds.no-positions", self.codes(w))
-        idle[0] = False                                                 # the wall panel wakes
+        idle[0] = False
         self.clock.t += 2
-        self.assertNotIn("feeds.no-positions", self.codes(w))           # seconds later: not yet judged
+        self.assertNotIn("feeds.no-positions", self.codes(w))
         self.clock.t += 30
         self.assertNotIn("feeds.no-positions", self.codes(w))
-        self.clock.t += 120                                             # but two minutes of nothing is
+        self.clock.t += 120
         self.assertIn("feeds.no-positions", self.codes(w))
 
     def test_a_frozen_feed_is_found(self):
-        """The same answer again and again: its time stamp doesn't move on."""
         place, m = self.merged_place()
         w = watch([place], clock=self.clock)
         made = self.clock()
         for _ in range(4):
-            self.answer(m.receiver, 12, now=made)                       # the decoder hung at `made`
+            self.answer(m.receiver, 12, now=made)
             self.answer(m.public, 12)
             self.clock.t += 5
         self.assertIn("feeds.frozen", self.codes(w))
 
     def test_one_aircraft_out_of_range_isnt_a_frozen_feed(self):
-        """At night: the receiver's one aircraft has gone out of range and is listed at its last
-        position while it ages, but each answer is made afresh. (Seen on the production server.)"""
+        """Its one aircraft out of range, listed at its last position as it ages; each answer is fresh."""
         place, m = self.merged_place()
         w = watch([place], clock=self.clock)
         for i in range(6):
@@ -265,7 +259,7 @@ class WatchTest(unittest.TestCase):
             self.answer(m.receiver, 0)
             found.append("receiver.deaf" in self.codes(w))
             self.clock.t += 30
-        self.assertFalse(any(found[:5]))                                # a quiet minute isn't deafness
+        self.assertFalse(any(found[:5]))
         self.assertTrue(found[-1])
 
     def test_a_receiver_down_is_said_as_such_after_a_blip(self):
@@ -273,7 +267,7 @@ class WatchTest(unittest.TestCase):
         w = watch([place], clock=self.clock)
         self.answer(m.public, 10)
         m.receiver.vitals.failed(ConnectionRefusedError("refused"), self.clock())
-        self.assertNotIn("feeds.receiver-down", self.codes(w))          # a blip
+        self.assertNotIn("feeds.receiver-down", self.codes(w))
         self.clock.t += 300
         self.answer(m.public, 10)
         self.assertIn("feeds.receiver-down", self.codes(w))
@@ -281,8 +275,8 @@ class WatchTest(unittest.TestCase):
     def test_clocks_that_disagree_and_lagging_positions(self):
         place, m = self.merged_place()
         w = watch([place], clock=self.clock)
-        self.answer(m.public, 10, now=self.clock() + 40)                # its clock 40 s ahead of ours
-        self.answer(m.receiver, 10, seen_pos=12)                        # positions 12 s old on arrival
+        self.answer(m.public, 10, now=self.clock() + 40)
+        self.answer(m.receiver, 10, seen_pos=12)
         codes = self.codes(w)
         self.assertIn("clock.skew", codes)
         self.assertIn("receiver.lagging", codes)
@@ -290,7 +284,7 @@ class WatchTest(unittest.TestCase):
     def test_only_the_aircraft_near_say_whether_positions_arrive_late(self):
         place, m = self.merged_place()
         near = [{"hex": f"b{i}", "lat": 45.6, "lon": -122.6, "seen_pos": 0.4} for i in range(4)]
-        far = [{"hex": f"c{i}", "lat": 47.6, "lon": -120.0, "seen_pos": 40} for i in range(9)]   # heard now and then, far off
+        far = [{"hex": f"c{i}", "lat": 47.6, "lon": -120.0, "seen_pos": 40} for i in range(9)]
         data = {"now": self.clock(), "aircraft": near + far}
         m.receiver.vitals.answered(data, feeds.placed_with_times(data, self.clock()), self.clock(), "host", near=(45.6, -122.6, 30))
         self.assertEqual(m.receiver.vitals.lag_s, 0.4)
@@ -335,7 +329,7 @@ class WatchTest(unittest.TestCase):
             p.write_text("[tracking]\nradius_nm = \"far\"\n")
             os.utime(p, (time.time() + 10, time.time() + 10))
             found = [f for f in w.checks() if f.code == "settings.changed-broken"]
-            self.assertTrue(found and found[0].major)                    # it wouldn't start again: said loudly
+            self.assertTrue(found and found[0].major)
 
     def test_a_logbook_that_keeps_failing_is_reopened(self):
         with tempfile.TemporaryDirectory() as d:
@@ -354,7 +348,7 @@ class WatchTest(unittest.TestCase):
 
     def test_a_check_that_trips_doesnt_stop_the_watcher(self):
         place = FakePlace(self.clock)
-        place.tracker = None                                            # every feed check will trip on this
+        place.tracker = None
         w = watch([place], clock=self.clock)
         found = w.checks()
         self.assertTrue(any("check itself failed" in f.summary for f in found))
@@ -374,7 +368,7 @@ class SystemdTest(unittest.TestCase):
                 self.assertEqual(s.recv(100), b"READY=1")
             finally:
                 del os.environ["NOTIFY_SOCKET"]
-        self.assertFalse(W.sd_notify("READY=1"))                        # not under systemd: nothing to tell
+        self.assertFalse(W.sd_notify("READY=1"))
 
 
 if __name__ == "__main__":
@@ -403,7 +397,7 @@ class SchemaTest(unittest.TestCase):
             for words in (*t.steps, t.means):
                 for name in re.findall(r"(?:board's|the) ((?:[A-Z][\w-]*(?: & | )?)+) page", words):
                     self.assertIn(name.strip(), titles, f"{code} names a page the board doesn't have")
-        for path in ("app/admin.py", "app/station.py", "app/main.py", "operate/install.py"):       # and what the server says
+        for path in ("app/admin.py", "app/station.py", "app/main.py", "operate/install.py"):
             for name in re.findall(r"board's ((?:[A-Z][\w-]*(?: & | )?)+) page", (Path(config.__file__).parent.parent / path).read_text()):
                 self.assertIn(name.strip(), titles, f"{path} names a page the board doesn't have")
 
@@ -444,6 +438,6 @@ class AlertWordsTest(unittest.TestCase):
             http.post_alert("https://hooks.example/cw", body)
         self.assertEqual(got[0].data.decode(), "This page can't see the receiver.\nTo fix: Check it's on.")
         self.assertEqual(got[0].get_header("Title"), "Garage Pi hasn't reported for 6 min")
-        self.assertTrue(got[1].get_header("Title").startswith("=?UTF-8?B?"))          # a header is latin-1: said in UTF-8
+        self.assertTrue(got[1].get_header("Title").startswith("=?UTF-8?B?"))          # headers are latin-1: RFC 2047 encoded
         self.assertEqual(got[1].get_header("Tags"), "white_check_mark")
         self.assertEqual(json.loads(got[2].data)["title"], body["title"])

@@ -1,7 +1,4 @@
-// The page in a real browser, driven by tests/test_browser.py against a demo server:
-//     node tests/browser_smoke.js http://127.0.0.1:5050
-// Prints JSON: per scenario, facts about what was drawn, and `errors` (should be empty): anything on
-// the console, any request that failed, any request to somewhere other than the server.
+// Run by tests/test_browser.py: node tests/browser_smoke.js http://127.0.0.1:5050; prints JSON facts and `errors` per scenario
 const { chromium, devices } = require("playwright");
 
 const BASE = process.argv[2];
@@ -15,7 +12,7 @@ async function open(browser, size, path, errors, tamper, before) {
   page.on("pageerror", (e) => errors.push(`page error: ${e.message}`));
   page.on("response", (r) => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url().replace(BASE, "")}`); });
   page.on("request", (r) => { if (!r.url().startsWith(BASE) && !/^(data|blob|about):/.test(r.url())) errors.push(`left the machine: ${r.url()}`); });
-  if (tamper) {       // the server's own answer, changed on its way to the page
+  if (tamper) {
     await page.route("**/api/state*", async (route) => {
       const answer = await route.fetch(), state = await answer.json();
       tamper(state);
@@ -23,27 +20,26 @@ async function open(browser, size, path, errors, tamper, before) {
     });
   }
   await page.goto(BASE + path);
-  // the first aircraft is on the scope, or (the wall panel showing its card alone) the card is drawn
+  // an aircraft on the scope, or the card drawn (card-only wall panel)
   await page.waitForFunction(() => document.querySelector("#s-craft g.craft")
     || (document.body.classList.contains("card-only") && document.querySelector("#hero > .k-body > *, #hero.em-card")), null, { timeout: 15000 });
   return page;
 }
-// a stand-in map tile, so that the views drawn over real maps fetch nothing from the map provider
+// stand-in tile: nothing fetched from the map provider
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkqP9fDwAEhAGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 const fakeTiles = (seen) => (page) => page.route("**/tiles/**", (route) => { if (seen) seen.push(route.request().url()); return route.fulfill({ contentType: "image/png", body: PNG }); });
 const count = (page, selector) => page.locator(selector).count();
 const text = async (page, selector) => ((await count(page, selector)) ? (await page.locator(selector).first().textContent()).trim() : null);
 const tab = async (page, name) => { await page.click(`nav button[data-view="${name}"]`); await page.waitForSelector(`#view-${name}.active`); };
-// clicked in the page itself: the lists are redrawn with every update, and a row can be replaced mid-click
+// clicked in the page: lists redraw every update, and a row can be replaced mid-click
 const clickFirst = (page, selector) => page.evaluate((s) => { const e = document.querySelector(s); if (e) e.click(); return !!e; }, selector);
 
 const SCENARIOS = {
-  // the desktop: the Overhead view, then each tab
   async desktop(browser, errors) {
     const page = await open(browser, "desktop", "/", errors), out = {};
     out.layout = await page.evaluate(() => document.documentElement.className);
     out.place = await text(page, "#station");
-    await page.waitForFunction(() => document.getElementById("clock").textContent.trim(), null, { timeout: 5000 });   // it ticks once a second
+    await page.waitForFunction(() => document.getElementById("clock").textContent.trim(), null, { timeout: 5000 });
     out.clock = await text(page, "#clock");
     out.card = await page.evaluate(() => document.getElementById("hero").className);
     out.onScope = await count(page, "#s-craft g.craft");
@@ -52,25 +48,21 @@ const SCENARIOS = {
     out.groups = await count(page, "#mini-board .gh");
     out.profile = await count(page, "#mini-board svg.profile");
     out.phrases = await count(page, "#strip .pic .ph");
-    // the summary keeps to one line by taking short words or leaving phrases off, never by cutting one
     out.stripFits = await page.evaluate(() => { const p = document.querySelector("#strip .pic"); return !p || p.scrollWidth <= p.clientWidth + 1; });
-    // the demo's air ambulance: its cross on the radar, the hospital helipads, the one it's heading for named
     out.medical = await page.evaluate(() => ({
       badges: [...document.querySelectorAll("#s-craft g.craft .med")].filter((g) => g.style.display !== "none").length,
       helipads: document.querySelectorAll("#s-static .helipad").length,
       named: [...document.querySelectorAll("#s-static .helipad-label")].map((t) => t.textContent),
       listed: document.querySelectorAll("#mini-board .tr .ci.med").length,
     }));
-    // the keyboard's place: a row of the list with the focus keeps it through the list's redraws
     out.focus = await page.evaluate(async () => {
       const row = document.querySelector("#mini-board .tr[data-hex]");
       if (!row) return null;
       row.focus();
-      await new Promise((r) => setTimeout(r, 4500));         // two updates from the server
+      await new Promise((r) => setTimeout(r, 4500));         // two server updates
       const f = document.activeElement;
       return { same: !!f && f.matches(".tr") && f.dataset.hex === row.dataset.hex, redrawn: f !== row };
     });
-    // the switch to Simple: the side panel in the card's place, numbers for the landing order on the radar
     await page.click('#dens-seg button[data-dens="simple"]');
     await page.waitForFunction(() => document.body.classList.contains("d-simple"));
     await page.waitForTimeout(2500);
@@ -88,18 +80,16 @@ const SCENARIOS = {
     out.weather = { headline: await text(page, ".wx-head h1"), landing: await text(page, ".flow-badge b"), figures: await count(page, ".wx-strip .metric"),
       days: await count(page, ".wx-days svg.wd"), rows: await count(page, ".wx-days [data-v]"), flows: await count(page, ".wx-days .wd-flow"),
       rose: await count(page, "#fig-wind svg.rose"), forecast: await count(page, ".taf-list li"), restrictions: await count(page, ".tfr-item") };
-    // the cursor on the forecast side of the 48 hours reads the forecast out
+    // the forecast side of the 48 hours
     const days = await page.locator(".wx-days svg.wd").boundingBox();
     await page.mouse.move(days.x + days.width * 0.9, days.y + days.height / 2);
     out.weather.readout = await text(page, "#wx-readout");
-    // the Sky: its picture, moved along by the slider; the almanac
     await page.click('[data-wxview="sky"]');
     await page.waitForSelector("#sk-scene svg");
     const was = await text(page, "#sk-cap");
     await page.$eval("#sk-time", (r) => { r.value = String(+r.max); r.dispatchEvent(new Event("input")); });
     out.sky = { picture: await count(page, "#sk-scene svg"), almanac: await count(page, "dl.alm > div"), moved: (await text(page, "#sk-cap")) !== was,
       forecast: /^Forecast for/.test(await text(page, "#sk-cap")) };
-    // the Reports: the latest decoded group by group, another picked from the day's, an airport around
     await page.click('[data-wxview="reports"]');
     await page.waitForSelector("#rp-rep-dec tr");
     const groups = await count(page, "#rp-rep-dec tr");
@@ -123,7 +113,6 @@ const SCENARIOS = {
     return out;
   },
 
-  // following a flight from the board, and letting it go
   async follow(browser, errors) {
     const page = await open(browser, "desktop", "/", errors), out = {};
     await tab(page, "board");
@@ -133,7 +122,6 @@ const SCENARIOS = {
     out.view = await page.evaluate(() => document.querySelector("nav button.active").dataset.view);
     out.followed = await page.evaluate(() => (document.querySelector("#s-craft g.craft.hero") || { dataset: {} }).dataset.hex);
     out.track = await count(page, "#s-trails .trk polyline, #s-trails .hist circle");
-    // a tap on its drawing opens the panel about its type, and the flight stays followed
     await page.click("#h-sil .about-btn");
     await page.waitForSelector("#about[open] .ab-here p", { timeout: 8000 });
     out.about = await page.evaluate(() => ({ type: document.querySelector("#h-sil .about-btn").dataset.about, name: document.getElementById("ab-title").textContent.trim(),
@@ -147,8 +135,6 @@ const SCENARIOS = {
     return out;
   },
 
-  // the divider between the card and the radar: dragged, the card widens, the radar gives way and the
-  // list beside it keeps its width; the card's width is remembered, and a double-click puts it back
   async cardDivider(browser, errors) {
     const page = await open(browser, "desktop", "/?density=detailed", errors), out = {};
     const widths = () => page.evaluate(() => Object.fromEntries(["hero", "scope", "mini-board"].map((id) => [id, Math.round(document.getElementById(id).getBoundingClientRect().width)])));
@@ -165,9 +151,8 @@ const SCENARIOS = {
     out.reloaded = await widths();
     const m2 = await middle();
     await page.mouse.dblclick(m2.x, m2.y);
-    await page.waitForTimeout(400);                       // the columns ease back
+    await page.waitForTimeout(400);
     out.reset = await widths();
-    // dragged as far as it goes, it stops where the radar's row of buttons still fits
     const m3 = await middle();
     await page.mouse.move(m3.x, m3.y);
     await page.mouse.down();
@@ -178,8 +163,7 @@ const SCENARIOS = {
       return [...document.querySelectorAll("#scope .scope-tools > *")].filter((e) => e.offsetWidth)
         .every((e) => e.getBoundingClientRect().right <= scope.right + 0.5 && e.getBoundingClientRect().left >= scope.left - 0.5);
     });
-    // another tab and back, and today's traffic on and off, leave the width as it was (measured while
-    // hidden, it once came back as Infinity%, every column then sized by its contents)
+    // a width measured while hidden must not come back as Infinity%
     const kept = () => page.evaluate(() => ({ leftW: document.getElementById("view-now").style.getPropertyValue("--left-w"),
       hero: Math.round(document.getElementById("hero").getBoundingClientRect().width),
       strip: Math.round(document.getElementById("strip").getBoundingClientRect().width), row: document.getElementById("view-now").clientWidth }));
@@ -195,7 +179,7 @@ const SCENARIOS = {
     await page.click('#scope-seg button[data-mode="radar"]');
     await page.waitForTimeout(500);
     out.back = await kept();
-    // a width kept from a wider window comes back no narrower than the card's narrowest
+    // a kept width too narrow for this window
     await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("cloudwall.cardWidth.")) localStorage.setItem(k, "5"); });
     await page.reload();
     await page.waitForSelector("#s-craft g.craft", { state: "attached", timeout: 15000 });
@@ -204,7 +188,6 @@ const SCENARIOS = {
     return out;
   },
 
-  // the radar's switches, the night chart, and the place menu
   async controls(browser, errors) {
     const tiles = [], page = await open(browser, "desktop", "/", errors, null, fakeTiles(tiles)), out = {};
     const scope = () => page.evaluate(() => document.getElementById("scope").className);
@@ -218,7 +201,6 @@ const SCENARIOS = {
     out.atc = { scope: await scope(), status: await count(page, "#radar text.ssa tspan"), blocks: await count(page, "#s-tags .tag") };
     await page.click('#style-seg button[data-style="chart"]');
     await page.waitForFunction(() => !document.getElementById("scope").classList.contains("atc"));
-    // the Map view: the flights on an everyday map, filling the panel, labelled in words
     await page.click('#scope-seg button[data-mode="map"]');
     await page.waitForFunction(() => document.getElementById("scope").classList.contains("map"));
     await page.waitForSelector("#s-tags g.craft .tag", { state: "attached" });
@@ -233,30 +215,26 @@ const SCENARIOS = {
     await page.click('#mapstyle-seg button[data-map="streets"]');
     await page.waitForFunction(() => [...document.querySelectorAll("#s-base image")].some((i) => i.getAttribute("href").startsWith("tiles/streets/")));
     out.streets = (await mapFacts()).layers;
-    // today's traffic over the map: the day's heatmap, drawn once there are lines, and taken away again
     await page.click("#btn-heat");
     await page.waitForSelector("#s-heat image", { state: "attached", timeout: 20000 });
     out.heat = await page.evaluate(() => ({ pressed: document.getElementById("btn-heat").getAttribute("aria-pressed"), drawn: document.querySelectorAll("#s-heat image").length }));
-    await page.click('#heat-by button[data-by="height"]');               // each line in the colour of its height
+    await page.click('#heat-by button[data-by="height"]');
     await page.waitForSelector("#s-heat.by-height image", { state: "attached", timeout: 10000 });
     out.byHeight = true;
     await page.click('#heat-by button[data-by="count"]');
     await page.click("#btn-heat");
     await page.waitForFunction(() => !document.querySelector("#s-heat image"));
-    // the Sky view: a dome of the sky above home, no map under it, the radar's options put away
     await page.click('#scope-seg button[data-mode="sky"]');
     await page.waitForFunction(() => document.getElementById("scope").classList.contains("sky") && document.querySelector("#radar .ring.horizon"));
     out.sky = await page.evaluate(() => ({ box: document.getElementById("radar").getAttribute("viewBox"), tiles: document.querySelectorAll("#s-base image").length,
       tools: getComputedStyle(document.querySelector("#scope .scope-tools")).display, legend: (document.querySelector("#radar .legend") || {}).textContent || "" }));
     await page.click('#scope-seg button[data-mode="radar"]');
-    // the chart radar fills its panel: the range's disc in the middle, the chart going on to the edges
     await page.waitForFunction(() => !document.getElementById("scope").matches(".map, .sky, .atc") && document.querySelector("#radar .beyond"));
     out.radarFills = await page.evaluate(() => {
       const svg = document.getElementById("radar"), [, , w, h] = svg.getAttribute("viewBox").split(" ").map(Number), r = svg.getBoundingClientRect();
       return Math.abs(w / h - r.width / r.height) < 0.02;
     });
     out.backToRadar = true;
-    // the key lists what is drawn now, and closes again
     await page.click("#btn-key");
     await page.waitForSelector("#scope-key li");
     out.key = await page.evaluate(() => [...document.querySelectorAll("#scope-key li span")].map((s) => s.textContent));
@@ -282,10 +260,8 @@ const SCENARIOS = {
     return out;
   },
 
-  // the wall panel
   async kiosk(browser, errors) {
-    // the smallest lettering on the screen, as a share of its height: the page's own text (the map's
-    // credit apart, and a landing number in its ring, which the radar repeats), and the radar's labels
+    // smallest font as a share of screen height; .attrib and .seq (repeated by the radar) left out
     const smallest = (page) => page.evaluate(() => {
       const H = innerHeight, out = { html: 1, radar: 1, where: "" };
       for (const e of document.querySelectorAll("body *")) {
@@ -302,27 +278,23 @@ const SCENARIOS = {
       }
       return out;
     });
-    // as it starts: the card across the whole screen and, under it, how many aircraft are about
     let page = await open(browser, "kiosk", "/kiosk", errors);
     const out = {};
     out.layout = await page.evaluate(() => document.documentElement.className);
     out.simple = await page.evaluate(() => document.body.classList.contains("d-simple"));
     out.card = await count(page, "#hero .k-card");
     out.scopeShown = await page.evaluate(() => getComputedStyle(document.getElementById("scope")).display !== "none");
-    out.radarDrawn = await count(page, "#s-craft g.craft");                // not drawn while it's off
+    out.radarDrawn = await count(page, "#s-craft g.craft");
     out.tabsShown = await page.evaluate(() => getComputedStyle(document.querySelector("nav")).display !== "none");
     out.caption = await page.evaluate(() => [...document.querySelectorAll("#k-cap > *")].map((e) => e.textContent));
     out.smallest = await smallest(page);
     await page.close();
-    // [kiosk] view = "radar", Detailed: the same card, the radar beside it with every aircraft labelled,
-    // and the same floor
     page = await open(browser, "kiosk", "/kiosk?density=detailed&view=radar", errors);
     out.scope = await page.evaluate(() => document.getElementById("scope").className);
     out.onScope = await count(page, "#s-craft g.craft");
     out.detailedCard = await count(page, "#hero .k-card");
     out.queue = await count(page, "#hero .q-row");
     out.detailedSmallest = await smallest(page);
-    // every label shown on the radar has been placed, and inside it (the wall panel's type is large)
     out.labelsInside = await page.evaluate(() => {
       const svg = document.getElementById("radar"), r = svg.getBoundingClientRect(), bad = [];
       for (const t of svg.querySelectorAll("#s-tags :is(.tag, .tag-sub)")) {
@@ -333,7 +305,6 @@ const SCENARIOS = {
       return bad;
     });
     await page.close();
-    // an airliner with a route: its own side elevation rides the line between the airports
     page = await open(browser, "kiosk", "/kiosk", errors, (state) => {
       const a = state.aircraft.find((x) => x.route && x.route.plausible && x.known && !x.on_ground);
       if (a) { state.hero = a; state.emergency = []; }
@@ -348,7 +319,6 @@ const SCENARIOS = {
     return out;
   },
 
-  // the wall panel set to the Map view ([kiosk] view = "map")
   async kioskMap(browser, errors) {
     const page = await open(browser, "kiosk", "/kiosk", errors, (state) => { state.kiosk.view = "map"; }, fakeTiles()), out = {};
     await page.waitForFunction(() => document.getElementById("scope").classList.contains("map"));
@@ -357,10 +327,8 @@ const SCENARIOS = {
     return out;
   },
 
-  // the next few minutes, old data, an estimated position, and the wall panel's quiet hours
   async glance(browser, errors) {
     const out = {};
-    // Detailed: the ten-minute axis beside the headline; Simple: the next three in words
     let page = await open(browser, "desktop", "/?density=detailed", errors);
     await page.waitForTimeout(1500);
     out.axis = await page.evaluate(() => ({ marks: document.querySelectorAll("#strip .tl.axis .tl-ev").length,
@@ -372,8 +340,7 @@ const SCENARIOS = {
     page = await open(browser, "kiosk", "/kiosk", errors);
     out.kioskLine = await count(page, "#next-line .tl-e");
     await page.close();
-    // the feed stalls: the server answers with the same positions, 25 s old and getting older; the
-    // traffic fades, a note says how old, and the countdowns stop (each redraw agreeing)
+    // a stalled feed: the same positions every answer, 25 s old and ageing
     let frozen = null, frozenAt = 0;
     page = await open(browser, "desktop", "/", errors, (state) => {
       if (!frozen) { frozen = JSON.stringify(Object.assign(state, { status: { ...state.status, updated: state.now - 25 } })); frozenAt = Date.now(); }
@@ -384,18 +351,17 @@ const SCENARIOS = {
     await page.waitForTimeout(1200);
     out.old = await page.evaluate(async () => {
       const t = document.querySelector("#mini-board [data-until]"), was = t && t.textContent;
-      await new Promise((r) => setTimeout(r, 4300));         // two more answers from the server
+      await new Promise((r) => setTimeout(r, 4300));         // two more server answers
       return { stale: document.body.classList.contains("stale"), note: document.getElementById("link").textContent,
         stopped: !t || t.textContent === was };
     });
     await page.close();
-    // a followed flight the feed left out for a moment: faded on the radar, "position estimated" on its card
     page = await open(browser, "desktop", "/", errors, (state) => { if (state.hero) state.hero.coasting = state.now - 12; const a = state.hero && state.aircraft.find((x) => x.hex === state.hero.hex); if (a) a.coasting = state.now - 12; });
     await page.waitForTimeout(1200);
     out.estimated = await page.evaluate(() => ({ chip: document.getElementById("h-est") && !document.getElementById("h-est").hidden ? document.getElementById("h-est").textContent : "",
       faded: !!document.querySelector("#s-craft g.craft.hero.coasting") }));
     await page.close();
-    // quiet hours with nothing near: the dim clock; a tap wakes it
+    // quiet hours with nothing near
     page = await open(browser, "kiosk", "/kiosk?quiet=00:00-23:59", errors, (state) => {
       state.aircraft = state.aircraft.filter((a) => a.dist > 3 && !(a.cpa_s > 0 && a.cpa_s < 90 && a.cpa_nm <= state.tracking.overhead_nm)); });
     await page.waitForTimeout(1500);
@@ -407,12 +373,10 @@ const SCENARIOS = {
     return out;
   },
 
-  // a wide, short window: the card's parts never run into each other or out of it, the radar's
-  // column is as wide as its disc, and Simple puts what's worth a look in a third column
   async wide(browser, errors) {
     const out = {};
     let page = await open(browser, "wide", "/?density=detailed", errors);
-    await page.evaluate(() => { const r = document.querySelector("#mini-board .tr[data-hex]"); if (r) r.click(); });   // a flight with a route
+    await page.evaluate(() => { const r = document.querySelector("#mini-board .tr[data-hex]"); if (r) r.click(); });
     await page.waitForTimeout(2500);
     out.card = await page.evaluate(() => {
       const card = document.getElementById("hero").getBoundingClientRect(), parts = [...document.querySelectorAll("#hero > *")].filter((e) => e.offsetHeight);
@@ -422,7 +386,6 @@ const SCENARIOS = {
         if (a.bottom > b.top + 1) overlaps.push(`${parts[i - 1].className} over ${parts[i].className}`);
       }
       const last = parts[parts.length - 1].getBoundingClientRect(), pad = parseFloat(getComputedStyle(document.getElementById("hero")).paddingBottom);
-      // and no empty band at its foot: the last part reaches the card's padding
       return { overlaps, inside: last.bottom <= card.bottom + 1, slack: Math.round(card.bottom - pad - last.bottom) };
     });
     out.radar = await page.evaluate(() => { const s = document.getElementById("scope"), r = document.getElementById("radar");
@@ -437,8 +400,6 @@ const SCENARIOS = {
     return out;
   },
 
-  // a phone: the page stacked, the board as two lines a flight
-  // the Sky view on a phone, turned by its compass: the way it faces at the top
   async compass(browser, errors) {
     const page = await open(browser, "phone", "/", errors, null, (p) => p.addInitScript(() => localStorage.setItem("cloudwall.scope", "sky"))), out = {};
     await page.context().grantPermissions(["accelerometer", "gyroscope", "magnetometer"]);
@@ -447,14 +408,13 @@ const SCENARIOS = {
     out.before = await page.evaluate(() => document.querySelector("#radar .legend").textContent);
     await page.tap("#btn-compass");
     await page.waitForFunction(() => document.getElementById("btn-compass").getAttribute("aria-pressed") === "true");
-    // the phone flat, its top toward the east-northeast (Android's reading: alpha counts anticlockwise)
+    // flat, top toward ENE (Android: alpha counts anticlockwise)
     for (let i = 0; i < 6; i++) {
       await page.evaluate(() => window.dispatchEvent(new DeviceOrientationEvent("deviceorientationabsolute", { alpha: 300, beta: 5, gamma: 0, absolute: true })));
       await page.waitForTimeout(80);
     }
     await page.waitForFunction(() => /Facing/.test(document.querySelector("#radar .legend").textContent));
     out.after = await page.evaluate(() => document.querySelector("#radar .legend tspan").textContent);
-    // north, picked out, sits 60° anticlockwise from the top
     out.north = await page.evaluate(() => { const n = document.querySelector("#radar .compass.north"); return Math.round(Math.atan2(+n.getAttribute("x"), -(+n.getAttribute("y") - 2)) * 180 / Math.PI); });
     await page.tap("#btn-compass");
     await page.waitForFunction(() => !/Facing/.test(document.querySelector("#radar .legend").textContent));
@@ -462,8 +422,6 @@ const SCENARIOS = {
     return out;
   },
 
-  // a phone centres on where it is: its own mark in the middle, home marked where it lies; turned
-  // off, back on home; and too far from home to centre, it says so and stays on home
   async centre(browser, errors) {
     const home = (await (await fetch(BASE + "/api/state")).json()).home, out = {};
     const at = (nmEast) => ({ latitude: home.lat, longitude: home.lon + nmEast / (60 * Math.cos(home.lat * Math.PI / 180)) });
@@ -474,7 +432,6 @@ const SCENARIOS = {
     await page.waitForSelector("#radar .me-mark", { state: "attached" });
     out.pressed = await page.getAttribute("#btn-here", "aria-pressed");
     out.legend = await page.evaluate(() => document.querySelector("#radar .legend").textContent);
-    // home 3 nm west of the middle: at x < 0, on the radar's own scale
     out.homeX = await page.evaluate(() => { const t = document.querySelector("#radar .home-label"); return t ? +t.getAttribute("x") : null; });
     await page.tap("#btn-here");
     await page.waitForFunction(() => !document.querySelector("#radar .me-mark"));
@@ -489,8 +446,7 @@ const SCENARIOS = {
     return out;
   },
 
-  // setting a location when only the owner may: the dialog stays up, asks for the password, signs in
-  // and sets the place up (the server answers are stood in for: this demo has no owner)
+  // the server's answers are stood in for: the demo has no owner
   async ownerPlace(browser, errors) {
     const seen = [], page = await open(browser, "desktop", "/", seen), out = { asked: [] };
     let refused = false;
@@ -518,10 +474,10 @@ const SCENARIOS = {
     await page.waitForFunction(() => document.getElementById("loc-error").textContent);
     out.wrong = await text(page, "#loc-error");
     await page.fill("#loc-password", "hunter2");
-    await Promise.all([page.waitForEvent("framenavigated"), page.click("#loc-save")]);      // on to the new place
+    await Promise.all([page.waitForEvent("framenavigated"), page.click("#loc-save")]);
     out.place = await page.evaluate(() => localStorage.getItem("cloudwall.place"));
     await page.close();
-    // the refusals asked for, and the console's word for each, aren't faults
+    // the 403s asked for aren't faults
     errors.push(...seen.filter((e) => !/^403 \/api\/(places|admin\/signin)$/.test(e) && !/status of 403/.test(e)));
     return out;
   },
@@ -533,7 +489,6 @@ const SCENARIOS = {
     await page.waitForSelector(".pboard .pb-row[data-hex]");
     out.boardRows = await count(page, ".pboard .pb-row[data-hex]");
     await clickFirst(page, ".pboard .pb-row[data-hex]");
-    // a phone starts simple: the side panel above the radar takes the flight that was tapped
     await page.waitForFunction(() => /Selected/.test((document.querySelector("#side .so-head") || {}).textContent || ""), null, { timeout: 8000 });
     out.view = await page.evaluate(() => document.querySelector("nav button.active").dataset.view);
     out.queue = await count(page, "#side .q-row, #side .ss-over");
@@ -541,24 +496,21 @@ const SCENARIOS = {
     return out;
   },
 
-  // nothing overhead: the quiet-sky slides, on the desktop and the wall panel
   async quiet(browser, errors) {
     const empty = (state) => { state.hero = null; state.overhead = null; state.pinned = null; };
     const out = {};
     for (const [size, path] of [["desktop", "/?density=detailed"], ["kiosk", "/kiosk?density=detailed"]]) {
       const page = await open(browser, size, path, errors, empty), seen = new Set();
-      await page.waitForTimeout(2500);                  // the weather and the logbook arrive
+      await page.waitForTimeout(2500);
       for (let i = 0; i < 10; i++) {
         seen.add(await page.evaluate(() => { const h = document.getElementById("hero"), t = h.querySelector("h1, .k-kicker, .k-big, .label");
           return ((t && t.textContent) || h.className).trim().slice(0, 24); }));
-        await page.click("#hero");                       // a tap skips to the next slide
+        await page.click("#hero");
         await page.waitForTimeout(350);
       }
       out[size] = [...seen];
       await page.close();
     }
-    // the wall panel's card alone: the radar is one of the slides, beside the slide that says what is on
-    // it, and is drawn then and only then
     const page = await open(browser, "kiosk", "/kiosk", errors, empty);
     await page.waitForTimeout(1500);
     out.radarSlide = { seen: false, drawn: 0, hiddenAfter: null };
@@ -574,9 +526,7 @@ const SCENARIOS = {
       await page.click("#hero"); await page.waitForTimeout(350);
     }
     await page.close();
-    // the side view along the runways is a slide too, on a touchscreen panel much wider than tall: a
-    // tap on an aircraft in it brings up that aircraft's card
-    // (the sky kept quiet until the panel follows a flight: then the server's answer is left as it is)
+    // quiet until the panel follows a flight
     const panel = await open(browser, "panel", "/kiosk", errors, (state) => { if (!state.pinned) empty(state); });
     await panel.waitForTimeout(1500);
     out.sideSlide = { seen: false };
@@ -598,7 +548,6 @@ const SCENARIOS = {
     return out;
   },
 
-  // an emergency squawk takes the screen over, and can be put away on the desktop
   async emergency(browser, errors) {
     const squawk = (state) => {
       const a = state.aircraft.find((x) => !x.on_ground);
@@ -620,10 +569,7 @@ const SCENARIOS = {
     return out;
   },
 
-  // the flight card's route on a real map: switched on, with a flight across the Pacific (over the
-  // date line) and stand-in tiles, so that nothing is fetched from the map provider. On a taller
-  // desktop: at 950 the card sits on its line between keeping the drawing and giving the map its room,
-  // and which side it falls depends on the aircraft
+  // "tall": at 950 px which picture the card keeps depends on the aircraft
   async routeMap(browser, errors) {
     const tiles = [];
     const pacific = (state) => {
@@ -635,7 +581,7 @@ const SCENARIOS = {
       state.hero = a;
     };
     const page = await open(browser, "tall", "/", errors, pacific, fakeTiles(tiles)), out = {};
-    await page.waitForSelector("#h-map svg.rm .rm-border", { state: "attached" });      // once the borders and cities are in
+    await page.waitForSelector("#h-map svg.rm .rm-border", { state: "attached" });
     out.tiles = tiles.length;
     out.zooms = [...new Set(tiles.map((u) => +u.split("/tiles/world/")[1].split("/")[0]))];
     out.drawn = await page.evaluate(() => {
@@ -647,7 +593,6 @@ const SCENARIOS = {
         borders: (document.querySelector("#h-map .rm-border").getAttribute("d") || "").split("M").length - 1,
         cities: [...document.querySelectorAll("#h-map .rm-place")].map((t) => t.textContent), credit: document.querySelector("#h-map .rm-credit").textContent,
         regions: [...document.querySelectorAll("#h-map .rm-region")].map((t) => t.textContent), scale: document.querySelector("#h-map .rm-scale").textContent,
-        // the arrowhead sits at the destination's end of the line, the aircraft's marker is turned along it
         arrowAt: (() => { const a = document.querySelector("#h-map .rm-arrow").getBoundingClientRect(), to = document.querySelector("#h-map .rm-apt.to").getBoundingClientRect(), from = document.querySelector("#h-map .rm-apt.from").getBoundingClientRect();
           const far = (r) => Math.hypot(a.left + a.width / 2 - (r.left + r.width / 2), a.top + a.height / 2 - (r.top + r.height / 2)); return far(to) < 20 && far(from) > 60; })(),
         turned: /rotate\(/.test(document.querySelector("#h-map .rm-craft").getAttribute("transform") || "") };
@@ -656,7 +601,6 @@ const SCENARIOS = {
     return out;
   },
 
-  // the flight card's head, its airports and its switch
   async cardHead(browser, errors) {
     const apt = (iata, lat, lon) => ({ iata, city: iata, lat, lon });
     const PDX = apt("PDX", 45.59, -122.6), JFK = apt("JFK", 40.64, -73.78);
@@ -664,7 +608,7 @@ const SCENARIOS = {
       state.charts.layers.world = { enabled: true, style: "satellite", attribution: "Test imagery", zooms: [0, 6], layer: "world" };
       state.emergency = [];
       const a = state.hero || state.aircraft.find((x) => !x.on_ground) || state.aircraft[0];
-      // the same card whichever of the demo's aircraft is overhead: its words, facts and badges fixed
+      // fixed, whichever demo aircraft is overhead
       Object.assign(a, { local: null, local_inferred: false, route_pending: false, medical: false, hospital: null, type: "B738", type_name: "Boeing 737-800",
         flight_no: "DL178", ident: "DL 178", callsign: "DAL178", reg: "N3765", operated_by: null, badges: [], airline: "Delta Air Lines", airline_iata: "DL", owner: null,
         seats: null, modes: [], contrail: null, year: 2014, age: 12, photo: null, coasting: null, gs: 300, dist: 5, cpa_s: 100, cpa_nm: 1,
@@ -678,7 +622,7 @@ const SCENARIOS = {
         flight: shown("#h-flight") ? el.querySelector("#h-flight").dataset.text : null, sub: el.querySelector("#h-sub").textContent.trim(),
         doing: (el.querySelector("#h-doing") || {}).textContent || "",
         facts: [...el.querySelectorAll("#h-facts dt")].map((d) => d.textContent), airports: apts.map((p) => p.words), rev: !!el.querySelector(".route.rev"),
-        // the aircraft riding the line between the airports: drawn, and which way it faces (-1: turned to fly leftwards)
+        // 0: not drawn, -1: facing left
         rider: (() => { const r = el.querySelector(".prog .rider"); if (!r || !r.querySelector("svg")) return 0; const m = new DOMMatrix(getComputedStyle(r).transform); return m.a < 0 ? -1 : 1; })(),
         logoRight: (() => { const l = el.querySelector("#h-logo"), h = el.querySelector("#h-type"); return l.hidden ? null : l.getBoundingClientRect().left > h.getBoundingClientRect().left + 40; })(),
         map: shown(".rmap"), drawing: shown("#h-media"), toggle: shown("#h-pic"), on: (el.querySelector("#h-pic .on") || { dataset: {} }).dataset.pic || null, overflow: el.scrollHeight - el.clientHeight };
@@ -693,9 +637,7 @@ const SCENARIOS = {
       out[name] = await read(page);
       await page.close();
     }
-    // a card with room for one picture: the map as it comes, the drawing in its place, and back. How
-    // short a window leaves room for only one depends on the browser and its fonts, so the window
-    // is made shorter step by step until the card gives a picture up and shows its switch
+    // where the card gives a picture up depends on the browser's fonts: shrink until the switch shows
     const page = await open(browser, "desktop", "/?density=detailed", errors, pin(PDX, JFK, {}), fakeTiles());
     await page.waitForSelector("#h-map svg.rm", { state: "attached" });
     out.switchAt = null;
@@ -708,13 +650,12 @@ const SCENARIOS = {
       await page.waitForTimeout(500);
       out.one = await read(page);
       await page.click("#h-pic [data-pic=plate]");
-      await page.waitForTimeout(1500);                    // through an update of the card: it stays as set
+      await page.waitForTimeout(1500);                    // through a card update
       out.drawing = await read(page);
       await page.click("#h-pic [data-pic=map]");
       await page.waitForTimeout(300);
       out.back = await read(page);
     }
-    // the panel opened from the headline, with what it says of this aircraft and of its type apart
     await page.click("#h-type [data-about]");
     await page.waitForSelector("#about[open] .ab-here p", { timeout: 8000 });
     out.panel = await page.evaluate(() => ({ title: document.getElementById("ab-title").textContent.trim(),
@@ -724,7 +665,6 @@ const SCENARIOS = {
     return out;
   },
 
-  // the route map's shape follows the route's; no place's name runs into another, an airport's code, or off the map
   async routeShape(browser, errors) {
     const apt = (iata, lat, lon) => ({ iata, city: iata, lat, lon });
     const SEA = apt("SEA", 47.45, -122.31), LAX = apt("LAX", 33.94, -118.41), PDX = apt("PDX", 45.59, -122.6), JFK = apt("JFK", 40.64, -73.78), DEN = apt("DEN", 39.86, -104.67);
@@ -759,11 +699,9 @@ const SCENARIOS = {
     return out;
   },
 
-  // the control board (/admin)
   async admin(browser, errors) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } }), out = {};
-    // the map pictures' tiles are answered here, not fetched (the tests use no network): the house's map
-    // draws its plain chart instead, as it does wherever tiles can't be had
+    // no network: tiles 404, so the maps draw their plain chart
     await page.route("**/tiles/**", (r) => r.fulfill({ status: 404, body: "" }));
     page.on("console", (m) => { if (m.type() === "error" && !/\/tiles\//.test(m.location().url || "")) errors.push(`console: ${m.text()}`); });
     page.on("pageerror", (e) => errors.push(`page: ${e.message}`));
@@ -780,7 +718,6 @@ const SCENARIOS = {
       await page.waitForSelector(`.page-${p} h1`, { timeout: 8000 });
       out.pages[p] = await page.$$eval(`.page-${p} [data-setting], .page-${p} [data-row]`, (r) => r.length);
     }
-    // the Feeds page: how it works, the check, and every network on its own card
     await page.evaluate(() => { location.hash = "feeds"; });
     await page.waitForSelector(".page-feeds .network");
     out.feeds = await page.evaluate(() => ({
@@ -790,14 +727,12 @@ const SCENARIOS = {
       check: document.querySelector(".page-feeds .feed-check .btn")?.textContent.trim(),
       keys: document.querySelectorAll('.page-feeds .network [data-setting^="source."]').length,
     }));
-    // a page in views: each has its address, and the one asked for is the one showing
     await page.evaluate(() => { location.hash = "health/alerts"; });
     await page.waitForSelector('.page-health [data-view="alerts"]:not([hidden]) .alerts', { timeout: 8000 });
     out.views = await page.$$eval(".page-health .tabs a", (t) => t.map((x) => [x.getAttribute("href"), x.getAttribute("aria-selected")].join(" ")));
     await page.evaluate(() => { location.hash = "radio/heard"; });
     await page.waitForSelector(".page-radio .call-log p", { timeout: 8000 });
     out.callLog = await page.$eval(".page-radio .call-log", (b) => b.textContent.trim());
-    // the tracking radius, by its ring on the map: the handle takes the arrow keys
     await page.evaluate(() => { location.hash = "location"; });
     await page.waitForSelector(".page-location .ring.track .ring-handle");
     out.radiusBefore = await page.$eval('[data-setting="tracking.radius_nm"] input', (i) => i.value);
@@ -807,7 +742,6 @@ const SCENARIOS = {
     await page.waitForFunction(() => !document.getElementById("dock").hidden, null, { timeout: 8000 });
     out.radiusAfter = await page.$eval('[data-setting="tracking.radius_nm"] input', (i) => i.value);
     out.dock = await page.$eval("#dock-text", (d) => d.textContent);
-    // the finder: a word, Enter, and the setting is shown on its page
     await page.keyboard.press("/");
     await page.waitForSelector(".palette[open] input");
     out.firsts = {};
@@ -819,11 +753,11 @@ const SCENARIOS = {
     await page.keyboard.press("Enter");
     await page.waitForSelector('.page-panel [data-setting="kiosk.quiet"].found', { timeout: 8000 });
     out.found = await page.evaluate(() => location.hash);
-    // an address from before the pages were renamed still arrives
+    // a page's old name
     await page.evaluate(() => { location.hash = "safekeeping"; });
     await page.waitForSelector(".page-backups h1", { timeout: 8000 });
     out.old = await page.evaluate(() => location.hash);
-    // every setting has an address that ends at its control: on its page, or (one its page isn't showing) on All settings
+    // found on its page, or opened on All settings when its page doesn't show it
     const all = await page.evaluate(async () => (await (await fetch("api/admin/settings")).json()).sections.flatMap((s) => s.settings.map((t) => ({ id: `${s.name}.${t.key}`, page: t.page, label: t.label }))));
     out.lost = [];
     out.renamed = [];
@@ -835,7 +769,6 @@ const SCENARIOS = {
       const shown = await page.evaluate((id) => document.querySelector(`[data-setting="${id}"].found .set-label`)?.textContent, st.id);
       if (shown != null && shown !== st.label) out.renamed.push(`${st.id}: ${shown}`);
     }
-    // all settings: every line, the setup in words, the stray line moved, the dock's list and Undo
     const r = out.review = {};
     await page.evaluate(() => { location.hash = "settings"; });
     await page.waitForSelector(".page-settings .row");
@@ -857,14 +790,13 @@ const SCENARIOS = {
     return out;
   },
 
-  // the server stops answering: the page says so
   async offline(browser, errors) {
     const mine = [], page = await open(browser, "desktop", "/", mine), out = {};
     out.chipBefore = await page.evaluate(() => !document.getElementById("link").hidden);
     await page.route("**/api/**", (route) => route.abort());
     await page.waitForFunction(() => !document.getElementById("link").hidden, null, { timeout: 8000 });
     out.chipAfter = await text(page, "#link");
-    // and goes on saying so: the once-a-second tick mustn't take the chip away between requests
+    // the once-a-second tick mustn't hide the chip between requests
     out.chipStays = await page.evaluate(async () => {
       for (let i = 0; i < 60; i++) {
         if (document.getElementById("link").hidden) return false;
@@ -873,7 +805,7 @@ const SCENARIOS = {
       return true;
     });
     await page.close();
-    // requests that fail are the point of this one: only anything else counts against it
+    // the failed requests are expected
     errors.push(...mine.filter((e) => !/Failed to load resource|ERR_FAILED/.test(e)));
     return out;
   },

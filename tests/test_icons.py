@@ -1,5 +1,3 @@
-"""The chart-style radar's aircraft icons: which kind each aircraft gets (the server's choice, sent
-on each record), and that the icons are sound drawings (checked under Node; skipped without it)."""
 import json
 import shutil
 import subprocess
@@ -13,7 +11,7 @@ WEB = Path(__file__).resolve().parent.parent / "cloudwall" / "web" / "js"
 SCRIPT = r"""
 const dir = process.argv[1];
 const { ICONS } = await import(dir + "/icons.js");
-// each part of an icon: its signed area (positive: clockwise on screen, y running down)
+// signed area per part; positive: clockwise on screen (y down)
 const areas = (d) => d.split("Z").filter((s) => s.trim()).map((s) => {
   const p = s.replace(/^M/, "").split("L").map((q) => q.split(",").map(Number));
   return p.reduce((a, [x, y], i) => { const [x2, y2] = p[(i + 1) % p.length]; return a + (x * y2 - x2 * y); }, 0) / 2;
@@ -24,27 +22,22 @@ console.log(JSON.stringify({
 }));
 """
 
-# (aircraft, the icon it should get)
 CASES = [
     ({"type": "C172"}, "light"), ({"type": "B350"}, "turboprop"), ({"type": "DH8D"}, "turboprop"),
     ({"type": "C56X"}, "bizjet"), ({"type": "CRJ9"}, "regional"), ({"type": "B738"}, "airliner"),
     ({"type": "E75L"}, "airliner"), ({"type": "B77W"}, "heavy"), ({"type": "MD11"}, "heavy"),
     ({"type": "B744"}, "quad"), ({"type": "F15"}, "fighter"), ({"type": "EC35"}, "heli"),
-    # helicopters the table doesn't have, by their type or their description
     ({"type": "A109"}, "heli"), ({"type": "B429"}, "heli"), ({"type": "ZZZZ", "desc": "Airbus Helicopters H125"}, "heli"),
     ({"type": "ZZZZ", "desc": "Bell 407GXi"}, "heli"), ({"type": "ZZZZ", "desc": "Bell UH-1Y Venom"}, "heli"),
-    # descriptions that aren't helicopters
     ({"type": "ZZZZ", "desc": "Boeing MD-11"}, None), ({"type": "ZZZZ", "desc": "Lockheed C-130H Hercules"}, None),
     ({"type": "ZZZZ", "desc": "Learjet 45"}, None),
-    # what the transponder says, then the wake category
     ({"type": "ZZZZ", "category": "A1"}, "light"), ({"type": "ZZZZ", "category": "A3"}, "airliner"),
     ({"type": "ZZZZ", "category": "A5"}, "heavy"), ({"type": "ZZZZ", "category": "A7"}, "heli"),
     ({"type": "ZZZZ", "category": "A6"}, "fighter"), ({"type": "C5"}, "heavy"),
-    # A6, "high performance", set by mistake in a small aircraft's transponder: its type wins
-    ({"type": "BE99", "category": "A6"}, "turboprop"), ({"type": "SW3", "category": "A6"}, "bizjet"),                   # (types the table of
-    ({"type": "AA5"}, "light"), ({"type": "B738", "category": "A7"}, "airliner"),   # wake categories alone has); the type wins
-    ({}, None),                                                                                     # nothing to go on
-    # the other kinds of traffic: by ICAO's catch-all codes and other types, descriptions and categories
+    # a known type wins over the category (A6 is often set by mistake)
+    ({"type": "BE99", "category": "A6"}, "turboprop"), ({"type": "SW3", "category": "A6"}, "bizjet"),
+    ({"type": "AA5"}, "light"), ({"type": "B738", "category": "A7"}, "airliner"),
+    ({}, None),
     ({"type": "BALL"}, "balloon"), ({"type": "ZZZZ", "category": "B2"}, "balloon"),
     ({"type": "ZZZZ", "desc": "Cameron Balloons Z-105"}, "balloon"), ({"type": "ZZZZ", "desc": "Goodyear Zeppelin NT"}, "airship"),
     ({"type": "GLID"}, "glider"), ({"type": "AS21", "category": "B1"}, "glider"),
@@ -71,7 +64,6 @@ class IconTest(unittest.TestCase):
         cls.r = json.loads(out.stdout)
 
     def test_every_type_in_the_table_has_an_icon(self):
-        # every type the server's table gives a shape or an icon of its own gets one the radar can draw
         table = aircraft._table()
         missing = [t for t, row in table.items() if (row["shape"] or row["icon"]) and aircraft.icon(t) not in self.r["kinds"]]
         self.assertEqual(missing, [])
@@ -85,11 +77,11 @@ class IconTest(unittest.TestCase):
         self.assertLessEqual(reach["heavy"], reach["quad"])
         self.assertLess(reach["drone"], reach["light"])
         self.assertLess(reach["twin"], reach["turboprop"])
-        self.assertTrue(self.r["icons"]["balloon"]["upright"])                    # drawn from the side, always upright
+        self.assertTrue(self.r["icons"]["balloon"]["upright"])
         self.assertFalse(any(v["upright"] for k, v in self.r["icons"].items() if k != "balloon"))
 
     def test_every_part_is_wound_the_same_way(self):
-        # so the parts (wings, engines, rotor blades) join into one filled shape with no holes
+        # so the parts join into one filled shape with no holes
         for kind, icon in self.r["icons"].items():
             self.assertTrue(icon["areas"] == [] or all(a > 0 for a in icon["areas"]), (kind, icon["areas"]))
             self.assertRegex(icon["d"], r"^[MLZ0-9.,\- ]+$")
@@ -114,7 +106,7 @@ class IconKindTest(unittest.TestCase):
             {"hex": hexid, "callsign": None, "reg": None, "type": typ, "alt": 3000, "on_ground": False, "gs": 100, "track": 90,
              "vrate": 0, "lat": home["lat"] + miles / 60, "lon": home["lon"], "squawk": "1200", "category": None, "military": False}, **more)
         t = Tracker(config.load(), Store(":memory:"), NoLookups())
-        # near and far alike: the radar draws aircraft past the tracking radius too, and none of them is looked up
+        # a3 is past the tracking radius; icons need no lookups
         t.update([craft("a1", "B738", 2), craft("a2", "ZZZZ", 5, desc="Cameron Balloons Z-105"), craft("a3", "H47", 25), craft("a4", "ZZZZ", 6)], "test")
         s = t.snapshot()
         self.assertEqual({a["hex"]: a.get("icon") for a in s["aircraft"] + s["beyond"]},

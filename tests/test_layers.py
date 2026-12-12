@@ -1,21 +1,18 @@
-"""CloudWall's layers, held to (ROADMAP.md sets out why): each module imports only from its own layer and
-those below. If a new module fails this, pass in what it needs or move the shared part down a layer."""
+"""Each module imports only from its own layer and those below."""
 import ast
 import unittest
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent.parent / "cloudwall"
 
-# lowest first; layers on the same rank may not import each other
+# equal ranks may not import each other
 RANK = {"core": 0, "reference": 1, "sense": 2, "gather": 2, "memory": 2, "picture": 3,
         "serve": 4, "operate": 4, "share": 4, "app": 5}
 
-# modules outside a layer's folder: the package's own, and the radio (incubating) until it is joined to the app
 FLAT = {"__init__": "core", "__main__": "app", "radio": "picture"}
 
 
 def module_name(path):
-    """cloudwall/core/geo.py -> ("core", "geo"); cloudwall/geo.py -> ("geo",)."""
     parts = path.relative_to(PACKAGE).with_suffix("").parts
     return parts[:-1] if parts[-1] == "__init__" and len(parts) > 1 else parts
 
@@ -27,7 +24,6 @@ def layer_of(parts):
 
 
 def imports(path):
-    """The modules of the package a file imports, as tuples of names (relative imports resolved)."""
     here = module_name(path)
     package = here if path.name == "__init__.py" else here[:-1]
     out = []
