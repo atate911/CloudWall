@@ -308,10 +308,6 @@ class ReportTest(unittest.TestCase):
         self.assertIn("lat = 45.63", text)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class SurveyTest(MachineTest):
 
     def write(self, p, text, mode=0o644):
@@ -565,3 +561,7 @@ class UpgradeInPlaceTest(MachineTest):
         self.assertEqual(inst.rollback(self.system()), first)
         self.assertEqual(os.readlink(self.at("/opt/cloudwall/current")), first)
         self.assertEqual(inst.rollback(self.system()), second)
+
+
+if __name__ == "__main__":
+    unittest.main()

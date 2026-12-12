@@ -194,10 +194,6 @@ class Guesses(unittest.TestCase):
         self.assertEqual([c.mhz for c in got[:2]], ["118.700", "124.350"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class Config(unittest.TestCase):
     def test_what_rtl_airband_5_needs(self):
         chans = [channels.Channel(118_700_000, "Tower", "tower"), channels.Channel(119_000_000, "Approach", "approach")]
@@ -498,3 +494,7 @@ class StatsTest(unittest.TestCase):
         self.assertIn('stats_filepath = "/run/cloudwall-station/rtl_airband.stats";',
                       airband.config(p, stats="/run/cloudwall-station/rtl_airband.stats"))
         self.assertNotIn("stats_filepath", airband.config(p))
+
+
+if __name__ == "__main__":
+    unittest.main()

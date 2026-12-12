@@ -308,10 +308,6 @@ class WallTest(unittest.TestCase):
             self.assertEqual(fresh.station(), [])                                       # never reached: nothing to say
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class RegistryTest(unittest.TestCase):
 
     def setUp(self):
@@ -728,3 +724,7 @@ class FeedsThroughTheStationTest(unittest.TestCase):
         check = self.admin.feeds.view()
         self.assertEqual(check["state"], "done")
         self.assertIn("older CloudWall", check["home_error"])
+
+
+if __name__ == "__main__":
+    unittest.main()

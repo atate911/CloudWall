@@ -371,10 +371,6 @@ class SystemdTest(unittest.TestCase):
         self.assertFalse(W.sd_notify("READY=1"))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class SchemaTest(unittest.TestCase):
     def test_every_setting_is_explained(self):
         from cloudwall.core import schema
@@ -441,3 +437,7 @@ class AlertWordsTest(unittest.TestCase):
         self.assertTrue(got[1].get_header("Title").startswith("=?UTF-8?B?"))          # headers are latin-1: RFC 2047 encoded
         self.assertEqual(got[1].get_header("Tags"), "white_check_mark")
         self.assertEqual(json.loads(got[2].data)["title"], body["title"])
+
+
+if __name__ == "__main__":
+    unittest.main()

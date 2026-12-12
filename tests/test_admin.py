@@ -82,7 +82,6 @@ class Served(unittest.TestCase):
             return e.code, json.loads(e.read() or b"{}")
 
 
-
 class AdminTest(Served):
     def test_with_no_owner_this_machine_may_and_a_proxied_visitor_may_not(self):
         self.serve()
@@ -464,10 +463,6 @@ class HelperTest(unittest.TestCase):
         self.assertEqual(helper._zone({"zone": "America/Los_Angeles"}), "America/Los_Angeles")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class HelperUnitTest(unittest.TestCase):
     def test_the_path_unit_waits_for_a_request_not_for_anything_in_the_folder(self):
         self.assertIn(f"PathExistsGlob={helper.REQUESTS}/*.json", helper.PATH_UNIT)
@@ -494,7 +489,7 @@ class HelperUnitTest(unittest.TestCase):
             self.assertEqual(list(Path(d).glob(".*.tmp")), [])
 
 
-class ReceiverTest(AdminTest):
+class ReceiverTest(Served):
 
     def fake_receiver(self):
         import gzip
@@ -586,3 +581,7 @@ class ReceiverTest(AdminTest):
         self.assertEqual(Admin(cfg, []).receiver_urls(), ("http://127.0.0.1:18080", "http://127.0.0.1:18090"))
         cfg["source"].update(urls=["http://192.168.3.3:8080/data/aircraft.json", "https://x/{lat}"])
         self.assertEqual(Admin(cfg, []).receiver_urls(), ("http://192.168.3.3:8080", "http://192.168.3.3:8090"))
+
+
+if __name__ == "__main__":
+    unittest.main()

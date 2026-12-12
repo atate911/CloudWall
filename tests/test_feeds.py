@@ -432,7 +432,6 @@ class PacedFeedsTest(unittest.TestCase):
                                   "https://unwanted.example/": {"at": self.t, "status": 200, "doc": {}}})
         self.assertEqual(list(relay.answers), [url])
         self.t += feeds.MAIN_RETRY_S                                    # main feed retried: the station's answer
-        self.relay_answer_time = self.t
         relay.answers[url] = (self.t, 200, None, self.doc("ccc333"))
         self.assertEqual(self.fetch(f), ["ccc333"])
         self.assertEqual((f.vitals.via, f.current), ("station", 0))
