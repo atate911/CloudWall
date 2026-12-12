@@ -13,7 +13,7 @@ import support
 import test_weather
 from support import PUB, RX, StubEnricher, plane
 
-setUpModule, tearDownModule = support.setUpModule, support.tearDownModule       # the guard that keeps tests off the network
+setUpModule, tearDownModule = support.setUpModule, support.tearDownModule       # keeps tests off the network
 
 
 class PlacesTest(unittest.TestCase):
@@ -28,7 +28,6 @@ class PlacesTest(unittest.TestCase):
         [p] = placing.places(config.load())
         self.assertEqual((p["place"], p["airport"]["icao"]), ({"id": "home", "name": "Home"}, "KPDX"))
         self.assertEqual([w["name"] for w in p["airport"]["runways"]], ["10R/28L", "10L/28R", "03/21"])
-        # the fields around east Vancouver, nearest first, found in the bundled tables with their runways
         self.assertEqual([f["code"] for f in p["airport"]["others"]], ["1W1", "TTD", "VUO"])
         self.assertEqual({f["code"]: [w["name"] for w in f["runways"]] for f in p["airport"]["others"]},
                          {"1W1": ["07/25"], "TTD": ["07/25"], "VUO": ["08/26"]})
@@ -37,7 +36,7 @@ class PlacesTest(unittest.TestCase):
         cfg = self.load('[home]\nlat = 37.66\nlon = -122.40\n[airport]\nicao = "ksfo"\n')
         ap = placing.places(cfg)[0]["airport"]
         self.assertEqual((ap["icao"], ap["iata"], ap["city"]), ("KSFO", "SFO", "San Francisco"))
-        self.assertAlmostEqual(ap["lat"], 37.619, places=2)              # not PDX's position
+        self.assertAlmostEqual(ap["lat"], 37.619, places=2)
         self.assertIn("OAK", [f["code"] for f in ap["others"]])
         self.assertNotIn("VUO", [f["code"] for f in ap["others"]])
         self.assertEqual(len(ap["runways"]), 4)
@@ -48,11 +47,11 @@ class PlacesTest(unittest.TestCase):
                         '[kiosk]\nplace = "Cabin"\n')
         ps = placing.places(cfg)
         self.assertEqual([p["place"]["id"] for p in ps], ["home", "cabin", "cabin-2"])
-        self.assertEqual(ps[1]["home"]["elevation_ft"], 3070)           # the airport's, when not given
+        self.assertEqual(ps[1]["home"]["elevation_ft"], 3070)           # the airport's
         self.assertEqual(ps[2]["home"]["elevation_ft"], 20)
         self.assertEqual(ps[1]["airport"]["iata"], "RDM")
         self.assertEqual(placing.kiosk_place(cfg, ps), "cabin")
-        self.assertEqual(ps[1]["kiosk"]["place"], "Cabin")              # shared settings carry over
+        self.assertEqual(ps[1]["kiosk"]["place"], "Cabin")
         with self.assertRaisesRegex(ValueError, "needs lat and lon, or zip"):
             placing.places(dict(cfg, places=[{"name": "Boat", "lat": 1.0}]))
         with self.assertRaisesRegex(ValueError, "isn't in CloudWall's table"):
@@ -61,8 +60,8 @@ class PlacesTest(unittest.TestCase):
     def test_a_field_with_no_iata_code_goes_by_its_local_one(self):
         cfg = self.load('[home]\nlat = 45.62\nlon = -122.65\n[airport]\nicao = "KVUO"\n')
         ap = placing.places(cfg)[0]["airport"]
-        self.assertEqual((ap["icao"], ap["iata"], ap["name"]), ("KVUO", "VUO", "Pearson Field"))   # not a blank code
-        self.assertNotIn("VUO", [f["code"] for f in ap["others"]])       # and it isn't one of its own neighbours
+        self.assertEqual((ap["icao"], ap["iata"], ap["name"]), ("KVUO", "VUO", "Pearson Field"))
+        self.assertNotIn("VUO", [f["code"] for f in ap["others"]])
 
     def test_settings_are_checked_when_the_file_is_read(self):
         for toml, said in (('[tracking]\npoll_seconds = "5"\n', "poll_seconds must be a number"),
@@ -74,14 +73,13 @@ class PlacesTest(unittest.TestCase):
                            ('places = "cabin"\n', r"\[\[places\]\] sections")):
             with self.assertRaisesRegex(ValueError, said):
                 self.load(toml)
-        # a word it can't use is left out, said, and the default used: a CloudWall that ran goes on running
+        # warned, not refused, so a CloudWall that ran goes on running
         with self.assertLogs("cloudwall", "WARNING") as logs:
             cfg = self.load('[tracking]\nwhen_idle = "puase"\n')
         self.assertEqual(cfg["tracking"]["when_idle"], "pause")
         self.assertIn('must be "pause" or "log"', cfg["_problems"][0])
         self.assertIn("default", logs.output[0])
-        self.assertEqual(self.load('[tracking]\nwhen_idle = "Log"\n')["tracking"]["when_idle"], "log")   # case doesn't matter
-        # a name CloudWall doesn't know is said, not refused: the rest of the file still counts
+        self.assertEqual(self.load('[tracking]\nwhen_idle = "Log"\n')["tracking"]["when_idle"], "log")
         with self.assertLogs("cloudwall", "WARNING") as logs:
             cfg = self.load('port = 5050\n[tracking]\nradious_nm = 20\npoll_seconds = 2.5\n[sound]\non = true\n')
         self.assertEqual((cfg["tracking"]["radius_nm"], cfg["tracking"]["poll_seconds"]), (15, 2.5))
@@ -90,15 +88,15 @@ class PlacesTest(unittest.TestCase):
         import tempfile
         import tomllib
         from cloudwall.core import schema
-        with tempfile.TemporaryDirectory() as d:                         # the starter file passes its own check,
+        with tempfile.TemporaryDirectory() as d:
             path, made = config.init(Path(d) / "config.toml")
             self.assertTrue(made)
             started = config.load(str(path))
             written = tomllib.loads(path.read_text())
-        for section, values in written.items():                         # says only the defaults,
+        for section, values in written.items():
             for key, value in values.items():
                 self.assertEqual(value, config.DEFAULTS[section][key], (section, key))
-        for sec in schema.SECTIONS:                                      # and names every setting there is
+        for sec in schema.SECTIONS:
             for st in sec.settings:
                 self.assertRegex(schema.starter(), rf"(?m)^(# )?{st.key} = ", (sec.name, st.key))
         self.assertEqual(started["tracking"]["radius_nm"], 15)
@@ -113,9 +111,9 @@ class PlacesTest(unittest.TestCase):
         self.assertEqual((allston["home"]["zip"], allston["airport"]["icao"]), ("02134", "KBOS"))
         with self.assertRaisesRegex(ValueError, "isn't a US ZIP code CloudWall knows"):
             placing.places(dict(cfg, places=[{"zip": "00501"}]))
-        # the closest major airport: a large one within 30 nm wins over a nearer smaller one
+        # a large airport within 30 nm beats a nearer smaller one
         self.assertEqual(airports.pick_airport(61.22, -149.86), "PANC")    # not Merrill Field, 1 nm away
-        self.assertEqual(airports.pick_airport(47.98, -122.20), "KPAE")    # Everett: Paine Field, SEA is 32 nm
+        self.assertEqual(airports.pick_airport(47.98, -122.20), "KPAE")    # Paine Field: SEA is 32 nm
         self.assertEqual(airports.locate("98683-1234")["zip"], "98683")
         self.assertEqual(airports.locate("45.6387 -122.6615")["lon"], -122.6615)
         for junk in ("hello", "2024-01-15", "91, 10", "123.45"):
@@ -131,7 +129,6 @@ class PlacesTest(unittest.TestCase):
         self.assertEqual(t.flow["runways"], "10L / 10R")
 
     def test_runway_flow_at_a_high_airport(self):
-        # Denver's runways are a mile up: 1,000 ft above them is 6,400 ft above the sea
         cfg = self.load('[home]\nlat = 39.80\nlon = -104.70\n[airport]\nicao = "KDEN"\n')
         t = Tracker(placing.places(cfg)[0], Store(":memory:"), StubEnricher())
         ap = t.cfg["airport"]
@@ -149,23 +146,22 @@ class PlacesTest(unittest.TestCase):
     def test_the_map_is_served_around_every_place(self):
         from cloudwall.gather import tiles as T
         t = T.Tiles(config.load(), "/tmp/x")
-        sfo = (12, 655, 1583)                                            # a zoom-12 tile over SFO
+        sfo = (12, 655, 1583)                                            # z12 tile over SFO
         self.assertFalse(t.allowed(*sfo))
         t.homes.append({"lat": 37.66, "lon": -122.40})
         self.assertTrue(t.allowed(*sfo))
 
 
 class SharedTest(unittest.TestCase):
-    """What isn't about one place is fetched once for all of them."""
 
     def test_one_fetch_serves_every_asker(self):
         from cloudwall.gather.shared import Shared
         shared, fetched = Shared(StubEnricher()), []
         fetch = lambda: fetched.append(1) or len(fetched)
         self.assertEqual([shared.once("list", 60, fetch) for _ in range(3)], [1, 1, 1])
-        shared.kept["list"]["at"] -= 61                                 # a minute on: fetched afresh
+        shared.kept["list"]["at"] -= 61
         self.assertEqual(shared.once("list", 60, fetch), 2)
-        with self.assertRaises(ZeroDivisionError):                      # a failure is the asker's, and isn't kept
+        with self.assertRaises(ZeroDivisionError):
             shared.once("other", 60, lambda: 1 / 0)
         self.assertEqual(shared.once("other", 60, lambda: "ok"), "ok")
 
@@ -179,11 +175,11 @@ class SharedTest(unittest.TestCase):
         shared.tfrs.fetch_text = lambda url, timeout: test_weather.TFRTest.XML
         home, cabin = {"lat": 45.59, "lon": -122.47}, {"lat": 44.06, "lon": -121.31}
         from unittest import mock
-        with mock.patch("cloudwall.gather.tfr.time.time", return_value=1e9):  # as the other restriction tests: before test_weather.TFRTest.XML's dates, not after them
+        with mock.patch("cloudwall.gather.tfr.time.time", return_value=1e9):  # before TFRTest.XML's dates
             self.assertEqual([len(shared.restrictions(p, 30)) for p in (home, cabin, home)], [1, 0, 1])
         real, weather.fetch_all = weather.fetch_all, lambda icao: asked.append(icao) or ({"station": icao}, {})
         try:
-            for _ in range(2):                                          # two places with the same airport
+            for _ in range(2):
                 self.assertEqual(shared.weather("KPDX")[0], {"station": "KPDX"})
             shared.weather("KRDM")
         finally:
@@ -202,7 +198,7 @@ class SharedTest(unittest.TestCase):
             def route(self, callsign): calls.append(callsign); return None
         cache = Store(":memory:")
         for kind, key in (("aircraft", "a1"), ("route", "ASA512"), ("photo", "a1||B738")):
-            cache.cache_put(kind, key, None)                            # (no free lookups in the way)
+            cache.cache_put(kind, key, None)                            # no free lookups in the way
         shared = Shared(Enricher(cache, live=Provider()))
         cfg = config.load()
         cfg["places"] = [{"name": "Next door", "lat": cfg["home"]["lat"] + 0.01, "lon": cfg["home"]["lon"]}]
@@ -212,18 +208,17 @@ class SharedTest(unittest.TestCase):
             place.tracker.update([plane("a1", "ASA512", 1.0)], "test")
         time.sleep(0.3)
         self.assertEqual(calls, ["ASA512"])
-        self.assertTrue(cache.cache_get("live_route", "fake:ASA512", 3600)[0])          # kept in the one cache,
-        self.assertFalse(home.store.cache_get("live_route", "fake:ASA512", 3600)[0])    # not with either logbook
+        self.assertTrue(cache.cache_get("live_route", "fake:ASA512", 3600)[0])
+        self.assertFalse(home.store.cache_get("live_route", "fake:ASA512", 3600)[0])
 
 
 class PlaceStateTest(unittest.TestCase):
-    """A place gives a screen everything it draws; the tracker only tracks."""
 
     def test_a_screen_gets_the_board_with_the_places_own_weather_and_airspace(self):
         from cloudwall.app.place import Place
         [pc] = placing.places(config.load())
         place = Place(pc, Store(":memory:"), demo.Demo(), demo=True)
-        self.assertEqual(place.state()["weather"], None)                 # nothing fetched yet: still a full answer
+        self.assertEqual(place.state()["weather"], None)
         place.start = lambda: None
         place.weather, place.weather_full = {"station": "KPDX"}, {"now": {"category": "VFR"}}
         place.tfrs, place.heard = [{"id": "6/1"}], [{"hex": "ae01"}]
@@ -232,15 +227,14 @@ class PlaceStateTest(unittest.TestCase):
         s = place.state(pin="a1", range_nm=30)
         self.assertEqual((s["place"], s["hero"]["hex"], s["pinned"], s["weather"], s["tfrs"], s["heard"]),
                          ("home", "a1", "a1", {"station": "KPDX", "stale": True}, [{"id": "6/1"}], [{"hex": "ae01"}]))
-        self.assertEqual(s["contrails"], {"summary": "None today"})      # the levels are the Weather tab's
-        self.assertEqual(s["hero"]["contrail"], "persistent")            # each aircraft is marked from the forecast
-        self.assertEqual(place.tracker.fetch_radius(), 30)               # the screen's radar range was noted
+        self.assertEqual(s["contrails"], {"summary": "None today"})      # levels are the Weather tab's
+        self.assertEqual(s["hero"]["contrail"], "persistent")
+        self.assertEqual(place.tracker.fetch_radius(), 30)
         self.assertIsNone(s["live_routes"])
         w = place.weather_report()
         self.assertEqual((w["now"], len(w["contrails"]["levels"]), w["tfrs"]), ({"category": "VFR"}, 1, [{"id": "6/1"}]))
         self.assertEqual(place.heatmap()["unit"], 100)
-        self.assertEqual(place.logbook()["total"], 1)                    # and its flyover is in the place's logbook
-        # the tracker knows none of it
+        self.assertEqual(place.logbook()["total"], 1)
         self.assertFalse({"weather", "tfrs", "heard", "contrails", "basemap", "charts", "logos"} & set(place.tracker.snapshot()))
 
 
@@ -276,7 +270,7 @@ class PlaceThreadsTest(unittest.TestCase):
         place.activity.sleep = sleep
         with self.assertLogs("cloudwall", "INFO") as said:
             place._poll()
-        self.assertEqual(asked, [False, False])                          # your receiver alone, every poll
+        self.assertEqual(asked, [False, False])
         self.assertEqual(sleeps, [pc["tracking"]["poll_seconds"]] * 2)
         self.assertIn("asking only your receiver", said.output[0])
 
@@ -297,14 +291,14 @@ class PlaceThreadsTest(unittest.TestCase):
             name = "test"
 
             def fetch(self, lat, lon, radius_nm):
-                place.stopped.set()                                     # (one turn of the loop)
+                place.stopped.set()                                     # one turn of the loop
                 return [plane("a1", "ASA1", 1.0)]
         place = self.place(Source())
         place.tracker.update = lambda raw, source, **how: 1 / 0
         with self.assertLogs("cloudwall", "ERROR") as logs:
             place._poll()
         self.assertIn("the board couldn't be worked out", logs.output[0])
-        self.assertIn("ZeroDivisionError", logs.output[0])              # with where it happened
+        self.assertIn("ZeroDivisionError", logs.output[0])
         self.assertIn("division by zero", place.tracker.status["error"])
 
 
@@ -313,12 +307,12 @@ class ActivityTest(unittest.TestCase):
         import threading
         from cloudwall.core.activity import Activity
         a = Activity(idle_after=1)
-        self.assertTrue(a.idle())                         # nobody has looked yet
+        self.assertTrue(a.idle())
         woke = []
         t = threading.Thread(target=lambda: (a.sleep(5), woke.append(time.time())))
         start = time.time(); t.start()
         time.sleep(0.1); a.touch(); t.join(2)
-        self.assertTrue(woke and woke[0] - start < 1)     # a screen appearing wakes the poller at once
+        self.assertTrue(woke and woke[0] - start < 1)
         self.assertFalse(a.idle())
 
     def test_no_paid_lookups_while_idle(self):
@@ -332,9 +326,9 @@ class ActivityTest(unittest.TestCase):
 
         store = Store(":memory:")
         store.cache_put("aircraft", "a1", None)
-        store.cache_put("route", "ASA512", None)          # no free-database lookup in the way
+        store.cache_put("route", "ASA512", None)          # no free lookups in the way
         t = Tracker(config.load(), store, Enricher(store, live=Provider()))
-        t.update([plane("a1", "ASA512", 1.0)], "test", idle=True)      # no screen open
+        t.update([plane("a1", "ASA512", 1.0)], "test", idle=True)
         time.sleep(0.1)
         self.assertEqual(calls, [])
         t.update([plane("a1", "ASA512", 1.0)], "test")
@@ -347,7 +341,7 @@ class KioskQuietTest(unittest.TestCase):
         self.assertTrue(config.check("kiosk", {"density": "detailed"}))
         given = {"density": "Detailed"}
         self.assertTrue(config.check("kiosk", given))
-        self.assertEqual(given["density"], "detailed")                  # as the page compares it
+        self.assertEqual(given["density"], "detailed")                  # the page compares lowercase
         with self.assertRaises(ValueError):
             config.check("kiosk", {"density": "detail"})
 
@@ -367,11 +361,11 @@ class HousekeepingTest(unittest.TestCase):
         s.cache_put("route", "ASA1", {"flight": "AS1"})
         s.cache_put("other", "k", 1)
         with s.lock, s.db:
-            s.db.execute("UPDATE cache SET ts = ts - 10 * 86400")       # ten days on
-        s.cache_get("heat", "today", 2 * 86400)                         # what the tracker and the lookups ask for
+            s.db.execute("UPDATE cache SET ts = ts - 10 * 86400")
+        s.cache_get("heat", "today", 2 * 86400)                         # each read sets its kind's max age
         s.cache_get("route", "ASA1", 30 * 86400)
-        self.assertEqual(s.prune(), 1)                                  # the old heatmap goes
-        # the route is still wanted, and a kind nobody has read since the start is left alone
+        self.assertEqual(s.prune(), 1)
+        # route within its 30 days; a kind never read is left alone
         self.assertEqual([r["kind"] for r in s.query("SELECT kind FROM cache ORDER BY kind")], ["other", "route"])
         s.claim({"lat": 45.6, "lon": -122.5})                           # whose logbook it is: never cleared
         with s.lock, s.db:
@@ -382,18 +376,16 @@ class HousekeepingTest(unittest.TestCase):
 
     def test_lookups_in_memory_are_bounded(self):
         from cloudwall.gather import enrich
-        e = Enricher(Store(":memory:"), demo=object())                  # (demo: no worker threads)
+        e = Enricher(Store(":memory:"), demo=object())                  # demo: no worker threads
         with e.lock:
             for i in range(enrich.MEM_MAX + 10):
                 e._keep(("aircraft", str(i)), None, at=i)
         self.assertLessEqual(len(e.mem), enrich.MEM_MAX)
-        self.assertIn(("aircraft", str(enrich.MEM_MAX + 9)), e.mem)     # the newest stay
+        self.assertIn(("aircraft", str(enrich.MEM_MAX + 9)), e.mem)
         self.assertNotIn(("aircraft", "0"), e.mem)
 
 
 class FaultToleranceTest(unittest.TestCase):
-    """What the review of the whole system found, held to: a fault in one part is reported and
-    the rest carries on, nothing grows without bound, and a mistake in the config is named."""
 
     def test_a_logbook_that_cant_be_written_doesnt_stop_the_board(self):
         store = Store(":memory:")
@@ -407,12 +399,12 @@ class FaultToleranceTest(unittest.TestCase):
         s = t.snapshot()
         self.assertTrue(s["status"]["ok"])
         self.assertEqual(s["hero"]["hex"], "a1")
-        self.assertIn("No space left", s["status"]["storage"])          # and says what it couldn't keep
+        self.assertIn("No space left", s["status"]["storage"])
         self.assertIn("carries on", logs.output[0])
-        t.update([plane("a1", "ASA512", 0.9)], "test")                  # said once, not on every update
+        t.update([plane("a1", "ASA512", 0.9)], "test")
         del store.add_sighting
         t.update([plane("b2", "UAL1", 0.8)], "test")
-        self.assertIsNone(t.snapshot()["status"]["storage"])            # and clears when it works again
+        self.assertIsNone(t.snapshot()["status"]["storage"])
 
     def test_todays_count_survives_a_restart(self):
         store = Store(":memory:")
@@ -425,7 +417,7 @@ class FaultToleranceTest(unittest.TestCase):
         for i in range(tracker.MAX_PINS + 20):
             t.want_pin(f"{i:06x}")
         self.assertEqual(len(t.pins), tracker.MAX_PINS)
-        t.want_pin("000000")                                            # one already followed still counts
+        t.want_pin("000000")
         self.assertIn("000000", t.pins)
 
     def test_a_hanging_feed_is_skipped(self):
@@ -436,7 +428,7 @@ class FaultToleranceTest(unittest.TestCase):
         @support.answering
         def fake(url, timeout=0):
             if url == RX:
-                release.wait(5)                                         # the receiver hangs
+                release.wait(5)
                 return {"now": 0, "aircraft": []}
             return {"now": time.time() * 1000, "ac": [{"hex": "abc123", "lat": 45.6, "lon": -122.6,
                                                        "alt_baro": 9000, "seen_pos": 0}]}
@@ -446,7 +438,7 @@ class FaultToleranceTest(unittest.TestCase):
         try:
             with self.assertLogs("cloudwall.feeds", "WARNING"):
                 got = m.fetch(45.6, -122.6, 15)
-            self.assertEqual([a["hex"] for a in got], ["abc123"])       # the public feed's answer, on time
+            self.assertEqual([a["hex"] for a in got], ["abc123"])
         finally:
             feeds.MERGE_WAIT_S, feeds.ask = old, real
             release.set()
@@ -462,7 +454,7 @@ class FaultToleranceTest(unittest.TestCase):
                 p = Path(d, "layer", "12", str(i), "1.tile")
                 p.parent.mkdir(parents=True)
                 p.write_bytes(b"x" * 1000)
-                os.utime(p, (now - i * 3600, now - i * 3600))           # tile 9 is the oldest
+                os.utime(p, (now - i * 3600, now - i * 3600))
             stale = Path(d, "layer", "12", "old.tile")
             stale.write_bytes(b"x")
             os.utime(stale, (now - 3 * tiles.MAX_AGE,) * 2)
@@ -470,9 +462,9 @@ class FaultToleranceTest(unittest.TestCase):
             removed, kept = tiles.sweep(d, 5000, now)
             self.assertLessEqual(kept, 4500)
             left = sorted(int(p.parent.name) for p in Path(d).rglob("*.tile"))
-            self.assertEqual(left, list(range(len(left))))              # the newest are the ones kept
+            self.assertEqual(left, list(range(len(left))))
             self.assertFalse(stale.exists() or Path(d, "layer", "half.tmp").exists())
-            self.assertFalse(Path(d, "layer", "12", "9").exists())      # emptied folders go too
+            self.assertFalse(Path(d, "layer", "12", "9").exists())
 
     def test_restrictions_the_faa_dropped_are_forgotten(self):
         from cloudwall.gather.tfr import TFRs

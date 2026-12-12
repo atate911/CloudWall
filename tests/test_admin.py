@@ -1,5 +1,3 @@
-"""The control board's API (app/admin.py, serve/auth.py, operate/helper.py), through a real server:
-who may do what, and that what the owner does from the page is done."""
 import json
 import os
 import shutil
@@ -31,7 +29,6 @@ class StubEnricher:
 
 
 class Served(unittest.TestCase):
-    """A CloudWall serving the board, with a settings file of its own, and a way to call it."""
 
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
@@ -92,7 +89,7 @@ class AdminTest(Served):
         code, who = self.call("/api/admin/whoami")
         self.assertEqual((who["role"], who["owner_set"]), ("owner", False))     # 127.0.0.1, no proxy
         code, _ = self.call("/api/admin/overview", headers={"X-Forwarded-For": "203.0.113.9"})
-        self.assertEqual(code, 401)                                             # through Caddy: a visitor
+        self.assertEqual(code, 401)                                             # proxied: a visitor
 
     def test_signing_in_and_out(self):
         self.serve(owner="correct horse battery")
@@ -112,10 +109,10 @@ class AdminTest(Served):
         self.serve(owner="correct horse battery")
         self.call("/api/admin/signin", {"password": "correct horse battery"})
         mine = self.cookie
-        # changed on the board: the one who changed it stays in
+        # changed on the board: that session stays
         self.assertEqual(self.call("/api/admin/password", {"password": "another horse battery"})[0], 200)
         self.assertEqual(self.call("/api/admin/overview")[0], 200)
-        # changed at the machine (`cloudwall owner`): every session is over
+        # changed at the machine (`cloudwall owner`): all sessions end
         keys.set_password("a third horse battery", self.cfg_path)
         self.cookie = mine
         self.assertEqual(self.call("/api/admin/overview")[0], 401)
@@ -140,7 +137,7 @@ class AdminTest(Served):
         self.call("/api/admin/signin", {"password": "correct horse battery"})
         token = self.cookie.split("=", 1)[1]
         from cloudwall.serve.auth import Owner
-        fresh = Owner(srv.admin.cfg, self.store)                                # a new process, the same store
+        fresh = Owner(srv.admin.cfg, self.store)
         self.assertTrue(fresh.valid(token))
 
     def test_places_need_the_owner_once_there_is_one(self):
@@ -148,7 +145,7 @@ class AdminTest(Served):
         code, got = self.call("/api/places", {"q": "97702", "name": "Cabin"})
         self.assertEqual(code, 403)
         self.assertIn("owner", got["error"])
-        self.assertTrue(got["sign_in"])                                        # the page asks for the password there and then
+        self.assertTrue(got["sign_in"])
         self.call("/api/admin/signin", {"password": "correct horse battery"})
         self.assertEqual(self.call("/api/places", {"q": "97702", "name": "Cabin"})[0], 200)
 
@@ -176,12 +173,12 @@ class AdminTest(Served):
 
     def test_another_settings_tolerated_word_doesnt_block_a_save(self):
         with open(self.cfg_path, "a") as f:
-            f.write('[kiosk]\nview = "radr"\n')                              # read with a warning, left out
+            f.write('[kiosk]\nview = "radr"\n')                              # invalid: read with a warning, left out
         self.serve()
         code, got = self.call("/api/admin/settings", {"section": "kiosk", "key": "quiet", "value": "23:00-06:30"})
         self.assertEqual(code, 200, got)
         code, got = self.call("/api/admin/settings", {"section": "kiosk", "key": "view", "value": "nonsense"})
-        self.assertEqual(code, 400)                                         # the one written is still checked
+        self.assertEqual(code, 400)
 
     def test_a_guided_fix_from_the_page(self):
         self.serve()
@@ -198,7 +195,7 @@ class AdminTest(Served):
         self.assertEqual(code, 403)
 
     def test_through_caddy_any_name_works_but_needs_the_owner(self):
-        """[server] address unset, as when Caddy was set up by hand: a request through it is never the machine's own."""
+        """[server] address unset (Caddy set up by hand): proxied requests are never the machine's own."""
         self.serve(owner="correct horse battery")
         via = {"Host": "sky.example.com", "X-Forwarded-For": "203.0.113.9", "X-Forwarded-Proto": "https"}
         code, who = self.call("/api/admin/whoami", headers=via)
@@ -220,7 +217,7 @@ class AdminTest(Served):
         listed = self.call("/api/admin/backups")[1]["backups"]
         self.assertEqual(listed[0]["name"], got["name"])
         code, data = self.call(f"/api/admin/backups/{got['name']}")
-        self.assertEqual((code, data[:2]), (200, b"\x1f\x8b"))                  # a gzip file
+        self.assertEqual((code, data[:2]), (200, b"\x1f\x8b"))                  # gzip magic
         self.assertEqual(self.call("/api/admin/backups/..%2Fconfig.toml")[0], 404)
 
     def test_the_types_seen_from_the_page(self):
@@ -237,7 +234,7 @@ class AdminTest(Served):
             self.assertIn(b"CloudWall", r.read())
 
     def test_a_slash_after_admin_or_kiosk_is_sent_to_the_address_without_it(self):
-        """With the slash the page's relative addresses would point into a missing folder: it would load unstyled."""
+        """With the slash, relative addresses miss and the page loads unstyled."""
         with open(self.cfg_path, "a") as f:
             f.write('[server]\nkey = "tafo-kemi-luza-nobe"\n')
         self.serve()
@@ -261,7 +258,7 @@ class SavingTest(Served):
         code, got = self.call("/api/admin/fix", {"code": "clock.timezone", "value": "Mars/Phobos"})
         self.assertEqual(code, 400)
         self.assertIn("time zone", got["error"])
-        self.assertEqual(self.call("/" + "x" * 5000)[0], 404)             # a name too long to be a file
+        self.assertEqual(self.call("/" + "x" * 5000)[0], 404)             # too long for a file name
 
     def test_the_pages_files_are_sent_small_and_not_sent_twice(self):
         import gzip
@@ -290,7 +287,7 @@ class SavingTest(Served):
         r = c.getresponse()
         self.assertEqual((r.status, r.read()), (200, b""))
         self.assertGreater(int(r.headers["Content-Length"]), 1000)
-        c.request("GET", "/api/admin/whoami")                             # the same connection, answered in full
+        c.request("GET", "/api/admin/whoami")
         self.assertIn(b"role", c.getresponse().read())
 
 
@@ -311,20 +308,20 @@ class BoardPagesTest(Served):
         self.assertEqual(steps, {"home": True, "receiver": False, "alerts": False, "backup": False, "access": False})
         self.call("/api/admin/settings", {"section": "health", "key": "notify_url", "value": "https://ntfy.example/cw"})
         o = self.call("/api/admin/overview")[1]
-        self.assertTrue(next(c for c in o["checklist"] if c["id"] == "alerts")["done"])     # ticked as soon as it's saved
+        self.assertTrue(next(c for c in o["checklist"] if c["id"] == "alerts")["done"])
 
     def test_the_receivers_settings_take_effect_as_saved(self):
         self.serve()
         code, got = self.call("/api/admin/settings", {"section": "receiver", "key": "home_url", "value": "http://192.0.2.7"})
         self.assertNotIn("restart", got)
         s = self.call("/api/admin/settings")[1]
-        self.assertEqual(found(s, "receiver", "home_url")["running"], "http://192.0.2.7")     # nothing waits for a restart
+        self.assertEqual(found(s, "receiver", "home_url")["running"], "http://192.0.2.7")
         self.assertTrue(found(s, "receiver", "home_url")["live"])
         self.assertFalse(found(s, "receiver", "home_url")["waiting"])
         self.assertEqual(self.call("/api/admin/receiver")[1]["home_url"], "http://192.0.2.7")
         self.call("/api/admin/settings", {"section": "tracking", "key": "radius_nm", "value": 21})
         s = self.call("/api/admin/settings")[1]
-        self.assertNotEqual(found(s, "tracking", "radius_nm")["running"], 21)             # this one does
+        self.assertNotEqual(found(s, "tracking", "radius_nm")["running"], 21)
         self.assertTrue(found(s, "tracking", "radius_nm")["waiting"])
 
     def test_a_secret_replaced_waits_though_it_is_never_shown(self):
@@ -349,11 +346,11 @@ class BoardPagesTest(Served):
         self.assertNotIn("restart", got)
         view = found(self.call("/api/admin/settings")[1], "kiosk", "view")
         self.assertEqual((view["live"], view["waiting"], view["running"]), (True, False, "radar"))
-        self.assertEqual(self.call("/api/state")[1]["kiosk"]["view"], "radar")       # the panel's next poll has it
+        self.assertEqual(self.call("/api/state")[1]["kiosk"]["view"], "radar")
 
     def test_what_the_command_line_gave_isnt_a_change_waiting(self):
         srv = self.serve()
-        srv.admin.cfg["_cli"] = ["server.port"]                       # as --port leaves it (app/main.py)
+        srv.admin.cfg["_cli"] = ["server.port"]                       # as --port leaves it
         s = self.call("/api/admin/settings")[1]
         saved = found(s, "server", "port")
         self.assertEqual(saved["running"], saved["value"])
@@ -375,7 +372,6 @@ class BoardPagesTest(Served):
 
 
 class StrayLinesTest(Served):
-    """Settings-file lines that do nothing (wrong heading, old name), found and put right from the board."""
 
     def setUp(self):
         super().setUp()
@@ -393,7 +389,7 @@ class StrayLinesTest(Served):
         self.assertEqual(code, 200)
         cfg = config.load(self.cfg_path)
         self.assertEqual(cfg["tracking"]["when_idle"], "log")
-        self.assertEqual(cfg["map"]["style"], "dark")                                   # its neighbour stays
+        self.assertEqual(cfg["map"]["style"], "dark")
         self.assertNotIn(("map", "when_idle"), [(x["section"], x["key"]) for x in config.strays(self.cfg_path)])
 
     def test_one_already_set_where_it_belongs_is_only_taken_out(self):
@@ -401,7 +397,7 @@ class StrayLinesTest(Served):
         config.write_setting(self.cfg_path, "tracking", "idle_after_seconds", 300)
         code, got = self.call("/api/admin/tidy", {"section": "kiosk", "key": "idle_after_seconds", "action": "move"})
         self.assertIn("already set", got["said"])
-        self.assertEqual(config.load(self.cfg_path)["tracking"]["idle_after_seconds"], 300)  # what was there wins
+        self.assertEqual(config.load(self.cfg_path)["tracking"]["idle_after_seconds"], 300)
 
     def test_one_with_nowhere_to_go_is_taken_out_and_its_heading_with_it(self):
         self.serve()
@@ -409,7 +405,7 @@ class StrayLinesTest(Served):
         code, got = self.call("/api/admin/tidy", {"section": "source", "key": "name", "action": "remove"})
         self.assertEqual(code, 200)
         self.assertNotIn("[source]", self.cfg_path.read_text())
-        self.assertEqual(oct(self.cfg_path.stat().st_mode & 0o777), "0o640")              # still the owner's only
+        self.assertEqual(oct(self.cfg_path.stat().st_mode & 0o777), "0o640")
 
     def test_only_a_stray_line_can_be_taken_out(self):
         self.serve()
@@ -479,7 +475,6 @@ class HelperUnitTest(unittest.TestCase):
 
     def test_root_works_where_the_service_cannot_put_anything_of_its_own(self):
         from cloudwall.operate import install as inst
-        # results beside the requests, not among them, under a folder that isn't the service's
         self.assertEqual(helper.DONE.parent, helper.REQUESTS.parent)
         self.assertFalse(str(helper.REQUESTS).startswith(inst.VAR + "/"))
         with tempfile.TemporaryDirectory() as d:
@@ -488,19 +483,18 @@ class HelperUnitTest(unittest.TestCase):
             folder = Path(d) / "requests"
             (folder / "done").mkdir(parents=True)
             rid = helper.ask("enable-service", folder=folder)
-            (folder / "done" / f"{rid}.json").symlink_to(victim)          # a link planted where the result goes
-            (folder / "1-00000000.json").symlink_to(victim)               # and a request that is a link
+            (folder / "done" / f"{rid}.json").symlink_to(victim)
+            (folder / "1-00000000.json").symlink_to(victim)
             helper.run_pending(folder, say=lambda *a: None)
             self.assertEqual(victim.read_text(), "root's own")
             self.assertEqual(list(folder.glob("*.json")), [])
         with tempfile.TemporaryDirectory() as d:
             rid = helper.ask("enable-service", folder=d)
-            self.assertEqual([p.name for p in Path(d).glob("*.json")], [f"{rid}.json"])   # whole, and named so
+            self.assertEqual([p.name for p in Path(d).glob("*.json")], [f"{rid}.json"])
             self.assertEqual(list(Path(d).glob(".*.tmp")), [])
 
 
 class ReceiverTest(AdminTest):
-    """The receiver's health read from its own files; its map and Coverage3D passed through, as via the tunnel."""
 
     def fake_receiver(self):
         import gzip
@@ -558,20 +552,20 @@ class ReceiverTest(AdminTest):
     def test_the_map_is_passed_through_for_the_owner_only_without_the_cookie(self):
         self.fake_receiver()
         self.serve(owner="correct horse battery")
-        with self.assertRaises(urllib.error.HTTPError) as e:                     # a viewer
+        with self.assertRaises(urllib.error.HTTPError) as e:
             urllib.request.urlopen(self.base + "/receiver/", timeout=5)
         self.assertEqual(e.exception.code, 401)
         self.call("/api/admin/signin", {"password": "correct horse battery"})
         req = urllib.request.Request(self.base + "/receiver/script.js",
                                      headers={"Cookie": self.cookie, "Accept-Encoding": "gzip"})
         with urllib.request.urlopen(req, timeout=5) as r:
-            self.assertEqual(r.headers.get("Content-Encoding"), "gzip")         # passed back as it came
+            self.assertEqual(r.headers.get("Content-Encoding"), "gzip")
             import gzip
             self.assertEqual(gzip.decompress(r.read()), b"console.log('map')")
         path, cookie, enc = self.seen[-1]
-        self.assertEqual((path, cookie, enc), ("/script.js", None, "gzip"))     # the board's cookie never goes on
+        self.assertEqual((path, cookie, enc), ("/script.js", None, "gzip"))
         req = urllib.request.Request(self.base + "/receiver", headers={"Cookie": self.cookie})
-        with urllib.request.urlopen(req, timeout=5) as r:                        # followed to /receiver/
+        with urllib.request.urlopen(req, timeout=5) as r:
             self.assertIn(b"tar1090", r.read())
         for bad in ("/receiver/../etc/passwd", "/receiver/http://evil.example/x", "/receiver//etc/passwd"):
             req = urllib.request.Request(self.base + bad, headers={"Cookie": self.cookie})
