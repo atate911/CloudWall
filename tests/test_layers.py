@@ -7,7 +7,7 @@ PACKAGE = Path(__file__).resolve().parent.parent / "cloudwall"
 
 # equal ranks may not import each other
 RANK = {"core": 0, "reference": 1, "sense": 2, "gather": 2, "memory": 2, "picture": 3,
-        "serve": 4, "operate": 4, "share": 4, "app": 5}
+        "serve": 4, "operate": 4, "app": 5}
 
 FLAT = {"__init__": "core", "__main__": "app", "radio": "picture"}
 
