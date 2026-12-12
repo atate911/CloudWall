@@ -1,8 +1,5 @@
-"""The machine, as the installer sees it: each change made only when it isn't so already, and said.
-
-A System works on the real machine (root "/") or on a folder standing in for one, where users,
-ownership and services are only recorded. With dry_run nothing is changed and every change is still said.
-"""
+"""Works on "/" or on a folder standing in for a machine, where users, ownership and services are
+only recorded. Each change only when needed, and said; dry_run changes nothing."""
 import grp
 import hashlib
 import os
@@ -19,11 +16,10 @@ class System:
         self.dry_run = dry_run
         self.say = say
         self.runner = runner
-        self.done = []              # what was changed (or would be), in words
-        self.users = set()          # users made away from the real machine
+        self.done = []              # changes made (or would be), in words
+        self.users = set()          # users made off the real machine
 
     def path(self, p):
-        """Where an absolute path of the machine is under this root."""
         return self.root / str(p).lstrip("/")
 
     def exists(self, p):
@@ -39,7 +35,6 @@ class System:
         self.done.append(what)
         self.say(("would " if self.dry_run else "") + what)
 
-    # -- changes --
     def mkdir(self, p, mode=0o755, owner=None, group=None):
         target = self.path(p)
         if not target.is_dir():
@@ -50,7 +45,7 @@ class System:
         self.chown(p, owner, group)
 
     def write(self, p, content, mode=0o644, owner=None, group=None):
-        """Write a file atomically, only if it differs. True if it changed."""
+        """Atomic, only if it differs. True if it changed."""
         target = self.path(p)
         data = content.encode() if isinstance(content, str) else content
         same = target.exists() and target.read_bytes() == data
@@ -86,7 +81,7 @@ class System:
             self.path(p).rename(self.path(to))
 
     def symlink(self, target, p):
-        """Point the link at p to target, atomically. True if it changed."""
+        """Atomic. True if it changed."""
         link = self.path(p)
         if link.is_symlink() and os.readlink(link) == str(target):
             return False
@@ -124,9 +119,8 @@ class System:
             if not self.dry_run:
                 os.chown(target, uid, gid)
 
-    # -- users and services --
     def user_exists(self, name):
-        if not self.real:              # a stand-in folder keeps its users in its own etc/passwd
+        if not self.real:              # a stand-in keeps users in its own etc/passwd
             passwd = self.read("/etc/passwd") or ""
             return name in self.users or any(l.split(":")[0] == name for l in passwd.splitlines())
         try:
@@ -148,7 +142,6 @@ class System:
                   "--shell", "/usr/sbin/nologin", "--comment", "CloudWall", name])
 
     def run(self, cmd, check=True, quiet=False):
-        """Run a command on the real machine; elsewhere, or in a dry run, only say it."""
         if not quiet:
             self._did("run " + " ".join(cmd))
         if self.dry_run or not self.real:
@@ -156,7 +149,7 @@ class System:
         return self.runner(cmd, check=check, capture_output=True, text=True)
 
     def ask(self, cmd):
-        """A read-only command's result, never said. None where there is no machine to ask."""
+        """Read-only, never said. None off the real machine."""
         if not self.real:
             return None
         try:
@@ -166,7 +159,6 @@ class System:
 
 
 def tree_hash(folder, ignore=("__pycache__",)):
-    """A fingerprint of a folder's files (names and contents)."""
     h = hashlib.sha256()
     folder = Path(folder)
     for f in sorted(folder.rglob("*")):

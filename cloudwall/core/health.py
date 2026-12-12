@@ -1,7 +1,3 @@
-"""Health checks: registered functions returning Findings (a known problem's words come from
-troubles.CATALOGUE via trouble()), shared by `cloudwall doctor`, the server's watcher and the
-screens. Monitor turns repeated findings into incidents, each start and end logged once.
-"""
 import logging
 import textwrap
 import time
@@ -17,24 +13,23 @@ log = logging.getLogger("cloudwall.health")
 
 @dataclass
 class Finding:
-    part: str           # "settings", "storage", "feeds", "receiver", ...
-    state: str          # OK, WARN, FAIL or OFF (not set up: nothing wrong)
+    part: str
+    state: str          # OFF: not set up, nothing wrong
     summary: str
     detail: str = ""
     fix: str = ""
-    code: str = None    # key in troubles.CATALOGUE
+    code: str = None    # troubles.CATALOGUE key
     major: bool = False
     steps: list = field(default_factory=list)
     causes: list = field(default_factory=list)
-    repair: str = None  # a repair's name (operate/repair.py)
-    auto: bool = False  # the repair is made without asking
-    subtle: bool = False    # looks right on the screens, but isn't
+    repair: str = None  # operate/repair.py name
+    auto: bool = False  # repaired without asking
+    subtle: bool = False    # looks right on the screens but isn't
     alert: bool = False     # sent to the phone though not major
-    where: str = None       # which one (a station's id): two stations down are two problems
+    where: str = None       # e.g. station id: two stations down are two problems
 
     @property
     def key(self):
-        """What makes two findings the same problem, from one check to the next."""
         return (self.code or f"{self.part}:{self.summary}") + (f"@{self.where}" if self.where else "")
 
     def to_dict(self):
@@ -42,7 +37,6 @@ class Finding:
 
 
 def trouble(code, summary=None, state=None, part=None):
-    """A Finding for a known problem, its words from the catalogue."""
     t = CATALOGUE[code]
     return Finding(part or code.split(".")[0], state or (FAIL if t.major else WARN), summary or t.title,
                    t.means, t.steps[0] if t.steps else "", code, t.major, list(t.steps), list(t.causes),
@@ -57,7 +51,7 @@ def off(part, summary):
     return Finding(part, OFF, summary)
 
 
-CHECKS = []             # [(part, function(context) -> [Finding])]
+CHECKS = []             # [(part, fn(context) -> [Finding])]
 
 
 def register(part, check):
@@ -66,7 +60,6 @@ def register(part, check):
 
 
 def run(context, checks=None):
-    """Every check's findings, in registration order; a check that raises becomes a finding, not a crash."""
     out = []
     for part, check in checks if checks is not None else CHECKS:
         try:
@@ -85,7 +78,6 @@ def worst(findings):
 
 
 def render(findings, width=100, steps=True):
-    """Findings as text for a terminal."""
     lines = []
 
     def para(text, indent="       ", first=None):
@@ -112,8 +104,6 @@ def render(findings, width=100, steps=True):
 
 
 class Monitor:
-    """observe() returns what changed: [("started" | "ended", finding)]. `store`
-    (memory/incidents.py), when given, keeps incidents across restarts."""
 
     def __init__(self, store=None, clock=time.time):
         self.store = store
@@ -149,7 +139,7 @@ class Monitor:
         return changes
 
     def majors(self):
-        # list(self.open...) throughout: the health thread changes it while screens ask
+        # list(self.open...) throughout: the health thread changes it while screens read
         return [f for f, _, _ in list(self.open.values()) if f.major and f.state == FAIL]
 
     def summary(self):

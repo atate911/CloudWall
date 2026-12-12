@@ -1,6 +1,4 @@
-"""The private link's key (made, compared, judged) and the owner's password hash. A key is four
-pronounceable groups ("tafo-kemi-luza-nobe", about 50 bits); hyphens and case don't matter.
-"""
+"""Private-link keys (about 50 bits) and the owner's password hash."""
 import base64
 import hashlib
 import hmac
@@ -9,8 +7,8 @@ import re
 import secrets
 from pathlib import Path
 
-CONSONANTS, VOWELS = "bdfghjkmnprstvz", "aeiou"      # none that look or sound like another (no c/k, l/i, q, w, x, y)
-MIN_LETTERS = 12                                     # for a key of one's own; letters and digits counted
+CONSONANTS, VOWELS = "bdfghjkmnprstvz", "aeiou"      # no look- or sound-alikes
+MIN_LETTERS = 12
 
 
 def new_key():
@@ -18,12 +16,10 @@ def new_key():
 
 
 def tidy(key):
-    """A key as it is compared: its letters and digits, lower case."""
     return re.sub(r"[^a-z0-9]", "", str(key or "").lower())
 
 
 def problem(key):
-    """What is wrong with a key someone set, or None."""
     if not isinstance(key, str):
         return "must be text in quotes"
     if key and not re.fullmatch(r"[A-Za-z0-9-]+", key):
@@ -33,9 +29,8 @@ def problem(key):
     return None
 
 
-# the owner's password (the control board's sign-in: serve/auth.py)
 MIN_PASSWORD = 10
-N, R, P = 2 ** 14, 8, 1             # scrypt's cost: about 50 ms and 16 MB a try
+N, R, P = 2 ** 14, 8, 1             # about 50 ms and 16 MB a try
 
 
 def owner_file(cfg_path=None):
@@ -59,7 +54,6 @@ def password_matches(password, stored):
 
 
 def set_password(password, cfg_path=None):
-    """Write the owner's password (hashed) beside the settings, owned like the settings file."""
     if len(password) < MIN_PASSWORD:
         raise ValueError(f"the password needs at least {MIN_PASSWORD} characters")
     path = owner_file(cfg_path)

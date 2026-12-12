@@ -1,6 +1,3 @@
-"""`cloudwall --private-link [also|only|new|show|off|url]`: makes a key, writes it into the config
-file, restarts the service and prints the links. What the key does to requests is serve/access.py's.
-"""
 import os
 import socket
 import subprocess
@@ -8,13 +5,11 @@ import subprocess
 from ..core import config, keys
 
 def write_key(path, key):
-    """Set (or, with key "", clear) `[server] key` in the config file at `path`."""
     config.write_setting(path, "server", "key", key)
 
 
 def lan_address():
-    """This machine's home-network address (nothing is sent: a UDP socket only picks its route),
-    or its name when it has none."""
+    """Nothing is sent: a UDP connect only picks the route."""
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.connect(("10.255.255.255", 1))
@@ -24,8 +19,6 @@ def lan_address():
 
 
 def links(key, host, port, address=""):
-    """The addresses to open, as [(what, address)]: at its name on the internet when it has one,
-    and on the network it listens on unless that is this machine alone."""
     k = f"/k/{key}" if key else ""
     out = []
     if address:
@@ -41,8 +34,7 @@ def links(key, host, port, address=""):
 
 
 def restart_service():
-    """True when restarted, False when it isn't a service (or this user isn't root), None when
-    systemd isn't there to ask."""
+    """False: not a service, or not root; None: no systemd to ask."""
     quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
     try:
         if not os.path.exists("/etc/systemd/system/cloudwall.service") or os.geteuid() != 0:
@@ -53,7 +45,6 @@ def restart_service():
 
 
 def spare_from_caddy():
-    """Let the link past Caddy's password, when Caddy has one here and this is root. Says what came of it."""
     from . import repair
     from .survey import Machine
     from .system import System
@@ -68,7 +59,7 @@ def spare_from_caddy():
 
 
 def private_link(path, what):
-    """what: "", also, only, new, show, off, or url (prints only the panel's local address; deploy/kiosk.sh asks for it)."""
+    """what: "", also, only, new, show, off, or url (the panel's local address, for deploy/kiosk.sh)."""
     try:
         cfg = config.load(path)
     except ValueError as e:
@@ -81,7 +72,7 @@ def private_link(path, what):
     file = config.find(path)
     changed = []
     if what in ("new", "off") or (what in ("", "also", "only") and not key):
-        if file is None:                         # start one from the example
+        if file is None:
             file, _ = config.init(path)
         key = keys.new_key() if what != "off" else ""
         changed.append(("key", key))

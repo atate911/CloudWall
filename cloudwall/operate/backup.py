@@ -1,7 +1,4 @@
-"""`cloudwall backup` and `cloudwall restore`: the settings, every logbook (via SQLite's own backup,
-so whole even while CloudWall writes), places.json, stations.json and a manifest, in one file. Not tiles, logos or the radio's calls.
-Restore does nothing without --yes; on a system install it stops and restarts the service.
-"""
+"""Logbooks are copied with SQLite's backup API: whole even while CloudWall writes."""
 import copy
 import io
 import json
@@ -16,12 +13,12 @@ from pathlib import Path
 from .. import __version__
 from ..core import config
 
-KEEP = 7                       # backups kept in a folder; older ones are removed
-CALLS = "calls.db"             # left out: its audio is kept beside it, for days only, and can be gigabytes
+KEEP = 7
+CALLS = "calls.db"             # left out: its audio beside it can be gigabytes
 
 
 def _files(cfg, config_path):
-    """(the data folder, [(what, path on this machine, name in the backup)])."""
+    """(data folder, [(what, local path, name in the backup)])."""
     db = Path(cfg["storage"]["db_path"] or config.default_db_path()).expanduser()
     out = []
     if config_path and Path(config_path).exists():
@@ -56,7 +53,7 @@ def default_folder(cfg):
 
 
 def _write(out, manifest, files, say):
-    fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)      # it holds keys: the owner's alone
+    fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)      # holds keys
     with os.fdopen(fd, "wb") as raw, tarfile.open(fileobj=raw, mode="w:gz") as tar:
         body = json.dumps(manifest, indent=1).encode()
         info = tarfile.TarInfo("manifest.json")
@@ -80,22 +77,21 @@ def _write(out, manifest, files, say):
 
 
 def backup(config_path=None, to=None, say=print, cfg=None):
-    """Write a backup; returns its path. cfg: the settings in use, where they differ from the
-    file's (a CloudWall started with --db)."""
+    """cfg: the settings in use, where they differ from the file's (started with --db)."""
     path = config.find(config_path)
     cfg = cfg or config.load(config_path)
     data, files = _files(cfg, path)
-    to_file = bool(to) and str(to).endswith(".tar.gz")          # else `to` is a folder
+    to_file = bool(to) and str(to).endswith(".tar.gz")
     folder = Path(to).parent if to_file else Path(to or default_folder(cfg))
     folder.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
     out = Path(to) if to_file else folder / f"cloudwall-{socket.gethostname()}-{stamp}.tar.gz"
     manifest = {"cloudwall": __version__, "made": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "host": socket.gethostname(),
                 "files": [{"what": what, "name": name, "from": str(p)} for what, p, name in files]}
-    part = out.with_name(out.name + ".part")       # under its own name only once it is whole
+    part = out.with_name(out.name + ".part")       # its own name only once whole
     try:
         _write(part, manifest, files, say)
-        if os.geteuid() == 0:              # made with sudo: give it to the folder's owner, to read and thin out
+        if os.geteuid() == 0:              # sudo: the folder's owner must read and thin these out
             st = folder.stat()
             os.chown(part, st.st_uid, st.st_gid)
         os.replace(part, out)
@@ -114,7 +110,6 @@ def read_manifest(archive):
 
 
 def restore(archive, config_path=None, yes=False, system=None, say=print):
-    """Put a backup's files back where this machine keeps them. Returns the files written."""
     manifest = read_manifest(archive)
     path = config.find(config_path) or config.user_config_path()
     try:
@@ -148,9 +143,9 @@ def restore(archive, config_path=None, yes=False, system=None, say=print):
         for what, name, target in plan:
             data = tar.extractfile(name).read()
             target.parent.mkdir(parents=True, exist_ok=True)
-            for suffix in ("-wal", "-shm"):                 # a logbook's journal belongs to the file replaced
+            for suffix in ("-wal", "-shm"):                 # the replaced file's journal
                 Path(str(target) + suffix).unlink(missing_ok=True)
-            # a replaced file keeps its owner and mode (panel.conf is the desktop user's); a new one is the service's
+            # a replaced file keeps owner and mode (panel.conf is the desktop user's); a new one is the service's
             was = target.stat() if target.exists() else None
             tmp = target.with_name(target.name + ".restoring")
             fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)

@@ -1,14 +1,5 @@
-"""The radio running on a station: rtl_airband kept going from the config the station writes, its calls
-cut out and kept in an outbox until the wall has them.
-
-  * multichannel: each channel's audio comes as UDP (listen.py), cut into calls (segment.py), kept
-    as WAV;
-  * scan: rtl_airband writes each call as an MP3 named with its frequency into the spool; each one
-    finished (no longer .tmp) is moved into the outbox as it is.
-
-The outbox is a folder (a call is <n>.json and <n>.wav or .mp3), so calls heard while the wall is
-away are sent when it is back, and it is kept under OUTBOX_BYTES: the oldest go first.
-"""
+"""The outbox is a folder (<n>.json and <n>.wav or .mp3) so calls heard while the wall is away are
+sent when it is back; kept under OUTBOX_BYTES, oldest going first."""
 import collections
 import json
 import logging
@@ -29,8 +20,8 @@ from .segment import voice_band
 log = logging.getLogger("cloudwall.radio")
 PROGRAM = "rtl_airband"
 OUTBOX_BYTES = 200 * 1024 ** 2
-BACKOFF_S = (5, 15, 60, 300)     # waits before starting it again after it stops by itself
-HEALTHY_S = 600                  # running this long, its earlier stops are forgotten (one glitch a week isn't "keeps stopping")
+BACKOFF_S = (5, 15, 60, 300)     # after it stops by itself
+HEALTHY_S = 600                  # running this long, earlier stops are forgotten
 
 
 class Outbox:
@@ -48,7 +39,6 @@ class Outbox:
             self._trim()
 
     def take(self, path, meta, kind="mp3"):
-        """A finished file moved in as it is."""
         with self.lock:
             self.folder.mkdir(parents=True, exist_ok=True)
             name = f"{time.time_ns()}"
@@ -100,8 +90,6 @@ class Outbox:
 
 
 class Radio:
-    """rtl_airband, its listener and the scan spool, kept as the station's settings say. `set()` is
-    called with each report's settings; `state()` is what the station says back about it."""
 
     def __init__(self, state_dir, program=PROGRAM, which=shutil.which, popen=subprocess.Popen, clock=time.time):
         self.dir = Path(state_dir)
@@ -110,12 +98,12 @@ class Radio:
         self.program, self.which, self.popen, self.clock = program, which, popen, clock
         self.lock = threading.Lock()
         self.want = None                 # (config path, its text, {port: channel}) while it should run
-        self.labels = {}                 # freq -> Channel, for naming the scan's calls
+        self.labels = {}                 # freq -> Channel
         self.voice_filter = True
         self.proc = None
         self.started = None
-        self.stats = None                # rtl_airband's stats file (set)
-        self.stops = 0                   # times it stopped by itself since it was last set going
+        self.stats = None
+        self.stops = 0                   # times it stopped by itself since last set going
         self.next_try = 0
         self.lines = collections.deque(maxlen=20)
         self.calls = 0
@@ -124,11 +112,8 @@ class Radio:
         self.stopped = threading.Event()
         self.thread = None
 
-    # -- the settings ---------------------------------------------------------------------------------
     def set(self, conf=None, ports=None, channels=(), voice_filter=True, stats=None):
-        """Run from `conf` (its path) with these UDP `ports` ({port: Channel}); None to stop. `channels`:
-        all of them, for naming the scan's calls. `voice_filter`: each call cut to the voice band.
-        `stats`: the file its config has it write each channel's levels to."""
+        """conf: a path, None to stop. ports: {port: Channel}. channels: all, to name the scan's calls."""
         self.voice_filter = voice_filter
         self.stats = Path(stats) if stats else None
         with self.lock:
@@ -157,7 +142,6 @@ class Radio:
         self.stopped.set()
         self.set(None)
 
-    # -- keeping it going -----------------------------------------------------------------------------
     def tick(self):
         with self.lock:
             want = self.want
@@ -242,8 +226,7 @@ class Radio:
 
     def on_call(self, tx):
         c = tx.channel
-        # ATIS and the weather never stop: with other channels to hear they would bury them (and send
-        # 1.5 GB a day), so they are kept only when they are all that is listened to
+        # never-quiet ATIS and weather would bury other channels (and send 1.5 GB a day)
         if c.kind in CONTINUOUS and any(k.kind not in CONTINUOUS for k in self.labels.values()):
             return
         if self.voice_filter:
@@ -254,7 +237,6 @@ class Radio:
         self.last_call = tx.start
 
     def _collect(self):
-        """Move the scan's finished calls from the spool into the outbox."""
         try:
             names = [p for p in self.spool.iterdir() if p.suffix == ".mp3"]
         except OSError:
@@ -275,7 +257,6 @@ class Radio:
             self.calls += 1
             self.last_call = start
 
-    # -- what it says ---------------------------------------------------------------------------------
     def state(self):
         with self.lock:
             running = self.proc is not None and self.proc.poll() is None
@@ -298,5 +279,5 @@ class Radio:
                 out["levels_age"] = round(time.time() - stats.stat().st_mtime)
                 out["levels"] = airband.read_stats(stats.read_text())
             except OSError:
-                pass                # not written yet, or no RAM disk for it on an older install
+                pass                # not written yet
         return out

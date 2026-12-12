@@ -1,11 +1,4 @@
-"""`sudo cloudwall install --role wall|station|panel`: idempotent set-up; changes only what isn't so already.
-
-Code goes in /opt/cloudwall/releases/<version>-<id>/, with /opt/cloudwall/current a symlink to the
-release in use. A wall serves the screens (cloudwall.service); a station is a receiver's own
-CloudWall reporting it to the wall (cloudwall-station.service, app/station.py); a panel is a screen.
-A machine may be more than one. Each role (ROLES) is a list of steps on a System (system.py), so
-tests can run it against a folder instead of a machine.
-"""
+"""Idempotent: changes only what isn't so already. A machine may have more than one role."""
 import os
 import shutil
 import sys
@@ -19,7 +12,7 @@ OPT = "/opt/cloudwall"
 ETC = "/etc/cloudwall"
 VAR = "/var/lib/cloudwall"
 CACHE = "/var/cache/cloudwall"
-HELPER_VAR = "/var/lib/cloudwall-helper"    # root's own (operate/helper.py)
+HELPER_VAR = "/var/lib/cloudwall-helper"    # root's own
 CONFIG = f"{ETC}/config.toml"
 PANEL_CONF = f"{ETC}/panel.conf"
 BIN = "/usr/local/bin/cloudwall"
@@ -147,17 +140,15 @@ def caddy_site(name, port):
 class Options:
     def __init__(self, role="wall", public=None, wall_url=None, desktop_user=None, source=None, start=True):
         self.role = role
-        self.public = public                # (wall) a name on the internet: Caddy in front
+        self.public = public                # (wall) a name on the internet, through Caddy
         self.wall_url = wall_url            # (panel) the wall it shows
         self.desktop_user = desktop_user
         self.source = Path(source or paths.PACKAGE)
-        self.start = start                  # start (or restart) the service when done
+        self.start = start
 
-
-# -- the wall --
 
 def check_python(system):
-    """The service runs PYTHON: it must be 3.11 or later (tomllib)."""
+    """3.11+ for tomllib."""
     got = system.ask([PYTHON, "-c", "import sys; print('%d.%d' % sys.version_info[:2])"])
     if got is None:                          # not the real machine: the running Python stands in
         version = sys.version_info[:2]
@@ -170,12 +161,11 @@ def check_python(system):
 
 
 def put_release(system, source):
-    """Copy the code to its release folder, switch `current` to it, prune old releases. True if
-    the code in use changed."""
+    """True if the code in use changed."""
     rid = f"{__version__}-{tree_hash(source)[:10]}"
     folder = f"{OPT}/releases/{rid}"
     if not system.exists(f"{folder}/cloudwall/__init__.py"):
-        # copied as .part and renamed when whole: a copy cut short is never taken for a release
+        # .part until whole: a copy cut short is never taken for a release
         system.remove(f"{folder}.part")
         system.copy_tree(source, f"{folder}.part/cloudwall")
         system.run([PYTHON, "-m", "compileall", "-q", system.path(f"{folder}.part").as_posix()], check=False, quiet=True)
@@ -197,7 +187,6 @@ def put_release(system, source):
 
 
 def rollback(system):
-    """Back to the release in use before the last update. Returns the release now in use."""
     previous = (system.read(f"{OPT}/previous") or "").strip()
     if not previous or not system.exists(f"{OPT}/{previous}/cloudwall/__init__.py"):
         raise SystemExit("cloudwall rollback: there is no earlier release kept to go back to")
@@ -213,7 +202,7 @@ def rollback(system):
 
 
 def put_config(system):
-    """The settings file: started from the example when there is none; never overwritten."""
+    """Never overwritten."""
     if not system.exists(CONFIG):
         system.write(CONFIG, schema.starter(), mode=0o640, owner=USER, group=USER)
     else:
@@ -222,9 +211,7 @@ def put_config(system):
 
 
 def make_public(system, name, port):
-    """CloudWall on the internet at `name`, through Caddy: a site file imported by the Caddyfile,
-    CloudWall listening only for Caddy, and a private link."""
-    # Caddy first, settings after: a CloudWall listening only for a Caddy that isn't there is unreachable
+    # Caddy first: a CloudWall listening only for a missing Caddy is unreachable
     if system.real and not shutil.which("caddy"):
         raise SystemExit("cloudwall install: --public needs Caddy, and there is no `caddy` on this machine. "
                          "Install it (https://caddyserver.com/docs/install), then run this again. Nothing was changed.")
@@ -264,9 +251,7 @@ def make_public(system, name, port):
 
 
 def preflight(system, path=None, what=None):
-    """Before restarting into new code: would the settings start with it? If not, exits saying
-    what to change, leaving the running CloudWall running. path: a settings file other than the
-    installed one."""
+    """Would the settings start with the new code? If not, exits, leaving the running CloudWall running."""
     from ..reference import placing
     path = Path(path) if path else system.path(CONFIG)
     if not path.exists():
@@ -285,7 +270,6 @@ def preflight(system, path=None, what=None):
 
 
 def start_service(system, restart=True):
-    """Start (or restart) the service; exits with the end of its log if it didn't come up."""
     got = system.run(["systemctl", "restart" if restart else "start", "cloudwall"], check=False)
     if got.returncode == 0:
         return True
@@ -301,8 +285,7 @@ def wall(system, opts):
     system.add_system_user(USER, VAR)
     system.mkdir(OPT, 0o755)
     system.mkdir(f"{OPT}/releases", 0o755)
-    # 771: the service rewrites its settings, so the group may write; others may only pass through
-    # (to a panel's panel.conf) and list nothing
+    # 771: the service rewrites its settings; others may only pass through (to panel.conf), not list
     system.mkdir(ETC, 0o771, "root", USER)
     system.mkdir(VAR, 0o750, USER, USER)
     system.mkdir(f"{VAR}/backups", 0o750, USER, USER)
@@ -321,7 +304,7 @@ def wall(system, opts):
     enabled = system.ask(["systemctl", "is-enabled", "cloudwall"])
     if unit or (enabled is not None and enabled.stdout.strip() != "enabled"):
         system.run(["systemctl", "enable", "cloudwall"], check=False)
-    # a restart is owed if something changed now, or on an earlier run that stopped before restarting
+    # owed if something changed now, or on an earlier run that stopped before restarting
     owed = f"{OPT}/restart-owed"
     if code or unit or opts.public:
         system.write(owed, "the service has yet to restart into what `cloudwall install` put in place\n")
@@ -358,17 +341,13 @@ def unwall(system, purge=False):
             system.run(["userdel", USER], check=False)
 
 
-# -- a station: on a receiver ----------------------------------------------------------------
-
 def station(system, opts):
-    """A receiver's own CloudWall: the code (as a wall has it), and cloudwall-station.service
-    answering on 127.0.0.1:8095. Needs no settings."""
     check_python(system)
     system.add_system_user(USER, VAR)
     system.mkdir(OPT, 0o755)
     system.mkdir(f"{OPT}/releases", 0o755)
-    system.mkdir(ETC, 0o771, "root", USER)            # station.toml, written by `cloudwall station join`
-    system.mkdir(VAR, 0o750, USER, USER)              # the station's own folder: what it keeps between reports
+    system.mkdir(ETC, 0o771, "root", USER)            # station.toml, from `cloudwall station join`
+    system.mkdir(VAR, 0o750, USER, USER)
     code = put_release(system, opts.source)
     system.write(BIN, COMMAND_TEXT, mode=0o755)
     groups = []
@@ -403,14 +382,12 @@ def unstation(system, purge=False):
     system.run(["systemctl", "disable", "--now", "cloudwall-station"], check=False)
     system.remove(STATION_UNIT)
     system.run(["systemctl", "daemon-reload"], check=False)
-    if not system.exists(UNIT):                 # no wall here either: the code and the command go too
+    if not system.exists(UNIT):                 # no wall here either
         system.remove(BIN)
         system.remove(OPT)
         if purge and system.user_exists(USER):
             system.run(["userdel", USER], check=False)
 
-
-# -- a panel ----------------------------------------------------------------------------------
 
 def panel(system, opts):
     user = opts.desktop_user or os.environ.get("SUDO_USER")
@@ -419,11 +396,11 @@ def panel(system, opts):
     if system.real and system.ask(["id", "-u", user]).returncode != 0:
         raise SystemExit(f"cloudwall install --role panel: there is no user {user!r} on this machine")
     url = (opts.wall_url or "").rstrip("/")
-    if not url:                                   # a wall on this machine, with its key
+    if not url:
         cfg = config.load(system.path(CONFIG)) if system.exists(CONFIG) else config.load(None)
         url = f"http://localhost:{cfg['server']['port']}" + (f"/k/{cfg['server']['key']}" if cfg["server"]["key"] else "")
     system.mkdir(ETC, None if system.exists(ETC) else 0o771)
-    # the address may carry the private link's key: readable by the desktop's user, not everyone
+    # may carry the private link's key: the desktop's user only
     system.write(PANEL_CONF, f"CLOUDWALL_URL='{url}'\n", mode=0o640, owner="root", group=user)
     system.write(KIOSK_BIN, KIOSK_TEXT, mode=0o755)
     home = Path(os.path.expanduser(f"~{user}")) if system.real else Path(f"/home/{user}")

@@ -1,10 +1,6 @@
 """Runs the test suite on every core: python3 tools/test.py [-j N] [names...]
 
-The suite is split into units (a test class, or a share of one whose tests each set up for
-themselves), and each unit runs in its own process, longest first. Units are timed, and the times
-are kept in ~/.cache/cloudwall/test-times.json to order the next run. A class with setUpClass is
-never split: its setup would run once per share. CLOUDWALL_BROWSER_TESTS passes through, as with
-`python3 -m unittest discover -s tests`, whose result this matches.
+A class with setUpClass is never split: its setup would run once per share.
 """
 import argparse
 import json
@@ -21,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TESTS = ROOT / "tests"
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "cloudwall" / "test-times.json"
-GUESS_S = 0.4      # a test never timed
+GUESS_S = 0.4      # per test never timed
 
 
 def cases(suite):
@@ -33,7 +29,7 @@ def cases(suite):
 
 
 def classes(names):
-    """{class id: (the class, [test ids])}, from discovery or the names asked for."""
+    """{class id: (class, [test ids])}"""
     sys.path[:0] = [str(TESTS), str(ROOT)]
     loader = unittest.TestLoader()
     try:
@@ -57,7 +53,7 @@ def shared_setup(cls):
 
 
 def plan(found, times, jobs):
-    """Units of work, longest first: [(label, [test ids], estimated seconds)]."""
+    """[(label, class id, [test ids], estimated s)], longest first."""
     est = {cid: times.get(cid, GUESS_S * len(ids)) for cid, (_, ids) in found.items()}
     target = max(sum(est.values()) / jobs, 1.0)
     units = []

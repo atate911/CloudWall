@@ -1,4 +1,3 @@
-"""Configuration: defaults overlaid with an optional TOML file."""
 import copy
 import logging
 import math
@@ -16,68 +15,49 @@ log = logging.getLogger("cloudwall")
 
 DEFAULTS = {
     "home": {
-        # placeholder (east Vancouver, WA); or zip = a US ZIP code. elevation_ft None: the airport's
+        # lat/lon: a placeholder
         "name": "Home",
         "lat": 45.5900,
         "lon": -122.4740,
         "elevation_ft": None,
     },
-    # "auto": the nearest large airport within 30 nm, else the nearest with airline service
     "airport": {"icao": "auto"},
     "tracking": {
-        "radius_nm": 15,        # board, flight card and logbook (the radar can look further)
-        "overhead_nm": 3.5,     # inside this, an aircraft counts as "overhead" and is logged
+        "radius_nm": 15,
+        "overhead_nm": 3.5,
         "max_overhead_alt_ft": 45000,
         "poll_seconds": 5,
-        "receiver_seconds": 1,   # your own receiver, merged with the public feeds, is asked this often
-        "when_idle": "pause",          # no screen open: "pause" all but your receiver, or "log" slowly
+        "receiver_seconds": 1,
+        "when_idle": "pause",
         "idle_after_seconds": 90,
     },
-    # feeds tried in order, failing over; merge: the first is your own receiver, combined with the others;
-    # via_station: which networks your receiver's station asks for this wall, from your home address
-    # (reference/aggregators.py); the keys, for the networks that give feeders one
     "source": {"urls": ["https://opendata.adsb.fi/api/v3/lat/{lat}/lon/{lon}/dist/{radius}",
                         "https://api.adsb.lol/v2/point/{lat}/{lon}/{radius}"],
                "merge": False, "via_station": "auto", "adsblol_key": "", "flyitaly_key": ""},
-    # monthly_credits (FR24) and monthly_limit (FlightAware): either name is taken for either provider
+    # monthly_credits (FR24) and monthly_limit (FlightAware): either name works for either (OPTIONAL)
     "flightradar24": {"api_key": "", "monthly_credits": 0, "safety_margin": 0.15, "billing_day": 1,
                       "daily_limit": 0, "mode": "always",
                       "general_aviation": False, "sandbox": False},
     "flightaware": {"api_key": "", "monthly_limit": 0, "safety_margin": 0.15, "billing_day": 1,
                     "daily_limit": 0, "mode": "always",
                     "general_aviation": False},
-    # url: a tile URL template instead of a style; route: the map on the flight card (a style, not a url);
-    # cache_mb: the most disk all tile layers together may take
     "map": {"style": "dark", "opacity": 0.45, "url": "", "attribution": "", "route": "satellite", "atc": "off", "cache_mb": 2000},
     "logos": {"enabled": True, "url": ""},
     "extras": {"military": True, "military_radius_nm": 40, "military_url": "https://opendata.adsb.fi/api/v2/mil",
                "tfr": True, "tfr_radius_nm": 30, "contrails": True,
                "airports": True, "airports_radius_nm": 100, "forecast_temps": True},
-    # place: a place's name (empty: the first); range_nm: 0 for the tracking radius;
-    # quiet: hours of dim clock only ("23:00-06:30"; "" for none)
     "kiosk": {"place": "", "view": "card", "radar": "chart", "tracks": True, "range_nm": 0, "density": "simple", "quiet": ""},
-    # key: when set, CloudWall answers under /k/<key>/ (access.py, keys.py), and with link_only there alone;
-    # address: its name on the internet, for the links it prints
     "server": {"host": "0.0.0.0", "port": 5050, "key": "", "link_only": True, "address": ""},
-    # db_path empty: <data dir>/cloudwall.db; cache_dir empty: beside it; keep_days: flyovers older are
-    # deleted (0: kept for ever); backup_days: a backup made by
-    # itself when the newest is this old (0: only by hand)
     "storage": {"db_path": "", "cache_dir": "", "backup_days": 1, "keep_days": 365},
-    # notify_url: an ntfy topic or a webhook told when a major problem (or a receiver stopping) starts and ends
     "health": {"notify_url": ""},
-    # VHF airband radio (cloudwall/radio): each station with a stick given to it runs rtl_airband from these
-    # (gain in dB; ppm the sticks' frequency error); the calls they send are kept keep_days
     "radio": {"enabled": False, "mode": "parked", "channels": [], "groups": [], "group": "", "picked": [], "gain": 30.0, "squelch": 0,
               "voice_filter": True, "ppm": 0,
               "keep_days": 7},
-    # url empty: worked out from [source] urls when merge is on; coverage_url empty: the port after
-    # the receiver's; home_url: its home-network address, linked to but never opened to the internet
     "receiver": {"url": "", "coverage_url": "", "station_url": "", "home_url": ""},
 }
 
 
-# sections (and single settings, "section.key") read from the file as saved whenever they're used:
-# a change to them needs no restart
+# sections and "section.key" settings read from the file as saved when used: no restart needed
 LIVE = {"receiver", "radio", "health", "kiosk", "storage.backup_days", "storage.keep_days"}
 
 
@@ -86,12 +66,11 @@ def is_live(section, key=None):
 
 
 class Saved:
-    """The settings as the file has them now, for what is used as saved: read again when the file changes
-    (its time, size or the file itself). A file that can't be read leaves the last one that could."""
+    """The file as saved now, for LIVE settings; an unreadable file keeps the last good read."""
 
     def __init__(self, running):
         self.running, self.stamp, self.read = running, None, None
-        self.lock = threading.Lock()        # requests come on many threads: none may see a read half done
+        self.lock = threading.Lock()
 
     def cfg(self):
         path = self.running.get("_path")
@@ -116,10 +95,9 @@ class Saved:
 
 
 def without_live(cfg, section):
-    """A section's settings less the ones read as saved, to tell whether a restart is needed."""
     return {k: v for k, v in (cfg.get(section) or {}).items() if f"{section}.{k}" not in LIVE}
 
-# settings with no default ([airport] isn't checked name by name)
+# settings with no default ([airport] isn't checked by name)
 NUMBER = (int, float)
 OPTIONAL = {
     "home": {"zip": (str, int), "elevation_ft": NUMBER},
@@ -162,11 +140,10 @@ MORE_THAN_ZERO = {"tracking": ("radius_nm", "overhead_nm", "max_overhead_alt_ft"
 
 
 _said = set()
-_reading = [None]           # the file being read, so each of its warnings is said once
+_reading = [None]           # the file being read: each warning once per file
 
 
 def _warn(fmt, *args):
-    """Warn once per file, however often it is read."""
     text = fmt % args if args else fmt
     key = (_reading[0], text)
     if _reading[0] is None or key not in _said:
@@ -175,24 +152,23 @@ def _warn(fmt, *args):
 
 
 def _fits(v, want):
-    """Is v the kind wanted? (bools aren't numbers here.)"""
+    """bools aren't numbers here."""
     kinds = want if isinstance(want, tuple) else (want,)
     return isinstance(v, kinds) and (bool in kinds or not isinstance(v, bool))
 
 
-# an airband channel as the settings write it: its frequency in MHz (118.000 to 136.975), then its name
+# MHz (118.000 to 136.975), then a name
 CHANNEL = re.compile(r"^\s*1(1[89]|2\d|3[0-6])\.\d{1,3}(\s+\S.*)?$")
-# a group of them: its name, then their frequencies ("Towers: 118.700, 123.775")
+# "Towers: 118.700, 123.775"
 _MHZ = r"1(1[89]|2\d|3[0-6])\.\d{1,3}"
 GROUP = re.compile(rf"^\s*[^:]{{1,40}}:\s*{_MHZ}(\s*,\s*{_MHZ})*\s*$")
 
 
 def check(section, values, problems=None):
-    """Raise ValueError for a wrongly typed setting; only warn about an unknown name. True if the
-    section is one to take in. A bad word or out-of-range number raises too, unless problems is a
-    list (the file is being read to run): then it is deleted from values, the default applies and
-    the reason is appended, so an update that checks more never stops a working CloudWall.
-    Lower-cases CHOICES words in place."""
+    """Raises ValueError on a wrong type; an unknown name only warns. True if the section is taken
+    in. A bad word or range raises too, unless `problems` is a list (reading to run): then it is
+    dropped from values (default applies) and noted, so a stricter update never stops a working
+    CloudWall. Lower-cases CHOICES words in place."""
     if section == "places":
         if not isinstance(values, list) or not all(isinstance(v, dict) for v in values):
             raise ValueError("places must be [[places]] sections, one for each place")
@@ -210,7 +186,7 @@ def check(section, values, problems=None):
     for key, v in values.items():
         default = DEFAULTS[section].get(key)
         want = OPTIONAL.get(section, {}).get(key)
-        if want is None and default is not None:      # the kind of value its default is
+        if want is None and default is not None:
             want = type(default) if isinstance(default, bool) or not isinstance(default, NUMBER) else NUMBER
         if want is None:
             _warn("config: [%s] %s isn't a setting CloudWall knows (a typo?): it has no effect", section, key)
@@ -272,7 +248,6 @@ def user_config_path():
 
 
 def data_dir():
-    """Logbooks and places.json: $CLOUDWALL_DATA (the system install sets it), else the user's data folder."""
     return Path(os.environ["CLOUDWALL_DATA"]) if os.environ.get("CLOUDWALL_DATA") else _xdg("XDG_DATA_HOME", ".local/share")
 
 
@@ -281,7 +256,6 @@ def default_db_path():
 
 
 def cache_dir(cfg, db):
-    """Tiles and logos: $CLOUDWALL_CACHE, else [storage] cache_dir, else beside the logbook."""
     if os.environ.get("CLOUDWALL_CACHE"):
         return Path(os.environ["CLOUDWALL_CACHE"])
     if cfg["storage"].get("cache_dir"):
@@ -294,8 +268,7 @@ INSTALLED_UNIT = Path("/etc/systemd/system/cloudwall.service")
 
 
 def find(path=None):
-    """Which config file applies: --config, $CLOUDWALL_CONFIG, the system install's (ahead of
-    ./config.toml: a checkout keeps a stale one after a migration), ./config.toml, then the user one."""
+    """The system install's file goes ahead of ./config.toml: a checkout keeps a stale one."""
     if path:
         return Path(path)
     if os.environ.get("CLOUDWALL_CONFIG"):
@@ -311,7 +284,7 @@ def find(path=None):
 def load(path=None):
     cfg = copy.deepcopy(DEFAULTS)
     path = find(path)
-    if path and not path.exists():          # named by --config or $CLOUDWALL_CONFIG, but not there
+    if path and not path.exists():
         raise ValueError("no such file (cloudwall --init-config writes one to start from)")
     problems = []
     _reading[0] = str(Path(path).resolve()) if path else None
@@ -323,9 +296,9 @@ def load(path=None):
                 if section == "places":
                     cfg["places"] = [dict(v) for v in values] if isinstance(values, list) else []
                 elif section == "airport" and "icao" in values:
-                    cfg["airport"] = dict(values)    # this airport only: nothing carries over from the defaults
+                    cfg["airport"] = dict(values)    # no defaults carry over
                 elif section == "home" and "zip" in values and "lat" not in values and "lon" not in values:
-                    cfg["home"] = dict(values, name=values.get("name", "Home"))   # placed by ZIP code, not the placeholder
+                    cfg["home"] = dict(values, name=values.get("name", "Home"))   # by ZIP, not the placeholder
                 elif section == "home" and "zip" in values:
                     _warn("config: [home] gives both zip and lat/lon: lat/lon are used and the ZIP code "
                                 "ignored (take out lat and lon to be placed by the ZIP code)")
@@ -333,7 +306,7 @@ def load(path=None):
                 else:
                     cfg.setdefault(section, {}).update(values)
     src = cfg["source"]
-    if src.get("url"):                      # older single-feed setting: try it first
+    if src.get("url"):                      # legacy single-feed setting: tried first
         src["urls"] = [src["url"]] + [u for u in src["urls"] if u != src["url"]]
     cfg["_path"] = str(path) if path else None
     cfg["_problems"] = problems
@@ -343,7 +316,6 @@ def load(path=None):
 
 
 def kind_of(section, key):
-    """"bool", "number", "list" or "text", from the setting's default or OPTIONAL."""
     default = DEFAULTS.get(section, {}).get(key)
     if isinstance(default, bool):
         return "bool"
@@ -374,7 +346,7 @@ def _toml_value(v):
 
 
 def _setting_end(lines, at, end):
-    """Index of the last line of the setting starting on line `at` (a list may run over several)."""
+    """A list may run over several lines."""
     for stop in range(at, end):
         try:
             tomllib.loads("\n".join(lines[at:stop + 1]))
@@ -385,9 +357,8 @@ def _setting_end(lines, at, end):
 
 
 def write_setting(path, section, key, value):
-    """Set `[section] key` in the file, leaving every other line (and the setting's comment) as it
-    was. Nothing is written unless the result reads as TOML, gives the value and passes check().
-    Atomic, owner/group-only (the file may hold keys); the old file is kept as .before."""
+    """Keeps every other line and comment. Writes only if the result parses, gives the value and
+    passes check(). Atomic, owner/group-only (may hold keys); old file kept as .before."""
     path = Path(path)
     text = path.read_text() if path.exists() else ""
     lines = text.splitlines()
@@ -405,7 +376,7 @@ def write_setting(path, section, key, value):
             m = re.match(r'^\s*[\w-]+\s*=\s*(?:"(?:[^"\\]|\\.)*"|[^#"]*?)(\s+#.*)?$', lines[at]) if stop == at else None
             lines[at:stop + 1] = [line + (m.group(1) or "" if m else "")]
         else:
-            # after the section's last setting, ahead of the next section's leading comments
+            # after the last setting, ahead of the next section's leading comments
             last = max((i for i in range(head, end) if lines[i].strip() and not lines[i].lstrip().startswith("#")), default=head)
             lines.insert(last + 1, line)
     new = "\n".join(lines) + "\n"
@@ -432,7 +403,7 @@ def write_setting(path, section, key, value):
     os.replace(tmp, path)
 
 
-# names too plain to say where a stray setting belongs
+# too plain to say where a stray setting belongs
 GENERIC = {"name", "enabled", "url", "urls", "key", "host", "port", "mode", "style", "path"}
 
 
@@ -443,8 +414,8 @@ def known(section, key):
 
 
 def strays(path):
-    """Settings in the file that do nothing: [{"section", "key", "value", "belongs"}]; belongs is
-    the one other section the name is a setting of, else None."""
+    """Settings that do nothing: [{section, key, value, belongs}]; belongs: the one section
+    that has that name, else None."""
     path = Path(path) if path else None
     if not path or not path.exists():
         return []
@@ -467,8 +438,6 @@ def strays(path):
 
 
 def remove_setting(path, section, key):
-    """Take `[section] key` out of the file (and a heading left empty); nothing is written if the
-    result wouldn't read as TOML or still has the setting."""
     path = Path(path)
     lines = path.read_text().splitlines()
     head = next((i for i, l in enumerate(lines) if re.match(rf"^\s*\[{re.escape(section)}\]\s*(#.*)?$", l)), None)
@@ -503,13 +472,12 @@ def remove_setting(path, section, key):
 
 
 def init(path=None):
-    """Write a starter config file. Returns (path, created)."""
     path = Path(path) if path else user_config_path()
     if path.exists():
         return path, False
     path.parent.mkdir(parents=True, exist_ok=True)
-    from . import schema             # (schema imports this module: asked for when needed)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)      # it will hold keys: readable by its owner only
+    from . import schema             # lazy: schema imports this module
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)      # will hold keys
     with os.fdopen(fd, "w") as f:
         f.write(schema.starter())
     return path, True

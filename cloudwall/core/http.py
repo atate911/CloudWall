@@ -1,5 +1,4 @@
-"""Every outbound request goes through fetch: one User-Agent, a timeout, a cap on bytes read
-and optional retries."""
+"""Every outbound request goes through here: one User-Agent, a timeout, a byte cap."""
 import base64
 import json
 import time
@@ -11,8 +10,8 @@ from .. import __version__
 
 # must carry a contact URL: planespotters.net answers 403 without one
 UA = f"CloudWall/{__version__} (+https://github.com/atate911/CloudWall)"
-MAX_BYTES = 32 * 1024 * 1024        # the FAA's restrictions are a few MB
-PASSING = (502, 503, 504)           # worth one more try
+MAX_BYTES = 32 * 1024 * 1024        # FAA restrictions are a few MB
+PASSING = (502, 503, 504)
 
 
 class TooBig(ValueError):
@@ -20,9 +19,7 @@ class TooBig(ValueError):
 
 
 def fetch(url, timeout=12, headers=None, max_bytes=MAX_BYTES, retries=0):
-    """GET url: (bytes, content type). Raises urllib.error.HTTPError for an HTTP error (a 404 too),
-    OSError for the network, TooBig past max_bytes. retries: more tries, a second apart, after a
-    network error or a 502/503/504."""
+    """(bytes, content type). Raises HTTPError for any HTTP error, 404 too."""
     data, got = _get(url, timeout, headers, max_bytes, retries)
     return data, got.get("Content-Type", "")
 
@@ -46,14 +43,13 @@ def _get(url, timeout, headers, max_bytes, retries):
 
 
 def get_json_headers(url, timeout=12, headers=None, max_bytes=MAX_BYTES):
-    """As get_json, with the answer's headers: (document, {lower-case name: value}). Every HTTP error
-    is raised, a 404 too; the error carries its headers (a refusal's Retry-After)."""
+    """(document, {lower-case header: value}). Raises on any HTTP error, 404 too."""
     data, got = _get(url, timeout, {"Accept": "application/json", **(headers or {})}, max_bytes, 0)
     return json.loads(data.decode("utf-8")), {k.lower(): v for k, v in got.items()}
 
 
 def get_json(url, timeout=12, headers=None):
-    """GET a JSON document. Returns None on HTTP 404, raises on other errors."""
+    """None on 404."""
     try:
         data, _ = fetch(url, timeout, {"Accept": "application/json", **(headers or {})})
     except urllib.error.HTTPError as e:
@@ -69,8 +65,6 @@ def get_text(url, timeout=12):
 
 
 def post_json(url, body, timeout=12, headers=None, limit=64 * 1024):
-    """POST a JSON document (an alert to a webhook, a station's report). Returns the answer's bytes;
-    raises on errors."""
     data = json.dumps(body).encode()
     req = urllib.request.Request(url, data=data, method="POST",
                                  headers={"User-Agent": UA, "Content-Type": "application/json", **(headers or {})})
@@ -79,8 +73,7 @@ def post_json(url, body, timeout=12, headers=None, limit=64 * 1024):
 
 
 def post_alert(url, body, timeout=10):
-    """An alert (body: event, title, means, steps, major...) to [health] notify_url. An ntfy topic
-    shows what it is sent as the message, so it gets words with a title; anything else the JSON."""
+    """ntfy shows the body as the message, so it gets words and a Title header; others get JSON."""
     if "ntfy" not in (urllib.parse.urlsplit(url).hostname or ""):
         return post_json(url, body, timeout=timeout)
     title = body.get("title") or "CloudWall"
@@ -102,8 +95,7 @@ PASSED_BACK = ("Content-Type", "Content-Encoding", "Cache-Control", "ETag", "Las
 
 
 def relay(url, request_headers, timeout=20, max_bytes=64 * 1024 * 1024):
-    """GET url on behalf of a browser, passing only PASSED_ON headers (never cookies) and
-    PASSED_BACK ones. Returns (status, headers, body); an HTTP error is an answer, not raised."""
+    """For a browser: only PASSED_ON headers go out (never cookies). HTTP errors are returned."""
     headers = {k: request_headers[k] for k in PASSED_ON if request_headers.get(k)}
     req = urllib.request.Request(url, headers={"User-Agent": UA, **headers})
     try:

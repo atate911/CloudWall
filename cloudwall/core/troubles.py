@@ -1,14 +1,9 @@
-"""Every problem CloudWall recognises, by code, with its words for the owner; checks name one
-with health.trouble(code). To add a problem: an entry here and a check that finds it (a test
-fails if a check names an unknown code, or an entry lacks steps).
-"""
 from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
 class Ask:
-    """A question only the owner can answer, asked by `cloudwall doctor --fix` or the control
-    board. kind: "place" (ZIP, or lat, lon), "secret", "port", "timezone", "yes", "choice" or "text"."""
+    """kind: "place" (ZIP, or lat, lon), "secret", "port", "timezone", "yes", "choice" or "text"."""
     name: str
     question: str
     kind: str = "text"
@@ -18,14 +13,14 @@ class Ask:
 @dataclass(frozen=True)
 class Trouble:
     title: str
-    means: str                  # what it means for the owner
+    means: str
     causes: tuple = ()          # most likely first
-    steps: tuple = ()           # what to do, in order
-    major: bool = False         # stops the main job (the sky over the house, the logbook): said loudly
-    repair: str = None          # a repair's name in operate/repair.py
-    auto: bool = False          # the repair is made without asking; else by `cloudwall doctor --fix`
+    steps: tuple = ()
+    major: bool = False         # stops the main job (the sky, the logbook): said loudly
+    repair: str = None          # operate/repair.py name
+    auto: bool = False          # repaired without asking; else by `cloudwall doctor --fix`
     subtle: bool = False        # the screens look right while showing something false
-    alert: bool = False         # not major, but sent to [health] notify_url: a receiver or the radio stopped
+    alert: bool = False         # not major, but sent to [health] notify_url
     asks: tuple = ()            # Ask
 
 
@@ -36,7 +31,6 @@ def _t(title, means, causes=(), steps=(), **kw):
 
 
 CATALOGUE = {
-    # settings
     "settings.broken": _t(
         "the settings file can't be used",
         "CloudWall is running on the last settings that started, or not at all: changes made since aren't in use.",
@@ -77,7 +71,6 @@ CATALOGUE = {
         ["Correct what `cloudwall doctor` names before CloudWall next restarts (or a power cut restarts it).",
          "Or copy config.toml.good back over config.toml to undo the edit."], major=True),
 
-    # storage
     "storage.full": _t(
         "the disk is full",
         "Flyovers and the heatmap aren't being saved, and other programs on this machine may fail too.",
@@ -115,7 +108,6 @@ CATALOGUE = {
         ["a power cut or a full disk while it was being written"],
         ["Restore the latest backup (`cloudwall restore <file> --yes`) to get the history back."]),
 
-    # positions
     "feeds.no-positions": _t(
         "no positions are arriving",
         "The screens show no aircraft: the board is offline.",
@@ -160,7 +152,6 @@ CATALOGUE = {
         ["On the receiver: its own page (adsb.im's) names a stopped container.",
          "Restarting the receiver usually brings it back."]),
 
-    # routes
     "routes.key-rejected": _t(
         "the paid route provider refuses the key",
         "Routes come from the free database meanwhile, which is sometimes wrong.",
@@ -174,7 +165,6 @@ CATALOGUE = {
         ["more traffic than the budget was set for", "a smaller plan"],
         ["On the control board's Routes page, hold back more of the allowance, or choose \"Only when the free route looks wrong\"."]),
 
-    # the clock
     "clock.unsynced": _t(
         "the clock isn't synchronised",
         "Positions are timed by the clock: a wrong one makes aircraft jump, or look stale and vanish.",
@@ -186,7 +176,6 @@ CATALOGUE = {
         ["this machine's clock (or the receiver's) is off"],
         ["`timedatectl` on each machine; `sudo timedatectl set-ntp true` where it isn't synchronised."]),
 
-    # the service and the install
     "service.down": _t(
         "the CloudWall service isn't running",
         "No screen gets anything.",
@@ -221,7 +210,6 @@ CATALOGUE = {
         ["CloudWall isn't running", "it is on another port"],
         ["Start it (`sudo systemctl start cloudwall`), and check [server] port."]),
 
-    # access
     "access.open": _t(
         "CloudWall is on the internet with nothing to keep strangers out",
         "Anyone who finds the address can watch, add places and spend paid lookups.",
@@ -236,13 +224,11 @@ CATALOGUE = {
         ["Make a new key: `sudo cloudwall --private-link new` (open the new link on each screen).",
          "Optionally clear old logs: `sudo journalctl --rotate --vacuum-time=1s`."],
         asks=[Ask("rotate", "Make a new private link now? Every screen will need the new link", "yes")]),
-    # the receiver, the tunnel and what else was set up around CloudWall
     "receiver.moved": _t(
         "the receiver says it is somewhere else",
         "Distances and directions from your receiver's data are worked out from the wrong place.",
         ["the receiver's location was set wrongly (or [home] was)"],
         ["Check the location in adsb.im's setup page against [home]."]),
-    # -- the receiver's own machine (sense/station.py: a CloudWall station on the receiver) --------
     "receiver.undervoltage": _t(
         "the receiver's power supply is too weak",
         "The Pi's voltage has dropped: the USB stick can drop out, the SD card can be corrupted, and reception comes and goes.",
@@ -471,7 +457,6 @@ CATALOGUE = {
         ["it was installed from its own branch before it was folded in"],
         ["Leave it for now: it is folded into CloudWall in a later stage (ROADMAP.md)."]),
 
-    # subtle: the screens look right, but aren't
     "feeds.frozen": _t(
         "a feed keeps giving the same answer",
         "Its aircraft look fine but have stopped moving or updating: what the screens show is old.",
@@ -522,7 +507,6 @@ CATALOGUE = {
          "positive and the longitude negative.", "Put it right there."],
         subtle=True),
 
-    # anticipating
     "backup.none": _t(
         "there is no recent backup",
         "If this machine's disk failed, the logbooks and settings would be gone.",

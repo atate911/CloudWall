@@ -1,9 +1,4 @@
-"""Which aircraft types have a write-up (cloudwall/data/types/), and which still want one.
-
-    python3 tools/type_notes.py               # every type, the ones seen most over the house first
-    python3 tools/type_notes.py --todo 20     # just the next 20 to write
-    python3 tools/type_notes.py --db PATH     # a logbook other than the usual one
-"""
+"""Which aircraft types have a write-up (cloudwall/data/types/), and which still want one."""
 import argparse
 import csv
 import sqlite3
@@ -17,7 +12,7 @@ from cloudwall.reference import about  # noqa: E402
 
 
 def logbook_counts(path):
-    """{type: (flyovers, the name it was last logged under)} from a logbook, or {} without one."""
+    """{type: (flyovers, name)}"""
     if not Path(path).exists():
         return {}
     db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)

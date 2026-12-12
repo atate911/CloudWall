@@ -1,4 +1,3 @@
-"""The last few hundred log lines, kept in memory for the control board's Log page."""
 import collections
 import logging
 import threading
