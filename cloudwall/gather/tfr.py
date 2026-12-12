@@ -1,6 +1,3 @@
-"""Temporary flight restrictions from the FAA: shapes for the whole country in one request,
-each nearby restriction's details from its XML record, kept until the FAA changes it.
-"""
 import logging
 import math
 import re
@@ -16,7 +13,6 @@ SHAPES = ("https://tfr.faa.gov/geoserver/TFR/ows?service=WFS&version=1.1.0&reque
           "&typeName=TFR:V_TFR_LOC&maxFeatures=500&outputFormat=application/json&srsname=EPSG:4326")
 DETAIL = "https://tfr.faa.gov/download/detail_{id}.xml"
 
-# by the regulation a restriction is issued under
 KINDS = {
     "91.137": "Disaster or hazard area (often a wildfire)",
     "91.138": "Disaster area",
@@ -34,12 +30,12 @@ REFS = {"HEI": "above ground", "ALT": "", "STD": ""}
 
 
 def _xy(home, lat, lon):
-    """nm east and north of home (flat-earth, fine within a few dozen miles)."""
+    """(nm east, nm north); flat-earth."""
     return ((lon - home["lon"]) * 60 * math.cos(math.radians(home["lat"])), (lat - home["lat"]) * 60)
 
 
 def _dist_to_ring(home, ring):
-    """Distance in nm from home to a polygon ring; 0 if home is inside it."""
+    """nm; 0 inside."""
     pts = [_xy(home, lat, lon) for lon, lat in ring]
     inside, best = False, float("inf")
     for (x1, y1), (x2, y2) in zip(pts, pts[1:] + pts[:1]):
@@ -66,7 +62,7 @@ def _rule(code):
     return m.group(0) if m else code
 
 
-# before a restriction's name: its date ("261121 ") or an office's reference ("2026-44812-CSA-0138 ", "26-#127-ESA-")
+# a date ("261121 ") or an office's reference ("2026-44812-CSA-0138 ", "26-#127-ESA-") before the name
 NAME_PREFIX = re.compile(r"^(\d{6}(-\d{6})?\s+|\d{4}-\d{5}-[A-Z]{2,4}-\d{2,5}\s+|\d{2}-#\d+-[A-Z]{2,4}-)")
 
 
@@ -99,7 +95,6 @@ def _alt(ref, val, uom):
 
 
 def parse_detail(xml):
-    """The parts of an FAA TFR XML record worth showing."""
     root = ET.fromstring(xml)
     t = lambda path: (root.findtext(path) or "").strip() or None
     lows, highs = [], []
@@ -125,14 +120,12 @@ def parse_detail(xml):
 
 
 class TFRs:
-    """fetch() gets the whole country's list; near() picks a place's and reads their details."""
 
     def __init__(self, fetch_json=get_json, fetch_text=get_text):
         self.fetch_json, self.fetch_text = fetch_json, fetch_text
-        self.details = {}          # NOTAM key -> (last modified, parsed detail)
+        self.details = {}
 
     def fetch(self):
-        """Every restriction's outline (GeoJSON features); drops details of those no longer listed."""
         features = (self.fetch_json(SHAPES, timeout=30) or {}).get("features") or []
         listed = {((f.get("properties") or {}).get("NOTAM_KEY") or "").split("-")[0] for f in features}
         if features:
@@ -140,7 +133,6 @@ class TFRs:
         return features
 
     def near(self, features, home, radius_nm=30, now=None):
-        """fetch()'s restrictions within radius_nm of home, with details: in force first, then nearest."""
         now = now or time.time()
         found = {}
         for f in features:

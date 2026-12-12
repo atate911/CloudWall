@@ -1,15 +1,10 @@
-"""The networks a receiver can share its data with: which of them a wall can read positions from, on
-what terms, and how each knows a feeder. One list, for the station (which ones it feeds), the feeds
-(how each is asked), the feed check and the control board's Feeds page.
-
-Facts as the networks published them in late 2026. They change, which is why the board's check asks
-each one from your home address rather than trusting this list."""
+"""Published terms change: the feed check measures each network rather than trusting this list."""
 import re
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-# who may read it: anyone; its feeders, known by their home address (or a feeder's key); anyone with a
-# key (free for the asking); paying customers; nobody (no API); or it has shut down
+# who may read it: anyone; its feeders (by home address or a feeder's key); anyone with a free key;
+# paying customers; nobody (no API); shut down
 OPEN, FEEDERS, KEY, PAID, NONE, CLOSED = "open", "feeders", "key", "paid", "none", "closed"
 READABLE = (OPEN, FEEDERS, KEY)
 
@@ -19,15 +14,15 @@ class Aggregator:
     id: str
     name: str
     site: str
-    feeds: tuple = ()           # the hosts a receiver's decoder sends its data to
-    url: str = ""               # aircraft within {radius} nm of {lat}, {lon}, in readsb's or ADSBexchange's shape
+    feeds: tuple = ()           # hosts a receiver's decoder sends to
+    url: str = ""               # {radius} nm of {lat}, {lon}; readsb's or ADSBexchange's shape
     access: str = NONE
-    gap_s: float = 0            # the least time between two requests from one address
-    per_day: int = 0            # requests a day one address may make without a key (0: not counted)
+    gap_s: float = 0            # least time between requests from one address
+    per_day: int = 0            # per address without a key (0: not counted)
     max_radius: int = 250       # nm
-    key_setting: str = ""       # the [source] setting that holds a key for it
+    key_setting: str = ""       # the [source] setting holding its key
     key_header: str = ""
-    key_page: str = ""          # where to ask for that key
+    key_page: str = ""
     key_gives: str = ""
     me: str = ""                # lists the feeders it sees connected from the asking address
     terms: str = ""
@@ -38,7 +33,6 @@ class Aggregator:
         return urlsplit(self.url).hostname if self.url else None
 
     def gap_for(self, keyed=False):
-        """The least time between asks that its published limits allow one address, all day."""
         return max(self.gap_s, 0 if keyed or not self.per_day else 86400 / self.per_day)
 
 
@@ -122,7 +116,6 @@ CATALOGUE = (
     Aggregator("dataero", "Dataero", "https://dataero.eu", ("adsb.dataero.eu",)),
     Aggregator("adsbitalia", "ADSB Italia", "https://adsbitalia.it", ("adsbitalia.it",)),
     Aggregator("radarplane", "RadarPlane", "https://radarplane.com", ("feed.radarplane.com",)),
-    # the companies whose own programs feed them (piaware, fr24feed): routes, not positions, are what a wall buys
     Aggregator("flightaware", "FlightAware", "https://flightaware.com", access=PAID,
                about="Feeders get a free Enterprise account on its website and $10 a month of its paid AeroAPI, "
                      "which CloudWall can use for routes (the Routes page); it sells no feed to poll."),
@@ -136,14 +129,12 @@ CATALOGUE = (
 BY_ID = {a.id: a for a in CATALOGUE}
 BY_FEED = {host: a for a in CATALOGUE for host in a.feeds}
 BY_API = {a.host: a for a in CATALOGUE if a.url}
-# the services a decoder sends its data to, by the host it connects to (sense/station.py)
 SHARED = {host: a.name for host, a in BY_FEED.items()}
-# what a feeder of one network may read: adsb.lol's feeders read its feeders' feed too
+# adsb.lol's feeders read its feeders' feed too
 FED_BY = {"adsb.lol-feeders": "adsb.lol"}
 
 
 def by_url(url):
-    """The aggregator a feed address belongs to, or None (your receiver, or one not in the list)."""
     return BY_API.get(urlsplit(url or "").hostname or "")
 
 
@@ -160,9 +151,8 @@ _ME = {a.me for a in CATALOGUE if a.me}
 
 
 def asked_by_station(url):
-    """May a station fetch this for its wall? Only these networks' own read addresses, exactly as
-    their templates give them: what a station fetches goes from the owner's home address, so nothing
-    else may be named to it."""
+    """Only these networks' own read addresses, exactly as templated: a station fetches from the owner's
+    home address, so nothing else may be named to it."""
     if not isinstance(url, str):
         return False
     return url in _ME or any(p.fullmatch(url) for p in _READ)

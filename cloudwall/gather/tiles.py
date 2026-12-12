@@ -1,6 +1,3 @@
-"""Map tiles served from CloudWall's own disk cache, downloaded from the provider only when
-missing or a month old; the display only ever talks to this server.
-"""
 import hashlib
 import logging
 import math
@@ -19,11 +16,11 @@ RETRY_S = 300
 OSM = "© OpenStreetMap contributors"
 ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/{service}/MapServer/tile/{{z}}/{{y}}/{{x}}"
 STYLES = {
-    # Esri: no key, attribution required (CARTO's free basemaps now return "API key required" tiles)
+    # Esri: no key, attribution required (CARTO's free basemaps return "API key required" tiles)
     "dark": (ESRI.format(service="Canvas/World_Dark_Gray_Base"), f"Tiles © Esri — Esri, HERE, Garmin, {OSM}"),
     "light": (ESRI.format(service="Canvas/World_Light_Gray_Base"), f"Tiles © Esri — Esri, HERE, Garmin, {OSM}"),
     "satellite": (ESRI.format(service="World_Imagery"), "Imagery © Esri, Maxar, Earthstar Geographics"),
-    # the Map view's; places and roads are transparent overlays for the satellite imagery
+    # places and roads: transparent overlays for the satellite imagery
     "streets": (ESRI.format(service="World_Street_Map"), f"Map © Esri — Esri, HERE, Garmin, USGS, {OSM}"),
     "places": (ESRI.format(service="Reference/World_Boundaries_and_Places"), "Labels © Esri, HERE, Garmin"),
     "roads": (ESRI.format(service="Reference/World_Transportation"), "Roads © Esri, HERE, Garmin"),
@@ -32,8 +29,6 @@ STYLES = {
 
 
 def sweep(root, max_bytes, now=None):
-    """Remove tiles past twice MAX_AGE and .tmp leftovers, then the oldest until under max_bytes.
-    Returns (files removed, bytes kept)."""
     now = now or time.time()
     files, removed = [], 0
     for dirpath, _, names in os.walk(root):
@@ -72,7 +67,6 @@ def sweep(root, max_bytes, now=None):
 
 
 def keep_tidy(root, max_mb, every_s=86400):
-    """Sweep the cache a minute after starting and then daily, on its own thread."""
     def loop():
         time.sleep(60)
         while True:
@@ -88,21 +82,18 @@ def keep_tidy(root, max_mb, every_s=86400):
 
 
 def tile_corner(z, x, y):
-    """(lat, lon) of a tile's north-west corner; x, y may be fractional."""
+    """(lat, lon) of the NW corner; x, y may be fractional."""
     n = 2 ** z
     return math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * y / n)))), x / n * 360 - 180
 
 
 def tile_nearest(z, x, y, lat, lon):
-    """The point of a tile nearest a place (the place clamped into the tile's lat/lon span)."""
     north, west = tile_corner(z, x, y)
     south, east = tile_corner(z, x + 1, y + 1)
     return min(max(lat, south), north), min(max(lon, west), east)
 
 
 class Tiles:
-    """One tiled map, cached on disk: [map]'s by default, or layer={id, url, attribution, zooms,
-    opacity, anywhere} (charts.py). fallback: another Tiles served where this one has no tile."""
 
     def __init__(self, cfg, cache_dir, layer=None):
         m = cfg.get("map", {})
@@ -117,17 +108,17 @@ class Tiles:
             self.opacity = float(m.get("opacity", 0.45))
         self.zooms = tuple((layer or {}).get("zooms", (6, 17)))
         self.is_layer = bool(layer)
-        # served anywhere, but only at its low zooms (zoom 6 and out is 5,461 tiles for the planet)
+        # only at its low zooms (zoom 6 and out is 5,461 tiles for the planet)
         self.anywhere = bool((layer or {}).get("anywhere"))
         self.fallback = None
         self.enabled = self.style != "off" and bool(self.url)
-        self.homes = [cfg["home"]]      # every place watched (set by the caller)
-        # only the area around home is served, so the proxy can't be used to scrape a whole map: the
-        # corners of a wide Map view or chart radar at 30 nm (60 nm), or four tracking radii
+        self.homes = [cfg["home"]]
+        # only around home, so the proxy can't scrape a whole map: a wide Map view's or 30 nm chart
+        # radar's corners (60 nm), or four tracking radii
         self.reach_nm = max(60, cfg["tracking"]["radius_nm"] * 4)
         self.dir = Path(cache_dir) / hashlib.sha1(self.url.encode()).hexdigest()[:10]
         self.lock = threading.Lock()
-        self.failed = {}          # (z, x, y) -> when its download last failed
+        self.failed = {}
 
     def look(self):
         """Which dimming the browser applies."""
@@ -137,7 +128,6 @@ class Tiles:
         return self.style if self.style in STYLES or self.is_layer else "custom"
 
     def info(self):
-        # reach_nm: how far from home tiles are served; None for a layer served anywhere
         return {"enabled": self.enabled, "style": self.look(), "attribution": self.attribution, "opacity": self.opacity,
                 "zooms": list(self.zooms), "reach_nm": None if self.anywhere else self.reach_nm}
 
@@ -146,7 +136,6 @@ class Tiles:
             return False
         if self.anywhere:
             return True
-        # any tile with part of it in reach, not just its centre
         return any(haversine_nm(h["lat"], h["lon"], *tile_nearest(z, x, y, h["lat"], h["lon"])) <= self.reach_nm
                    for h in self.homes)
 
@@ -157,7 +146,6 @@ class Tiles:
         return data, ctype or "image/png"
 
     def get(self, z, x, y):
-        """(bytes, content type) for a tile (the fallback's where this map has none), or None."""
         got = self._get(z, x, y)
         if got is None and self.fallback is not None:
             return self.fallback.get(z, x, y)
@@ -167,11 +155,11 @@ class Tiles:
         if not self.enabled or not self.allowed(z, x, y):
             return None
         path = self.dir / str(z) / str(x) / f"{y}.tile"
-        missing = path.with_suffix(".none")       # the provider has no tile here: don't ask again for a month
+        missing = path.with_suffix(".none")       # the provider has no tile here
         if missing.exists() and time.time() - missing.stat().st_mtime < MAX_AGE:
             return None
         fresh = path.exists() and time.time() - path.stat().st_mtime < MAX_AGE
-        # a failed tile waits RETRY_S: else, with the service down, every tile waits out a timeout
+        # else, with the service down, every tile waits out a timeout
         if not fresh and time.time() - self.failed.get((z, x, y), 0) >= RETRY_S:
             try:
                 data, ctype = self._download(z, x, y)

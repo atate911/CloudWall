@@ -1,6 +1,3 @@
-"""The weather in words, worked out here so the page only draws: each report and forecast period,
-each runway's share of the wind, which way the airport lands through the day, the barometer's trend,
-the headline and the notes along the day."""
 import datetime
 import math
 import time
@@ -10,15 +7,13 @@ from ..core import geo
 
 COVER = {"FEW": "few clouds", "SCT": "scattered", "BKN": "broken", "OVC": "overcast", "OVX": "obscured", "VV": "obscured"}
 NO_CLOUD = ("SKC", "CLR", "NSC", "NCD", "CAVOK")
-CATEGORY = {"VFR": "visual flight rules", "MVFR": "marginal visual flight rules", "IFR": "instrument flight rules",
-            "LIFR": "low instrument flight rules"}
 RANK = {"VFR": 0, "MVFR": 1, "IFR": 2, "LIFR": 3}
 LONG = ["north", "north-northeast", "northeast", "east-northeast", "east", "east-southeast", "southeast", "south-southeast",
         "south", "south-southwest", "southwest", "west-southwest", "west", "west-northwest", "northwest", "north-northwest"]
 FRACTION = {0.25: "¼", 0.5: "½", 0.75: "¾"}
-NOTE_GAP_S = 2.5 * 3600       # notes along the day closer than this crowd each other: the weightier one stays
-TAILWIND_KT = 4               # more tailwind than this on the runways in use, and the airport turns round
-TURN_WIND_KT = 5              # a lighter wind than this leaves the runways as they are
+NOTE_GAP_S = 2.5 * 3600       # notes closer than this crowd each other: the weightier stays
+TAILWIND_KT = 4               # more on the runways in use and the airport turns round
+TURN_WIND_KT = 5              # a lighter wind leaves the runways as they are
 
 
 def cap(text):
@@ -34,7 +29,6 @@ def long_point(deg):
 
 
 def miles(v):
-    """1.5 -> '1½', 0.25 -> '¼', 7 -> '7'."""
     whole, part = int(v), round(v - int(v), 2)
     if part in FRACTION:
         return f"{whole or ''}{FRACTION[part]}"
@@ -42,7 +36,6 @@ def miles(v):
 
 
 def wind(w):
-    """'from 300° (WNW) at 6 kt, gusting 18'; 'calm'; None when the wind isn't given."""
     if not w or w.get("speed") is None:
         return None
     if not w["speed"]:
@@ -52,7 +45,6 @@ def wind(w):
 
 
 def wind_short(w):
-    """'300° 6 kt', '150° 10 gusting 18 kt', 'Calm'."""
     if not w or w.get("speed") is None:
         return None
     if not w["speed"]:
@@ -63,7 +55,7 @@ def wind_short(w):
 
 
 def sky(rep):
-    """'broken at 6,000 ft'; 'clear'; 'sky obscured at 200 ft' (vertical visibility, no layer)."""
+    """A ceiling with no layer at it is vertical visibility: 'sky obscured'."""
     layers = [c for c in rep.get("clouds") or [] if c.get("base") is not None]
     ceil = rep.get("ceiling")
     deck = next((c for c in layers if c["base"] == ceil), None)
@@ -85,7 +77,6 @@ def visibility(v, plus=False):
 
 
 def report(rep):
-    """A report's words: its summary and each part, as the tab shows them."""
     w, s, v = wind(rep.get("wind")), sky(rep), visibility(rep.get("visibility"), rep.get("visibility_plus"))
     parts = [rep.get("weather"), s if s != "clear" else "clear skies", v and f"{v} visibility", w if w != "calm" else "calm wind"]
     return {"summary": cap(", ".join(p for p in parts if p)), "wind": cap(w or "wind not given") if w != "calm" else "Calm wind",
@@ -97,8 +88,7 @@ def passing(p):
 
 
 def period(p):
-    """A forecast period in one line: '150° 10 gusting 18 kt · 5 miles in light rain · broken 2,500, overcast 4,500'.
-    A passing group says only what differs, so cloud it doesn't name isn't a clear sky."""
+    """A passing group says only what differs, so cloud it doesn't name isn't a clear sky."""
     layers = [f"{COVER.get(c['cover'], c['cover'])} {num(c['base'])}" for c in p.get("clouds") or [] if c.get("base") is not None]
     if layers:
         cloud = ", ".join(layers)
@@ -112,9 +102,8 @@ def period(p):
     return " · ".join(b for b in bits if b)
 
 
-# ---------- runways ----------
 def directions(runways):
-    """Each way an aircraft can land, parallels together: [{names, heading}], heading true."""
+    """Parallels together; heading true."""
     out = {}
     for r in runways or []:
         (lat1, lon1), (lat2, lon2) = r["ends"]
@@ -135,7 +124,7 @@ def joined(names):
 
 
 def runway_winds(w, runways):
-    """Each landing direction's headwind (negative: tailwind) and crosswind, the most headwind first."""
+    """head < 0: tailwind."""
     ways = directions(runways)
     if not ways or not w or not w.get("speed") or w.get("variable") or w.get("dir") is None:
         return [{"runway": joined(d["names"]), "names": sorted(d["names"]), "heading": round(d["heading"]),
@@ -152,9 +141,7 @@ def runway_winds(w, runways):
     return sorted(out, key=lambda e: -e["head"])
 
 
-# ---------- the headline and the notes along the day ----------
 def clock(t, tz):
-    """'4:18 AM', 'noon', 'midnight', in the airport's time zone."""
     try:
         zone = zoneinfo.ZoneInfo(tz) if tz else None
     except (zoneinfo.ZoneInfoNotFoundError, ValueError):
@@ -170,14 +157,11 @@ def _in_use(flow):
 
 
 def landing_word(heading):
-    """The way an aircraft lands on a runway heading, as the tracker says it: 'west'."""
+    """As the tracker says it: 'west'."""
     return ("north", "east", "south", "west")[round(heading / 90) % 4]
 
 
 def flow_ahead(full, runways, flow, now=None):
-    """Which way the forecast wind would have the airport land, period by period: [{from, to, dir,
-    runways}]. The runways in use hold until a period's wind gives them more than TAILWIND_KT of
-    tailwind while another way has a headwind; with no landing seen, the way most into the wind."""
     now = now or time.time()
     ways = directions(runways)
     if not ways:
@@ -205,7 +189,7 @@ def flow_ahead(full, runways, flow, now=None):
 
 
 def flow_seen(log, now=None, since=None):
-    """The ways the airport was seen landing, from the tracker's record of each change: [{from, to, dir, runways}]."""
+    """log: the tracker's record of each change of landing direction."""
     now = now or time.time()
     since = since if since is not None else now - 86400
     out = []
@@ -217,7 +201,6 @@ def flow_seen(log, now=None, since=None):
 
 
 def pressure(history):
-    """The altimeter's change over about three hours: {change, hours, words} ('falling, 0.04 in 3 h'), or None."""
     reps = [r for r in history or [] if r.get("altimeter_inhg") is not None]
     if len(reps) < 2:
         return None
@@ -232,8 +215,6 @@ def pressure(history):
 
 
 def headline(full, runways=None, flow=None, tz=None, name="The airport", now=None):
-    """Two or three sentences for someone watching the aircraft: the weather until it changes, what it
-    changes to, whether the wind will turn the airport round, gusts to come."""
     now = now or time.time()
     rep, taf = full["now"], full.get("taf") or {}
     cat, wx, s = rep.get("category"), rep.get("weather"), sky(rep)
@@ -285,7 +266,6 @@ def headline(full, runways=None, flow=None, tz=None, name="The airport", now=Non
 
 
 def _cause(rep):
-    """What sets a low category: the ceiling or the visibility."""
     ceil, vis = rep.get("ceiling"), rep.get("visibility")
     by_ceiling = ceil is not None and (vis is None or (ceil < 500) or (ceil < 1000 and vis >= 1) or (ceil <= 3000 and vis >= 3))
     if by_ceiling:
@@ -294,7 +274,6 @@ def _cause(rep):
 
 
 def notes(full, now=None):
-    """What changed through the day and what the forecast changes next: [{time, text, forecast}]."""
     now = now or time.time()
     found = []                                    # (time, weight, text, forecast)
 
@@ -307,7 +286,7 @@ def notes(full, now=None):
             else:
                 cause = _cause(cur)
                 text = f"{cc}{', ' + cause if cause else ''}"
-            found.append((t, (3 if cc == "VFR" else 2.5) if better else 4 + RANK[cc], text, forecast))     # the worst of the day weighs most
+            found.append((t, (3 if cc == "VFR" else 2.5) if better else 4 + RANK[cc], text, forecast))
         elif (cur.get("ceiling") or 1e9) < 5000 and (cur.get("ceiling") or 1e9) < 0.6 * (prev.get("ceiling") or 1e9):
             found.append((t, 2, f"Cloud lowers to {num(cur['ceiling'])} ft", forecast))
         pw, cw = prev.get("weather") or "", cur.get("weather") or ""
@@ -339,7 +318,7 @@ def notes(full, now=None):
         last = p
     found.sort(key=lambda n: (n[0], -n[1]))
     kept = []
-    for n in sorted(found, key=lambda n: -n[1]):            # the weightier first, then whatever has room
+    for n in sorted(found, key=lambda n: -n[1]):
         if all(abs(n[0] - k[0]) >= NOTE_GAP_S for k in kept):
             kept.append(n)
     return [{"time": t, "text": text, "forecast": fc} for t, _, text, fc in sorted(kept)]

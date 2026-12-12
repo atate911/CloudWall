@@ -1,11 +1,5 @@
-"""The feed check: which networks cover a place well, measured rather than taken on trust. Each is
-asked a few times, at the same moments as your own receiver, and what it gave is set beside what your
-receiver heard: how many aircraft, how many your receiver didn't have, how old its positions were and
-how far they sat from your receiver's.
-
-The station runs it (from your home address, where the networks know you as a feeder, beside its own
-decoder) and so does the wall (from its own address, beside your receiver through the tunnel); the
-wall judges both (judge) and says which order to use."""
+"""run() runs on the station (from your home address, beside its decoder) and on the wall (its own
+address, beside your receiver through the tunnel); the wall judges both."""
 import math
 import statistics
 import time
@@ -18,12 +12,12 @@ from ..reference import aggregators
 from .feeds import allowance, feed_time
 
 ROUNDS, GAP_S = 6, 10       # an airplanes.live feeder may ask once every 10 s
-WORKS = 0.6                 # answered at least this share of the times asked
-MAIN_GAP_S = 60             # a feed that can't be asked at least this often all day is a standby only
+WORKS = 0.6                 # share of asks answered to count as working
+MAIN_GAP_S = 60             # can't be asked this often all day: standby only
 
 
 def ask(url, headers=None):
-    """(status, headers, document, seconds) of one request; an HTTP error is an answer, not raised."""
+    """-> (status, headers, doc, seconds); status is an error's words when not HTTP. Never raises."""
     t0 = time.monotonic()
     try:
         doc, got = get_json_headers(url, timeout=8, headers=headers, max_bytes=8 << 20)
@@ -37,7 +31,6 @@ def ask(url, headers=None):
 
 
 def _planes(doc, received, lat, lon, radius):
-    """{hex: position} of the aircraft within radius, each with when its position was reported."""
     made, out = feed_time(doc, received), {}
     for a in (doc or {}).get("ac") or (doc or {}).get("aircraft") or []:
         try:
@@ -51,7 +44,7 @@ def _planes(doc, received, lat, lon, radius):
 
 
 def _apart_m(p, q):
-    """How far p's position is from q's, once p is carried along its track to q's moment."""
+    """Metres, p carried along its track to q's time."""
     lat, lon, dt = p["lat"], p["lon"], q["t"] - p["t"]
     if isinstance(p.get("gs"), (int, float)) and isinstance(p.get("track"), (int, float)) and abs(dt) < 30:
         nm, tr = p["gs"] * dt / 3600, math.radians(p["track"])
@@ -65,10 +58,8 @@ def _median(xs, digits=1):
 
 
 def run(job, local=None, asker=None, sleep=time.sleep, clock=time.time, progress=None, allowed=None):
-    """Measure job["feeds"] ([{"id", "url", "headers"?}], url with {lat} {lon} {radius}) around job's
-    lat, lon and radius, job["rounds"] times job["gap"] seconds apart, beside `local` (a function
-    giving your receiver's aircraft.json document, or None). `allowed`: which addresses may be asked
-    (the station's own rule). What a refusing feed is asked stops after its second refusal."""
+    """job["feeds"]: [{"id", "url" with {lat} {lon} {radius}, "headers"?}]. local: () -> your receiver's
+    aircraft.json, or None. allowed(url): the station's own rule."""
     asker = asker or ask
     lat, lon, radius = float(job["lat"]), float(job["lon"]), int(job["radius"])
     rounds, gap = int(job.get("rounds") or ROUNDS), float(job.get("gap") or GAP_S)
@@ -145,14 +136,11 @@ def _url(f, lat, lon, radius):
     return f["url"].format(lat=f"{lat:.4f}", lon=f"{lon:.4f}", radius=min(radius, agg.max_radius) if agg else radius)
 
 
-# -- the wall's judgement ---------------------------------------------------------------------------
-
 def _works(m):
     return bool(m and m["asked"] and m["answered"] >= max(1, math.ceil(WORKS * m["asked"])))
 
 
 def _why_not(m, agg, where):
-    """Why a feed didn't work from `where` ("your home address", "this server"), in words."""
     if not m or not m["asked"]:
         return None
     codes = m.get("refused") or {}
@@ -172,7 +160,6 @@ def _why_not(m, agg, where):
 
 
 def _said(m):
-    """What a feed gave, in words."""
     bits = [f"{m['aircraft']:.0f} aircraft"]
     if m.get("adds") is not None:
         bits.append(f"{m['adds']:.0f} your receiver didn't have")
@@ -184,11 +171,9 @@ def _said(m):
 
 
 def judge(home, here, fed=None, keyed=(), poll_s=5, station=False, listed=()):
-    """Both checks set side by side, each network judged and an order recommended. home: the station's
-    result (from your home address) or None; here: the wall's own. fed: {aggregator id: connected}
-    for the networks your receiver sends to; keyed: the ids with a key set here; station: is a station
-    there to ask through; listed: the public feed addresses in use now. Returns
-    {"rows": [...], "order": [urls], "via_station", "said"}."""
+    """home: the station's run() result or None; here: the wall's. fed: {aggregator id: connected} for
+    the networks your receiver sends to; keyed: ids with a key set here; station: is there one to ask
+    through; listed: the public feed URLs in use now."""
     fed, rows = fed or {}, []
     ids = list(dict.fromkeys([*(home or {}).get("feeds", {}), *(here or {}).get("feeds", {})]))
     for fid in ids:

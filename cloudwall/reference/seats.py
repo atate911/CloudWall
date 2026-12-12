@@ -1,4 +1,3 @@
-"""Estimated seats on board from the operator and aircraft type (bundled table, no lookups)."""
 import csv
 import importlib.resources
 
@@ -20,8 +19,6 @@ def _table():
 
 
 def seats(operator, type_code):
-    """{'n', 'lo', 'hi', 'basis'} or None. basis is 'airline' (this airline's layout),
-    'type' (typical for the type), or 'cargo' (n is 0)."""
     if airlines.cargo(operator):
         return {"n": 0, "lo": 0, "hi": 0, "basis": "cargo"}
     if not type_code:

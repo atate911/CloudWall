@@ -1,7 +1,3 @@
-"""Aircraft type write-ups (text, facts, production years): hand-written, one TOML file per
-family in data/types/, with per-variant overrides. data/types/README.md sets out the format and
-tests hold every file to it; a bad file is left out with a warning.
-"""
 import logging
 import re
 import threading
@@ -10,7 +6,7 @@ import tomllib
 from ..core import paths
 
 FOLDER = paths.DATA / "types"
-CODE = re.compile(r"^[A-Z][A-Z0-9]{1,3}$")          # an ICAO type designator: B39M, C172, F15
+CODE = re.compile(r"^[A-Z][A-Z0-9]{1,3}$")          # ICAO type designator
 MONTH = re.compile(r"^\d{4}-\d{2}$")
 KEYS = {"name", "types", "text", "facts", "production", "variants", "sources", "checked"}
 VARIANT_KEYS = {"name", "text", "more", "facts", "production"}
@@ -23,12 +19,10 @@ _lock = threading.Lock()
 
 
 def paragraphs(text):
-    """Split at blank lines, each paragraph's wrapped lines joined."""
     return [" ".join(p.split()) for p in re.split(r"\n\s*\n", text or "") if p.strip()]
 
 
 def _file_problems(name, d):
-    """What is wrong with one family's file, as lines naming the file."""
     out = []
     say = lambda msg: out.append(f"{name}: {msg}")
     for k in sorted(set(d) - KEYS):
@@ -78,14 +72,12 @@ def _file_problems(name, d):
 
 
 def _own_text(d, code):
-    """Does a type have a whole write-up of its own?"""
     variants = d.get("variants")
     v = variants.get(code) if isinstance(variants, dict) else None
     return isinstance(v, dict) and isinstance(v.get("text"), str) and bool(paragraphs(v["text"]))
 
 
 def _part_problems(d):
-    """Problems with the facts and production years of a family or a variant."""
     out = []
     facts = d.get("facts", {})
     if not isinstance(facts, dict) or not all(isinstance(k, str) and isinstance(v, str) and k and v for k, v in facts.items()):
@@ -101,8 +93,6 @@ def _part_problems(d):
 
 
 def _merge(d, code):
-    """One type's entry: the variant's name, text and production where it has its own, its facts
-    over the family's, its `more` after the family's text."""
     v = (d.get("variants") or {}).get(code) or {}
     text = paragraphs(v["text"]) if "text" in v else paragraphs(d.get("text")) + paragraphs(v.get("more"))
     facts = dict(d.get("facts") or {})
@@ -114,7 +104,6 @@ def _merge(d, code):
 
 
 def _load():
-    """({type code: entry} from every sound file, [problems])."""
     entries, problems = {}, []
     for f in sorted(FOLDER.glob("*.toml")):
         try:
@@ -145,17 +134,13 @@ def _table():
 
 
 def entry(type_code):
-    """{"name", "family", "text" (paragraphs), "facts" ([label, value] in order), "production"
-    ([first, last], last None while still built; or None)}, or None for a type with no write-up."""
     e = _table().get(str(type_code or "").upper())
     return {k: v for k, v in e.items() if k != "file"} if e else None
 
 
 def covered():
-    """{type code: file} for every type with a write-up."""
     return {code: e["file"] for code, e in _table().items()}
 
 
 def problems():
-    """Everything wrong with the files, as lines naming each file."""
     return _load()[1]

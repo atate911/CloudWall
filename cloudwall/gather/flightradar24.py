@@ -1,6 +1,4 @@
-"""Live routes from the official Flightradar24 API's flight-summary/light endpoint: 1 credit per
-live flight returned, 2 per finished flight, 1 for an empty result. Airport details come from
-the bundled table, not the 50-credit airport endpoint."""
+"""Airport details come from the bundled table, not the 50-credit airport endpoint."""
 import datetime as dt
 import logging
 import threading
@@ -30,7 +28,6 @@ def _ts(value):
 
 
 def summary_cost(data):
-    """Credits a flight-summary/light response cost, per Flightradar24's price list."""
     rows = (data or {}).get("data") or []
     if not rows:
         return 1
@@ -41,7 +38,7 @@ class Flightradar24(LiveProvider):
     name, label, env_key = "flightradar24", "Flightradar24", "CLOUDWALL_FR24_KEY"
     unit = "credits"
     default_daily = 300
-    max_cost = 2          # one row costs 2 if it is a finished flight
+    max_cost = 2
 
     def __init__(self, cfg, store):
         super().__init__(cfg, store)
@@ -77,8 +74,6 @@ class Flightradar24(LiveProvider):
         return out
 
     def route(self, callsign):
-        """Route of the flight in the air now with this callsign, or None. Raises NotYet when
-        the latest flight it knows by that callsign has already landed."""
         now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
         q = {"callsigns": callsign, "flight_datetime_from": (now - dt.timedelta(hours=14)).strftime("%Y-%m-%dT%H:%M:%S"),
              "flight_datetime_to": now.strftime("%Y-%m-%dT%H:%M:%S"), "sort": "desc", "limit": 1}

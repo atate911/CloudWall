@@ -1,7 +1,3 @@
-"""The radio frequencies of the airports near a place, from OurAirports' public-domain tables: every
-airport with its position, and every frequency listed against one. Both are downloaded when first
-asked for and kept for KEEP_S; an older copy is used while a new one can't be had.
-"""
 import csv
 import io
 import logging
@@ -27,11 +23,10 @@ class Frequencies:
         self.folder = Path(folder) if folder else None
         self.fetch, self.clock = fetch, clock
         self.lock = threading.Lock()
-        self.mem = {}                    # name -> (when fetched, text), without a folder
-        self.parsed = {}                 # name -> (its stamp, rows)
+        self.mem = {}
+        self.parsed = {}
 
     def _text(self, name):
-        """A table's text, and when it was fetched."""
         path = self.folder / f"ourairports-{name}.csv" if self.folder else None
         have = None
         if path and path.exists():
@@ -61,7 +56,6 @@ class Frequencies:
         return have
 
     def _rows(self, name, keep):
-        """The table's rows, as `keep(row)` gives them (None: left out), worked out once a download."""
         with self.lock:
             when, text = self._text(name)
             got = self.parsed.get(name)
@@ -71,8 +65,6 @@ class Frequencies:
             return got[1], when
 
     def near(self, lat, lon, radius_nm):
-        """The airports within radius_nm that list a frequency, nearest first: [{"ident", "code", "name",
-        "type", "nm", "frequencies": [{"mhz", "type", "description"}]}], and when the tables were fetched."""
         def airport(r):
             if r.get("type") == "closed":
                 return None

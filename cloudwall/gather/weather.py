@@ -1,5 +1,3 @@
-"""Aviation weather for the airport (latest METAR, 24 h of them, the TAF), decoded here into
-plain values and words so the display only draws."""
 import calendar
 import math
 import re
@@ -14,7 +12,6 @@ CATEGORIES = ("VFR", "MVFR", "IFR", "LIFR")
 OKTAS = {"FEW": 2, "SCT": 4, "BKN": 6, "OVC": 8, "OVX": 8, "VV": 8}
 
 STALE_S = 2.5 * 3600      # a station reports at least hourly
-# qualifier codes, worded before the phenomenon
 WX_BEFORE = {"VC": "nearby", "MI": "shallow", "BC": "patches of", "PR": "partial", "DR": "drifting", "BL": "blowing",
              "FZ": "freezing"}
 WX_WORDS = {"RA": "rain", "DZ": "drizzle", "SN": "snow", "SG": "snow grains", "PL": "ice pellets", "GR": "hail",
@@ -24,7 +21,7 @@ WX_WORDS = {"RA": "rain", "DZ": "drizzle", "SN": "snow", "SG": "snow grains", "P
 
 
 def parse_vis(v):
-    """'10+' -> 10, '1 1/2' -> 1.5, 'M1/4' (less than) -> 0.25; statute miles. None if unparseable."""
+    """'10+' -> 10, '1 1/2' -> 1.5, 'M1/4' (less than) -> 0.25; statute miles."""
     if v is None or isinstance(v, bool):
         return None
     if isinstance(v, (int, float)):
@@ -44,15 +41,13 @@ def parse_vis(v):
 
 
 def vertical(vv):
-    """Vertical visibility in feet. The service gives it in hundreds ("VV002" is 2); a value of 100 or
-    more can only be feet already (a sky obscured that high isn't reported)."""
+    """-> ft. The service gives hundreds ("VV002" is 2); 100 or more can only be feet already."""
     if vv is None:
         return None
     return vv * 100 if vv < 100 else vv
 
 
 def seconds(iso):
-    """'2026-11-29T11:40:00.000Z' -> Unix seconds; a number passes through."""
     if iso is None or isinstance(iso, (int, float)):
         return iso
     try:
@@ -67,8 +62,7 @@ def ceiling(clouds):
 
 
 def category(ceil, vis):
-    """FAA flight category from ceiling (ft) and visibility (mi), the worse deciding; with no
-    visibility, None where it would be VFR."""
+    """ceil ft, vis mi."""
     if (ceil is not None and ceil < 500) or (vis is not None and vis < 1):
         return "LIFR"
     if (ceil is not None and ceil < 1000) or (vis is not None and vis < 3):
@@ -79,7 +73,7 @@ def category(ceil, vis):
 
 
 def wx_words(wx):
-    """'-RA BR' -> 'light rain, mist'; '-RADZ' -> 'light rain and drizzle'; 'VCSH' -> 'nearby showers'."""
+    """'-RA BR' -> 'light rain, mist'; '-RADZ' -> 'light rain and drizzle'."""
     out = []
     for tok in (wx or "").split():
         if tok.strip("+-") == "NSW":                       # "no significant weather"
@@ -91,7 +85,7 @@ def wx_words(wx):
         codes = re.findall(r"[A-Z]{2}", tok.lstrip("+-"))
         before = [WX_BEFORE[c] for c in codes if c in WX_BEFORE]
         what = " and ".join(WX_WORDS.get(c, c) for c in codes if c not in WX_BEFORE and c not in ("SH", "TS"))
-        if "SH" in codes:                                  # 'SHRA' reads better as 'rain showers'
+        if "SH" in codes:
             what = f"{what} showers".strip()
         if "TS" in codes:
             what = f"thunderstorm with {what}" if what else "thunderstorm"
@@ -116,7 +110,7 @@ def density_altitude(elev_ft, temp_c, altim_hpa):
 
 def _wind(m):
     d = m.get("wdir")
-    # no wind given at all (a forecast change only about cloud): speed None, not calm
+    # no wind given (a forecast change only about cloud): speed None, not calm
     return {"dir": None if d in (None, "VRB") else d, "variable": d == "VRB",
             "speed": None if d is None and m.get("wspd") is None else m.get("wspd") or 0,
             "gust": m.get("wgst")}
@@ -145,8 +139,8 @@ def decode_metar(m, elev_ft):
 
 
 def decode_taf(t):
-    """The forecast's periods. A TEMPO or PROB gives only what differs, so its category takes the
-    missing visibility or cloud from the period it interrupts; its own fields stay as written."""
+    """A TEMPO or PROB gives only what differs: its category takes the missing visibility or cloud from
+    the period it interrupts; its own fields stay as written."""
     periods, prevailing = [], []
     for f in t.get("fcsts") or []:
         change = f.get("fcstChange")
@@ -179,7 +173,6 @@ def decode_taf(t):
 
 
 def worded(full):
-    """Each report and forecast period with its words (weather_words), for the tab to show as they are."""
     for rep in [full["now"]] + full["history"]:
         rep["words"] = weather_words.report(rep)
     for p in (full.get("taf") or {}).get("periods") or []:
@@ -192,8 +185,6 @@ def is_stale(obs_time, now=None):
 
 
 def fetch_all(icao):
-    """(short, full): the latest METAR for the header; 24 h of decoded history and the TAF.
-    (None, None) with no reports."""
     metars = get_json(f"{BASE}/metar?ids={icao}&format=json&hours=24") or []
     metars = sorted(metars, key=lambda m: m.get("obsTime") or 0)
     if not metars:
@@ -211,7 +202,7 @@ def fetch_all(icao):
         if tafs:
             taf = decode_taf(max(tafs, key=lambda x: str(x.get("issueTime") or "")))
     except Exception:
-        pass                          # the forecast is a bonus; observations still show
+        pass                          # the forecast is a bonus
     full = {"station": latest.get("icaoId"), "name": latest.get("name"), "elevation_ft": elev_ft,
             "fetched": time.time(), "now": decode_metar(latest, elev_ft),
             "history": [decode_metar(m, elev_ft) for m in metars], "taf": taf}
@@ -219,7 +210,6 @@ def fetch_all(icao):
 
 
 def _demo_raw(icao, m):
-    """A demo report written out as the airport would send it, so the Reports view has one to decode."""
     tc = lambda v: f"{'M' if round(v) < 0 else ''}{abs(round(v)):02d}"
     tenth = lambda v: f"{1 if v < 0 else 0}{abs(round(v * 10)):03d}"
     wind = f"{m['wdir']:03d}{m['wspd']:02d}{'G%02d' % m['wgst'] if m['wgst'] else ''}KT"
@@ -230,7 +220,6 @@ def _demo_raw(icao, m):
 
 
 def demo(icao="KPDX", name="Portland Intl, OR, US"):
-    """Demo weather (showers clearing, with a TAF) under the given airport's code and name."""
     now = int(time.time()) // 3600 * 3600
     metars = []
     for h in range(24, -1, -1):
@@ -242,7 +231,6 @@ def demo(icao="KPDX", name="Portland Intl, OR, US"):
         metars.append({"icaoId": icao, "name": name, "elev": 7, "obsTime": t,
                        "temp": round(temp, 1), "dewp": round(temp - (1.0 if rainy else 3.5), 1),
                        "wdir": 150 if rainy else 300, "wspd": 12 if rainy else 6, "wgst": 21 if 8 <= h <= 11 else None,
-                       # (the barometer rises behind the showers, then starts to fall before the next rain)
                        "visib": 4 if 9 <= h <= 11 else "10+", "altim": round(1010 + (24 - h) * 8 / 18 if h >= 6 else 1018 - (6 - h) * 0.25, 1),
                        "clouds": clouds, "wxString": "-SHRA" if 8 <= h <= 12 else None, "metarType": "METAR"})
     for m in metars:

@@ -1,13 +1,9 @@
-"""What every place shares, fetched once for all: routes and airframes, the FAA's restrictions,
-an airport's weather, the military feed. A place's positions, logbook and contrail forecast stay
-its own.
-"""
 import threading
 import time
 
 from . import area, feeds, tfr, weather
 
-# max ages: a little under how often a place asks (place.py), so a lone place always gets a fresh one
+# a little under how often a place asks (place.py), so a lone place always gets a fresh one
 WEATHER_S = 270
 MILITARY_S = 50
 RESTRICTIONS_S = 870
@@ -19,11 +15,9 @@ class Shared:
         self.enricher = enricher
         self.tfrs = tfr.TFRs()
         self.lock = threading.Lock()
-        self.kept = {}                  # key -> {"lock", "at", "value"}
+        self.kept = {}
 
     def once(self, key, max_age, fetch):
-        """fetch()'s answer, at most max_age seconds old; concurrent askers wait for the one
-        fetch. An error propagates to the asker and nothing is kept of it."""
         with self.lock:
             item = self.kept.setdefault(key, {"lock": threading.Lock(), "at": 0.0, "value": None})
         with item["lock"]:
@@ -33,11 +27,9 @@ class Shared:
             return item["value"]
 
     def weather(self, icao):
-        """(short, full), as weather.fetch_all gives it."""
         return self.once(("weather", icao), WEATHER_S, lambda: weather.fetch_all(icao))
 
     def airports(self, icao, lat, lon, radius_nm):
-        """The airports around an airport, their reports and forecasts (area.fetch)."""
         return self.once(("airports", icao, radius_nm), AIRPORTS_S, lambda: area.fetch(icao, lat, lon, radius_nm))
 
     def military(self, url):

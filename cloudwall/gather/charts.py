@@ -1,14 +1,10 @@
-"""Every tile layer by name, each cached on disk and served at /tiles/<layer>/z/x/y: the FAA
-charts (public-domain ArcGIS tiles, Web Mercator), the Map view's sat/places/roads/streets
-around home, and "world" (the flight card's route map, zooms 0 to 6, anywhere).
-"""
 from .tiles import STYLES, Tiles
 
 FAA = ("https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/services/"
        "{service}/MapServer/tile/{{z}}/{{y}}/{{x}}")
 FAA_CREDIT = "Charts © FAA Aeronautical Information Services"
 
-# zooms: the levels with chart on them (IFR Low's 12 is blank outside the IFR Area charts)
+# zooms with chart on them (IFR Low's 12 is blank outside the IFR Area charts)
 FAA_LAYERS = {
     "ifr-low": {"name": "IFR Enroute Low", "service": "IFR_AreaLow", "zooms": (7, 11)},
     "ifr-high": {"name": "IFR Enroute High", "service": "IFR_High", "zooms": (5, 9)},
@@ -18,7 +14,6 @@ FAA_LAYERS = {
 
 
 class Charts:
-    """The layers by name. "map" is [map] style (may name an FAA chart); atc is [map] atc, or None."""
 
     def __init__(self, cfg, cache_dir):
         m = cfg.get("map", {})
@@ -38,7 +33,7 @@ class Charts:
         self.layers["map"] = self.map
         atc = str(m.get("atc") or "off").lower()
         self.atc = self.layers.get(atc) if atc in FAA_LAYERS else None
-        # dark, light and osm too: the control board shows each style as a picture to choose by
+        # dark, light, osm too: the control board shows each style as a picture
         for lid, style in (("sat", "satellite"), ("streets", "streets"), ("places", "places"), ("roads", "roads"),
                            ("dark", "dark"), ("light", "light"), ("osm", "osm")):
             url, credit = STYLES[style]
@@ -55,7 +50,6 @@ class Charts:
 
     @homes.setter
     def homes(self, homes):
-        """Every place watched: tiles are served around each of them only."""
         for t in self.layers.values():
             t.homes = homes
 

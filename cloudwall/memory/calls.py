@@ -1,9 +1,3 @@
-"""The radio's calls: each transmission a station heard and sent here, kept for the control board and
-the screens to list and play. A row a call in calls.db; its audio (a WAV from a channel heard at once, an MP3 from the scan, as
-RTLSDR-Airband writes those) beside it, in calls/<day>/.
-
-Kept for [radio] keep_days, and never more than MAX_BYTES of audio: the oldest go first.
-"""
 import json
 import re
 import time
@@ -26,7 +20,7 @@ def _calls_v1(db):
 
 
 def _calls_v2(db):
-    """Each call's outline, for the Scanner tab's log: its loudness in PEAKS steps, 0 to 100."""
+    """peaks: loudness in PEAKS steps, 0 to 100."""
     cols = {r["name"] for r in db.execute("PRAGMA table_info(calls)")}
     if "peaks" not in cols:
         db.execute("ALTER TABLE calls ADD COLUMN peaks TEXT")
@@ -36,7 +30,6 @@ PEAKS = 48
 
 
 def peaks(wav, n=PEAKS):
-    """A WAV's loudness in n steps along it, each 0 to 100 (the loudest step 100); None if unreadable."""
     import array
     import io
     import wave
@@ -66,10 +59,9 @@ class Calls(Database):
         super().__init__(path)
         self.folder = Path(folder) if folder else (None if self.path == ":memory:" else Path(self.path).with_name("calls"))
         self.clock = clock
-        self.mem = {}                        # id -> audio, for a store kept in memory (the demo, tests)
+        self.mem = {}                        # id -> audio, for a store in memory (the demo, tests)
 
     def add(self, station, freq, channel, kind, start, end, level, audio, fmt="wav"):
-        """Keep a call; returns its id."""
         if fmt not in TYPES:
             raise ValueError(f"a call's audio is one of {', '.join(TYPES)}")
         outline = peaks(audio) if fmt == "wav" else None
@@ -92,8 +84,6 @@ class Calls(Database):
         return cid
 
     def recent(self, limit=100, after=0, freq=None, since=None, before=None):
-        """The latest calls, newest first: those after id `after` (or before id `before`), on `freq`
-        (one, or a list), since a time. Each with its outline (`peaks`, a list, or None)."""
         where, args = ["id > ?"], [int(after)]
         if before:
             where.append("id < ?")
@@ -119,7 +109,6 @@ class Calls(Database):
         return out
 
     def buckets(self, since, step, n):
-        """{freq: [seconds of talk in each of n spans of step seconds from `since`]}, for the sparklines."""
         with self.lock:
             rows = self.db.execute("SELECT freq, ts, end FROM calls WHERE ts >= ?", (float(since),)).fetchall()
         out = {}
@@ -130,7 +119,6 @@ class Calls(Database):
         return {f: [round(v) for v in b] for f, b in out.items()}
 
     def forget(self, freq, before):
-        """Forget a channel's calls that began before a time (a broadcast's, which nobody goes back over)."""
         with self.lock:
             gone = self.db.execute("SELECT id, file FROM calls WHERE freq=? AND ts<?", (int(freq), float(before))).fetchall()
         for r in gone:
@@ -146,7 +134,6 @@ class Calls(Database):
         return len(gone)
 
     def last_heard(self):
-        """{freq: when its last call ended}."""
         with self.lock:
             return {r[0]: r[1] for r in self.db.execute("SELECT freq, MAX(end) FROM calls GROUP BY freq")}
 
@@ -155,14 +142,12 @@ class Calls(Database):
             return self.db.execute("SELECT COUNT(*) FROM calls WHERE ts >= ?", (float(since),)).fetchone()[0]
 
     def activity(self, since):
-        """{freq: (calls, seconds, last)} since a time, for each channel heard."""
         with self.lock:
             rows = self.db.execute("SELECT freq, COUNT(*), SUM(end - ts), MAX(end) FROM calls WHERE ts >= ? GROUP BY freq",
                                    (float(since),)).fetchall()
         return {r[0]: (r[1], r[2] or 0, r[3]) for r in rows}
 
     def audio(self, cid):
-        """(a call's audio, its media type), or None."""
         with self.lock:
             row = self.db.execute("SELECT file, fmt FROM calls WHERE id=?", (int(cid),)).fetchone()
         if not row:
@@ -179,12 +164,10 @@ class Calls(Database):
             return None
 
     def size(self):
-        """The calls' audio on disk, in bytes."""
         with self.lock:
             return self.db.execute("SELECT COALESCE(SUM(bytes), 0) FROM calls").fetchone()[0]
 
     def prune(self, keep_days=7, max_bytes=MAX_BYTES):
-        """Forget calls older than keep_days, then the oldest until the audio fits max_bytes. Returns how many."""
         cut = self.clock() - keep_days * 86400
         with self.lock:
             old = self.db.execute("SELECT id, file FROM calls WHERE ts < ?", (cut,)).fetchall()
@@ -208,7 +191,7 @@ class Calls(Database):
             with self.lock, self.db:
                 self.db.executemany("DELETE FROM calls WHERE id=?", [(r["id"],) for r in gone])
         if self.folder is not None and self.folder.is_dir():
-            for d in self.folder.iterdir():          # a day's folder left empty
+            for d in self.folder.iterdir():
                 try:
                     d.rmdir()
                 except OSError:

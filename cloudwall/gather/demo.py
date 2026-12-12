@@ -1,5 +1,3 @@
-"""Demo mode: simulated traffic around Portland, no network. Demo stands in for a position feed
-and the lookups; demo_heard for the military feed."""
 import math
 import random
 import time
@@ -9,7 +7,6 @@ from ..core.geo import haversine_nm
 
 
 def demo_heard():
-    """A pair of fighters heard but not placed, as heard_near gives them."""
     heard = [{"hex": hexid, "t": "F15", "desc": "Boeing F-15EX Eagle II", "alt_baro": alt, "dbFlags": 1,
               "ownOp": "United States Air Force"} for hexid, alt in (("ae0412", 14000), ("ae0413", 14200))]
     return [dict(normalise(a), rough_nm=3) for a in heard]
@@ -44,7 +41,6 @@ DEMO_FLIGHTS = [
     ("ASA67", "AS67", "Alaska Airlines", "B38M", "Boeing 737 MAX 8", "N802AK", "SEA", "LAX", "over"),
     (None, None, None, "C172", "Cessna 172S Skyhawk", "N751SP", None, None, "ga"),
     ("LIFE3", None, "Life Flight Network", "EC35", "Eurocopter EC135", "N135LF", None, None, "medevac"),
-    # one of each of the radar's other kinds
     ("SKW3486", "OO3486", "SkyWest Airlines", "CRJ9", "Bombardier CRJ900LR", "N914SK", "SEA", "PDX", "arr"),
     ("GTI8315", "5Y8315", "Atlas Air", "B744", "Boeing 747-400F", "N415MC", "PDX", "ANC", "dep"),
     ("EJA524", "EJA524", "NetJets", "C56X", "Cessna Citation Excel", "N524QS", "PDX", "LAX", "dep"),
@@ -60,21 +56,19 @@ def _airport(code):
     return {"iata": code, "city": city, "name": name, "lat": lat, "lon": lon}
 
 
-# PDX's 28L and 28R along the 299° corridor from the default home: (centreline offset in nm right
-# of track, so negative is left; along-track nm past abeam home of the threshold; of the far end)
+# PDX 28L/28R on the 299° corridor from the default home: (centreline nm right of track, along-track
+# nm past abeam home of the threshold, of the far end)
 DEMO_RUNWAYS = ((-2.23, 3.2, 4.81), (-2.74, 3.76, 5.56))
 GLIDE_FT_PER_NM = 318
 
 
 class Demo:
-    """Simulated traffic along the PDX corridor past home: arrivals down the 3° approach to 28L/28R
-    from the east, departures climbing out west; the rest go anywhere."""
     name = "demo"
 
     def __init__(self, seed=7):
         self.rng = random.Random(seed)
         self.active = []
-        self.liftoff = None       # (when, helipad, hex): the air ambulance down on a helipad, to leave again
+        self.liftoff = None       # (when, helipad, hex)
         self.last = None
         self.next_spawn = 0
         self.routes = {}
@@ -87,7 +81,7 @@ class Demo:
                                      "origin": _airport(f[6]), "dest": _airport(f[7])}
 
     def _spawn(self, lat, lon, along=None, radius_nm=15, idx=None):
-        flying = {a["hex"] for a in self.active} | ({self.liftoff[2]} if self.liftoff else set())     # or on a helipad
+        flying = {a["hex"] for a in self.active} | ({self.liftoff[2]} if self.liftoff else set())
         free = [i for i in range(len(DEMO_FLIGHTS)) if f"a{i:05x}" not in flying]
         if not free:
             return
@@ -109,25 +103,25 @@ class Demo:
         elif typ in ("C56X", "B350"):
             cat = "A2"
         offset = self.rng.uniform(-2.5, 2.5)          # lateral miss distance, nm
-        along = -max(14.0, radius_nm - 1) if along is None else along   # start near the edge of the range
+        along = -max(14.0, radius_nm - 1) if along is None else along
         rwy = self.rng.choice(DEMO_RUNWAYS)
         if kind in ("arr", "dep"):
             offset = rwy[0] + self.rng.uniform(-0.04, 0.04)
             if kind == "arr":
-                along = min(along, rwy[1] - 1.5)      # short of the threshold: the demo starts with one placed past it
+                along = min(along, rwy[1] - 1.5)      # short of the threshold, even when spawned past it
             if kind == "dep":
                 along = rwy[2] + max(0.0, along + 11) * 0.6
         pad = None
         if kind == "medevac":
             pad = self._helipad(lat, lon)
-            if pad:                 # in from 9 nm out, straight to the helipad
+            if pad:
                 pe, pn = self._xy(lat, lon, pad)
                 b = self._approach(lat, lon, pad)
                 se, sn = pe + 9 * math.sin(b), pn + 9 * math.cos(b)
                 track = math.degrees(math.atan2(pe - se, pn - sn)) % 360
                 along, offset = self._frame(se, sn, track)
                 pad = dict(pad, along=self._frame(pe, pn, track)[0])
-            else:                   # no helipads known here: an ordinary helicopter
+            else:
                 kind, track = "heli", self.rng.uniform(0, 360)
         self.active.append({
             "hex": hexid, "callsign": cs or reg, "reg": reg, "type": typ, "category": cat,
@@ -142,19 +136,17 @@ class Demo:
 
     @staticmethod
     def _frame(e, n, track):
-        """A point east and north of home as (along, offset) for a line flown on this track."""
+        """(nm east, nm north) -> (along, offset) for a line flown on track."""
         t = math.radians(track)
         return e * math.sin(t) + n * math.cos(t), e * math.cos(t) - n * math.sin(t)
 
     def _helipad(self, lat, lon):
-        """The hospital helipad nearest to 6 nm from home, or None."""
         from ..reference.airports import helipads_near
         pads = [p for p in helipads_near(lat, lon, 12) if haversine_nm(lat, lon, p["lat"], p["lon"]) > 2]
         return min(pads, key=lambda p: abs(haversine_nm(lat, lon, p["lat"], p["lon"]) - 6)) if pads else None
 
     def _approach(self, lat, lon, pad):
-        """The bearing the air ambulance comes in from (radians, from the helipad): from home's
-        side, on a line passing no other helipad."""
+        """Bearing (radians) from the helipad: home's side, on a line clear of other helipads."""
         from ..reference.airports import helipads_near
         pe, pn = self._xy(lat, lon, pad)
         others = [self._xy(lat, lon, p) for p in helipads_near(lat, lon, 25) if p["code"] != pad["code"]]
@@ -163,7 +155,7 @@ class Demo:
             b = home_side + math.radians(off)
             se, sn = pe + 9 * math.sin(b), pn + 9 * math.cos(b)
             dx, dy = pe - se, pn - sn
-            def miss(q):           # nm from a helipad to the line flown in, or its extension past the pad
+            def miss(q):           # nm to the inbound line, extended past the pad
                 t = max(0.0, min(3.5, ((q[0] - se) * dx + (q[1] - sn) * dy) / (dx * dx + dy * dy)))
                 return math.hypot(se + t * dx - q[0], sn + t * dy - q[1])
             if all(miss(q) > 1.2 for q in others):
@@ -199,19 +191,19 @@ class Demo:
         out = []
         for a in self.active:
             a["along"] += a["gs"] * dt / 3600
-            if a["kind"] == "medevac":           # down on the helipad, not past it
+            if a["kind"] == "medevac":
                 a["along"] = min(a["along"], a["pad"]["along"])
             t = math.radians(a["track"])
             e = a["along"] * math.sin(t) + a["offset"] * math.cos(t)
             n = a["along"] * math.cos(t) - a["offset"] * math.sin(t)
-            # altitude is pinned to the abeam point, so passes look realistic
+            # altitude pinned to the abeam point so passes look realistic
             vrate = a["vrate"]
             if a["kind"] == "arr":
                 alt = 30 + GLIDE_FT_PER_NM * (a["rwy"][1] - a["along"])
                 vrate = -round(a["gs"] * GLIDE_FT_PER_NM / 60)
             elif a["kind"] == "dep":
                 alt = 400 + a["vrate"] * ((a["along"] - a["rwy"][2]) / a["gs"] * 60)
-            elif a["kind"] == "medevac":    # level, then down over the last 2 nm to the helipad
+            elif a["kind"] == "medevac":
                 to_go = a["pad"]["along"] - a["along"]
                 alt = a["pad"]["elevation_ft"] + 100 + 1300 * min(1.0, max(0.0, to_go / 2))
                 vrate = -round(a["gs"] * 650 / 60) if to_go < 2 else 0

@@ -1,15 +1,13 @@
-"""The logbook's file: one row per flyover in `sightings`, and the questions the Logbook tab and
-the badges ask of it. Opening, the cache and migrations are db.py's."""
 import copy
 import json
 
 from ..core.db import Database
 
-COMPACT_AFTER = 1000        # flyovers deleted at once before the file is compacted
+COMPACT_AFTER = 1000
 
 
 def _sightings_v1(db):
-    """The table as pre-migration CloudWalls left it, adding the columns an older file lacks."""
+    """Also brings pre-migration files up: they may lack the later columns."""
     db.executescript("""
     CREATE TABLE IF NOT EXISTS sightings(
         id INTEGER PRIMARY KEY, ts REAL, day TEXT, hex TEXT, callsign TEXT,
@@ -27,8 +25,7 @@ def _sightings_v1(db):
 
 
 def _sightings_v2(db):
-    """Indexes for what is asked by time, type and airline: the badges' counts are made under the
-    tracker's lock, and without these each read the whole table (6 ms apiece at a year's flyovers)."""
+    """The badges' counts run under the tracker's lock; without these each reads the whole table."""
     db.executescript("""
     CREATE INDEX IF NOT EXISTS sightings_ts ON sightings(ts);
     CREATE INDEX IF NOT EXISTS sightings_type ON sightings(type);
@@ -38,8 +35,8 @@ def _sightings_v2(db):
 
 class Store(Database):
     MIGRATIONS = [(1, _sightings_v1), (2, _sightings_v2)]
-    edits = 0             # flyovers added or changed since the file was opened (what the logbook's answer is kept by)
-    _book = None          # (day, edits, the Logbook tab's answer as last worked out)
+    edits = 0             # flyovers added or changed: the logbook cache's key
+    _book = None          # (day, edits, answer)
 
     def count(self, where, args=()):
         with self.lock:
@@ -47,7 +44,6 @@ class Store(Database):
                 f"SELECT COUNT(*) FROM sightings WHERE {where}", args).fetchone()[0]
 
     def seat_total(self, where, args=()):
-        """{"seats": sum, "known": flyovers with a seat count, "flights": all}."""
         with self.lock:
             r = self.db.execute(f"SELECT SUM(seats), COUNT(seats), COUNT(*) FROM sightings WHERE {where}",
                                 args).fetchone()
@@ -72,8 +68,7 @@ class Store(Database):
             self.edits += 1
 
     def forget_before(self, ts):
-        """Delete the flyovers before ts (unix time). Returns how many; after many, the file is
-        compacted so the space goes back to the disk, not only to the file."""
+        """VACUUM after many, so the space goes back to the disk, not only to the file."""
         with self.lock, self.db:
             gone = self.db.execute("DELETE FROM sightings WHERE ts < ?", (ts,)).rowcount
             if gone:
@@ -88,8 +83,6 @@ class Store(Database):
             return [dict(r) for r in self.db.execute(sql, args).fetchall()]
 
     def type_seen(self, type_code):
-        """A type in the logbook: n (of all flyovers), first, last, airframes, rank (1 = most often;
-        ties share a rank; None if never seen), types, and its top 3 airlines."""
         r = self.query("SELECT COUNT(*) AS n, MIN(ts) AS first, MAX(ts) AS last, COUNT(DISTINCT hex) AS airframes "
                        "FROM sightings WHERE type=?", (type_code,))[0]
         counts = [c["n"] for c in self.query("SELECT COUNT(*) AS n FROM sightings WHERE type IS NOT NULL GROUP BY type")]
@@ -103,23 +96,20 @@ class Store(Database):
         return self.query("SELECT COUNT(*) AS n, MIN(ts) AS first FROM sightings WHERE hex=?", (hexid,))[0]
 
     def type_name(self, type_code):
-        """The name a type was last logged under, or None."""
         rows = self.query("SELECT type_name FROM sightings WHERE type=? AND type_name IS NOT NULL ORDER BY ts DESC LIMIT 1",
                           (type_code,))
         return rows[0]["type_name"] if rows else None
 
     def logbook(self, day):
-        """The Logbook tab's answer. It reads the whole table a dozen times (120 ms at a year's
-        flyovers) and is asked for by every screen each minute, so it is kept until a flyover is
-        added or changed, or the day turns."""
+        """Reads the whole table a dozen times (120 ms at a year's flyovers) and every screen asks each
+        minute: kept until a flyover is added or changed, or the day turns."""
         kept = self._book
         if not kept or kept[:2] != (day, self.edits):
             edits = self.edits
             kept = self._book = (day, edits, self._logbook(day))
-        return copy.deepcopy(kept[2])          # (the caller adds to its rows)
+        return copy.deepcopy(kept[2])          # the caller adds to its rows
 
     def flyovers(self, before=None, limit=50):
-        """Flyovers older than `before` (all, without it), newest first: ([rows], are there older ones?)."""
         rows = self.query("SELECT * FROM sightings WHERE ts < ? ORDER BY ts DESC LIMIT ?",
                           (before if before is not None else float("inf"), limit + 1))
         for r in rows:

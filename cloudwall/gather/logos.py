@@ -1,5 +1,4 @@
-"""Airline logos by IATA code, fetched on demand and cached on disk; none are shipped
-(they are trademarks)."""
+"""None are shipped: they are trademarks."""
 import logging
 import re
 import threading
@@ -12,7 +11,7 @@ from ..core.http import fetch
 log = logging.getLogger("cloudwall.logos")
 MAX_AGE = 90 * 86400
 MISSING_AGE = 7 * 86400
-RETRY_S = 300              # a failed fetch isn't tried again before this
+RETRY_S = 300
 CODE = re.compile(r"^[A-Z0-9]{2}$")
 
 class Logos:
@@ -22,10 +21,9 @@ class Logos:
         self.enabled = bool(c.get("enabled", True)) and bool(self.url)
         self.dir = Path(cache_dir)
         self.lock = threading.Lock()
-        self.failed = {}          # code -> when its fetch last failed
+        self.failed = {}
 
     def get(self, code):
-        """PNG bytes for an airline's logo, or None if there isn't one."""
         if not self.enabled or not CODE.match(code or ""):
             return None
         path, missing = self.dir / f"{code}.png", self.dir / f"{code}.missing"

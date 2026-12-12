@@ -1,6 +1,3 @@
-"""Each place to watch as a full config: [home] with [airport] is the first, each [[places]]
-entry adds one. The airport's details come from the bundled tables unless the config gives them.
-"""
 import copy
 import logging
 import re
@@ -15,12 +12,11 @@ def _slug(name):
 
 
 def _zip(z):
-    """A ZIP code as a string (TOML reads an unquoted 02134 as 2134)."""
+    """TOML reads an unquoted 02134 as 2134."""
     return str(z).strip().zfill(5) if isinstance(z, int) else str(z).strip()
 
 
 def locate_home(h, what="[home]"):
-    """A home with lat and lon, from the ones given or from its ZIP code."""
     h = dict(h)
     if h.get("lat") is not None and h.get("lon") is not None:
         h["lat"], h["lon"] = float(h["lat"]), float(h["lon"])
@@ -36,8 +32,6 @@ def locate_home(h, what="[home]"):
 
 
 def complete_airport(ap, home, radius_nm):
-    """An airport filled in from its code, keeping whatever the config gives; with no code or
-    "auto", airports.pick_airport's choice."""
     ap = dict(ap)
     if str(ap.get("icao") or "auto").lower() == "auto" and not ap.get("iata"):
         ap["icao"] = airports.pick_airport(home["lat"], home["lon"])
@@ -48,7 +42,7 @@ def complete_airport(ap, home, radius_nm):
     rec = airports.lookup(ap.get("icao")) or airports.lookup(ap.get("iata"))
     if rec and ap.get("lat") is not None and ap.get("lon") is not None:
         off = geo.haversine_nm(float(ap["lat"]), float(ap["lon"]), rec["lat"], rec["lon"])
-        if off > 10:      # e.g. a new icao left with another airport's position
+        if off > 10:
             log.warning("[airport] %s: the config's lat/lon are %.0f nm from %s; the position from the config is used",
                         rec["icao"], off, rec["name"])
     if rec:
@@ -59,14 +53,14 @@ def complete_airport(ap, home, radius_nm):
         raise ValueError(f"airport {ap.get('icao') or '(no code)'} isn't in CloudWall's table: "
                          "give its lat and lon (and iata and city) in the config")
     ap["icao"] = str(ap.get("icao") or "").upper()
-    if not ap.get("iata"):      # no IATA code: its local code (VUO), else its ICAO code
+    if not ap.get("iata"):
         ap["iata"] = (rec or {}).get("code") or ap["icao"]
     ap.setdefault("city", ap.get("name") or ap["iata"])
-    # the house's time zone, by its airport's: the screens' clocks keep it wherever they are opened
+    # the house's time zone: the screens' clocks keep it wherever they are opened
     ap["tz"] = ap.get("tz") or (rec or {}).get("tz") or None
     if ap.get("elevation_ft") is None:
         ap["elevation_ft"] = airports.elevation_ft(ap["icao"]) or 0
-    if "others" not in ap:      # small fields nearby
+    if "others" not in ap:
         ap["others"] = airports.nearby(home["lat"], home["lon"], radius_nm, exclude=[ap["icao"], ap["iata"]])[:6]
     for f in ap["others"]:
         if f.get("elevation_ft") is None:
@@ -79,14 +73,13 @@ def complete_airport(ap, home, radius_nm):
         ap["airspace"] = airports.airspace_near(home["lat"], home["lon"], own=ap["iata"])
     if "navaids" not in ap:
         ap["navaids"] = airports.navaids_near(home["lat"], home["lon"])
-    # helipads out past the radar's longest range: where medical helicopters are going
+    # past the radar's longest range: where medical helicopters are going
     if "helipads" not in ap:
         ap["helipads"] = airports.helipads_near(home["lat"], home["lon"], max(30, radius_nm + 15))
     return ap
 
 
 def complete_place(cfg):
-    """A config with its home located and its airport filled in, ready for a tracker."""
     c = dict(cfg)
     c["home"] = locate_home(cfg["home"])
     c["airport"] = complete_airport(cfg["airport"], c["home"], cfg["tracking"]["radius_nm"])
@@ -96,8 +89,6 @@ def complete_place(cfg):
 
 
 def entry(p, what):
-    """(home, airport) from a [[places]] entry: name, lat and lon or zip, and optionally airport
-    (an ICAO code, "auto" or a table), elevation_ft and others."""
     home = locate_home({"name": p.get("name"), "lat": p.get("lat"), "lon": p.get("lon"), "zip": p.get("zip"),
                         "elevation_ft": p.get("elevation_ft")}, what)
     if not home["name"]:
@@ -110,7 +101,6 @@ def entry(p, what):
 
 
 def place_config(cfg, pid, home, airport):
-    """One place's full config: the shared settings with its own home and airport."""
     c = copy.deepcopy({k: v for k, v in cfg.items() if k != "places"})
     c["home"], c["airport"] = dict(home), dict(airport)
     c = complete_place(c)
@@ -119,7 +109,6 @@ def place_config(cfg, pid, home, airport):
 
 
 def unique_id(name, taken, unusable=None):
-    """"Cabin" -> "cabin", or "cabin-2"... past those taken or ruled out by unusable(id)."""
     pid = base = _slug(name)
     n = 2
     while pid in taken or (unusable and unusable(pid)):
@@ -128,7 +117,6 @@ def unique_id(name, taken, unusable=None):
 
 
 def places(cfg):
-    """Every place to watch, each a full config with its own home, airport and place = {id, name}."""
     entries = [(dict(cfg["home"], name=cfg["home"].get("name") or "Home"), cfg["airport"])]
     for i, p in enumerate(cfg.get("places") or []):
         entries.append(entry(p, f"[[places]] entry {i + 1} ({p.get('name') or 'no name'})"))
@@ -141,7 +129,6 @@ def places(cfg):
 
 
 def kiosk_place(cfg, places_):
-    """The place the kiosk shows: [kiosk] place, by name or id, or the first."""
     want = str(cfg.get("kiosk", {}).get("place") or "").strip().lower()
     return next((p["place"]["id"] for p in places_ if want in (p["place"]["id"], p["place"]["name"].lower())),
                 places_[0]["place"]["id"])

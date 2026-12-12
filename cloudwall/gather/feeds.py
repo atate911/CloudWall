@@ -1,6 +1,4 @@
-"""Position feeds: readsb-style JSON read with failover (Feeds) or together with your own
-receiver (Merged), into CloudWall's aircraft shape (normalise); and the military feed's
-aircraft heard with no position."""
+import functools
 import ipaddress
 import logging
 import math
@@ -17,12 +15,12 @@ from ..core.http import get_json, get_json_headers
 from ..reference import aggregators
 
 log = logging.getLogger("cloudwall.feeds")
-MAIN_RETRY_S = 300          # on a standby, the first feed is tried again this often
-REFUSED_REST_S = 900        # a feed that refused this machine isn't asked again for this long
-LIMITED_REST_S = 600        # nor one that said too many requests without saying how long to wait
-RESERVE = 0.05              # of a counted allowance, kept back for the feed check and the unexpected
-RELAY_FRESH_S = 30          # a station's answer older than this is no answer
-LAST_HELD_S = 600           # while every feed is spacing its requests out, the last answer stands this long
+MAIN_RETRY_S = 300
+REFUSED_REST_S = 900
+LIMITED_REST_S = 600        # a 429 that gave no wait
+RESERVE = 0.05              # share of an allowance kept back (feed check, the unexpected)
+RELAY_FRESH_S = 30
+LAST_HELD_S = 600
 
 
 def formatted(url, lat, lon, radius_nm):
@@ -30,7 +28,7 @@ def formatted(url, lat, lon, radius_nm):
 
 
 def is_own(url):
-    """Is this address your own receiver (at home or through the tunnel), not a network's?"""
+    """Your own receiver (LAN or tunnel), not a network."""
     host = urlparse(url or "").hostname or ""
     if host == "localhost" or host.endswith((".local", ".lan", ".home")) or "." not in host:
         return True
@@ -41,8 +39,7 @@ def is_own(url):
 
 
 def allowance(headers):
-    """The requests a feed allows, as its answer's headers say (adsb.lol's x-ratelimit-*, or the IETF
-    RateLimit-* draft): {"limit", "remaining", "reset_s"}, or None when they say nothing."""
+    """adsb.lol's x-ratelimit-* or IETF RateLimit-* headers -> {"limit", "remaining", "reset_s"} or None."""
     h = {str(k).lower(): str(v) for k, v in (headers or {}).items()}
 
     def first(*names):
@@ -55,13 +52,12 @@ def allowance(headers):
     if limit is None or left is None:
         return None
     reset = first("x-ratelimit-reset", "ratelimit-reset")
-    if reset is not None and reset > 10 ** 9:              # a time, not a wait
+    if reset is not None and reset > 10 ** 9:              # epoch time, not a wait
         reset = max(0, reset - int(time.time()))
     return {"limit": limit, "remaining": left, "reset_s": reset}
 
 
 def gap_for(allow):
-    """The least time between asks that makes a counted allowance last until it renews (0: no count)."""
     if not allow or not allow.get("reset_s"):
         return 0
     left = allow["remaining"] - max(5, int(allow["limit"] * RESERVE))
@@ -69,8 +65,6 @@ def gap_for(allow):
 
 
 def refusal(e, host):
-    """How long to leave a feed alone after an HTTP refusal, and why, in words: (seconds, words) or
-    (0, None) for an error that isn't a refusal."""
     agg = aggregators.BY_API.get(host)
     if e.code == 429:
         wait = None
@@ -89,13 +83,12 @@ def refusal(e, host):
 
 
 def ask(url, headers=None):
-    """One feed's answer: (its document, the allowance its headers report, or None). HTTP errors raise."""
     doc, got = get_json_headers(url, timeout=8, headers=headers)
     return doc, allowance(got)
 
 
 class Resting(Exception):
-    """A feed left unasked this time: after a refusal, or (paced) to make its allowance last."""
+    """paced: spacing out its allowance, not refused."""
 
     def __init__(self, said, paced=False):
         super().__init__(said)
@@ -103,19 +96,17 @@ class Resting(Exception):
 
 
 class Relay:
-    """Feeds your receiver's station fetches for this CloudWall, from your home address, where the
-    networks that answer only their feeders know you. A feed asks for an address (want), the station
-    is told the addresses wanted in its next report's answer, fetches each and sends what it got
-    (put), and the feed reads the latest (get). `through(host)`: is that network asked this way?"""
-    WANT_S = 90                 # an address not wanted for this long is no longer fetched
+    """Feeder-only networks fetched by your receiver's station from your home address: a feed want()s a
+    URL, the station is told the wanted URLs in its next report's answer and put()s what it got."""
+    WANT_S = 90
 
     def __init__(self, mode="auto", clock=time.time):
-        self.mode = mode        # "auto": the networks open only to feeders; "all": every network; "off"
+        self.mode = mode
         self.clock = clock
         self.lock = threading.Lock()
-        self.wanted = {}        # address -> when last wanted
-        self.answers = {}       # address -> (when fetched, status, allowance, document)
-        self.station = None     # the station whose answers these are, and when it last sent: (id, time)
+        self.wanted = {}
+        self.answers = {}
+        self.station = None
 
     def through(self, host):
         if self.mode == "off" or not host or is_own(f"https://{host}/"):
@@ -134,7 +125,6 @@ class Relay:
             return sorted(self.wanted)
 
     def put(self, station_id, answers):
-        """A station's answers: {address: {"at", "status", "allowance", "doc"}}. Only those wanted are kept."""
         now = self.clock()
         with self.lock:
             self.station = (station_id, now)
@@ -144,7 +134,6 @@ class Relay:
                     self.answers[url] = (min(at, now), a["status"], a.get("allowance"), a.get("doc"))
 
     def get(self, url, now=None):
-        """(status, allowance, document) of the station's latest answer for url, if fresh; else None."""
         now = self.clock() if now is None else now
         with self.lock:
             got = self.answers.get(url)
@@ -154,13 +143,16 @@ class Relay:
 
 
 def normalise(a):
-    """Convert a readsb/adsb.lol aircraft record to CloudWall's shape."""
     alt = a.get("alt_baro", a.get("alt_geom"))
     on_ground = alt == "ground"
     if not isinstance(alt, (int, float)):
         alt = 0 if on_ground else None
     vrate = a.get("baro_rate", a.get("geom_rate"))
-    flags = a.get("dbFlags") if isinstance(a.get("dbFlags"), int) else 0
+    flags = a.get("dbFlags")
+    if not isinstance(flags, int):
+        flags = 0
+    emergency = a.get("emergency")
+    track = a.get("track")
     return {
         "hex": (a.get("hex") or "").lstrip("~").lower(),
         "callsign": (a.get("flight") or "").strip() or None,
@@ -168,16 +160,16 @@ def normalise(a):
         "type": a.get("t"),
         "alt": alt,
         "on_ground": on_ground,
-        "gs": _num(a.get("gs")),          # a number or None: a feed's odd value mustn't reach the sums
+        "gs": _num(a.get("gs")),
         "vrate": _num(vrate),
         "lat": _num(a.get("lat")),
         "lon": _num(a.get("lon")),
         "squawk": a.get("squawk"),
         # general, lifeguard, minfuel, nordo, unlawful, downed
-        "emergency_status": a.get("emergency") if a.get("emergency") not in (None, "none") else None,
+        "emergency_status": emergency if emergency not in (None, "none") else None,
         "category": a.get("category"),
         "military": bool(flags & 1),
-        # LADD, PIA: the owner asked not to be identified
+        # dbFlags: 1 military, 4 PIA, 8 LADD
         "private_owner": bool(flags & 12),
         "desc": tidy_type(a.get("desc")),
         "year": _year(a.get("year")),
@@ -185,7 +177,7 @@ def normalise(a):
         "target_alt": _num(a.get("nav_altitude_mcp") or a.get("nav_altitude_fms")),
         "modes": [m for m in a.get("nav_modes") or [] if isinstance(m, str)],
         "alt_gps": _num(a.get("alt_geom")),
-        "track": _num(a.get("track") if a.get("track") is not None else a.get("true_heading")),
+        "track": _num(track if track is not None else a.get("true_heading")),
     }
 
 
@@ -194,6 +186,8 @@ def _num(v):
 
 
 def _year(v):
+    if v is None:
+        return None
     try:
         y = int(v)
         return y if 1900 < y <= 2100 else None
@@ -207,9 +201,12 @@ KEEP_UPPER = {"MAX", "NG", "ER", "LR", "SR", "XR", "ATR", "CRJ", "EMB", "ERJ", "
 
 
 def tidy_type(desc):
-    """'BOEING 737 MAX 8' -> 'Boeing 737 MAX 8'; mixed case is left alone."""
-    if not desc or not isinstance(desc, str):
-        return None
+    """'BOEING 737 MAX 8' -> 'Boeing 737 MAX 8'"""
+    return _tidy(desc) if desc and isinstance(desc, str) else None
+
+
+@functools.lru_cache(maxsize=4096)
+def _tidy(desc):
     if desc != desc.upper():
         return desc
     words = []
@@ -222,26 +219,21 @@ def tidy_type(desc):
 
 
 class Feeds:
-    """readsb-style JSON feeds tried in order: on failure it moves to the next and stays there, trying
-    the first (your main feed) again every MAIN_RETRY_S. A feed that refuses this machine is left alone
-    a while, and one that counts requests is asked no oftener than its allowance lasts the day. With a
-    `relay`, the networks it names are read as your receiver's station fetched them."""
 
     def __init__(self, urls, quiet=False, relay=None, keys=None, pace_s=5):
         self.urls = list(urls)
         self.current = 0
         self.name = self._host(self.urls[0])
-        self.quiet = quiet          # the caller reports failures itself (Merged)
+        self.quiet = quiet          # Merged logs failures itself
         self.relay = relay
-        self.keys = keys or {}      # host -> the headers carrying its key
-        self.pace_s = pace_s        # how often this feed is asked when nothing slows it
+        self.keys = keys or {}      # host -> headers carrying its key
+        self.pace_s = pace_s
         self.vitals = Vitals()
-        self.parts = {"the position feed": self}      # Merged has two
-        # each address's own state, for the Feeds page: resting until, why, how it was last asked
+        self.parts = {"the position feed": self}
         self.state = {u: {"rest_until": 0, "why": None, "refused": None, "allowance": None, "via": None,
                           "ok_at": None, "error": None} for u in self.urls}
-        self.moved_at = None        # when it moved off the first feed (None while on it)
-        self.last_placed = None     # (its last answer's positions, when it came)
+        self.moved_at = None
+        self.last_placed = None
 
     @staticmethod
     def _host(url):
@@ -251,7 +243,7 @@ class Feeds:
         return [n for n, _ in self.fetch_timed(lat, lon, radius_nm)]
 
     def fetch_timed(self, lat, lon, radius_nm, clock=time.time):
-        """As fetch, with when each position was reported: [(aircraft, unix time), ...]."""
+        """[(aircraft, unix time of its position)]"""
         now, last, failed = clock(), None, False
         start = self.current
         if start and self.moved_at is not None and now - self.moved_at >= MAIN_RETRY_S:
@@ -260,7 +252,7 @@ class Feeds:
             i = (start + step) % len(self.urls)
             try:
                 data = self._ask(self.urls[i], lat, lon, radius_nm, now)
-                if not isinstance(data, dict):     # JSON that isn't a feed's
+                if not isinstance(data, dict):
                     raise ValueError("no aircraft list in its answer")
             except Resting as e:
                 last, failed = last or e, failed or not e.paced
@@ -282,7 +274,7 @@ class Feeds:
             self.last_placed = (placed, received)
             return placed
         if not failed and self.last_placed and now - self.last_placed[1] < LAST_HELD_S:
-            return self.last_placed[0]  # every feed spacing its requests out: the last answer stands, as a slower poll
+            return self.last_placed[0]  # every feed paced: the last answer stands
         self.vitals.failed(last, clock())
         raise last
 
@@ -324,33 +316,29 @@ class Feeds:
 
 
 class Vitals:
-    """Whether a feed's answers are believable (frozen, clock skew, old positions), for the
-    health watcher (app/watch.py)."""
 
     def __init__(self):
         self.ok_at = None
         self.failed_at = None
         self.error = None
-        self.down_since = None      # None while it answers
-        self.count = 0              # aircraft with a position in its last answer
-        self.moving = 0             # of which over 50 kt
-        self.same = 0               # answers in a row identical to the one before
-        self.skew_s = None          # its clock less ours (measured here: feed_time ignores a clock over 5 min off)
-        self.lag_s = None           # the median age of its positions on arrival
+        self.down_since = None
+        self.count = 0
+        self.moving = 0
+        self.same = 0
+        self.skew_s = None
+        self.lag_s = None
         self.host = None
-        self.via = None             # "station": its last answer came through your receiver's station
+        self.via = None
         self._signature = None
 
     def answered(self, data, placed, received, host, near=None):
-        """A feed's answer, for its vitals. `near` (lat, lon, radius_nm): its positions' age on arrival
-        is judged by the aircraft within it only, as readsb lists a distant aircraft heard now and then
-        for up to a minute after its last position: those say how far it hears, not how late."""
+        """near (lat, lon, nm): lag judged only within it, as readsb lists a distant aircraft for up to a
+        minute after its last position."""
         self.ok_at, self.down_since, self.error, self.host = received, None, None, host
         self.count = len(placed)
         self.moving = sum(1 for a, _ in placed if (a.get("gs") or 0) > 50)
-        # Frozen = the same "now" stamp again. An unchanged position is no sign (a decoder lists a
-        # lost aircraft at its last position for up to a minute), so only a feed with no stamp is
-        # judged by its positions, and then only with several aircraft moving.
+        # Frozen = the same "now" stamp again. Unchanged positions aren't (a decoder holds a lost aircraft
+        # up to a minute), so only a feed with no stamp is judged by positions, with several moving.
         now = (data or {}).get("now")
         if isinstance(now, (int, float)) and not isinstance(now, bool):
             signature = ("now", now)
@@ -376,8 +364,7 @@ class Vitals:
 
 
 def feed_time(data, received):
-    """When a feed's answer was made, unix seconds (readsb gives seconds, the community APIs
-    milliseconds); `received` if it gives no time or one over 5 min from our clock."""
+    """readsb's "now" is s, the community APIs' ms; `received` if absent or over 5 min off."""
     now = (data or {}).get("now")
     if isinstance(now, (int, float)) and not isinstance(now, bool):
         now = now / 1000 if now > 1e11 else now
@@ -387,24 +374,23 @@ def feed_time(data, received):
 
 
 def placed_with_times(data, received):
-    """[(aircraft, time its position was reported)] for those with a position: the answer's time
-    less seen_pos."""
     made, out = feed_time(data, received), []
     for a in (data or {}).get("ac") or (data or {}).get("aircraft") or []:
+        if _num(a.get("lat")) is None or _num(a.get("lon")) is None:
+            continue
         n = normalise(a)
-        if n["hex"] and n["lat"] is not None and n["lon"] is not None:
+        if n["hex"]:
             age = _num(a.get("seen_pos"))
             out.append((n, made - max(0.0, age) if age is not None else made))
     return out
 
 
-MERGE_MAX_AGE_S = 60        # older positions are left out, as readsb itself drops them
-MERGE_WAIT_S = 25           # the longest an update waits for either side
-MERGE_PROJECT_MAX_S = 15    # carry a position along its track for at most this long
+MERGE_MAX_AGE_S = 60
+MERGE_WAIT_S = 25
+MERGE_PROJECT_MAX_S = 15
 
 
 def project(a, seconds):
-    """The aircraft moved on along its track at its ground speed for `seconds` (capped; flat-earth)."""
     seconds = min(seconds, MERGE_PROJECT_MAX_S)
     if seconds <= 0.05 or a["on_ground"] or not a.get("gs") or a.get("track") is None:
         return a
@@ -414,15 +400,6 @@ def project(a, seconds):
 
 
 class Merged:
-    """urls[0] (your receiver) and the public feeds asked at once. An aircraft both have takes the
-    more recent position, with missing details filled from the other. Every position is projected
-    along its track to the moment of the update (the two run at different delays), and an aircraft
-    never goes back: a report older than the one used last time loses to it.
-
-    Your receiver is asked every `every` seconds; the public feeds, which ask for no more than one
-    request every few seconds, only every `public_every`: in between, their last answer stands in,
-    each position carried on along its track.
-    """
 
     def __init__(self, urls, clock=time.time, every=None, public_every=0, relay=None, keys=None):
         self.receiver = Feeds(urls[:1], quiet=True)
@@ -431,11 +408,11 @@ class Merged:
             else {"your receiver": self.receiver}
         self.clock = clock
         self.every, self.public_every = every, public_every
-        self.public_got = (None, None)       # (when the public feeds were last asked, their answer)
+        self.public_got = (None, None)
         self.name = " + ".join(f.name for f in (self.receiver, self.public) if f)
-        self.last = {}               # hex -> (time of the position used last, that record)
-        self.down = set()            # feeds known to be failing, so each is logged once
-        # four, not two: a feed that hangs past MERGE_WAIT_S still holds its worker
+        self.last = {}
+        self.down = set()
+        # four, not two: a feed hung past MERGE_WAIT_S still holds its worker
         self.pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="feed")
 
     def close(self):
@@ -466,14 +443,13 @@ class Merged:
         return got, None
 
     def fetch(self, lat, lon, radius_nm, public=True):
-        """public=False: your receiver alone (nobody watching: it costs nothing, the public feeds do)."""
         jobs = [(self.receiver, "your receiver")] + ([(self.public, "the public feed")] if self.public and public else [])
         asked_at, kept = self.public_got
         ask_public = self.public is not None and public and (asked_at is None or self.clock() - asked_at >= self.public_every)
         futures = [self.pool.submit(self._ask, f, lat, lon, radius_nm, label) if f is self.receiver or ask_public else None
                    for f, label in jobs]
         answers = [self._answer(fu, label, feed) if fu is not None else (kept, None) for fu, (feed, label) in zip(futures, jobs)]
-        if ask_public:                       # asked again only after public_every, whether or not it answered
+        if ask_public:
             got = answers[1][0]
             self.public_got = (self.clock(), got if got is not None else kept)
         now = self.clock()
@@ -481,39 +457,38 @@ class Merged:
             raise answers[0][1]
         self.name = " + ".join(f.name for (f, _), (got, _) in zip(jobs, answers) if got is not None)
 
-        offers = {}                  # hex -> [(position time, rank, record)], rank 0 = your receiver
+        offers = {}
         for rank, (got, _) in enumerate(answers):
             for a, at in got or ():
-                at = min(at, now)    # a clock a little ahead mustn't make a report look newer than now
+                at = min(at, now)
                 if now - at <= MERGE_MAX_AGE_S:
                     offers.setdefault(a["hex"], []).append((at, rank, a))
 
         out = []
         for hexid, offered in offers.items():
-            offered.sort(key=lambda o: (-o[0], o[1]))        # newest first; your receiver wins a tie
+            offered.sort(key=lambda o: (-o[0], o[1]))        # newest first; your receiver (rank 0) wins a tie
             at, _, best = offered[0]
             prev = self.last.get(hexid)
-            if prev and prev[0] > at:                        # nothing newer than last time: don't go back
+            if prev and prev[0] > at:                        # never go back
                 at, best = prev
             filled = dict(best)
             for _, _, other in offered:
+                if other is best:
+                    continue
                 for k, v in other.items():
                     if filled.get(k) in (None, [], "") and v not in (None, [], ""):
                         filled[k] = v
                 if other.get("military"):
                     filled["military"] = True
-            # your receiver among those that heard it: the card says so
             filled["heard_by"] = "receiver" if any(rank == 0 for _, rank, _ in offered) else "public"
             self.last[hexid] = (at, filled)
-            out.append(dict(project(filled, now - at)))      # a copy: downstream changes stay out of `last`
+            out.append(dict(project(filled, now - at)))      # a copy: callers mutate it
         self.last = {h: v for h, v in self.last.items() if now - v[0] <= MERGE_MAX_AGE_S}
         return out
 
 
 def military_unplaced(url="https://opendata.adsb.fi/api/v2/mil"):
-    """Raw records of military aircraft heard without a position, worldwide: they send altitude
-    only, and the feed gives the rough location of the receiver that heard them (rr_lat/rr_lon).
-    One request serves every place (shared.py)."""
+    """Worldwide, heard without a position: altitude only; rr_lat/rr_lon is the hearing receiver's rough place."""
     data = get_json(url, timeout=10)
     return [a for a in (data or {}).get("ac") or []
             if a.get("lat") is None and a.get("rr_lat") is not None and a.get("rr_lon") is not None
@@ -521,7 +496,6 @@ def military_unplaced(url="https://opendata.adsb.fi/api/v2/mil"):
 
 
 def heard_near(unplaced, home, radius_nm):
-    """Those of military_unplaced's aircraft heard by a receiver within radius_nm of home."""
     out = []
     for a in unplaced:
         d = haversine_nm(home["lat"], home["lon"], a["rr_lat"], a["rr_lon"])
