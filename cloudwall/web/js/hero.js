@@ -1,4 +1,4 @@
-// The left-hand panel: the flight card for the aircraft overhead, or a rotating idle display.
+// The flight card, or the idle slides when no aircraft is selected.
 import { $, esc, num, mmss, ident, offset, clamp, tidyName, projected, azEl, POINTS, seatWords, phone, since, dataAge, runwayList, store, timeOf, dateOf, api } from "./util.js";
 import { plate, kindPlate, renderLineup, todaysFleet, drawn, typeInfo } from "./plate.js";
 import { drawing } from "./silhouette.js";
@@ -17,7 +17,7 @@ function enter(el) {
   el._enterTimer = setTimeout(() => el.classList.remove("enter"), 500);
 }
 
-let cur = { hex: null, routeKey: null, cpa0: 0, photo: null };
+let cur = { hex: null, routeKey: null, photo: null };
 let slide = 0, slideAt = Date.now(), slideShown = -1, refit = false;
 const SLIDE_SECONDS = 14;
 
@@ -47,7 +47,6 @@ const SKELETON = `
     <dl class="facts" id="h-facts"></dl>
   </div>`;
 
-// Small marks: who heard the aircraft, and the photo/drawing switch.
 const ICONS = {
   receiver: '<path d="M12 21V11"/><path d="M8.5 7.5a5 5 0 0 0 0 7M15.5 7.5a5 5 0 0 1 0 7"/><circle cx="12" cy="11" r="1.3"/>',
   public: '<path d="M7 18h10.5a3.5 3.5 0 0 0 .4-7A5.5 5.5 0 0 0 7.3 9.6 4.2 4.2 0 0 0 7 18z"/>',
@@ -71,17 +70,13 @@ function heardBy(span, who) {
 
 const clock = (t) => timeOf(t);
 
-// The callsign is shown only when it says something the flight number doesn't: BAW21K under
-// BA 285, but not DAL178 under DL 178, nor QXE2162 under AS 2162 (the same number).
+// a callsign only when its number differs: BAW21K under BA 285, not DAL178 under DL 178
 const flightDigits = (s) => ((/(\d+[A-Z]*)$/.exec(String(s || "").replace(/\s/g, "")) || [])[1] || "").replace(/^0+/, "");
 const saysMore = (callsign, id) => !!callsign && callsign !== id && !(flightDigits(callsign) && flightDigits(callsign) === flightDigits(id));
 
-// The type's name as the way into the panel about it (about.js). Plain words on the wall panel
-// and for an aircraft whose type has no code.
 const aboutLink = (a, words) => (a.type && !document.body.classList.contains("kiosk")
   ? `<button class="about-link" data-about="${esc(a.type)}" title="About this type">${esc(words)}<i aria-hidden="true"> ›</i></button>` : esc(words));
 
-// Origin on the left, destination on the right, whichever way the flight is going on the map.
 const aptHtml = (p, to, right, here) => `<div class="apt${right ? " r" : ""}${p.iata === here ? " local" : ""}"><small>${to ? "To" : "From"} ${esc(p.city || p.name || "")}</small>` +
   `<div class="flaps" id="${to ? "h-dest" : "h-orig"}"></div><div class="apt-when" id="${to ? "h-arr" : "h-dep"}"></div></div>`;
 
@@ -99,7 +94,7 @@ function routeHtml(a, state) {
     return `<div class="noroute">${esc(localWords(a, state))}<small>Low over the field: training or sightseeing, most likely</small></div>`;
   }
   if (a.local_inferred && (!r || !r.plausible)) {
-    // the route database is wrong or silent, but the aircraft is clearly landing or leaving here
+    // the route database is wrong or silent, but it is clearly landing or leaving here
     const arriving = a.local === "arriving";
     const why = r ? `Its listed route (${esc(r.origin.iata)} to ${esc(r.dest.iata)}) is out of date` : "No route on file for this flight";
     return `<div class="route inferred">
@@ -110,7 +105,6 @@ function routeHtml(a, state) {
     </div>`;
   }
   if (!r) {
-    // the headline above already says what it is and who flies it, so say something new here
     const [what, more] = a.squawk === "1200" ? ["Flying visually", "No flight plan: squawk 1200, the code for visual flight"]
       : a.callsign && a.callsign !== a.reg ? ["No published route", "Nothing on file for this flight"] : ["No flight plan on file", ""];
     return `<div class="noroute quiet">${esc(what)}${more ? `<small>${esc(more)}</small>` : ""}</div>`;
@@ -118,7 +112,6 @@ function routeHtml(a, state) {
   const iata = state.airport.iata;
   const left = aptHtml(r.origin, false, false, iata), right = aptHtml(r.dest, true, true, iata);
   const cls = r.plausible ? "" : " unsure";
-  // the aircraft's side elevation rides the line between them (one with no shape to draw keeps the dot)
   const info = typeInfo(a), dr = info.shape ? drawing(info.type, info.shape, info.length, info.name) : null;
   const rider = dr && dr.svg ? `<span class="rider" style="--ar:${(dr.w / dr.h).toFixed(3)}">${dr.svg}</span>` : "";
   if (worldLayer(state) && mappable(r)) {
@@ -130,7 +123,6 @@ function routeHtml(a, state) {
     <div class="rmap" id="h-map"></div>
   </div>`;
   }
-  // with no map: an arc
   return `<div class="route${cls}">
     ${left}
     <div><svg class="arc" viewBox="0 0 200 40">
@@ -143,8 +135,7 @@ function routeHtml(a, state) {
   </div>`;
 }
 
-// A paid route provider gives the takeoff time (and FlightAware the arrival); otherwise the arrival
-// is CloudWall's own estimate, and says "about". Shown for a believable route only.
+// departed and eta come from a paid provider; eta_est is CloudWall's own estimate ("about")
 const hm = (min) => (min >= 60 ? `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, "0")}m` : `${min} min`);
 function routeTimes(r) {
   if (!r) return { dep: "", arr: "", dur: "" };
@@ -158,7 +149,7 @@ function routeTimes(r) {
   };
 }
 
-// The server's whole-world map layer, if switched on ([map] route).
+// [map] route
 const worldLayer = (state) => {
   const w = state.charts && state.charts.layers && state.charts.layers.world;
   return w && w.enabled ? w : null;
@@ -171,8 +162,7 @@ function routeNote(r) {
   return "";
 }
 
-// "EMBRAER ERJ-170-200 (long wing)" -> "Embraer ERJ-170-200 (long wing)": the database's capitalised
-// makers in ordinary case, short codes (ERJ, MAX, CRJ) and anything with a figure as they are
+// "EMBRAER ERJ-170-200" -> "Embraer ERJ-170-200"
 const typeWords = (n) => (n ? String(n).replace(/\b[A-Z]{4,}\b/g, (w) => w[0] + w.slice(1).toLowerCase()) : "");
 
 function showHero(el, a, state) {
@@ -181,13 +171,12 @@ function showHero(el, a, state) {
     el.innerHTML = SKELETON;
     el.className = "panel hero-card";
     enter(el);
-    cur = { hex: a.hex, routeKey: null, cpa0: 0, photo: null };
+    cur = { hex: a.hex, routeKey: null, photo: null };
     slideShown = -1;
     showLogo($("h-logo"), $("h-logo-img"), state, a.airline_iata, $("h-airline"));
   }
   const r = a.route;
   const id = ident(a), info = typeInfo(a);
-  // the headline is the type; an aircraft of no known type is headed by its flight
   const called = a.flight_no ? boardFlight(id) : id;
   const type = typeWords(a.type_name) || a.type || "", head = $("h-type"), headed = `${a.type || ""}|${type || called}`;
   if (head.dataset.is !== headed) {
@@ -204,13 +193,11 @@ function showHero(el, a, state) {
   $("h-pin").hidden = !state.pinned;
   const doing = nowLine(a, state);
   if ($("h-doing").textContent !== doing) $("h-doing").textContent = doing;
-  // why this flight, as the Simple panel says it
   const t0 = since(state), coming = a.cpa_s > 0 && a.cpa_nm <= state.tracking.overhead_nm && a.cpa_s - t0 > 5;
-  // (a selected flight's row says so with its Back to overhead button, so the label gives way to it)
+  // a selected flight's Back to overhead button says it
   $("h-why").textContent = state.pinned ? "" : coming ? "Over the house next" : a.dist < 1 ? "Overhead now" : a.cpa_s - t0 <= 5 ? "Just passed" : "Nearest now";
   $("h-why").hidden = !!state.pinned;
-  // a followed flight the feed has left out for a moment: its position is an estimate (aged by the
-  // server's clock plus the time since it answered: this screen's clock may not agree with it)
+  // aged by the server's clock plus the time since it answered: this screen's clock may disagree
   const est = a.coasting ? Math.round((state.status.updated || state.now) - a.coasting + dataAge(state)) : null;
   heardBy($("h-heard"), a.heard_by);
   $("h-est").hidden = est == null;
@@ -222,20 +209,19 @@ function showHero(el, a, state) {
   let drawMap = false;
   if (key !== cur.routeKey) {
     cur.routeKey = key;
-    el.querySelector(".h-bottom > .rmap")?.remove();    // the last route's map, if it stood beside the facts
+    el.querySelector(".h-bottom > .rmap")?.remove();    // the last route's map, if it was moved beside the facts
     $("h-route").innerHTML = routeHtml(a, state);
     el.classList.toggle("mapped", !!$("h-map"));
     if (inferred) {
       const here = localPlace(a, state).iata;
       flap($(a.local === "arriving" ? "h-dest" : "h-orig"), here);
     } else if (r) { flap($("h-orig"), r.origin.iata || "???"); flap($("h-dest"), r.dest.iata || "???"); }
-    drawMap = !!$("h-map");     // once the card is filled in and the map has its place (below)
+    drawMap = !!$("h-map");     // drawn after fitCard has placed it
   }
   if (r && !inferred) {
-    // no progress figure (far airport's position unknown): show the route without a position
     const known = r.progress != null;
     if ($("h-map") && !drawMap) moveRouteMap($("h-map"), known ? r.progress : null);
-    if ($("h-prog")) {        // how far along: the line between the codes, flown in magenta
+    if ($("h-prog")) {
       $("h-prog").classList.toggle("unknown", !known);
       $("h-prog").style.setProperty("--p", `${(clamp(r.progress ?? 0, 0, 1) * 100).toFixed(1)}%`);
     }
@@ -257,7 +243,7 @@ function showHero(el, a, state) {
   const v = a.vrate || 0;
   roll($("h-alt"), a.on_ground ? 0 : a.alt);
   $("h-arrow").innerHTML = v > 300 ? '<span class="up">▲</span>' : v < -300 ? '<span class="down">▼</span>' : "";
-  // the autopilot's selected altitude, when it differs from where it is now
+  // the autopilot's selected altitude
   const onApproach = (a.modes || []).includes("approach") || a.local === "arriving";
   const tgt = a.target_alt != null && a.alt != null && a.target_alt >= 1000 && !onApproach && Math.abs(a.target_alt - a.alt) > 300
     && (v > 300 ? a.target_alt > a.alt : v < -300 ? a.target_alt < a.alt : true) ? a.target_alt : null;
@@ -278,9 +264,8 @@ function showHero(el, a, state) {
   if (sil && sil.dataset.shape !== silKey) {
     sil.dataset.shape = silKey;
     sil.innerHTML = plate(info, { note: isNew ? "New to your collection" : "" }) || kindPlate(a.icon);
-    // the type designator in the sheet's corner, for types drawn from their own measurements
     if (drawn(info)) sil.dataset.code = info.type; else delete sil.dataset.code;
-    // a button, not the whole drawing: a tap on the card lets a followed flight go. Not on the wall panel.
+    // a button, not the whole drawing: a tap on the card lets a followed flight go
     if (a.type && !document.body.classList.contains("kiosk")) {
       sil.insertAdjacentHTML("beforeend", `<button class="about-btn" data-about="${esc(a.type)}" aria-label="About the ${esc(info.name || a.type)}">About this type ›</button>`);
     }
@@ -317,7 +302,7 @@ function showHero(el, a, state) {
     drawRouteMap($("h-map"), r, worldLayer(state), state.airport.iata);
     moveRouteMap($("h-map"), r.progress ?? null);
   }
-  // fitted again when the card changes size, and when its words do (fonts arriving, a line wrapping)
+  // fitted again when the card or its words change size (fonts arriving, a line wrapping)
   if (!el._fit) el._fit = new ResizeObserver(() => { if (el.classList.contains("hero-card")) fitCard(el); });
   if (fresh) {
     el._fit.disconnect();
@@ -325,17 +310,13 @@ function showHero(el, a, state) {
   }
 }
 
-// The desktop card is as tall as its row. The map has three places, and takes the one that shows
-// the route biggest (the first within 85% of the best, in this order):
-//   across: under the airports, the drawing beside the facts below it;
-//   beside: beside the facts, in the drawing's place (a north-south route);
-//   wide:   under the airports, taking the drawing's room too (an east-west route on a short card).
-// When the row is too short, things give way in turn (STEPS): spacing, then the map or the drawing.
-// A card with room for only one shows the map, with a switch (Route, Aircraft) stored per screen.
+// The desktop card is as tall as its row. The map takes the place showing the route biggest (the first
+// within 85%): across (under the airports), beside (the facts, in the drawing's place) or wide (in the
+// drawing's room too). A short row gives way in turn (STEPS); room for one shows the map and a switch.
 const FITS = ["fit-tight", "fit-nomap", "fit-noplate"];
 const STEPS = { across: FITS, wide: ["fit-tight", "fit-nomap"], beside: ["fit-tight", "fit-noplate", "fit-nomap"] };
 const picture = () => (store("card") === "plate" ? "plate" : "map");
-const MAP_LEAST = 10;       // rem: a map narrower (beside the facts on a narrow card) draws a route as a line, its scale under its credit
+const MAP_LEAST = 10;       // rem: a narrower map draws the route as a line
 function fitCard(el, again = false) {
   if (!el.classList.contains("hero-card")) return;
   const map = $("h-map"), r = cur.a && cur.a.route, sw = $("h-pic");
@@ -343,7 +324,6 @@ function fitCard(el, again = false) {
   if (sw) sw.hidden = true;
   el.classList.remove("pic-plate");
   if (phone()) {
-    // a phone's card scrolls: its map as tall as the route needs, within reason
     placeMap(el, map, "across");
     el.classList.remove(...FITS);
     if (map && map.clientWidth) map.style.height = `${Math.round(clamp(routeHeight(r, map.clientWidth), 176, Math.min(420, innerHeight * 0.55)))}px`;
@@ -363,8 +343,7 @@ function fitCard(el, again = false) {
     return map && !el.classList.contains("fit-nomap") && map.clientWidth >= least ? routeScale(r, map.clientWidth, map.clientHeight) : 0;
   };
   if (!map) { fit("across"); return; }
-  // decided again only when the route, the card's size or the room its words take changes, so it
-  // doesn't flip back and forth between updates or start the map's animation over
+  // decided again only when these change, so it doesn't flip between updates or restart the map's animation
   const words = [".h-id", ".metrics"].map((q) => el.querySelector(q)?.offsetHeight).join(",");
   const key = `${cur.routeKey}|${el.clientWidth}x${el.clientHeight}|${words}|${$("h-facts").childElementCount}|${!!el.querySelector(".media.has-photo")}`;
   if (el._mapKey !== key) {
@@ -373,20 +352,19 @@ function fitCard(el, again = false) {
     el._mapAt = ["across", "beside", "wide"].find((how) => s[how] >= best * 0.85);
     el._mapBest = best;
   }
-  // The card can go on settling after the place was chosen without the key changing: if the map
-  // has ended up much smaller than its place promised, choose again (once)
+  // the card can settle after the choice: if the map ended much smaller than promised, choose again (once)
   if (fit(el._mapAt) < el._mapBest * 0.85 - 1e-6 && !again) { el._mapKey = null; fitCard(el, true); return; }
-  // the map alone, the drawing left out for want of room: the switch, and the drawing if it's set to
+  // the map alone, the drawing left out: the switch, and the drawing if chosen
   if (!sw || !el.classList.contains("fit-noplate") || el.classList.contains("fit-nomap") || document.body.classList.contains("kiosk")) return;
   sw.hidden = false;
   if (picture() === "plate") {
-    if (el._mapAt === "beside") el.classList.add("pic-plate");      // beside the facts, in the map's place
-    else {                                                           // across the card, as when there's no map
+    if (el._mapAt === "beside") el.classList.add("pic-plate");
+    else {
       placeMap(el, map, "across");
       el.classList.remove(...FITS);
       el.classList.add("fit-nomap");
       if (over()) el.classList.add("fit-tight");
-      if (over()) { fit(el._mapAt); sw.hidden = true; }      // no room for the drawing either: the map stays, with nothing to switch to
+      if (over()) { fit(el._mapAt); sw.hidden = true; }
     }
   }
   for (const b of sw.children) {
@@ -394,7 +372,6 @@ function fitCard(el, again = false) {
     b.classList.toggle("on", on);
     b.setAttribute("aria-pressed", String(on));
   }
-  // over the picture it switches, in its upper left corner (the photo's own switch is in the right)
   const shown = picture() === "plate" && !sw.hidden ? $("h-media") : map;
   if (!sw.hidden && shown) {
     const c = el.getBoundingClientRect(), p = shown.getBoundingClientRect();
@@ -403,7 +380,7 @@ function fitCard(el, again = false) {
   }
 }
 
-// The page's fonts arrive after the card is first drawn and change the height of its lines.
+// fonts arriving change the card's line heights
 if (document.fonts && document.fonts.addEventListener) {
   document.fonts.addEventListener("loadingdone", () => {
     const el = $("hero");
@@ -429,7 +406,6 @@ export function setPicture(which) {
   if (el) fitCard(el);
 }
 
-// At the foot of the route (across, wide) or beside the facts.
 function placeMap(el, map, how) {
   const bottom = el.querySelector(".h-bottom"), route = el.querySelector(".route.mapped");
   el.classList.toggle("map-beside", !!map && how === "beside");
@@ -439,10 +415,9 @@ function placeMap(el, map, how) {
   if (map.parentElement !== home) home === bottom ? bottom.prepend(map) : route.append(map);
 }
 
-// A photo's credit and link, as planespotters.net's terms ask
+// as planespotters.net's terms ask
 const credit = (link, by) => `<a class="credit" href="${esc(link)}" target="_blank" rel="noopener noreferrer">© ${esc(by)} · planespotters.net</a>`;
 
-// "autopilot, approach" -> "On, flying the approach"
 function autopilotWords(modes) {
   if (!modes || !modes.length) return null;
   const m = new Set(modes), on = m.has("autopilot");
@@ -453,21 +428,18 @@ function autopilotWords(modes) {
 }
 
 function renderFacts(a, state, elapsed = 0) {
-  // a light aircraft landing here with no route has no airports to put its landing time under
   const r = a.route && a.route.plausible ? a.route : null, rows = [];
   if (!r && a.landing_est) rows.push(["Lands", `about ${clock(a.landing_est)}`]);
   const left = a.cpa_s - elapsed;
-  // a drifting balloon or a circling glider has no time worth counting down to
+  // a drifting balloon or circling glider: no time worth giving
   const slow = (a.gs || 0) <= 40 || left > 1800;
-  // the clock time, not a count down: the strip's timeline already places it among the next ten minutes
+  // clock time, not a countdown: the strip's timeline counts down
   const at = clock(state.now + a.cpa_s), over = a.cpa_nm <= state.tracking.overhead_nm;
-  // (once it has passed or is overhead, the row above the headline says so, unless it's selected)
   if (left > 5 || state.pinned) rows.push(["Overhead", left > 5 ? (slow ? `not for a while; ${a.cpa_nm.toFixed(1)} nm away at the closest` : over ? `at ${at}, right over the house` : `closest at ${at}, ${a.cpa_nm.toFixed(1)} nm away`)
     : a.dist < 1.5 ? "now" : "passed, heading away"]);
   if (a.contrail) rows.push(["Contrail", a.contrail === "persistent" ? "Likely, long-lasting" : "Likely, short-lived"]);
   const seats = seatWords(a.seats);
   if (seats) rows.push(["Seats", seats]);
-  // an aircraft the card calls by its registration (no flight number or callsign) has it there already
   if (a.reg && a.reg !== ident(a)) rows.push(["Registration", a.age != null ? `${a.reg}, built ${a.year}` : a.reg]);
   else if (a.reg && a.age != null) rows.push(["Built", String(a.year)]);
   const modes = autopilotWords(a.modes);
@@ -481,8 +453,6 @@ export function tickHero(elapsed) {
   if (cur.a && cur.state) renderFacts(cur.a, cur.state, elapsed);
 }
 
-
-// ---------- idle: rotate through a few quiet-sky displays ----------
 const COVER_WORDS = { FEW: "A few clouds", SCT: "Scattered clouds", BKN: "Broken clouds", OVC: "Overcast", OVX: "Sky obscured", VV: "Sky obscured" };
 function weatherWords(w) {
   if (!w) return "";
@@ -526,7 +496,6 @@ let nextCpa0 = 0;
 function fillNext(state, n) {
   flap($("nu-flight"), boardFlight(ident(n)));
   const r = n.route && n.route.plausible ? n.route : null;
-  // with a logo showing, the airline's name would only repeat it
   const logoShown = !$("nu-logo").hidden;
   $("nu-sub").textContent = [logoShown ? null : (r && r.airline) || n.airline, n.type_name || n.type].filter(Boolean).join(", ") || "Unknown aircraft";
   const routeHtml = r ? `${esc(r.origin.iata)} <span class="dim">to</span> ${esc(r.dest.iata)}<small>${esc(r.origin.city || "")} to ${esc(r.dest.city || "")}</small>` : "";
@@ -575,17 +544,14 @@ function quietSlide(el, state, dots, changed) {
     <div class="nu-foot">${quietFoot(state)}</div>`;
   const box = el.querySelector(".idle.quiet");
   if (box._html !== html) { box.innerHTML = box._html = html; box._fleet = null; }
-  // drawn again only when what's in range changes, not with every answer
   const seen = around.map((t) => t.lines.join(":")).join(",");
   if (around.length && box._fleet !== seen) { box._fleet = seen; renderLineup($("quiet-fleet"), around, { maxShare: 0.6 }); }
 }
 
-// Everything in the air in range, each under the name the radar gives it, for the quiet-skies line-up
 function inRange(state) {
   return state.aircraft.filter((a) => !a.on_ground).map((a) => ({ info: typeInfo(a), n: 1, lines: [shortType(tidyName(a.type_name || "")) || a.type || "", boardFlight(ident(a))] }))
     .filter((t) => drawn(t.info)).slice(0, 24);
 }
-// A type's shape and length, for a drawing of an aircraft that sends no position (the military slide)
 const shapes = new Map();
 const typeShape = (t) => {
   if (!shapes.has(t)) shapes.set(t, api(`api/type?type=${encodeURIComponent(t)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
@@ -600,30 +566,27 @@ function lastSlide(s) {
     <div class="badges">${badges(s.badges)}</div>`;
 }
 
-// ---- today's traffic: every position since midnight, as a heatmap over the map around home ----
-let heatDrawn = null;          // the slide's last drawing, kept while the heat, size and night are the same
+let heatDrawn = null;
 
-// The heatmap is square, beside the caption on a wide card, under it on a tall one. Sized here
-// because CSS can't keep a canvas square in a flex layout.
+// sized here: CSS can't keep a canvas square in a flex layout
 function heatSize(canvas) {
   const box = canvas.closest(".idle.heat"), fig = canvas.parentElement;
   box.classList.toggle("stack", phone() === "stack" || box.clientWidth < box.clientHeight * 1.2);
   let w = fig.clientWidth, h = fig.clientHeight;
-  if (h < 160) { h = Math.min(w, 340); fig.style.minHeight = h + "px"; }     // a card that grows to fit (a phone's): a square of the width
+  if (h < 160) { h = Math.min(w, 340); fig.style.minHeight = h + "px"; }     // a card that grows to fit (a phone's)
   return Math.max(120, Math.floor(Math.min(w, h)));
 }
 
-// Draws at once, and again once the map tiles arrive.
 function drawHeat(canvas, state, heat) {
   const night = document.body.classList.contains("night");
-  canvas._heat = null;          // drawn at the canvas's size, once it is known (paintHeat)
+  canvas._heat = null;
   canvas._night = night;
   const legend = canvas.closest(".idle.heat").querySelector(".heat-legend i");
   if (legend) legend.style.background = heatLegend(night);
   const bm = state.basemap, names = state.charts && state.charts.layers && state.charts.layers.places;
   if (!bm || !bm.enabled) return paintHeat(canvas, state, heat, null);
   const R = heat.radius_nm, px = heatSize(canvas) * (window.devicePixelRatio || 1);
-  // (the names at the zoom for CSS pixels, not device pixels, so their lettering isn't halved on a sharp screen)
+  // names at the zoom for CSS px, not device px, so their lettering isn't halved on a sharp screen
   const load = (layer, sharp = 1) => tileLayout(state.home, R, (sharp * px) / (2 * R), layer).tiles.map((t) => ({ ...t, img: new Image() }));
   const tiles = load(state.charts && state.charts.map), labels = names && names.enabled ? load(names, 1.15 / (window.devicePixelRatio || 1)) : [];
   let pending = tiles.length + labels.length;
@@ -639,16 +602,14 @@ function paintHeat(canvas, state, heat, tiles, labels = []) {
   canvas.width = canvas.height = size;
   const g = canvas.getContext("2d"), R = heat.radius_nm, mid = size / 2, rad = mid - 1, k = rad / R;
   const XY = (lat, lon) => { const o = offset(state.home, { lat, lon }); return [mid + o.x * k, mid - o.y * k]; };
-  // colours come from the stylesheet, so the heatmap follows the day and night charts
   const theme = getComputedStyle(document.body), v = (n) => theme.getPropertyValue(n).trim();
-  const night = canvas._night, u = css / 300;          // u: one unit of line or lettering at the 300 px design size
+  const night = canvas._night, u = css / 300;          // u: a unit at the 300 px design size
   g.clearRect(0, 0, size, size);
   g.save();
   g.beginPath(); g.arc(mid, mid, rad, 0, 7); g.clip();
   g.fillStyle = v("--disc"); g.fillRect(0, 0, size, size);
   const bm = state.basemap;
   if (bm && bm.enabled && tiles) {
-    // the map in greys only, quiet under the colour
     const darkMap = ["dark", "carto-dark"].includes(bm.style);
     g.globalAlpha = night ? 0.7 : 0.6;
     g.filter = night ? (darkMap ? "grayscale(1) brightness(1.15) contrast(.95)" : "invert(1) grayscale(1) brightness(.55) contrast(1.1)")
@@ -660,12 +621,10 @@ function paintHeat(canvas, state, heat, tiles, labels = []) {
     g.strokeStyle = v("--water"); g.lineCap = g.lineJoin = "round";
     for (const w of map.water || []) { g.lineWidth = Math.max(2, w.width_nm * k); g.beginPath(); w.line.forEach(([la, lo], i) => { const [x, y] = XY(la, lo); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); }
   }
-  // the traffic, kept between the slide's turns: drawn again only for new data, a new size or the night chart
   if (!(heatDrawn && heatDrawn.heat === heat && heatDrawn.size === size && heatDrawn.night === night))
     heatDrawn = { heat, size, night, img: heatImage(heat, size, k, Math.max(1.2, 1.5 * u) * dpr, night, Math.max(1, Math.round(0.8 * u * dpr))) };
   canvas._heat = heatDrawn.img;
   g.drawImage(canvas._heat.canvas, 0, 0);
-  // the place names, over the traffic
   if (labels.length) {
     const s = rad / R;
     g.globalAlpha = night ? 0.75 : 0.68;
@@ -673,12 +632,11 @@ function paintHeat(canvas, state, heat, tiles, labels = []) {
     for (const t of labels) if (t.img.complete && t.img.naturalWidth) g.drawImage(t.img, mid + t.x0 * s, mid - t.y0 * s, (t.x1 - t.x0) * s + 0.5, (t.y0 - t.y1) * s + 0.5);
     g.globalAlpha = 1; g.filter = "none";
   }
-  const fade = g.createRadialGradient(mid, mid, rad * 0.965, mid, mid, rad);     // a thin rim, not a fog
-  const disc = /^#[0-9a-f]{6}$/i.test(v("--disc")) ? hex3(v("--disc")).join(",") : "128,128,128";    // faded from the disc's own colour, not from black
+  const fade = g.createRadialGradient(mid, mid, rad * 0.965, mid, mid, rad);
+  const disc = /^#[0-9a-f]{6}$/i.test(v("--disc")) ? hex3(v("--disc")).join(",") : "128,128,128";    // from the disc's own colour, not from black
   fade.addColorStop(0, `rgba(${disc},0)`);
   fade.addColorStop(1, `rgba(${disc},1)`);
   g.fillStyle = fade; g.fillRect(0, 0, size, size);
-  // range rings
   const sans = getComputedStyle(canvas).fontFamily || "sans-serif";
   const step = R <= 20 ? 5 : 10, ink = v("--ink"), font = (px, w = 400) => `${w} ${Math.round(px * u * dpr)}px ${sans}`;
   g.strokeStyle = `color-mix(in srgb, ${ink} ${night ? 22 : 26}%, transparent)`;
@@ -690,7 +648,6 @@ function paintHeat(canvas, state, heat, tiles, labels = []) {
     g.fillText(`${r} nm`, mid + d + 3 * u * dpr, mid - d - 3 * u * dpr);
   }
   g.setLineDash([]);
-  // the runways and the airport's code
   const rws = runwaysFor(state);
   g.strokeStyle = ink; g.lineCap = "round"; g.lineWidth = Math.max(1.5, 2.2 * u * dpr);
   for (const r of rws) {
@@ -704,7 +661,6 @@ function paintHeat(canvas, state, heat, tiles, labels = []) {
     g.fillStyle = ink; g.fillText(text, x, y);
   };
   if (Math.hypot(ax - mid, ay - mid) < rad * 0.92) lab(state.airport.iata, ax, ay + 16 * u * dpr, "center", 700, 9.5);
-  // what the busiest route's mark keeps clear of: the airport and its code, and home and its name
   const U = u * dpr;
   busiest(g, canvas._heat, size, mid, rad, [{ x0: ax - 14 * U, x1: ax + 14 * U, y0: ay - 8 * U, y1: ay + 19 * U },
     { x0: mid - 8 * U, x1: mid + 40 * U, y0: mid - 9 * U, y1: mid + 8 * U }], U, lab, ink);
@@ -712,13 +668,10 @@ function paintHeat(canvas, state, heat, tiles, labels = []) {
   g.beginPath(); g.arc(mid, mid, 5 * u * dpr, 0, 7); g.stroke();
   g.beginPath(); g.arc(mid, mid, 1.8 * u * dpr, 0, 7); g.fill();
   lab("Home", mid + 8.5 * u * dpr, mid + 3.3 * u * dpr, "left", 600, 9);
-  // the rim, and north
   g.strokeStyle = v("--rule"); g.lineWidth = Math.max(1, dpr); g.beginPath(); g.arc(mid, mid, rad, 0, 7); g.stroke();
   lab("N", mid, 14 * u * dpr, "center", 700, 9);
 }
 
-// The busiest route, marked with its flight count: among the busiest pixels, the one whose mark
-// sits clearest of the other names.
 function busiest(g, heat, size, mid, rad, avoid, unit, lab, ink) {
   const flights = Math.round(heat.flights);
   if (flights < 5) return;
@@ -727,10 +680,9 @@ function busiest(g, heat, size, mid, rad, avoid, unit, lab, ink) {
   const w = g.measureText(text).width, h = 9 * unit;
   const hit = (b) => avoid.reduce((n, a) => n + Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0)), 0);
   let best = null;
-  const step = Math.max(1, Math.round(unit * 2));          // every few pixels is plenty to choose from
+  const step = Math.max(1, Math.round(unit * 2));
   for (let py = 0; py < size; py += step) for (let px = 0; px < size; px += step) {
     if (heat.cover[py * size + px] < 0.99 || heat.buf[py * size + px] < heat.max * 0.8 || Math.hypot(px - mid, py - mid) > rad * 0.7) continue;
-    // the count above or below the mark, to its left or right
     for (const [sx, sy] of [[1, -1], [-1, -1], [1, 1], [-1, 1]]) {
       const tx = px + sx * 7 * unit, ty = py + (sy < 0 ? -6 * unit : 6 * unit + h);
       const box = { x0: sx > 0 ? tx : tx - w, x1: sx > 0 ? tx + w : tx, y0: ty - h, y1: ty + 2 * unit };
@@ -740,14 +692,14 @@ function busiest(g, heat, size, mid, rad, avoid, unit, lab, ink) {
       if (!best || score < best.score) best = { px, py, tx, ty, align: sx > 0 ? "left" : "right", score };
     }
   }
-  if (!best || best.score > 1) return;           // nowhere clear: left unmarked
+  if (!best || best.score > 1) return;
   g.lineWidth = Math.max(1, 1.3 * unit); g.strokeStyle = ink;
   g.beginPath(); g.arc(best.px, best.py, 4.5 * unit, 0, 7); g.stroke();
   lab(text, best.tx, best.ty, best.align, 700, 9);
 }
 
 function showIdle(el, state) {
-  if (cur.hex !== null) { cur = { hex: null }; slide = 0; slideAt = Date.now(); slideShown = -1; }   // a flight just left
+  if (cur.hex !== null) { cur = { hex: null }; slide = 0; slideAt = Date.now(); slideShown = -1; }
   for (const what of ["api/logbook", "api/heat", "api/weather"]) refresh(what);     // each at most once a minute
   const L = latest("api/logbook"), H = latest("api/heat"), W = latest("api/weather");
   const slides = ["quiet"];
@@ -805,7 +757,7 @@ function showIdle(el, state) {
   } else {
     const s = L.recent[0];
     const info = typeInfo(s);
-    // only credited photos: older entries hold uncredited ones that may show another airframe
+    // credited photos only: older entries' uncredited ones may show another airframe
     const pic = s.photo && s.photo_by ? `<figure class="photo"><img src="${esc(s.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.remove()">${credit(s.photo_link, s.photo_by)}</figure>`
       : drawn(info) ? `<div class="last-plate sil-box">${plate(info)}</div>` : "";
     el.innerHTML = `<div class="idle last">${pic}<div>${lastSlide(s)}</div></div>${dots}`;
@@ -813,10 +765,9 @@ function showIdle(el, state) {
 }
 
 export function nextSlide() { slide++; slideAt = Date.now(); }
-// Something else drew in the card (the emergency takeover): rebuild from scratch next time.
+// something else (the emergency takeover) drew in the card
 export function forgetHero() { cur = { hex: undefined }; }
-// The card changed size: the quiet-sky slide, drawn once to its size, is drawn again at the next
-// render, in place. The flight card fits itself (fitCard).
+// the quiet-sky slide is drawn to its size: drawn again at the next render
 export function heroResized() { if (slideShown >= 0) { slideShown = -1; refit = true; } }
 
 function militaryHtml(heard, city) {
