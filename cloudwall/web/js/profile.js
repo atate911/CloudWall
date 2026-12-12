@@ -1,16 +1,13 @@
-// The side view: each aircraft at its height, seen from a compass point, with the path it has flown
-// (the selected one's whole path in range, the others' last four minutes) and where it will be in a minute, the 3° approaches to the runways in use,
-// cloud layers, home and the airport. Heights are to scale up to 6,000 ft (so an approach is a
-// straight line); above that the sky to 45,000 ft is pressed together.
+// Heights linear to TOP (so an approach is a straight line), log-compressed above it to CEIL.
 import { esc, num, clamp, offset, ident } from "./util.js";
 import { drawing } from "./silhouette.js";
 import { boardFlight } from "./parts.js";
 import { picture } from "./situation.js";
 
 const RAD = Math.PI / 180;
-const TOP = 6000;                     // feet at the top of the true scale
-const CEIL = 45000;                   // and at the top of the sheet, the heights between pressed together
-const UPPER = [0.08, 0.18];           // the share of the sheet's height those take: with nothing up there, and with
+const TOP = 6000;                     // ft
+const CEIL = 45000;                   // ft
+const UPPER = [0.08, 0.18];           // sheet share of the band above TOP: [empty, occupied]
 const COVER = { FEW: "Few", SCT: "Scattered", BKN: "Broken", OVC: "Overcast", OVX: "Obscured", VV: "Obscured" };
 const SHORT8 = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 const GLIDE_FT_PER_NM = 318.4;        // a 3° approach
@@ -24,13 +21,11 @@ function sideOf(a, w) {
   return { html: d.svg.replace("<svg", `<svg width="${f1(w)}" height="${f1(h)}" x="${f1(-w / 2)}" y="${f1(-h * 0.62)}"`), h, up: h * 0.62 };
 }
 
-// Seen from a compass point, like an architect's elevation: from the south, west is on the left and
-// east on the right, so an aircraft's line shows it running west high and turning back east onto the
-// approach. RIGHT: the bearing to the right for each viewpoint.
+// RIGHT: the bearing on the viewer's right from each viewpoint
 export const VIEWS = ["S", "W", "N", "E"];
 const RIGHT = { S: 90, W: 180, N: 270, E: 0 }, WORD = { S: "south", W: "west", N: "north", E: "east" };
 
-// The runways in use (else all) as { name, thr, far } in nm from home: thr the threshold landed on.
+// thr, far: ends in nm from home; thr the one landed on
 function landingEnds(state) {
   const names = String((state.flow && state.flow.runways) || "").split("/").map((x) => x.trim()).filter(Boolean), out = [];
   for (const r of (state.airport && state.airport.runways) || []) {
@@ -39,7 +34,7 @@ function landingEnds(state) {
   }
   return { ends: out, landing: names.length > 0 };
 }
-// Side-on to the runways in use (or the longest), from the south or the west.
+// side-on to the runway in use (else the longest): S or W
 export function defaultView(state) {
   const rws = (state.airport && state.airport.runways) || [];
   const l = landingEnds(state).ends[0], r = l ? null : rws[0];
@@ -53,7 +48,6 @@ function geometry(state, from) {
   const right = SHORT8[Math.round(RIGHT[v] / 45) % 8], left = SHORT8[(Math.round(RIGHT[v] / 45) + 4) % 8];
   return { view: v, rx, ry, at, along, left, right };
 }
-// Where the view is seen from, in words: "south".
 export function profileFrom(state, from) {
   return WORD[geometry(state, from).view];
 }
@@ -61,20 +55,19 @@ export function profileFrom(state, from) {
 export function profileHtml(state, W, H, { range = state.tracking.radius_nm, fs = 1, from = null } = {}) {
   const ax = geometry(state, from), lnd = landingEnds(state);
   const padL = 46 * fs, padR = 82 * fs, padT = 20 * fs, padB = 22 * fs;
-  // the sky above 6,000 ft takes room only when something is up there
+  // the band above TOP takes room only when something is up there
   const high = (state.aircraft || []).some((a) => !a.on_ground && a.alt > TOP && Math.abs(ax.along(a)) <= range);
   const band = (H - padT - padB) * UPPER[high ? 1 : 0], top0 = padT + band;
   const ys = (alt) => (alt > TOP ? top0 - band * Math.min(1, Math.log(alt / TOP) / Math.log(CEIL / TOP)) : top0 + (H - top0 - padB) * (1 - clamp(alt, 0, TOP) / TOP));
   const xs = (nm) => padL + ((W - padL - padR) * (nm + range)) / (2 * range);
   const g0 = ys(0), heroHex = state.hero && state.hero.hex;
-  // the 3° approach to each runway in use, seen from this side: out from its threshold, as far as 6,000 ft
   const glides = lnd.ends.map((e) => {
     const L = Math.hypot(e.thr.x - e.far.x, e.thr.y - e.far.y) || 1, ux = (e.thr.x - e.far.x) / L, uy = (e.thr.y - e.far.y) / L;
     const pts = [];
     for (let d = 0; d * GLIDE_FT_PER_NM <= TOP; d += 0.5) { const x = ax.at({ x: e.thr.x + ux * d, y: e.thr.y + uy * d }); if (Math.abs(x) > range) break; pts.push([x, d * GLIDE_FT_PER_NM]); }
     return { name: e.name, pts, x0: ax.at(e.thr), x1: ax.at(e.far) };
-  }).filter((g) => g.pts.length > 1 && Math.abs(g.pts.at(-1)[0] - g.pts[0][0]) > 1)      // end-on, it's a line straight up: left out
-    // parallel runways a few hundred metres apart are one line at this scale: drawn once, between them
+  }).filter((g) => g.pts.length > 1 && Math.abs(g.pts.at(-1)[0] - g.pts[0][0]) > 1)      // end-on: left out
+    // parallel runways: one line between them
     .reduce((out, g) => {
       const twin = out.find((o) => o.name.replace(/[LCR]$/, "") === g.name.replace(/[LCR]$/, ""));
       if (!twin) out.push({ ...g, names: [g.name] });
@@ -84,7 +77,6 @@ export function profileHtml(state, W, H, { range = state.tracking.radius_nm, fs 
   const approach = glides.length > 0;
   let s = `<defs><pattern id="pf-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="el-hatch" x1="0" y1="0" x2="0" y2="6"/></pattern></defs>`;
   s += `<rect class="el-upper" x="${padL}" y="${padT}" width="${W - padL - padR}" height="${f1(band)}"><title>Above ${num(TOP)} ft the heights are pressed together</title></rect>`;
-  // the heights down the side, each only where it has room
   const said = [top0];
   for (const alt of [40000, 2000, 4000, 10000, 20000]) {
     const y = ys(alt);
@@ -94,7 +86,6 @@ export function profileHtml(state, W, H, { range = state.tracking.radius_nm, fs 
   }
   s += `<path class="el-break" d="M${padL},${f1(top0)}H${W - padR}M${padL},${f1(top0 - 2.5)}H${W - padR}"/><text class="el-tick" x="${padL - 6}" y="${f1(top0 + 3.5)}" text-anchor="end">${num(TOP)} ft</text>`;
   s += `<rect x="${padL}" y="${g0}" width="${W - padL - padR}" height="${6 * fs}" fill="url(#pf-hatch)"/><line class="el-ground" x1="${padL}" x2="${W - padR}" y1="${g0}" y2="${g0}"/>`;
-  // miles along the ground: a tick every five, a number only where clear of the names and the others
   const apX = ax.along(state.airport), side = (nm) => (nm > 0 ? ax.right : ax.left);
   const half = (text) => (text.length * 5.6 * fs) / 2 + 3 * fs, taken = [[xs(0), half("Home")], [xs(apX), half(state.airport.iata || "")]];
   for (const nm of [-15, 15, -10, 10, -5, 5].filter((n) => Math.abs(n) <= range)) {
@@ -104,7 +95,6 @@ export function profileHtml(state, W, H, { range = state.tracking.radius_nm, fs 
     taken.push([x, half(text)]);
     s += `<text class="el-tick" x="${f1(x)}" y="${f1(g0 + 16 * fs)}" text-anchor="middle">${text}</text>`;
   }
-  // the cloud layers
   const frac = { FEW: 0.25, SCT: 0.45, BKN: 0.75, OVC: 1 };
   let seed = 9;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -117,7 +107,6 @@ export function profileHtml(state, W, H, { range = state.tracking.radius_nm, fs 
     }
     s += `<text class="el-cloud-l" x="${W - padR + 8}" y="${f1(y + 3)}">${esc(COVER[c.cover] || c.cover)} ${num(c.base)}</text>`;
   }
-  // the runway, the approach and home
   for (const r of (state.airport.runways || [])) {
     const [p, q] = r.ends.map(([lat, lon]) => ax.along({ lat, lon }));
     s += `<line class="el-rwy" x1="${f1(xs(Math.min(p, q)))}" x2="${f1(xs(Math.max(p, q)) + 0.01)}" y1="${f1(g0 - 1.5)}" y2="${f1(g0 - 1.5)}"/>`;
@@ -126,15 +115,13 @@ export function profileHtml(state, W, H, { range = state.tracking.radius_nm, fs 
   for (const g of glides) s += `<path class="el-gs" d="${g.pts.map(([x, alt], i) => `${i ? "L" : "M"}${f1(xs(x))},${f1(ys(alt))}`).join("")}"><title>The 3° approach to ${esc(g.name)}</title></path>`;
   const hx = xs(0);
   s += `<line class="el-over" x1="${hx}" x2="${hx}" y1="${padT}" y2="${f1(g0 - 11 * fs)}"/><path class="el-home" d="M${hx - 5 * fs},${g0} v${-6 * fs} l${5 * fs},${-5 * fs} l${5 * fs},${5 * fs} v${6 * fs} z"/><text class="el-home-l" x="${hx}" y="${f1(g0 + 16 * fs)}" text-anchor="middle">Home</text>`;
-  // the aircraft
   const boxes = [{ x0: W - padR + 4, x1: W, y0: 0, y1: H }];
   let crafts = "", labels = "", paths = "";
   const placed = picture(state).air.filter((a) => a.alt != null && Math.abs(ax.along(a)) <= range).map((a) => {
     const x = xs(ax.along(a)), y = ys(a.alt), w = fs * (14 + 24 * Math.sqrt(Math.min(1, (a.length || 10) / 70)));
     const toward = Math.sin((a.track || 0) * RAD) * ax.rx + Math.cos((a.track || 0) * RAD) * ax.ry, fwd = toward >= 0;
-    const sv = sideOf(a, w), sel = a.hex === heroHex, off = false;
-    // the last four minutes in height, then a minute ahead at its speed and climb (on the ground at the least)
-    // the selected aircraft's whole path since it came in range (heights in hundreds of feet), the others' last four minutes
+    const sv = sideOf(a, w), sel = a.hex === heroHex;
+    // hero.path heights are hundreds of ft
     const pts = sel && state.hero && state.hero.path && state.hero.path.length > 1 ? state.hero.path.map(([la, lo, h]) => [la, lo, h == null ? null : h * 100]) : a.tail || [];
     const trail = pts.filter((t) => t[2] != null && Math.abs(ax.along({ lat: t[0], lon: t[1] })) <= range).map((t) => [xs(ax.along({ lat: t[0], lon: t[1] })), ys(t[2])]);
     if (trail.length > 1) paths += `<polyline class="pf-path c-${a.activity || "pass"}${sel ? " sel" : ""}" data-hex="${esc(a.hex)}" points="${[...trail, [x, y]].map(([px, py]) => `${f1(px)},${f1(py)}`).join(" ")}"/>`;
@@ -143,18 +130,17 @@ export function profileHtml(state, W, H, { range = state.tracking.radius_nm, fs 
       paths += `<line class="pf-ahead c-${a.activity || "pass"}" data-hex="${esc(a.hex)}" x1="${f1(x)}" y1="${f1(y)}" x2="${f1(nx)}" y2="${f1(ny)}"/>`;
     }
     if (sel) crafts += `<line class="pf-stem" x1="${f1(x)}" x2="${f1(x)}" y1="${f1(y + w * 0.62)}" y2="${g0}"/><circle class="pf-sel" cx="${f1(x)}" cy="${f1(y - sv.up * 0.2)}" r="${f1(w * 0.62)}"/>`;
-    // tipped by its real climb or descent angle, doubled so a 3° approach shows, up to 14°
+    // climb angle doubled so a 3° approach shows
     const fixed = a.icon !== "heli" && a.icon !== "tandem" && a.icon !== "balloon" && (a.gs || 0) > 40;
     const tip = fixed ? clamp((Math.atan2(a.vrate || 0, a.gs * 101.27) / RAD) * 2, -14, 14) : 0;
-    // the drawings face right, out along the approach: an arrival is turned round to face the runway
-    crafts += `<g class="pf-craft c-${a.activity || "pass"}${sel ? " sel" : ""}${off ? " off" : ""}" data-hex="${esc(a.hex)}" transform="translate(${f1(x)} ${f1(y)}) scale(${fwd ? 1 : -1},1) rotate(${(-tip).toFixed(1)})"><circle class="pf-hit" cy="${f1(-sv.up * 0.2)}" r="${f1(Math.max(w * 0.62, 15 * fs))}"/>${sv.html}</g>`;
+    // drawings face right
+    crafts += `<g class="pf-craft c-${a.activity || "pass"}${sel ? " sel" : ""}" data-hex="${esc(a.hex)}" transform="translate(${f1(x)} ${f1(y)}) scale(${fwd ? 1 : -1},1) rotate(${(-tip).toFixed(1)})"><circle class="pf-hit" cy="${f1(-sv.up * 0.2)}" r="${f1(Math.max(w * 0.62, 15 * fs))}"/>${sv.html}</g>`;
     boxes.push({ x0: x - w / 2, x1: x + w / 2, y0: y - sv.up, y1: y + sv.h * 0.4 });
-    return { a, x, y, w, sv, sel, off };
+    return { a, x, y, w, sv, sel };
   });
-  // the approach's name along it, where no aircraft is
   boxes.push({ x0: padL, x1: W - padR, y0: g0 - 3, y1: H });
   if (approach) {
-    // written along the first approach, reading left to right whichever way it runs
+    // reads left to right whichever way the approach runs
     const g = glides[0], text = `3° approach${g.names.length > 1 ? "es" : ""}, ${g.name}`, len = text.length * 5.2 * fs;
     for (const at of [3, 9, 16]) {
       if (at + 4 >= g.pts.length) continue;
@@ -167,9 +153,7 @@ export function profileHtml(state, W, H, { range = state.tracking.radius_nm, fs 
       break;
     }
   }
-  // labels, in order of claim on the room: selected, arrivals by queue number, departures, the rest.
-  // The faint ones off the line are named when pointed at (the label is there, hidden).
-  const rank = (p) => (p.sel ? 0 : p.a.seq ? p.a.seq : p.off ? 200 : p.a.activity === "dep" ? 50 : 99);
+  const rank = (p) => (p.sel ? 0 : p.a.seq ? p.a.seq : p.a.activity === "dep" ? 50 : 99);
   for (const p of placed.slice().sort((q, r) => rank(q) - rank(r))) {
     const { a, x, y, w, sv } = p, id = p.sel || !a.seq ? boardFlight(ident(a)) : "", seqW = a.seq ? 14 * fs : 0;
     const tw = seqW + id.length * 6.3 * fs + 6, th = 12 * fs;
@@ -182,9 +166,9 @@ export function profileHtml(state, W, H, { range = state.tracking.radius_nm, fs 
       at = b; break;
     }
     if (!at) continue;
-    if (!p.off) boxes.push(at);
+    boxes.push(at);
     if (a.seq) labels += `<g class="pf-seq" transform="translate(${f1(at.x0 + 5 * fs)} ${f1(at.y1 - 6 * fs)})"><circle r="${6 * fs}"/><text y="${3.4 * fs}" text-anchor="middle">${a.seq}</text></g>`;
-    if (id) labels += `<text class="pf-lab${p.sel ? " sel" : ""}${p.off ? " off" : ""}" data-hex="${esc(a.hex)}" x="${f1(at.x0 + seqW)}" y="${f1(at.y1 - 2)}">${esc(id)}</text>`;
+    if (id) labels += `<text class="pf-lab${p.sel ? " sel" : ""}" data-hex="${esc(a.hex)}" x="${f1(at.x0 + seqW)}" y="${f1(at.y1 - 2)}">${esc(id)}</text>`;
   }
   return `<svg class="profile" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Aircraft by height, seen from the ${WORD[ax.view]}">${s}${paths}${crafts}${labels}</svg>`;
 }

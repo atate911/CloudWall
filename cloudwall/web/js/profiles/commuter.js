@@ -1,30 +1,19 @@
-// Commuter turboprops: the 19- to 36-seat twins of the regional and island airlines. Format: see
-// ../profiles.js.
-//
-// These are drawn with `body` outlines (D = 1, so every point is in metres), as the light aircraft
-// are: their boxy fuselages, sponsons and fins are easier to trace whole than to build from a nose
-// and a tail. The fin is part of the outline. A body outline does not stretch, so every family's
-// L0 + over equals the types.csv length of the types mapped to it. Small parts are listed as data
-// in `parts` and drawn by the two functions below.
+// body outlines with D = 1 (metres), fin included; a body doesn't stretch, so L0 + over = the types.csv length
 const F = {};
 
-// ---------- drawing helpers (kit: see silhouette.js above draw()) ----------
-//   doors    closed [s, z, flag] loops drawn with the door stroke
-//   lines    [s, z] polylines drawn as thin lines (rudder hinge, panel joints)
-//   wins     window rows [z, w, h, [s...]]: cabin windows as rounded panes centred at height z
+// parts:
+//   doors    closed [s, z, flag] loops;  lines  [s, z] polylines
+//   wins     window rows [z (centre), w, h, [s...]]
 //   struts   [[s, z] bottom, [s, z] top, width at bottom, width at top]
 //   gear     {leg: [[s, z] top, [s, z] bottom], w: [w0, w1], at: [s, z] axle, r, spat: {f, a, t, b}}
 //   nacelles {s (spinner tip), z (axis), outline [[u aft of the tip, dz above the axis, flag]...],
-//            sp (spinner length), sr (spinner radius at its base), prop (diameter), blades, inlet [u, dz, rx, ry]}
-//   shapes   [class, [[s, z, flag]...], closed?] smooth parts drawn last (fairings, fins, sponsons)
-//   dots     [class, s, z, rx, ry] small round parts drawn last (ports, lights)
-//   under    [class, [[s, z, flag]...], closed?] parts drawn just after the fuselage (behind the wing)
+//            sp (spinner length), sr (spinner base radius), prop (diameter), blades, inlet [u, dz, rx, ry]}
+//   shapes   [class, [[s, z, flag]...], closed?] drawn last;  dots  [class, s, z, rx, ry] drawn last
+//   under    [class, [[s, z, flag]...], closed?] drawn after the fuselage (behind the wing)
 
-// A tapered leg or strut from [s0, z0] to [s1, z1], w0 / w1 wide (metres, along s).
 const leg = (sk, [s0, z0], [s1, z1], w0 = 0.08, w1 = w0) =>
   sk.poly("strut", [[s0 - w0 / 2, z0], [s0 + w0 / 2, z0], [s1 + w1 / 2, z1], [s1 - w1 / 2, z1]]);
 
-// A wheel with a teardrop spat or a plain hub.
 function wheel(sk, s, z, r, spat) {
   sk.ellipse("tire", s, z, r, r);
   if (!spat) { sk.ellipse("hub", s, z, r * 0.42, r * 0.42); return; }
@@ -33,7 +22,6 @@ function wheel(sk, s, z, r, spat) {
     [s + a, z + t * 0.12, "c"], [s + a * 0.5, z - b * 0.82], [s - f * 0.25, z - b], [s - f * 0.8, z - b * 0.62]]);
 }
 
-// A rounded rectangle as a door or window outline: s0..s1, z0..z1, corner radius rr.
 const rect = (s0, s1, z0, z1, rr = 0.06) => [[s0 + rr, z0, "l"], [s1 - rr, z0], [s1, z0 + rr, "l"], [s1, z1 - rr], [s1 - rr, z1, "l"],
   [s0 + rr, z1], [s0, z1 - rr, "l"], [s0, z0 + rr]];
 
@@ -62,8 +50,6 @@ const OVERLAYS = [(k) => {
 }];
 const commuter = (o) => ({ kind: "turboprop", over: 0, D: 1, frame: 0.03, extras: EXTRAS, overlays: OVERLAYS, ...o });
 
-// ---------- Dornier 228 ----------
-// References: Wikimedia Commons "Dornier Do 228 three-view silhouette.png" for the fuselage, fin, sponsons and windows
 F.d228 = commuter({
   L0: 16.56, W: 1.4,
   body: [
@@ -92,8 +78,6 @@ F.d228 = commuter({
   },
 });
 
-// ---------- de Havilland Canada DHC-6 Twin Otter ----------
-// References: published dimensions (Wikipedia: length 15.77 m), Commons 3-view and a near side-on photo
 F.dhc6 = commuter({
   L0: 15.77, W: 1.6,
   body: [
@@ -125,8 +109,6 @@ F.dhc6 = commuter({
   },
 });
 
-// ---------- Short 360 and 330 ----------
-// References: published dimensions (Wikipedia: 360-300 length 21.58 m; 330-200 length 17.69 m) and Commons photos
 F.sh36 = commuter({
   L0: 21.58, W: 2.24,
   body: [
@@ -154,7 +136,7 @@ F.sh36 = commuter({
     }],
   },
 });
-// The 330's fins stand on the tailplane tips, so they are drawn over it.
+// fins on the tailplane tips: drawn over it
 const sh33Fin = [[16.25, 1.45, "c"], [16.25, 4.05], [16.42, 4.3, "l"], [17.52, 4.3], [17.69, 4.12, "l"], [17.69, 1.4], [17.55, 1.25, "l"], [16.42, 1.25]];
 F.sh33 = commuter({
   L0: 17.69, W: 2.24,
@@ -176,8 +158,6 @@ F.sh33 = commuter({
   },
 });
 
-// ---------- CASA C-212 Aviocar (Series 300 / 400) ----------
-// References: published dimensions (Wikipedia: length 16.15 m) and a Commons side-view illustration
 F.c212 = commuter({
   L0: 16.15, W: 2.3,
   body: [
@@ -210,13 +190,10 @@ F.c212 = commuter({
       outline: [[0, 0, "c"], [0.2, 0.2], [0.5, 0.28, "c"], [0.62, 0.35], [1.0, 0.37], [2.3, 0.34], [3.5, 0.2], [4.5, 0.06, "c"],
         [3.6, -0.06], [2.8, -0.22], [1.9, -0.49], [1.0, -0.52], [0.6, -0.45], [0.52, -0.3], [0.5, -0.28, "c"], [0.2, -0.2]],
     }],
-    // the winglets, seen edge-on above the wing
     shapes: [["wl", [[7.0, 2.5, "c"], [8.5, 3.12, "c"], [8.62, 3.1, "c"], [8.62, 2.46, "c"]]]],
   },
 });
 
-// ---------- BAe Jetstream 31 / 32 ----------
-// References: published dimensions (Wikipedia: length 14.37 m) and Commons photos
 F.js31 = commuter({
   L0: 14.37, W: 1.98,
   body: [
@@ -238,11 +215,8 @@ F.js31 = commuter({
     lines: [[[13.78, 1.9], [13.98, 4.4]]],
   },
 });
-// Jetstream 32 (Super 31): the same airframe with more powerful engines.
 F.js32 = F.js31;
 
-// ---------- BAe Jetstream 41 ----------
-// References: published dimensions and the near broadside Commons photo "easternairways j41 g-majx arp.jpg"
 F.js41 = commuter({
   L0: 19.25, W: 1.98,
   body: [

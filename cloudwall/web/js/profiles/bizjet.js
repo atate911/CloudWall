@@ -1,33 +1,23 @@
-// Business jets. Format: see ../profiles.js.
 const F = {};
 
-// ---------- helpers drawn through the extras hook (see silhouette.js) ----------
-// An intake opening (the Falcon 900's S-duct) drawn as a dark ellipse: s (< 0 from the tail end),
-// centre z and half-height r in metres.
+// r: half-height
 const intake = (s, z, r) => (k) => k.sk.ellipse("inlet", k.at(s) + r * 0.3, z, r * 0.4, r * 0.9);
-// A door outline with its own size (the renderer's passenger door is airliner-sized): centre s
-// (< 0 from the tail end), width w, sill z0 and height h in metres.
+// s: centre; z0: sill
 const hatch = (s, w, z0, h, r = 0.14) => (k) => {
   const [x, y] = k.sk.xy(k.at(s) + w / 2, z0 + h);
   k.sk.out.push(`<rect class="door" x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w}" height="${h}" rx="${r}"/>`);
 };
-// A ventral fin (or other small surface) under the tail cone: [d, z, flag] points, d metres forward
-// of the tail-cone end, z above the keel. Drawn after the fuselage.
+// [d (m forward of the tail-cone end), z, flag]
 const ventral = (pts) => (k) => k.sk.smooth("fin", pts.map(([d, z, fl]) => [k.L - d, z, fl ?? "c"]));
-// A centre-engine exhaust (or APU outlet) at the tail-cone end: a short nozzle ring of radius r,
-// centre z metres above the keel.
+// at the tail-cone end; z: centre height
 const nozzle = (z, r, len = 0.35) => (k) => {
   const s = k.L;
   k.sk.poly("core", [[s - len, z + r], [s + 0.02, z + r * 0.92], [s + 0.02, z - r * 0.92], [s - len, z - r]]);
   k.sk.ellipse("inlet", s + 0.02, z, 0.05, r * 0.85);
 };
 
-// Small parts traced off a type's drawing: [class, [[s, z, flag]...], closed?] in metres (s from the
-// nose tip, z above the keel), drawn as smooth shapes (antennas, fairings, doors, seams).
 const marks = (parts) => (k) => { for (const [cls, pts, closed = true] of parts) k.sk.smooth(cls, pts.map(([s, z, fl]) => [s, z, fl ?? "c"]), closed); };
 
-// ---------- Dassault Falcon 2000 (F2TH) and Falcon 900 (F900) ----------
-// No drawing reachable: Falcon 2000 proportions from the side-on photo of the Bulgarian Air Force Falcon 2000 (Commons)
 F.f2th = {
   kind: "bizjet", L0: 18.3, over: 1.93, D: 2.33, W: 2.5, fwd: 0.5, fair: 0.04,
   nose: {
@@ -54,11 +44,9 @@ F.f2th = {
   stab: { le: 3.0, fz: 0.17, span: 7.6, root: 0.3, cr: 1.9, ct: 0.9, sweep: 30, dih: 0 },
 };
 
-// Falcon 900/900EX/LX (F900): the Falcon 2000 nose and section on a cabin 2.1 m longer, three TFE731s
 F.f900 = {
   ...F.f2th, L0: 18.25, over: 1.96,
-  // the S-duct fairing is part of the outline: intake lip 6.9 m ahead of the tail end, 0.84 m above
-  // the crown, running back over the centre engine to its nozzle
+  // the S-duct fairing is part of the outline
   tail: {
     top: [[3.1, 1], [2.99, 1.06, "c"], [2.96, 1.36, "c"], [2.7, 1.39], [2.0, 1.33], [1.2, 1.2], [0.6, 1.05], [0.2, 0.93], [0, 0.87]],
     bot: [[3.4, 0], [2.4, 0.11], [1.8, 0.19], [1.2, 0.29], [0.7, 0.38], [0.3, 0.45], [0, 0.48]],
@@ -73,8 +61,6 @@ F.f900 = {
   stab: { le: 3.0, fz: 0.3, span: 7.7, root: 0.3, cr: 1.9, ct: 0.9, sweep: 30, dih: 0 },
 };
 
-// ---------- Bombardier Challenger 604/605/650 (CL60; also the default business jet) ----------
-// The CL-600 airframe that the CRJ grew from: nose and flight deck measured on the CRJ900 APM, scaled to 20.85 m
 F.cl60 = {
   kind: "bizjet", L0: 18.69, over: 2.16, D: 2.69, W: 2.69, fwd: 0.5, fair: 0.05,
   nose: {
@@ -98,8 +84,6 @@ F.cl60 = {
   eng: { kind: "fan", aft: { s: 7.44, z: 0.75 }, len: 3.8, dia: 1.34, style: "long", fx: 0.86, plug: 0.5 },
   fin: { le: 3.99, cr: 3.85, ct: 2.16, h: 2.5, sweep: 43.5, fillet: [1.0, 0.25] },
   stab: { le: 1.39, z: "T", span: 7.0, root: 0.25, cr: 1.9, ct: 0.9, sweep: 38, dih: 0, bullet: [2.6, 0.22] },
-  // from the photo of Challenger 605 A7-CEB: the swept blades on the spine over the door and behind the
-  // cabin, the two low domes between them, the door handle and the round fitting under the door
   extras: [({ sk, top }) => {
     const t = (s) => top(s) - 0.02;
     for (const [s, h] of [[5.08, 0.24], [10.2, 0.24]]) sk.poly("strut", [[s, t(s)], [s + 0.26, top(s) + h], [s + 0.36, top(s) + h + 0.02], [s + 0.2, t(s)]]);
@@ -109,8 +93,6 @@ F.cl60 = {
   }],
 };
 
-// ---------- Bombardier Challenger 300/350 (CL30, CL35) ----------
-// No drawing reachable: proportions from the side-on photo of N535FX (Commons), scaled to the 20.92 m overall length
 F.cl30 = {
   kind: "bizjet", L0: 19.1, over: 1.82, D: 2.27, W: 2.4, fwd: 0.5, fair: 0.06,
   nose: {
@@ -135,7 +117,6 @@ F.cl30 = {
   eng: { kind: "fan", aft: { s: 6.31, z: 0.81 }, len: 3.45, dia: 1.18, style: "long", fx: 0.88 },
   fin: { le: 2.95, cr: 2.85, ct: 2.3, h: 2.3, sweep: 36, fillet: [1.2, 0.2] },
   stab: { le: 1.12, z: "T", span: 7.6, root: 0.25, cr: 1.8, ct: 0.85, sweep: 33, dih: 0, bullet: [2.4, 0.2] },
-  // from the same photo of N535FX: the two blade antennas on the spine and the swept blade under the belly
   extras: [({ sk, top, bottom }) => {
     const t = (s) => top(s) - 0.02, b = (s) => bottom(s) + 0.02;
     sk.poly("strut", [[5.809, t(5.81)], [6.108, 2.569], [6.258, 2.588], [6.164, t(6.16)]]);
@@ -151,8 +132,6 @@ F.cl30 = {
   }],
 };
 
-// ---------- Learjet 45/75 (LJ45, LJ75) ----------
-// No drawing reachable: proportions from the side-on photo of N300JC (Commons), scaled to the 17.68 m overall length
 F.lj45 = {
   kind: "bizjet", L0: 15.63, over: 2.05, D: 1.8, W: 1.8, fwd: 0.5, fair: 0.05,
   nose: {
@@ -168,15 +147,13 @@ F.lj45 = {
     [[1.11, 0.715], [1.37, 0.905], [1.63, 0.905], [1.6, 0.73]],
   ],
   frame: 0.035,
-  // from the side-on photo of N300JC: the swept blade on the spine behind the wing
   extras: [hatch(3.62, 0.8, 0.3, 1.42), ({ sk, top, bottom }) => {
     sk.poly("strut", [[7.21, top(7.21) - 0.02], [7.36, top(7.36) + 0.24], [7.43, top(7.43) + 0.26], [7.33, top(7.33) - 0.02]]);
     sk.poly("strut", [[5.25, bottom(5.25) + 0.02], [5.38, bottom(5.38) - 0.26], [5.45, bottom(5.45) - 0.3], [5.37, bottom(5.37) + 0.02]]);
     sk.smooth("door", [[3.43, 0.7, "c"], [3.58, 0.7, "c"], [3.58, 0.64, "c"], [3.43, 0.64, "c"]]);
   }],
   overlays: [ventral([[2.3, 0.78], [1.1, 0.36], [0.6, 0.36], [0.45, 1.12], [1.4, 0.98]]), ({ sk }) => {
-    // the bullet: from 0.375 m ahead of the fin tip's leading edge, 1.5 m long, on the tailplane 0.1 m
-    // under the fin top
+    // fin-top bullet
     const tipLE = 15.63 - 2.24 + 1.75 * Math.tan((45.6 * Math.PI) / 180), s0 = tipLE - 0.375, z = 1.8 + 1.75 - 0.1;
     sk.smooth("strut", [[s0 + 0.9, z + 0.15, "c"], [s0 + 0.95, z + 0.24], [s0 + 1.02, z + 0.24], [s0 + 1.05, z + 0.12, "c"]]);
     sk.ellipse("hub", s0 + 1.5, z + 0.04, 0.05, 0.05);
@@ -189,8 +166,6 @@ F.lj45 = {
   stab: { le: 0.66, z: "T", span: 4.8, root: 0.2, cr: 1.4, ct: 0.6, sweep: 40, dih: 0, bullet: [1.5, 0.16] },
 };
 
-// ---------- Hawker 800 (H25B) ----------
-// No drawing reachable: proportions from the side-on photo of N75GR (Commons), scaled to the 15.60 m overall length
 F.h25b = {
   kind: "bizjet", L0: 13.43, over: 2.17, D: 1.99, W: 1.99, fwd: 0.5, fair: 0.06,
   nose: {
@@ -216,8 +191,6 @@ F.h25b = {
   stab: { le: 0.56, fz: 0.55, span: 6.1, root: 0.25, cr: 1.6, ct: 0.75, sweep: 30, dih: 0 },
 };
 
-// ---------- Gulfstream G280 (G280) ----------
-// No drawing reachable: built from Wikipedia and the side-on photo of N280GD (Commons): pointed nose, ten oval windows
 F.g280 = {
   kind: "bizjet", L0: 18.6, over: 1.77, D: 2.38, W: 2.38, fwd: 0.5, fair: 0.06,
   nose: {
@@ -244,8 +217,6 @@ F.g280 = {
   stab: { le: 1.3, z: "T", span: 7.6, root: 0.25, cr: 1.9, ct: 0.9, sweep: 32, dih: 0, bullet: [2.4, 0.2] },
 };
 
-// ---------- Embraer Legacy 450/500, Praetor 500/600 (E545, E550) ----------
-// No APM reachable: proportions from the side-on photo of Legacy 500 G-TULI (Commons), scaled to the 20.74 m overall length
 F.e550 = {
   kind: "bizjet", L0: 16.79, over: 3.95, D: 2.3, W: 2.3, fwd: 0.6, fair: 0.07,
   nose: {
@@ -271,8 +242,6 @@ F.e550 = {
   stab: { le: 0.64, z: "T", drop: 0.15, span: 7.4, root: 0.25, cr: 2.4, ct: 0.9, sweep: 45, dih: 0 },
 };
 
-// ---------- Cessna Citation CJ2/CJ3 (C25A, C25B) ----------
-// No drawing reachable: proportions from side-on photos of a CJ3 and a CJ2 (Commons), scaled to the 15.59 m overall length
 F.c25b = {
   kind: "bizjet", L0: 13.34, over: 2.25, D: 1.58, W: 1.6, fwd: 0.6, fair: 0.06,
   nose: {
@@ -289,7 +258,6 @@ F.c25b = {
     [[1.76, 0.92], [2.04, 0.94], [2.04, 0.69], [1.76, 0.69]],
   ],
   frame: 0.03,
-  // from the side-on photo of CJ3 OM-LBG: the swept blade antenna and three low domes on the spine, the probe under the nose
   extras: [hatch(3.95, 0.53, 0.25, 1.24, 0.2), ({ sk, top, bottom }) => {
     const t = (s) => top(s) - 0.02, b = (s) => bottom(s) + 0.02;
     sk.poly("strut", [[6.141, t(6.14)], [6.314, 1.78], [6.44, 1.82], [6.343, t(6.34)]]);
@@ -308,8 +276,6 @@ F.c25b = {
   stab: { le: 0.07, z: "T", drop: 0.05, span: 6.0, root: 0.2, cr: 1.2, ct: 0.6, sweep: 31, dih: 8 },
 };
 
-// ---------- Cessna Citation Excel/XLS (C56X) and Sovereign (C680) ----------
-// No drawing reachable: proportions from the side-on photos of XLS EC-K.. (Commons) and Sovereign N94PC (Commons)
 F.c56x = {
   kind: "bizjet", L0: 15.3, over: 0.7, D: 1.84, W: 1.84, fwd: 0.5, fair: 0.06,
   nose: {
@@ -326,7 +292,6 @@ F.c56x = {
     [[1.6, 0.875], [1.88, 0.88], [1.88, 0.66], [1.6, 0.66]],
   ],
   frame: 0.035,
-  // from the side-on photo of XLS EC-K..: the small whip, two low domes and the swept blade on the spine
   extras: [hatch(4.8, 0.7, 0.3, 1.5, 0.2), ({ sk, top, bottom }) => {
     const t = (s) => top(s) - 0.02, b = (s) => bottom(s) + 0.02;
     sk.poly("strut", [[5.407, t(5.41)], [5.439, 1.896], [5.478, 1.899], [5.473, t(5.47)]]);
@@ -341,7 +306,7 @@ F.c56x = {
     sk.smooth("fin", v);
   }],
   overlays: [({ sk }) => {
-    // the fin tip: leading edge at 15.3 - 1.77 + 1.91 tan 36 deg, chord 1.2, 1.91 m over the crown
+    // fin tip LE and height; tip chord 1.2
     const le = 15.3 - 1.77 + 1.91 * Math.tan((36 * Math.PI) / 180), zt = 1.84 + 1.91;
     sk.ellipse("hub", le + 0.42 * 1.2, zt + 0.03, 0.05, 0.04);
     sk.poly("hl", [[le + 0.21 * 1.2, zt], [le + 0.21 * 1.2, zt - 0.17], [le + 0.6 * 1.2, zt - 0.17]], false);
@@ -355,8 +320,6 @@ F.c56x = {
 };
 F.c680 = {
   ...F.c56x, L0: 18.36, over: 0.99,
-  // from the side-on photo of Sovereign N94PC: the swept blade on the spine, two swept blades under
-  // the belly, the door handle, the round fitting low on the side and the beacon on the fin tip
   extras: [hatch(4.62, 0.75, 0.3, 1.5, 0.2), ({ sk, top, bottom }) => {
     sk.poly("strut", [[7.45, top(7.45) - 0.02], [7.71, top(7.71) + 0.22], [7.81, top(7.81) + 0.23], [7.66, top(7.66) - 0.02]]);
     for (const s of [4.23, 7.42]) sk.poly("strut", [[s, bottom(s) + 0.02], [s + 0.12, bottom(s + 0.12) - 0.22], [s + 0.23, bottom(s + 0.23) - 0.25], [s + 0.16, bottom(s + 0.16) + 0.02]]);
@@ -364,7 +327,7 @@ F.c680 = {
     sk.ellipse("hub", 5.92, 0.27, 0.05, 0.05);
   }],
   overlays: [({ sk }) => {
-    const le = 18.36 - 3.32 + 2.41, zt = 1.84 + 2.41;   // fin tip leading edge (45 deg: tan = 1) and height
+    const le = 18.36 - 3.32 + 2.41, zt = 1.84 + 2.41;   // fin tip LE (45°: tan 1) and height
     sk.ellipse("hub", le + 0.25 * 1.37, zt + 0.03, 0.06, 0.04);
   }],
   win: [{ z: 0.7, from: 5.3, to: 10.05, pitch: 0.79, w: 0.26, h: 0.34 }],
@@ -374,8 +337,6 @@ F.c680 = {
   stab: { le: 2.36, fz: 0.1, span: 7.6, root: 0.25, cr: 1.6, ct: 0.8, sweep: 30, dih: 6 },
 };
 
-// ---------- Cessna Citation Latitude (C68A) and Longitude (C700) ----------
-// No drawing reachable: proportions from the side-on photos of Latitude N563QS (Commons) and Longitude N807QS (Commons)
 F.c68a = {
   kind: "bizjet", L0: 18.08, over: 0.89, D: 2.23, W: 2.23, fwd: 0.5, fair: 0.06,
   nose: {
@@ -392,7 +353,6 @@ F.c68a = {
     [[1.19, 0.81], [1.43, 0.82], [1.43, 0.61], [1.19, 0.61]],
   ],
   frame: 0.04,
-  // from the side-on photo of Latitude N563QS: the two swept blades and two domes on the spine
   extras: [hatch(4.59, 0.81, 0.24, 1.7, 0.25), ({ sk, top, bottom }) => {
     const t = (s) => top(s) - 0.02, b = (s) => bottom(s) + 0.02;
     const blade = (s0, s1, s2, s3, h) => sk.poly("strut", [[s0, t(s0)], [s1, top(s1) + h * 0.95], [s2, top(s2) + h], [s3, t(s3)]]);
@@ -424,8 +384,6 @@ F.c700 = {
     top: [[2.4, 1], [1.4, 0.96], [0.7, 0.88], [0.25, 0.78], [0, 0.72]],
     bot: [[3.3, 0], [2.4, 0.09], [1.7, 0.2], [1.1, 0.33], [0.6, 0.45], [0.2, 0.56], [0, 0.62]],
   },
-  // from the photo of Longitude N807QS (soft, from below): the swept blade on the spine and the swept
-  // blade under the belly ahead of the wing
   extras: [hatch(4.86, 0.78, 0.24, 1.7, 0.25), ({ sk, top, bottom }) => {
     sk.poly("strut", [[7.93, top(7.93) - 0.02], [8.16, top(8.16) + 0.23], [8.27, top(8.27) + 0.25], [8.13, top(8.13) - 0.02]]);
     sk.poly("strut", [[6.64, bottom(6.64) + 0.02], [6.86, bottom(6.86) - 0.28], [6.98, bottom(6.98) - 0.31], [6.82, bottom(6.82) + 0.02]]);
@@ -438,8 +396,6 @@ F.c700 = {
   stab: { le: 0.5, z: "T", drop: 0.1, span: 8.5, root: 0.25, cr: 2.0, ct: 0.8, sweep: 38, dih: 2, bullet: [2.2, 0.18] },
 };
 
-// ---------- Embraer Phenom 100 (E50P) and 300 (E55P) ----------
-// Phenom 300: the side view on the dimensions page of Embraer's Phenom 300E brochure, scaled to 15.64 m: fuselage 14.21 m
 F.e55p = {
   kind: "bizjet", L0: 14.21, over: 1.43, D: 1.74, W: 1.6, fwd: 0.5, fair: 0.2, fairAft: 1.5,
   nose: {
@@ -456,7 +412,6 @@ F.e55p = {
     [[1.54, 0.86], [1.85, 0.86], [1.87, 0.78, ""], [1.85, 0.62], [1.54, 0.62]],
   ],
   frame: 0.035,
-  // from the brochure's side view: the two blade antennas and two low fairings on the spine
   extras: [hatch(4.38, 0.67, 0.29, 1.3, 0.15), marks([
     ["strut", [[4.286, 1.712], [4.371, 1.936], [4.626, 1.953], [4.626, 1.919], [4.439, 1.712]]],
     ["strut", [[8.12, 1.723], [8.188, 1.987], [8.264, 2.013], [8.247, 1.927], [8.23, 1.723]]],
@@ -503,8 +458,6 @@ F.e50p = {
   stab: { le: 0.61, z: "T", drop: 0.06, span: 5.2, root: 0.2, cr: 1.2, ct: 0.65, sweep: 25, dih: 0, bullet: [1.5, 0.15] },
 };
 
-// ---------- Pilatus PC-24 (PC24) ----------
-// No drawing reachable: proportions from the side-on photo of D-CFBL (Commons), scaled to the 16.85 m overall length
 F.pc24 = {
   kind: "bizjet", L0: 15.2, over: 1.65, D: 1.98, W: 1.98, fwd: 0.5, fair: 0.08,
   nose: {
@@ -529,8 +482,6 @@ F.pc24 = {
   stab: { le: 0.8, z: "T", drop: 0.1, span: 6.4, root: 0.2, cr: 1.5, ct: 0.75, sweep: 30, dih: 0, bullet: [2.1, 0.17] },
 };
 
-// ---------- Cirrus Vision SF50 (SF50) ----------
-// No drawing reachable: outline traced from the side-on photo of N299CV (Commons), scaled to the 9.42 m overall length
 F.sf50 = {
   kind: "bizjet", L0: 9.32, over: 0.1, D: 1, W: 1.7, fair: 0,
   body: [[0, 0.56, "c"], [0.12, 0.82], [0.43, 0.97], [0.84, 1.07], [1.35, 1.27], [1.86, 1.6], [2.37, 1.76], [2.88, 1.82],
@@ -546,8 +497,6 @@ F.sf50 = {
   stab: { le: 1.64, z: 0.92, span: 3.96, root: 0.3, cr: 1.3, ct: 0.6, sweep: 35, dih: 45, thick: 0.1 },
 };
 
-// ---------- Bombardier Global Express / 5000 / 6000 / 6500 (GLEX, GL5T) and Global 7500 (GL7T) ----------
-// Global 7500: Commons "Bombardier Global 7500-8000 three views.png" side view (33.88 m overall), prepped with refprep
 const GLOBAL_NOSE = {
   tip: 0.25,
   top: [[0.1, 0.36], [0.25, 0.46], [0.5, 0.6], [0.75, 0.752], [1.0, 0.891], [1.25, 0.975], [1.5, 1]],
@@ -582,8 +531,6 @@ F.gl7t = {
   eng: { kind: "fan", aft: { s: 7.84, z: 0.69 }, len: 5.4, dia: 1.75, style: "long", fx: 0.84 },
 };
 
-// ---------- Gulfstream IV/G450 (GLF4) and V/G550 (GLF5) ----------
-// G550: Commons "Gulfstream G500 3-view line drawing.svg", side view prepped with refprep at the 29.39 m overall length
 F.glf5 = {
   kind: "bizjet", L0: 26.15, over: 3.24, D: 2.39, W: 2.39, fwd: 0.4, fair: 0.1, fairAft: 1.5,
   nose: {
@@ -612,7 +559,6 @@ F.glf5 = {
   stab: { le: 1.55, z: "T", drop: 0.35, span: 10.4, root: 0.3, cr: 2.7, ct: 1.3, sweep: 35.5, dih: 0, bullet: [2.4, 0.25] },
 };
 
-// G450 photo (Commons): door at 5.36 m, six windows 6.93-13.10 m, tail cone end 24.0 m
 const G4_FITTINGS = ({ sk, top, bottom }) => {
   sk.smooth("hl", [[1.345, 1.4], [1.324, 1.01], [1.303, 0.622], [1.198, 0.311]], false);
   const t = top(5.7), b = bottom(8.0);
@@ -632,7 +578,6 @@ F.glf4 = {
   fin: { le: 4.5, cr: 4.4, ct: 2.8, h: 3.1, sweep: 43.5, fillet: [1.0, 0.5], cap: 0.12, rudder: 0.75 },
   stab: { le: 1.5, z: "T", drop: 0.33, span: 9.75, root: 0.3, cr: 2.6, ct: 1.25, sweep: 35, dih: 0, bullet: [2.3, 0.24] },
 };
-// G650: no to-scale drawing reachable; built on the G550 with Wikipedia (Gulfstream G650) dimensions: 30.41 m overall
 F.glf6 = {
   ...F.glf5, L0: 27.1, over: 3.31, D: 2.62, W: 2.72,
   nose: {

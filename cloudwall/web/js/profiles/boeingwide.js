@@ -1,9 +1,6 @@
-// Boeing and McDonnell Douglas widebodies. Format: see ../profiles.js.
 const F = {};
 
-// ---------- fittings from the ACAPs (as in boeing.js) ----------
-// The radome's joint with the fuselage: a seam across the nose s metres aft of the tip, as the
-// ACAP's side view draws it, run between the nose's upper and lower outlines.
+// s: m aft of the nose tip
 const noseAt = (pts, x) => {
   for (let i = 1; i < pts.length; i++) {
     const [a, za] = pts[i - 1], [b, zb] = pts[i];
@@ -15,9 +12,7 @@ const radomeJoint = (s) => ({ sk, f, D }) => {
   const zt = noseAt([[0, f.nose.tip], ...f.nose.top], s / D), zb = noseAt([[0, f.nose.tip], ...f.nose.bot], s / D);
   if (zt != null && zb != null) sk.poly("hl", [[s, zt * D - 0.06], [s, zb * D + 0.06]], false);
 };
-// Probes on the right side at the stations the ACAP's sensor table gives: [kind, s aft of the nose,
-// z above the keel] (the tables give heights from the entry door's sill). Their size is nominal:
-// pitot a short tube pointing forward from its base, aoa a vane trailing aft, port a flush static port.
+// [pitot | aoa | port, s, z], m; sizes nominal
 const probes = (list) => ({ sk }) => {
   for (const [kind, s, z] of list) {
     if (kind === "pitot") sk.poly("strut", [[s + 0.05, z - 0.03], [s - 0.17, z - 0.013], [s - 0.17, z + 0.013], [s + 0.05, z + 0.03]]);
@@ -25,14 +20,11 @@ const probes = (list) => ({ sk }) => {
     else sk.ellipse("hl", s, z, 0.05, 0.05);
   }
 };
-// A blade antenna on the crown s metres aft of the nose (its size is nominal).
 const crownAntenna = (s) => ({ sk, top }) => {
   const z = top(s);
   sk.poly("strut", [[s - 0.16, z - 0.03], [s + 0.04, z + 0.13], [s + 0.13, z + 0.13], [s + 0.17, z - 0.03]]);
 };
 
-// ---------- Boeing 747 ----------
-// Reference: 747-400 ACAP D6-58326-1 Rev F, fig. 2.3.1 (747-400 side view) and fig. 2.2.1
 function quadOutboard(spec) {
   return ({ sk, sec, fan, pylon }) => {
     const q = sec(spec.at), s0 = q.le - spec.fwd, zc = q.z - spec.drop, n = { ...spec.nac };
@@ -80,8 +72,7 @@ F.b744 = {
   stab: { le: 9.85, z: 0.78, span: 22.17, root: 2.0, cr: 8.3, ct: 2.5, sweep: 42.7, dih: 7.5 },
 };
 
-// 747-100/-200: the same fuselage, wing and tail but the short original upper deck
-// the upper-deck hump of the 747-400 outline, its flat top shortened (d > 0) or lengthened (d < 0) by d (D)
+// the 747-400's upper-deck hump, its flat top shortened by d (D; < 0 lengthens)
 const hump = (top, d) => [...top.filter(([s]) => s <= 1.65), ...top.filter(([s]) => s >= 2.0).map(([s, z, fl]) => [s - d, z, fl]).filter(([s]) => s > 1.7)];
 const B742_NAC = { ...B744_NAC, len: 7.0, dia: 2.5, fx: 0.48, cx: 0.85 };
 F.b742 = {
@@ -94,7 +85,6 @@ F.b742 = {
   eng: { ...B742_NAC, at: [0.32], fwd: 4.76, drop: 1.98 },
   overlays: [quadOutboard({ at: 0.67, fwd: 4.25, drop: 1.82, nac: B742_NAC })],
 };
-// 747-8 (Intercontinental): 747-8 ACAP D6-58326-2 Rev E fig. 2.3.2 for the stations: 5.6 m longer
 const B748_NAC = { kind: "fan", len: 7.4, dia: 3.05, fx: 0.6, cx: 0.86, chev: true, pyFront: 0.3, pyLead: 0.5, pyTe: 0.4, pyAft: 0.85 };
 F.b748 = {
   ...F.b744, over: 2.15, fwd: 0.728,
@@ -108,7 +98,6 @@ F.b748 = {
   overlays: [quadOutboard({ at: 0.613, fwd: 4.4, drop: 2.05, nac: B748_NAC })],
 };
 
-// 747 Dreamlifter (747-400 LCF): from published dimensions only
 F.blcf = {
   ...F.b744, fwd: 0,
   nose: {
@@ -124,8 +113,6 @@ F.blcf = {
   fin: { ...F.b744.fin, h: 12.17 },
 };
 
-// ---------- Boeing 767 ----------
-// Reference: 767 ACAP D6-58328 Rev K, fig. 2.3.2 and fig. 2.2.2
 F.b763 = {
   kind: "wide", L0: 53.6, over: 1.34, D: 5.41, W: 5.03, fwd: 0.48, fair: 0,
   nose: {
@@ -156,14 +143,10 @@ F.b763 = {
   eng: { kind: "fan", at: [0.254], fwd: 3.88, drop: 1.76, len: 6.6, dia: 2.54, fx: 0.495, cx: 0.935, pyFront: 0.25, pyLead: 0.5, pyTe: 0.7, pyAft: 1.3 },
   fin: { le: 9.52, cr: 7.07, ct: 2.56, h: 8.43, sweep: 44.35, fillet: [1.78, 1.95], round: 0.6 },
   stab: { le: 7.5, z: 0.623, span: 18.62, root: 1.0, cr: 6.07, ct: 1.75, sweep: 37.8, dih: 7 },
-  // the radome joint 1.12 m aft of the nose (fig. 2.3.2), and the right-side sensors of fig. 2.7.2
   extras: [radomeJoint(1.12), probes([["pitot", 2.74, 2.54], ["pitot", 2.74, 2.09], ["aoa", 2.51, 2.19], ["port", 9.45, 0.72]])],
 };
 
-// 767-200/-200ER: fig. 2.3.1 overlays the -300 outline at its own length; one pair of overwing exits, no L2
 const B762_DOORS = [[5.62, 1.0], [12.33, 1.83, "C"], [3.89, 0.62, "E", "w"], [-16.31, 1.84, "C"], [-13.04, 0.94, "C"], [-11.02, 0.98]];
-// 767-400ER: fig. 2.3.4 and 2.2.4. Longer tail cone, raked tips (span 51.92 m), L2 door ahead of the wing,
-// a single overwing exit.
 F.b764 = {
   ...F.b763, L0: 60.55, over: 0.82,
   doors: [[5.74, 1.0], [12.51, 1.84, "C"], [18.99, 0.97], [4.2, 0.58, "E", "w"], [-16.57, 1.84, "C"], [-13.25, 0.93, "C"], [-10.95, 0.98]],
@@ -172,14 +155,10 @@ F.b764 = {
   stab: { ...F.b763.stab, le: 7.7 },
 };
 
-// Most passenger 767-300ERs (United, Delta and many others) fly with the Aviation Partners blended
-// winglet, 3.4 m tall and canted out (about 3 m of it shows from the side); B763 is drawn with it.
 F.b763w = { ...F.b763, tip: { h: 2.9, sweep: 48, top: 0.6, base: 0.95, blend: 1.0 } };
 
-// KC-46A Pegasus (767-2C): 767-200 fuselage, no cabin windows, no winglets; overall 50.5 m includes the stowed boom
 function kc46Boom({ sk, L, D, top }) {
   const E = L;
-  // boom pivot fairing under the aft fuselage, and the stowed boom with its ruddevators
   sk.smooth("pyl", [[E - 8.2, 0.28 * D], [E - 6.6, 0.18 * D], [E - 4.6, 0.33 * D], [E - 4.0, 0.5 * D, "c"], [E - 6.4, 0.42 * D]]);
   sk.poly("strut", [[E - 6.8, 1.42], [E + 3.35, 2.78], [E + 3.35, 3.02], [E - 6.8, 1.82]]);
   sk.poly("strut", [[E + 1.2, 2.4], [E + 3.6, 2.72], [E + 3.6, 2.98], [E + 1.2, 2.78]]);
@@ -200,8 +179,6 @@ F.k46 = {
   overlays: [kc46Boom, warp],
 };
 
-// ---------- Boeing 777 ----------
-// Reference: 777-200LR/-300ER/F ACAP D6-58329-2 Rev G, fig. 2.3.2 (777-300ER side view) and fig. 2.2.2
 F.b77w = {
   kind: "wide", L0: 72.89, over: 0.97, D: 6.2, W: 6.2, fwd: 0.5, fair: 0.06, fairAft: 1.3,
   nose: {
@@ -232,12 +209,9 @@ F.b77w = {
   eng: { kind: "fan", at: [0.222], fwd: 5.89, drop: 2.6, len: 7.8, dia: 3.66, fx: 0.667, cx: 0.846, pyFront: 0.35, pyLead: 0.6, pyTe: 0.6, pyAft: 1.05 },
   fin: { le: 11.81, cr: 7.99, ct: 2.55, h: 9.77, sweep: 44.4, fillet: [1.78, 0.95], round: 1.0 },
   stab: { le: 9.14, z: 0.64, span: 21.53, root: 1.3, cr: 6.5, ct: 2.1, sweep: 39, dih: 7.2 },
-  // the radome joint about 1.1 m aft of the nose, as fig. 2.3.2 draws it
   extras: [radomeJoint(1.1)],
 };
 
-// 777-200/-200ER/-300 ACAP D6-58329 Rev E fig. 2.2.1 (777-200): the same fuselage, the original wing
-// (60.93 m, plain tips) and the smaller GE90-94B/PW4090/Trent 800 nacelles; four door pairs.
 const B772_DOORS = [[6.79, 1.07], [11.9, 2.8, "C"], [17.15, 1.07], [5.86, 1.07, "D", "w"], [-21.46, 1.83, "C"], [-16.42, 0.95, "C"], [-13.22, 1.07]];
 F.b772 = {
   ...F.b77w, doors: B772_DOORS,
@@ -245,7 +219,6 @@ F.b772 = {
   eng: { ...F.b77w.eng, len: 7.5, dia: 3.55, drop: 2.58 },
 };
 
-// 777-9: 777X ACAP D6-86073 Rev G, fig. 2-2 and fig. 2-1; door stations from table 2-3
 F.b779 = {
   ...F.b77w, L0: 75.0, over: 1.73,
   doors: [[6.76, 1.07], [11.81, 2.69, "C"], [23.47, 1.07], [-32.28, 1.07], [-24.94, 0.86], [-21.48, 1.78, "C"], [-16.4, 0.91, "C"], [-13.2, 1.07]],
@@ -257,8 +230,6 @@ F.b779 = {
   stab: { le: 9.6, z: 0.645, span: 24.56, root: 1.3, cr: 7.0, ct: 2.35, sweep: 38.9, dih: 6.9 },
 };
 
-// ---------- Boeing 787 ----------
-// Reference: 787 ACAP D6-58333 Rev Q, fig. 2.3.2, fig. 2.2.2 and the door-location table 2.7.1
 F.b787 = {
   kind: "wide", L0: 61.88, over: 0.93, D: 5.945, W: 5.77, fwd: 0.5, fair: 0.03, fairAft: 1.2,
   nose: {
@@ -289,15 +260,10 @@ F.b787 = {
   eng: { kind: "fan", at: [0.258], fwd: 5.81, drop: 2.17, len: 7.8, dia: 3.8, fx: 0.71, cx: 0.92, chev: true, pyFront: 0.4, pyLead: 0.5, pyTe: 0.55, pyAft: 1.0 },
   fin: { le: 11.03, cr: 7.21, ct: 2.37, h: 8.51, sweep: 44.7, fillet: [1.25, 1.25], round: 1.3 },
   stab: { le: 8.1, z: 0.62, span: 19.81, root: 1.3, cr: 5.68, ct: 1.6, sweep: 40.3, dih: 7 },
-  // the terminal wireless LAN unit's antenna on the crown centreline, 7.1 m aft of the nose on the
-  // -8, -9 and -10 (ground servicing tables 5.4.2-5.4.6)
   extras: [crownAntenna(7.1)],
 };
-// 787-10: 5.48 m longer than the -9, 3.05 m of it ahead of the wing; aft cargo door moves with the wing
 F.b78x = { ...F.b787, fwd: 0.556, doors: [[6.3, 1.07], [11.0, 2.75, "C"], [-3.39, 1.07, "D", "w"], [13.68, 1.07, "D", "w"], [21.56, 2.75, "C", "w"], [-12.22, 1.07]] };
 
-// ---------- McDonnell Douglas MD-11, DC-10, KC-10 ----------
-// Reference: MD-11 ACAP (MD11.pdf, scanned) fig. 2.2 general dimensions, side view rotated and cleaned of dimension lines
 function tailNozzle(noz, tip) {
   return ({ sk, f, L, D }) => {
     const e = f.tailEng, R = e.dia / 2, zc = D + e.z;
@@ -339,7 +305,6 @@ F.md11 = {
   fin: { le: 8.0, base: 3.23, cr: 6.6, ct: 3.3, h: 9.63, sweep: 44, round: 0.4 },
   stab: { le: 7.95, z: 0.63, span: 18.0, root: 1.0, cr: 5.5, ct: 1.7, sweep: 40.8, dih: 8 },
 };
-// DC-10-30: mostly from the MD-11 outline and the published dimensions: lower confidence
 F.dc10 = {
   ...F.md11, L0: 51.97, over: 3.53,
   doors: [[5.24, 1.07], [10.6, 2.6, "C"], [12.2, 1.07], [4.29, 1.07, "D", "w"], [-14.4, 1.8, "C"], [-11.0, 1.07]],
@@ -350,8 +315,6 @@ F.dc10 = {
   tailEng: { s: 11.6, z: 1.59, len: 11.6, dia: 3.2, style: "long", fx: 1, plug: 0.4 },
   overlays: [tailNozzle(1.3, 3.0)],
 };
-// KC-10A Extender: a DC-10-30 freighter airframe with the main-deck cargo door on the left (not seen
-// from this side), no cabin windows, the boom operator's fairing under the tail and the stowed boom.
 function kc10Boom({ sk, L, D }) {
   const E = L;
   sk.smooth("pyl", [[E - 9.6, 0.36 * D], [E - 7.6, 0.25 * D], [E - 4.0, 0.39 * D], [E - 3.2, 0.5 * D, "c"], [E - 7.0, 0.5 * D]]);

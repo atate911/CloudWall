@@ -1,39 +1,22 @@
-// Light aircraft: pistons and single turboprops. Format: see ../profiles.js.
-//
-// These are drawn with `body` outlines (D = 1, so every point is in metres). The fin is part
-// of the body outline: a light aircraft's tail cone is shallower than the renderer's built-in
-// fin assumes, and the rudder of most of these hangs below the tail cone. Fixed gear, wheel
-// spats, struts, rudder hinge lines and door outlines are drawn by the helpers below.
-// A body outline does not stretch, so every family's L0 + over equals the types.csv length of
-// the types mapped to it.
+// body outlines with D = 1 (metres), fin included; a body doesn't stretch, so L0 + over = the types.csv length.
 const F = {};
 
-// ---------- drawing helpers (kit: see silhouette.js above draw()) ----------
-// Each family lists its small parts as data in `parts`; the two functions below draw them,
-// so a stretched copy (see stretch()) only has to move numbers.
-//   doors   closed [s, z, flag] loops drawn with the door stroke
-//   lines   [s, z] polylines drawn as thin lines (rudder hinge, panel joints)
+// parts (carried by stretch() and scale(); draw functions are not):
+//   doors   closed [s, z, flag] loops;  lines  [s, z] polylines
 //   struts  [[s, z] bottom, [s, z] top, width at bottom, width at top]
-//   gear    {leg: [[s, z] top, [s, z] bottom], w: [w0, w1], at: [s, z] axle, r, spat: {f, a, t, b}, shapes, lines}
-//           shapes / lines: that leg's own fairings and fittings ([class, pts, closed?] / [s, z] polylines),
-//           drawn over its wheel; under: parts drawn before the wheel (leg fairings behind a wheel pant).
-//           All are swapped with the gear by withGear() and carried by stretch() and scale()
-//           spat: reach ahead of / behind the axle, top above / bottom below it; or {pts}: its traced outline
-//   shapes, marks  [class, [[s, z, flag]...], closed?] smooth parts drawn last, over the wing and glass
-//           (fairings, inlets, fittings, frames)
-//   dots    [class, s, z, rx, ry] small round parts drawn last (beacons, fuel caps)
-//   draw    extra functions (kit) => void, drawn last (fixed coordinates: prefer shapes, marks and dots,
-//           which stretch() and scale() carry)
+//   gear    {leg: [[s, z] top, [s, z] bottom], w: [w0, w1], at: [s, z] axle, r, spat, shapes, lines, under}:
+//           shapes / lines drawn over the wheel, under before it; spat {f, a, t, b}: reach ahead of / behind
+//           the axle, top above / bottom below it; or {pts}: a traced outline
+//   shapes, marks  [class, [[s, z, flag]...], closed?] drawn last, over the wing and glass
+//   dots    [class, s, z, rx, ry] drawn last;  draw  (kit) => void, drawn last, fixed coordinates
 
-// A tapered leg or strut from [s0, z0] to [s1, z1], w0 / w1 wide (metres, along s).
 const leg = (sk, [s0, z0], [s1, z1], w0 = 0.08, w1 = w0) =>
   sk.poly("strut", [[s0 - w0 / 2, z0], [s0 + w0 / 2, z0], [s1 + w1 / 2, z1], [s1 - w1 / 2, z1]]);
 
-// A wheel with a teardrop spat (blunt in front, tapering aft) or a plain hub.
 function wheel(sk, s, z, r, spat) {
   sk.ellipse("tire", s, z, r, r);
   if (!spat) { sk.ellipse("hub", s, z, r * 0.42, r * 0.42); return; }
-  if (spat.pts) { sk.smooth("pant", spat.pts); return; }   // an outline traced off the type's drawing
+  if (spat.pts) { sk.smooth("pant", spat.pts); return; }
   const { f, a, t, b } = spat;
   sk.smooth("pant", [[s - f, z + 0.02], [s - f * 0.72, z + t * 0.8], [s - f * 0.15, z + t], [s + a * 0.45, z + t * 0.82],
     [s + a, z + t * 0.12, "c"], [s + a * 0.5, z - b * 0.82], [s - f * 0.25, z - b], [s - f * 0.8, z - b * 0.62]]);
@@ -60,12 +43,10 @@ const OVERLAYS = [(k) => {
   for (const fn of p.draw || []) fn(k);
 }];
 
-// A rounded rectangle as a door outline: s0..s1, z0..z1, corner radius rr.
 const rect = (s0, s1, z0, z1, rr = 0.06) => [[s0 + rr, z0, "l"], [s1 - rr, z0], [s1, z0 + rr, "l"], [s1, z1 - rr], [s1 - rr, z1, "l"],
   [s0 + rr, z1], [s0, z1 - rr, "l"], [s0, z0 + rr]];
 
-// A copy of family f with a plug of length ds inserted at station at: every point aft of it
-// moves back (fin and stab are measured from the tail end and follow by themselves).
+// a plug ds long at station `at`: points aft of it move back (fin and stab, from the tail end, follow)
 function stretch(f, at, ds, more = {}) {
   const mv = (pt) => (pt[0] > at ? [pt[0] + ds, ...pt.slice(1)] : pt);
   const loop = (l) => l.map(mv);
@@ -88,7 +69,6 @@ function stretch(f, at, ds, more = {}) {
   };
 }
 
-// A copy of family f scaled uniformly by k (a drawing measured at one length, drawn at another).
 function scale(f, k, more = {}) {
   const pt = (q) => [q[0] * k, q[1] * k, ...q.slice(2)];
   const loop = (l) => l.map(pt);
@@ -113,8 +93,6 @@ function scale(f, k, more = {}) {
   };
 }
 
-// ---------- Cessna 172 ----------
-// Reference: Cessna 172G Skyhawk "Principal Dimensions" 3-view (Commons), scaled to the 172S overall length 8.28 m
 F.c172 = {
   kind: "piston", L0: 8.3, over: 0, D: 1, W: 1.0,
   body: [
@@ -128,7 +106,7 @@ F.c172 = {
     [0.8, 0.065], [0.7, 0.125], [0.6, 0.225], [0.5, 0.355], [0.44, 0.44], [0.4, 0.48], [0.37, 0.495], [0.3, 0.51],
     [0.2, 0.545], [0.1, 0.58],
   ],
-  // windscreen side, door window, rear side window, Omni-Vision rear window
+  // windscreen side, door window, rear side window, rear window
   glass: [
     [[1.56, 1.0], [1.66, 1.12, ""], [1.8, 1.24, ""], [1.97, 1.31], [2.14, 1.27], [2.14, 0.86]],
     [[2.25, 0.88], [2.25, 1.2], [3.03, 1.2], [3.03, 0.88]],
@@ -137,7 +115,6 @@ F.c172 = {
   ],
   frame: 0.04,
   wing: { le: 2.02, root: 0.55, span: 11.0, cr: 1.645, kink: [0.4, 1.645], ct: 1.1, sweep: 1, dih: 1.73, z: 1.36, t: [0.13, 0.12] },
-  // the wing as the 3-view draws it: the outline over the cabin, the tip's lower surface
   wingSide: [
     ["wing", [[2.034, 1.296, "c"], [2.024, 1.311], [2.021, 1.347], [2.04, 1.373], [2.047, 1.406], [2.112, 1.474], [2.154, 1.52], [2.2, 1.549],
       [2.356, 1.575], [2.531, 1.585], [2.808, 1.585], [2.938, 1.578], [3.156, 1.559], [3.273, 1.542, "l"], [3.68, 1.354, "cl"], [3.686, 1.296, "cl"]]],
@@ -148,22 +125,21 @@ F.c172 = {
   eng: { kind: "none", nose: { s: 0.37, z: 0.625, d: 1.93, blades: 2 } },
   stab: { le: 1.75, z: 1.04, span: 3.45, root: 0.25, cr: 1.22, ct: 0.8, sweep: 9, dih: 0, thick: 0.09 },
   parts: {
-    // cabin door with its handle and lock, baggage door with its handle, cowling access door
+    // cabin door, its handle and lock; baggage door, its handle; cowling access door
     doors: [rect(2.2, 3.08, 0.2, 1.22, 0.07), rect(2.215, 2.345, 0.774, 0.808, 0.017), rect(2.915, 3.013, 0.752, 0.81, 0.02),
       [[3.774, 0.889, "l"], [4.116, 0.889], [4.165, 0.84, "l"], [4.165, 0.332], [4.116, 0.288, "l"], [3.774, 0.259], [3.725, 0.303, "l"], [3.725, 0.84]],
       rect(4.05, 4.118, 0.488, 0.518, 0.015)],
-    // rudder hinge; the nose cap, cowl split and the cowling's aft seam; dorsal fin to fin joint
+    // rudder hinge; nose cap, cowl split, cowling aft seam; dorsal-fin joint
     lines: [[[7.33, 0.76], [7.33, 1.1], [7.92, 2.31], [7.79, 2.39], [7.75, 2.5]],
       [[0.539, 0.801], [0.563, 0.635], [0.588, 0.391], [0.612, 0.205]], [[0.563, 0.63], [1.446, 0.63]],
       [[1.446, 0.976], [1.446, 0.508], [1.412, 0.41], [1.368, 0.293], [1.363, 0.069]], [[6.585, 1.328], [6.634, 1.123]],
-      // the cabin roof's edge under the wing, the frame over the rear window, the windscreen's lower frame
+      // cabin roof edge under the wing, rear window frame, windscreen lower frame
       [[2.056, 1.285], [2.147, 1.269], [2.206, 1.276], [2.268, 1.269], [2.287, 1.246], [2.336, 1.243], [2.727, 1.246], [2.743, 1.256],
         [3.198, 1.282], [3.582, 1.276], [3.683, 1.266]],
       [[3.693, 1.302], [3.745, 1.298], [3.895, 1.259], [4.067, 1.201], [4.165, 1.155]],
       [[1.676, 0.889], [1.744, 0.862], [1.835, 0.843], [1.949, 0.833], [2.05, 0.833]]],
     struts: [[[2.05, 0.08], [2.2, 1.27], 0.12, 0.1]],
     gear: [
-      // the wheel fairings as the 3-view draws them: pointed in front, the tail higher and rounded
       { leg: [[2.95, 0.06], [2.9, -0.2]], w: [0.1, 0.07], at: [2.89, -0.22], r: 0.2, spat: { pts: [[2.418, -0.181, "c"], [2.447, -0.136],
         [2.515, -0.087], [2.574, -0.052], [2.701, -0.005], [2.837, 0.024], [2.993, 0.026], [3.208, 0.01], [3.364, -0.025], [3.491, -0.052],
         [3.517, -0.084], [3.497, -0.136], [3.296, -0.224], [3.189, -0.255], [2.896, -0.267], [2.701, -0.273], [2.525, -0.238], [2.447, -0.201]] } },
@@ -171,7 +147,7 @@ F.c172 = {
         [1.051, -0.214], [1.129, -0.185], [1.334, -0.185], [1.549, -0.244], [1.725, -0.312], [1.739, -0.346], [1.656, -0.419], [1.549, -0.449],
         [1.373, -0.462], [1.08, -0.449], [0.944, -0.415], [0.866, -0.366]] } },
     ],
-    // as the 3-view draws them: the cowl's inlet lip and the small hook on the lower cowl, the access door
+    // cowl inlet lip, lower-cowl hook, access door
     draw: [({ sk }) => {
       sk.smooth("hl", [[0.436, 0.703], [0.485, 0.635], [0.5, 0.576], [0.475, 0.527], [0.431, 0.498]], false);
       sk.smooth("hl", [[0.768, 0.171], [0.802, 0.205], [0.841, 0.186], [0.846, 0.137], [0.807, 0.113]], false);
@@ -180,7 +156,7 @@ F.c172 = {
       sk.smooth("strut", [[2.847, 0.039, "c"], [2.867, 0.152, "cl"], [3.032, 0.152, "c"], [3.003, 0.039, "cl"]]);
       sk.poly("strut", [[1.198, -0.029], [1.315, -0.029], [1.363, -0.087], [1.403, -0.117], [1.393, -0.175], [1.285, -0.195], [1.198, -0.185], [1.188, -0.097]]);
       sk.ellipse("inlet", 2.408, 1.523, 0.022, 0.02);
-      sk.poly("hl", [[2.164, 1.35], [2.291, 1.341], [2.307, 1.334]], false);   // the strut's top fitting
+      sk.poly("hl", [[2.164, 1.35], [2.291, 1.341], [2.307, 1.334]], false);   // strut top fitting
       sk.ellipse("hub", 7.717, 2.489, 0.049, 0.063);
       sk.ellipse("tire", 7.278, 0.713, 0.035, 0.035);
     }],
@@ -188,8 +164,6 @@ F.c172 = {
   extras: EXTRAS, overlays: OVERLAYS,
 };
 
-// ---------- Cessna 150 / 152 ----------
-// Reference: Cessna 150F "Principal Dimensions" 3-view (Commons), side view drawn with the bullet spinner, scaled to 7.3 m
 F.c150 = {
   kind: "piston", L0: 7.3, over: 0, D: 1, W: 0.95,
   body: [
@@ -209,7 +183,6 @@ F.c150 = {
   ],
   frame: 0.035,
   wing: { le: 1.69, root: 0.5, span: 10.17, cr: 1.63, kink: [0.42, 1.63], ct: 1.12, sweep: 1, dih: 1, z: 1.155, t: [0.13, 0.12] },
-  // the wing as the 3-view draws it: the outline over the cabin, the tip's lower surface, a line inside the trailing edge
   wingSide: [
     ["wing", [[1.682, 1.085, "c"], [1.679, 1.156], [1.685, 1.189], [1.703, 1.207], [1.736, 1.246], [1.77, 1.264], [1.784, 1.279], [1.817, 1.303],
       [1.874, 1.321], [1.983, 1.334], [2.257, 1.346], [2.438, 1.343], [2.561, 1.334], [2.793, 1.303], [2.968, 1.265], [3.04, 1.237],
@@ -223,9 +196,9 @@ F.c150 = {
   eng: { kind: "none", nose: { s: 0.41, z: 0.555, d: 1.75, blades: 2 } },
   stab: { le: 1.53, z: 0.725, span: 3.05, root: 0.22, cr: 1.15, ct: 0.8, sweep: 9, dih: 0, thick: 0.09 },
   parts: {
-    // cabin door with its handle
+    // cabin door, its handle
     doors: [rect(1.95, 2.67, 0.27, 1.05, 0.07), rect(2.391, 2.464, 0.585, 0.616, 0.015)],
-    // rudder hinge; the nose cap, cowl split and the cowling's aft seam; dorsal fin to fin joint; the fin cap's joint
+    // rudder hinge; nose cap, cowl split, cowling aft seam; dorsal-fin joint; fin-cap joint
     lines: [[[6.39, 0.5], [6.39, 0.8], [6.9, 1.74], [6.76, 1.85], [6.71, 1.95]],
       [[0.544, 0.719], [0.55, 0.568], [0.55, 0.188], [0.546, 0.152]], [[0.553, 0.525], [0.969, 0.469], [1.038, 0.46], [1.201, 0.444]],
       [[1.206, 0.8], [1.21, 0.0]], [[5.913, 1.052], [5.922, 0.83]],
@@ -236,7 +209,6 @@ F.c150 = {
       [[1.736, 1.201], [1.772, 1.183], [1.799, 1.185]], [[1.851, 1.246], [1.908, 1.231]]],
     struts: [[[1.79, 0.19], [1.93, 1.07], 0.11, 0.1]],
     gear: [
-      // the wheel fairings as the 3-view draws them: pointed in front, the tail higher and rounded
       { leg: [[2.56, 0.03], [2.47, -0.3]], w: [0.09, 0.06], at: [2.46, -0.34], r: 0.18, spat: { pts: [[1.999, -0.227, "c"], [2.038, -0.181],
         [2.116, -0.132], [2.234, -0.088], [2.357, -0.058], [2.493, -0.048], [2.649, -0.061], [2.827, -0.091], [3.065, -0.148], [3.078, -0.176, "c"],
         [3.038, -0.226], [2.918, -0.287], [2.794, -0.328], [2.523, -0.344], [2.264, -0.344], [2.15, -0.335], [2.05, -0.284]] } },
@@ -245,8 +217,7 @@ F.c150 = {
         [1.43, -0.394], [1.378, -0.426], [1.292, -0.462], [1.231, -0.483], [1.114, -0.507], [0.954, -0.516], [0.818, -0.501], [0.743, -0.501],
         [0.659, -0.465], [0.58, -0.42]] } },
     ],
-    // as the 3-view draws them: the small loop on the lower cowl, the fuel filler on the wing, the step on
-    // the main leg, the nose leg's torque link, the optional fin-tip beacon
+    // lower-cowl loop, wing fuel filler, main-leg step, nose-leg torque link, optional fin-tip beacon
     draw: [({ sk }) => {
       sk.ellipse("hl", 0.779, 0.044, 0.036, 0.023);
       sk.ellipse("hl", 2.106, 1.289, 0.036, 0.027);
@@ -259,8 +230,6 @@ F.c150 = {
   extras: EXTRAS, overlays: OVERLAYS,
 };
 
-// ---------- Cessna 182 Skylane ----------
-// Reference: Cessna 182M Skylane "Principal Dimensions" 3-view (Commons)
 F.c182 = {
   kind: "piston", L0: 8.8, over: 0, D: 1, W: 1.07,
   body: [
@@ -281,7 +250,6 @@ F.c182 = {
   ],
   frame: 0.04,
   wing: { le: 2.03, root: 0.58, span: 11.0, cr: 1.66, kink: [0.4, 1.66], ct: 1.12, sweep: 1, dih: 1.73, z: 1.44, t: [0.13, 0.12] },
-  // the wing as the 3-view draws it: the outline over the cabin, the tip's lower surface and the step in its upper line
   wingSide: [
     ["wing", [[2.039, 1.37, "c"], [2.034, 1.427], [2.044, 1.451], [2.136, 1.547], [2.205, 1.611], [2.241, 1.625], [2.353, 1.647], [2.464, 1.655],
       [2.718, 1.657], [3.12, 1.63], [3.163, 1.606], [3.314, 1.61], [3.37, 1.59, "l"], [3.746, 1.412, "cl"], [3.755, 1.37, "cl"]]],
@@ -293,11 +261,11 @@ F.c182 = {
   eng: { kind: "none", nose: { s: 0.33, z: 0.675, d: 2.03, blades: 2 } },
   stab: { le: 2.06, z: 1.065, span: 3.56, root: 0.25, cr: 1.3, ct: 0.88, sweep: 9, dih: 0, thick: 0.09 },
   parts: {
-    // cabin door with its handle and lock, the baggage door, the cowling's round-topped access door
+    // cabin door, its handle and lock; baggage door; cowling access door
     doors: [rect(2.2, 3.15, 0.2, 1.3, 0.07), rect(2.297, 2.394, 0.796, 0.843, 0.02), rect(2.977, 3.068, 0.783, 0.809, 0.013),
       [[3.932, 0.905, "l"], [4.25, 0.907], [4.309, 0.851, "l"], [4.313, 0.414], [4.264, 0.345, "l"], [3.975, 0.309], [3.899, 0.361, "l"], [3.885, 0.848]],
       [[1.17, 0.737, "c"], [1.166, 0.811], [1.18, 0.853], [1.227, 0.878], [1.275, 0.854], [1.286, 0.812], [1.286, 0.743, "c"]]],
-    // rudder hinge; the nose cap, cowl split and the cowling's aft seam
+    // rudder hinge; nose cap, cowl split, cowling aft seam
     lines: [[[7.5, 1.17], [8.33, 2.58], [8.17, 2.59], [8.16, 2.71]],
       [[0.594, 0.889], [0.605, 0.751], [0.628, 0.532], [0.651, 0.232], [0.647, 0.204]], [[0.62, 0.677], [1.4, 0.678]],
       [[1.408, 1.052], [1.41, 0.763], [1.403, 0.678], [1.411, 0.045]], [[1.227, 0.848], [1.228, 0.801]],
@@ -306,7 +274,6 @@ F.c182 = {
       [[3.838, 1.286], [3.86, 1.268], [4.026, 1.223], [4.238, 1.154]], [[4.198, 1.274], [4.446, 1.198]]],
     struts: [[[2.13, 0.18], [2.28, 1.38], 0.13, 0.11]],
     gear: [
-      // the wheel fairings as the 3-view draws them: pointed in front, the tail higher and rounded
       { leg: [[3.0, 0.1], [3.0, -0.2]], w: [0.1, 0.07], at: [3.01, -0.24], r: 0.19, spat: { pts: [[2.568, -0.155, "c"], [2.643, -0.041], [2.787, 0.03],
         [2.924, 0.059], [3.147, 0.057], [3.246, 0.058], [3.514, 0.041], [3.588, 0.0], [3.631, -0.053, "c"], [3.515, -0.139], [3.392, -0.192],
         [3.219, -0.236], [2.965, -0.264], [2.764, -0.256], [2.619, -0.218]] } },
@@ -314,7 +281,7 @@ F.c182 = {
         [1.028, -0.259], [1.158, -0.206], [1.242, -0.191], [1.316, -0.197], [1.483, -0.22], [1.642, -0.248], [1.687, -0.277], [1.724, -0.319],
         [1.727, -0.354, "c"], [1.646, -0.422], [1.508, -0.458], [1.273, -0.486], [1.026, -0.482], [0.909, -0.437]] } },
     ],
-    // as the 3-view draws them: the baggage door's handle, the step on the strut and the strut-foot fairing
+    // baggage-door handle, strut step, strut-foot fairing
     draw: [({ sk }) => {
       sk.ellipse("tire", 4.231, 0.618, 0.016, 0.016);
       sk.poly("strut", [[2.231, 0.399], [2.284, 0.399], [2.284, 0.341], [2.231, 0.341]]);
@@ -328,8 +295,6 @@ F.c182 = {
   extras: EXTRAS, overlays: OVERLAYS,
 };
 
-// ---------- Cessna 206 Stationair ----------
-// Reference: Cessna TU206A Super Skywagon "Principal Dimensions" 3-view, scaled from 27 ft 9 in to the T206H's 8.61 m
 F.c206 = {
   kind: "piston", L0: 8.6, over: 0, D: 1, W: 1.1,
   body: [
@@ -351,7 +316,6 @@ F.c206 = {
   ],
   frame: 0.04,
   wing: { le: 2.07, root: 0.58, span: 11.0, cr: 1.66, kink: [0.4, 1.66], ct: 1.12, sweep: 1, dih: 1.73, z: 1.35, t: [0.13, 0.12] },
-  // the wing as the 3-view draws it: the outline over the cabin, the tip's lower surface
   wingSide: [
     ["wing", [[1.872, 1.31, "c"], [1.983, 1.349], [2.035, 1.364], [2.119, 1.462], [2.161, 1.536], [2.232, 1.582], [2.29, 1.597], [2.435, 1.611],
       [2.564, 1.611], [2.793, 1.599], [3.323, 1.538], [3.408, 1.51], [3.475, 1.478, "l"], [3.705, 1.369, "cl"], [3.721, 1.31, "cl"]]],
@@ -361,13 +325,13 @@ F.c206 = {
   eng: { kind: "none", nose: { s: 0.28, z: 0.67, d: 2.0, blades: 3 } },
   stab: { le: 1.95, z: 0.98, span: 3.66, root: 0.25, cr: 1.25, ct: 0.88, sweep: 9, dih: 0, thick: 0.09 },
   parts: {
-    // the double cargo doors and their hinge plates; the cowling's access door
+    // double cargo doors, hinge plates; cowling access door
     doors: [rect(3.13, 3.74, 0.11, 1.22, 0.07), rect(3.76, 4.31, 0.14, 1.22, 0.07),
       rect(4.239, 4.345, 0.85, 0.899, 0.012), rect(4.238, 4.365, 0.404, 0.457, 0.012), rect(3.128, 3.186, 0.792, 0.85, 0.01),
       [[1.546, 0.673], [1.557, 0.683], [1.596, 0.691], [1.645, 0.68], [1.652, 0.673], [1.659, 0.607], [1.649, 0.582], [1.621, 0.564],
         [1.578, 0.561], [1.547, 0.575], [1.544, 0.582], [1.543, 0.666]]],
-    // rudder hinge; the nose cap's seams, the cowl split and the cowling's aft seam; the three chevrons on
-    // the lower cowl; the cabin roof's edge under the wing; the cargo door's handle stem and its lower latch
+    // rudder hinge; nose-cap seams, cowl split, cowling aft seam; three lower-cowl chevrons; cabin roof edge
+    // under the wing; cargo-door handle stem, lower latch
     lines: [[[7.53, 1.17], [8.27, 2.5], [8.1, 2.5], [8.1, 2.64]],
       [[0.534, 0.862], [0.549, 0.792], [0.574, 0.725], [0.659, 0.409], [0.673, 0.388], [0.706, 0.258], [0.71, 0.192]],
       [[0.544, 0.188], [0.71, 0.192]], [[0.47, 0.377], [0.523, 0.209], [0.534, 0.198], [0.562, 0.117]],
@@ -380,7 +344,6 @@ F.c206 = {
       [[3.192, 0.311], [3.207, 0.188], [3.214, 0.178]], [[3.414, 0.147], [3.421, 0.112], [3.418, 0.042], [3.425, 0.017]]],
     struts: [[[2.12, 0.12], [2.29, 1.3], 0.13, 0.11]],
     gear: [
-      // the wheel fairings as the 3-view draws them
       { leg: [[3.05, 0.0], [3.02, -0.3]], w: [0.1, 0.07], at: [3.02, -0.38], r: 0.2, spat: { pts: [[2.458, -0.227, "c"], [2.505, -0.141], [2.611, -0.111],
         [2.73, -0.095], [2.839, -0.059], [2.987, -0.038], [3.113, -0.037], [3.327, -0.05], [3.488, -0.078], [3.636, -0.115], [3.647, -0.143, "c"],
         [3.605, -0.214], [3.531, -0.249], [3.426, -0.295], [3.3, -0.321], [3.065, -0.325], [2.826, -0.337], [2.756, -0.316], [2.64, -0.264], [2.538, -0.238]] } },
@@ -388,7 +351,7 @@ F.c206 = {
         [1.041, -0.246], [1.245, -0.199], [1.326, -0.201], [1.4, -0.23], [1.544, -0.268], [1.727, -0.341], [1.737, -0.365, "c"], [1.674, -0.423],
         [1.548, -0.465], [1.39, -0.487], [1.19, -0.473], [1.021, -0.468], [0.916, -0.434]] } },
     ],
-    // as the 3-view draws them: the cowl flap under the cowling, the fuel filler on the wing
+    // lower cowl flap, wing fuel filler
     draw: [({ sk }) => {
       sk.smooth("hl", [[1.118, 0.025, "c"], [1.111, 0.035], [1.11, 0.07], [1.128, 0.085, "c"], [1.275, 0.047], [1.381, 0.033], [1.395, 0.023], [1.392, -0.002]], false);
       sk.ellipse("hl", 2.62, 1.517, 0.037, 0.021);
@@ -406,8 +369,6 @@ F.c206 = {
   extras: EXTRAS, overlays: OVERLAYS,
 };
 
-// ---------- Cessna 208 Caravan ----------
-// Reference: "Caravan three views" (Commons): the 208 side view
 F.c208 = {
   kind: "turboprop", L0: 11.5, over: 0, D: 1, W: 1.6,
   body: [
@@ -432,8 +393,6 @@ F.c208 = {
   ],
   frame: 0.04,
   wing: { le: 3.88, root: 0.8, span: 15.88, cr: 2.02, kink: [0.36, 2.02], ct: 1.25, sweep: 1, dih: 1.5, z: 1.9, t: [0.15, 0.12] },
-  // the wing as the 208's side view draws it: the lens over the roof, its root reaching down the cabin
-  // side to the window tops, with the tip's lower surface, a trailing-edge line and the fuel cap inside
   wingSide: [
     ["wing", [[3.946, 1.739, "c"], [4.122, 2.014], [4.372, 2.063], [4.998, 2.037], [5.223, 1.986], [5.397, 1.811], [5.522, 1.635, "c"],
       [5.472, 1.523, "l"], [4.246, 1.501], [4.046, 1.564]]],
@@ -448,12 +407,12 @@ F.c208 = {
       [[2.98, 0.42, "c"], [3.95, 0.42, "c"], [3.95, 1.5, "c"], [3.4, 1.52, "c"], [2.98, 0.95, "c"]],
       rect(5.65, 6.92, 0.38, 1.62, 0.08), [[5.65, 1.0], [6.92, 1.0]],
       rect(2.8, 3.6, -0.22, 0.02, 0.06), rect(3.8, 4.55, -0.22, 0.02, 0.06), rect(5.15, 5.95, -0.22, 0.02, 0.06),
-      // from the 208 side view: the fairing ahead of the wing root, over the windscreen
+      // wing-root fairing over the windscreen
       [[3.421, 1.816, "l"], [3.871, 1.815], [3.896, 1.764, "l"], [3.896, 1.739], [3.871, 1.714, "l"], [3.421, 1.716], [3.396, 1.766, "l"], [3.396, 1.791]],
     ],
     lines: [[[1.85, 0.07], [7.25, 0.18]], [[10.62, 1.05], [11.0, 3.3], [10.88, 3.32], [10.88, 3.8]]],
     struts: [[[4.05, 0.3], [3.98, 1.86], 0.15, 0.13]],
-    // from the 208 side view: the strut's top and foot fittings, the two hinges on the crew door's front edge
+    // strut top and foot fittings, crew-door hinges
     shapes: [
       ["pant", [[3.871, 1.589], [3.996, 1.639], [4.321, 1.601], [4.371, 1.538], [4.246, 1.501], [3.971, 1.514]]],
       ["pant", [[3.968, 0.438], [4.168, 0.525], [4.368, 0.437], [4.168, 0.35]]],
@@ -465,20 +424,16 @@ F.c208 = {
       { leg: [[1.33, 0.1], [1.28, -0.46]], w: [0.09, 0.07], at: [1.28, -0.48], r: 0.2 },
     ],
     draw: [(k) => {
-      // main-gear sponson on the fuselage side, and the exhaust stack
+      // main-gear sponson, exhaust stack
       k.sk.smooth("pant", [[4.3, 0.28], [4.6, 0.4], [5.1, 0.38], [5.35, 0.25, "c"], [4.9, 0.12], [4.45, 0.15]]);
       k.sk.ellipse("inlet", 1.6, 0.95, 0.13, 0.1);
     }],
   },
   extras: EXTRAS, overlays: OVERLAYS,
 };
-// 208B Grand Caravan (most Caravans flying, the FedEx feeders among them): 1.17 m longer, the
-// plug behind the last cabin window, with one more window (Wikipedia, Cessna 208 Caravan).
 F.c208b = stretch(F.c208, 7.5, 1.17);
 F.c208b.glass = [...F.c208b.glass, [[7.57, 1.04], [7.57, 1.4], [8.07, 1.4], [8.07, 1.04]]];
 
-// ---------- Piper PA-28 Cherokee / Warrior / Archer / Dakota ----------
-// Reference: Piper PA-28-181 Cherokee Archer II 3-view (Commons), side view 23 ft 9.6 in, scaled to 7.3 m (types.csv P28A)
 F.pa28 = {
   kind: "piston", L0: 7.3, over: 0, D: 1, W: 1.1,
   body: [
@@ -501,7 +456,6 @@ F.pa28 = {
   wing: { le: 1.82, root: 0.6, span: 10.67, cr: 1.75, kink: [0.42, 1.55], ct: 1.07, sweep: 5, dih: 7, z: 0.06, t: [0.15, 0.12] },
   eng: { kind: "none", nose: { s: 0.33, z: 0.48, d: 1.93, blades: 2 } },
   stab: { le: 0.82, z: 0.61, span: 3.92, root: 0.25, cr: 0.78, ct: 0.76, sweep: 0, dih: 0, thick: 0.1 },
-  // the wing as the 3-view draws it: the tip aerofoil high on the dihedral
   wingSide: [
     ["wing", [[1.802, 0.107, "c"], [1.947, 0.141], [2.085, 0.162, "l"], [2.085, 0.307, "l"], [2.321, 0.665], [2.445, 0.72], [2.721, 0.74],
       [2.997, 0.712], [3.204, 0.664], [3.39, 0.608, "cl"], [3.652, 0.291, "cl"], [3.665, -0.02, "cl"], [2.306, -0.039], [2.03, -0.011], [1.857, 0.024]]],
@@ -512,12 +466,10 @@ F.pa28 = {
   ],
   parts: {
     doors: [[[1.86, 0.62, "c"], [2.13, 1.13, "c"], [2.78, 1.13, "c"], [2.78, 0.62, "c"]]],
-    // stabilator pivot and rudder hinge; from the 3-view: the cowl's top seam, split line and aft seam,
-    // the fin-tip cap
+    // stabilator pivot, rudder hinge; cowl top seam, split line, aft seam; fin-tip cap
     lines: [[[6.66, 0.4], [6.66, 0.8], [6.98, 2.0]],
       [[0.361, 0.682], [0.809, 0.723]], [[0.388, 0.406], [1.368, 0.377]], [[1.396, 0.791], [1.347, 0.377], [1.319, -0.051]],
       [[6.705, 2.039], [7.229, 1.983]]],
-    // the cowl's inlet lip, traced from the 3-view
     draw: [({ sk }) => sk.smooth("hl", [[0.34, 0.64], [0.388, 0.585], [0.416, 0.489], [0.388, 0.413], [0.346, 0.378]], false)],
     gear: [
       { leg: [[2.9, -0.03], [2.95, -0.3]], w: [0.14, 0.1], at: [2.98, -0.38], r: 0.21, spat: { f: 0.36, a: 0.5, t: 0.26, b: 0.1 } },
@@ -528,8 +480,6 @@ F.pa28 = {
 };
 F.pa28b = stretch(F.pa28, 0.9, 0.2);
 
-// ---------- Piper PA-46 Malibu / Mirage / M350, Meridian / M500 / M600 ----------
-// Reference: Piper PA-46-310P Malibu 3-view (Commons), side view 28.4 ft (8.66 m) measured
 const PA46 = {
   kind: "piston", L0: 8.66, over: 0, D: 1, W: 1.3,
   body: [
@@ -551,8 +501,6 @@ const PA46 = {
   wing: { le: 2.73, root: 0.65, span: 13.11, cr: 1.57, ct: 0.9, sweep: 1.8, dih: 4.5, z: 0.05, t: [0.15, 0.12] },
   eng: { kind: "none", nose: { s: 0.38, z: 0.475, d: 2.03, blades: 3 } },
   stab: { le: 1.38, z: 0.79, span: 4.42, root: 0.25, cr: 0.9, ct: 0.6, sweep: 8, dih: 0, thick: 0.1 },
-  // the wing as the 3-view draws it: the tip aerofoil, the leading edge running down the dihedral, the
-  // trailing edge to the root, with the tip's lower surface and the flap's edge and end inside
   wingSide: [
     ["wing", [[2.931, 0.516], [2.973, 0.566], [3.056, 0.591], [3.346, 0.591], [3.596, 0.567], [3.845, 0.534, "cl"], [4.211, 0.044, "c"],
       [4.011, 0.011], [3.679, -0.048], [3.347, -0.073, "l"], [3.015, -0.057], [2.816, -0.007], [2.741, 0.059], [2.766, 0.159, "l"]]],
@@ -561,15 +509,13 @@ const PA46 = {
     ["hl", [[3.853, 0.193], [4.053, 0.218]], false],
   ],
   parts: {
-    // cabin door with its split; from the 3-view, the forward baggage door with its handle
+    // cabin door, its split; forward baggage door, its handle
     doors: [rect(4.26, 4.96, 0.0, 1.14, 0.07), [[4.26, 0.56], [4.96, 0.56]],
       [[1.611, 0.739, "l"], [2.026, 0.739], [2.076, 0.69, "l"], [2.076, 0.158], [2.027, 0.108, "l"], [1.611, 0.108], [1.562, 0.158, "l"], [1.561, 0.689]]],
-    // rudder hinge; from the 3-view: the cowl's nose-ring seam, the baggage door handle, the rudder's top
-    // and foot
+    // rudder hinge; cowl nose-ring seam, baggage-door handle, rudder top and foot
     lines: [[[7.42, 1.0], [8.27, 2.47]], [[0.581, 0.655], [0.582, 0.156]], [[1.852, 0.216], [1.836, 0.158]],
       [[7.928, 2.506], [8.26, 2.49]], [[7.44, 1.061], [7.465, 1.011], [7.913, 0.995]]],
-    // from the 3-view: the D-shaped inlet in the nose ring, the box it draws under the nose, the loop
-    // under the tail cone
+    // nose-ring D inlet, box under the nose, loop under the tail cone
     shapes: [
       ["inlet", [[0.481, 0.588, "cl"], [0.54, 0.588], [0.581, 0.505], [0.565, 0.439], [0.49, 0.422, "cl"]]],
       ["pant", [[1.03, -0.02, "cl"], [1.03, -0.225], [1.055, -0.242, "l"], [2.069, -0.24], [2.093, -0.216, "l"], [2.093, -0.02, "cl"]]],
@@ -582,12 +528,10 @@ F.pa46 = scale(PA46, 8.8 / 8.66);
 F.p46t = stretch(F.pa46, 1.0, 0.2, {
   kind: "turboprop", eng: { kind: "none", nose: { s: 0.39, z: 0.483, d: 2.06, blades: 4 } },
 });
-// the box under the nose is from the piston 310P's 3-view, so the turbine keeps only the other parts
+// the piston's box under the nose: not on the turbine
 F.p46t.parts = { ...F.p46t.parts, shapes: F.p46t.parts.shapes.filter(([cls]) => cls !== "pant"),
   draw: [(k) => k.sk.ellipse("inlet", 1.05, 0.5, 0.11, 0.08)] };
 
-// ---------- Beechcraft A36 / G36 Bonanza ----------
-// Reference: Beechcraft A36 Bonanza 3-view (Commons), side view 26 ft 8 in measured; the 1984-on A36 and G36 are 27 ft 6 in
 const BE36 = {
   kind: "piston", L0: 8.13, over: 0, D: 1, W: 1.2,
   body: [
@@ -608,8 +552,6 @@ const BE36 = {
   ],
   frame: 0.035,
   wing: { le: 1.95, root: 0.6, span: 10.21, cr: 2.1, ct: 1.1, sweep: 6, dih: 6.5, z: 0.12, t: [0.15, 0.12] },
-  // the wing as the 3-view draws it: the pointed root fillet curving up into the root fairing, the
-  // flap's trailing edge at the root; the flap hinge and its cross line, the fillet's leading-edge panel
   wingSide: [
     ["wing", [[1.897, 0.227, "c"], [2.038, 0.319], [2.127, 0.354], [2.186, 0.363], [2.239, 0.415], [2.257, 0.484], [2.274, 0.518], [2.321, 0.604],
       [2.38, 0.662], [2.428, 0.685], [2.535, 0.712], [2.734, 0.718], [3.038, 0.702], [3.217, 0.679], [3.315, 0.659], [3.405, 0.651],
@@ -622,12 +564,11 @@ const BE36 = {
   eng: { kind: "none", nose: { s: 0.38, z: 0.625, d: 2.03, blades: 3 } },
   stab: { le: 1.38, z: 0.93, span: 3.71, root: 0.25, cr: 1.1, ct: 0.75, sweep: 8, dih: 0, thick: 0.1 },
   parts: {
-    // front door; the cowling's louvred outlet; (the aft "club" doors are on the far side: dashed in the 3-view)
+    // front door; cowling louvred outlet (the aft doors are on the far side)
     doors: [[[1.97, 0.45, "c"], [1.97, 0.88, "c"], [2.29, 1.38, "c"], [2.95, 1.38, "c"], [2.95, 0.45, "c"]],
       rect(3.61, 4.19, 0.25, 1.3, 0.06), rect(4.21, 4.79, 0.25, 1.3, 0.06),
       [[0.637, 0.468, "c"], [1.046, 0.474, "c"], [1.049, 0.244, "c"], [0.64, 0.238, "c"]]],
-    // rudder hinge; the nose bowl seam, the upper cowl panel and its aft seam, the outlet's louvres; the
-    // dorsal fin's joint with the fuselage top and the panel at its foot
+    // rudder hinge; nose bowl seam, upper cowl panel and aft seam, outlet louvres; dorsal-fin joint, its foot panel
     lines: [[[7.42, 1.05], [7.78, 2.22], [7.52, 2.27], [7.52, 2.42]],
       [[0.508, 0.807], [0.523, 0.688], [0.533, 0.56], [0.545, 0.305], [0.562, 0.067]],
       [[0.55, 0.552], [0.789, 0.555], [1.483, 0.587], [1.473, 0.97]],
@@ -635,8 +576,7 @@ const BE36 = {
       [[0.859, 0.382], [0.847, 0.352], [0.852, 0.322]], [[0.906, 0.383], [0.894, 0.353], [0.899, 0.323]],
       [[5.42, 1.24], [5.889, 1.2], [6.401, 1.155], [6.913, 1.1], [7.42, 1.05]],
       [[6.103, 1.168], [6.102, 1.223], [6.442, 1.235], [6.452, 1.177]]],
-    // as the 3-view draws them: the storm window in the front side window, the fixed step behind the
-    // wing; the fuel filler on the wing root, the beacon on the fin tip
+    // storm window, fixed step, wing-root fuel filler, fin-tip beacon
     marks: [["pant", [[2.101, 1.069, "c"], [2.365, 1.073, "c"], [2.368, 0.911, "c"], [2.104, 0.907, "c"]]],
       ["glass", [[2.136, 1.035, "c"], [2.332, 1.038, "c"], [2.333, 0.945, "c"], [2.137, 0.942, "c"]]],
       ["strut", [[4.262, 0.105, "c"], [4.339, 0.106, "c"], [4.342, -0.099, "c"], [4.265, -0.1, "c"]]],
@@ -647,8 +587,6 @@ const BE36 = {
 };
 F.be36 = stretch(BE36, 1.2, 0.27);
 
-// ---------- Beechcraft Baron 58 ----------
-// Reference: Beechcraft D55 Baron 3-view (Commons), side view 28.98 ft (8.83 m) measured
 const BE55_NACELLE = [
   ["hl", [[1.242, 0.708], [1.241, 0.333]], false], ["hl", [[1.317, 0.698], [1.316, 0.352]], false],
   ["hl", [[1.336, 0.698], [2.36, 0.693]], false], ["hl", [[1.336, 0.67], [2.36, 0.665]], false],
@@ -658,8 +596,6 @@ const BE55_NACELLE = [
   ["inlet", [[2.13, 0.376, "c"], [2.195, 0.319], [2.269, 0.268], [2.4, 0.244], [2.634, 0.228, "c"], [2.615, 0.21], [2.4, 0.211],
     [2.148, 0.221], [2.082, 0.254]]],
 ];
-// the wing as the 3-view draws it: the root fillet rising from the nacelle, the trailing edge running
-// down to the root, the nacelle's lower aft fairing back to the fuselage; and the flap at the root
 const BE55_WING = [
   ["wing", [[2.261, 0.403, "c"], [2.336, 0.543], [2.421, 0.674], [2.496, 0.739], [2.824, 0.765], [3.198, 0.75], [3.432, 0.716],
     [3.506, 0.678, "l"], [4.299, 0.094, "c"], [3.943, 0.044], [3.531, 0.004], [2.825, 0.026], [2.493, 0.098], [2.166, 0.151, "c"]]],
@@ -682,16 +618,15 @@ const BE55 = {
   eng: { kind: "prop", at: [0.19], fwd: 1.6, drop: -0.28, len: 2.7, dia: 0.54, prop: 1.98, blades: 3, spinner: 0.13, tailZ: 0.3 },
   stab: { le: 1.98, z: 0.86, span: 4.86, root: 0.25, cr: 1.2, ct: 0.78, sweep: 8, dih: 0, thick: 0.1 },
   parts: {
-    // the lens in the nose
+    // nose lens
     doors: [[[0.174, 0.395, "c"], [0.427, 0.375, "c"], [0.426, 0.309, "c"], [0.202, 0.371, "c"]]],
-    // rudder hinge; the nose cap's seam and the nose baggage door's front edge; the dorsal fin's joint
-    // with the fuselage top and the plate at its foot; the fin's panel line; the rudder trim tab
+    // rudder hinge; nose-cap seam, nose baggage door front edge; dorsal-fin joint, its foot plate; fin panel line; trim tab
     lines: [[[7.7, 0.97], [8.2, 2.42], [8.05, 2.47], [8.05, 2.55]],
       [[0.082, 0.592], [0.09, 0.358]], [[0.986, 0.877], [0.989, 0.559], [0.987, 0.232]],
       [[4.978, 1.3], [5.259, 1.267], [5.82, 1.189], [6.661, 1.073], [7.662, 0.941]],
       [[5.979, 1.155], [5.979, 1.23], [6.279, 1.238], [6.278, 1.154]],
       [[7.066, 1.568], [7.842, 1.546]], [[8.498, 1.739], [8.321, 1.768], [8.14, 1.17], [8.336, 1.141]]],
-    // the nacelle's details; the fixed step behind the wing; the small dome on the cabin roof
+    // nacelle details; fixed step; cabin-roof dome
     marks: [...BE55_NACELLE,
       ["strut", [[4.523, 0.046, "c"], [4.579, 0.046, "c"], [4.578, -0.16, "c"], [4.522, -0.16, "c"]]],
       ["strut", [[4.438, -0.169, "c"], [4.55, -0.151], [4.653, -0.17, "c"], [4.597, -0.207], [4.484, -0.206]]],
@@ -713,8 +648,7 @@ F.be58.parts = {
   doors: [[[2.27, 0.55, "c"], [2.27, 0.9, "c"], [2.7, 1.35, "c"], [3.66, 1.37, "c"], [3.66, 0.55, "c"]],
     rect(4.33, 4.94, 0.2, 1.3, 0.06), rect(4.96, 5.56, 0.24, 1.29, 0.06), ...F.be58.parts.doors],
 };
-// the plug is between windscreen and wing: the wing (and its nacelles) moves back with the tail, and
-// so do the nacelle's details and the wing's side view
+// the plug is between windscreen and wing: the wing, nacelles and their details move back with the tail
 {
   const back = (pts) => pts.map(([s, z, ...r]) => [s + 0.26, z, ...r]);
   F.be58.wing = { ...F.be58.wing, le: BE55.wing.le + 0.26 };
@@ -722,8 +656,6 @@ F.be58.parts = {
   F.be58.parts.marks = [...BE55_NACELLE.map(([c, pts, cl]) => [c, back(pts), cl]), ...F.be58.parts.marks.slice(BE55_NACELLE.length)];
 }
 
-// ---------- Mooney M20 ----------
-// Reference: Mooney M20G Statesman 3-view (Commons), side view 24 ft (7.32 m) measured; the M20J
 const M20 = {
   kind: "piston", L0: 7.32, over: 0, D: 1, W: 1.1,
   body: [
@@ -743,8 +675,6 @@ const M20 = {
   ],
   frame: 0.035,
   wing: { le: 1.86, root: 0.55, span: 10.67, cr: 2.14, ct: 1.05, sweep: 1.5, dih: 5.5, z: 0.04, t: [0.15, 0.12] },
-  // the wing as the 3-view draws it: the pointed root fillet, the root section's lens with the joint
-  // across it, the trailing edge running down to the flap at the root; the flap hinge
   wingSide: [
     ["wing", [[1.831, 0.172, "c"], [1.929, 0.254], [2.008, 0.323], [2.028, 0.459], [2.038, 0.606], [2.058, 0.694], [2.176, 0.733],
       [2.371, 0.742], [2.567, 0.726], [2.762, 0.701], [2.957, 0.646, "l"], [3.621, 0.16, "c"], [4.031, 0.119], [4.324, 0.069, "c"],
@@ -757,10 +687,10 @@ const M20 = {
   eng: { kind: "none", nose: { s: 0.43, z: 0.78, d: 1.88, blades: 2 } },
   stab: { le: 1.37, z: 0.65, span: 3.58, root: 0.2, cr: 1.0, ct: 0.7, sweep: 4, dih: 0, thick: 0.1 },
   parts: {
-    // the right door; the baggage door
+    // right door; baggage door
     doors: [[[1.84, 0.5, "c"], [1.84, 0.82, "c"], [1.97, 1.2, "c"], [2.53, 1.22, "c"], [2.53, 0.5, "c"]],
       rect(3.953, 4.463, 0.225, 0.657, 0.05)],
-    // rudder hinge and the fin cap's joint; from the 3-view: the lower cowl's inlet lip, the panel ahead of the windscreen
+    // rudder hinge, fin-cap joint; lower-cowl inlet lip, panel ahead of the windscreen
     lines: [[[6.4, 1.93], [7.08, 0.2]], [[6.219, 1.969], [6.248, 1.929], [6.375, 1.909]],
       [[0.493, 0.485], [0.551, 0.406], [0.658, 0.318], [0.824, 0.249], [1.049, 0.199]],
       [[1.355, 0.951], [1.354, 0.775], [1.442, 0.774]], [[1.511, 0.764], [1.579, 0.764], [1.58, 0.94]],
@@ -772,8 +702,6 @@ const M20 = {
 };
 F.m20 = stretch(M20, 0.9, 0.18);
 
-// ---------- Boeing-Stearman Model 75 (PT-17 / N2S Kaydet) ----------
-// Reference: U.S. Navy N2S-3 general arrangement diagram (Commons), side view 25 ft (types.csv 7.6) drawn level
 F.st75 = {
   kind: "piston", L0: 7.6, over: 0, D: 1, W: 0.85,
   body: [
@@ -785,7 +713,7 @@ F.st75 = {
     [1.6, -0.16], [1.15, -0.16], [0.72, -0.05], [0.55, -0.06], [0.3, -0.04, "c"], [0.27, 0.38, "c"], [0.15, 0.39],
     [0.08, 0.41],
   ],
-  // the two windscreens
+  // front, rear windscreen
   glass: [[[2.7, 0.97], [2.83, 1.13], [2.95, 1.1], [2.97, 0.97]], [[3.5, 0.94], [3.62, 1.1], [3.74, 1.07], [3.76, 0.93]]],
   frame: 0.02,
   wing: { le: 1.84, root: 0.42, span: 9.5, cr: 1.52, ct: 1.52, sweep: 0, dih: 1.5, z: 0.06, t: [0.12, 0.12], inc: 4 },
@@ -793,19 +721,16 @@ F.st75 = {
   stab: { le: 1.8, z: 0.62, span: 3.81, root: 0.2, cr: 1.24, ct: 1.0, sweep: 3, dih: 0, thick: 0.08 },
   parts: {
     lines: [[[6.72, 0.5], [6.72, 1.19], [6.39, 1.19], [6.39, 1.42]], [[2.98, 0.86], [3.48, 0.84]], [[3.78, 0.83], [4.3, 0.81]],
-      // from the general arrangement diagram: the engine ring's aft edge (two lines), the panel line
-      // along the side, the panel behind the rear cockpit, and the rudder's lower edge down to the tail cone
+      // engine ring aft edge (two lines), side panel line, panel behind the rear cockpit, rudder lower edge
       [[0.704, 0.88], [0.697, -0.05]], [[0.734, 0.88], [0.728, -0.05]],
       [[0.763, 0.648], [2.505, 0.632], [4.385, 0.616]], [[3.649, 0.964], [3.646, 0.622]], [[4.387, 0.881], [4.385, 0.616]],
       [[6.764, 0.492], [7.068, 0.111]]],
-    // the D-shaped port in the forward side panel, the small fitting under the panel line, the hand
-    // hold, the dome on the turtle deck, the rudder trim tab
+    // D-shaped port, fitting under the panel line, hand hold, turtle-deck dome, rudder trim tab
     doors: [[[0.774, 0.618, "c"], [0.773, 0.467, "c"], [0.869, 0.467], [0.918, 0.526], [0.876, 0.605]],
       rect(3.905, 4.007, 0.643, 0.704, 0.02),
       [[7.491, 0.738, "c"], [7.551, 0.75, "c"], [7.567, 0.455, "c"], [7.513, 0.438, "c"]]],
     marks: [["hl", [[1.147, 0.633], [1.153, 0.603], [1.171, 0.591], [1.189, 0.603], [1.195, 0.633]], false],
       ["hub", [[4.549, 0.86, "c"], [4.562, 0.896], [4.592, 0.919], [4.628, 0.907], [4.646, 0.871, "c"]]]],
-    // the ringed fitting at the top of the rudder's trailing edge
     dots: [["hub", 7.306, 1.239, 0.09, 0.078], ["inlet", 7.306, 1.239, 0.036, 0.036]],
     struts: [
       // tailplane bracing
@@ -819,10 +744,10 @@ F.st75 = {
     ],
     draw: [(k) => {
       const { sk } = k;
-      // exposed cylinder heads of the radial, around the crankcase
+      // radial's cylinder heads
       for (const z of [0.82, 0.6, 0.12, -0.05]) sk.smooth("core", [[0.31, z], [0.31, z + 0.13], [0.5, z + 0.13, "c"], [0.5, z, "c"]]);
       sk.smooth("plug", [[0.06, 0.47], [0.12, 0.55], [0.28, 0.55, "c"], [0.28, 0.39, "c"], [0.12, 0.39]]);
-      // cabane and N interplane struts, then the upper wing
+      // cabane and N interplane struts, upper wing
       for (const [a, b, w] of [[[1.3, 0.96], [1.3, 1.48], 0.05], [[1.75, 0.97], [1.6, 1.48], 0.05],
         [[2.0, 0.17], [1.37, 1.44], 0.07], [[2.8, 0.11], [2.17, 1.39], 0.07], [[2.14, 1.37], [2.0, 0.17], 0.05]]) leg(sk, a, b, w);
       k.surface(sk, "wing", { le: 1.15, root: 0, span: 9.8, cr: 1.52, ct: 1.52, sweep: 0, dih: 0, z: 1.54, t: [0.12, 0.12], inc: 3 });
@@ -831,8 +756,6 @@ F.st75 = {
   extras: EXTRAS, overlays: OVERLAYS,
 };
 
-// ---------- Diamond DA42 Twin Star ----------
-// Reference: Diamond DA-42 three-view silhouette (Commons), side view scaled to 8.6 m (types.csv; 8.56 m published)
 F.da42 = {
   kind: "piston", L0: 8.6, over: 0, D: 1, W: 1.2,
   body: [
@@ -853,7 +776,6 @@ F.da42 = {
   wing: { le: 2.55, root: 0.6, span: 13.42, cr: 1.55, ct: 0.85, sweep: 1, dih: 5, z: -0.02, t: [0.15, 0.12] },
   eng: { kind: "prop", at: [0.164], fwd: 1.03, drop: 0.04, len: 2.7, dia: 0.6, prop: 1.9, blades: 3, spinner: 0.12, tailZ: 0.2 },
   stab: { le: 1.05, z: 1.535, span: 3.6, root: 0.1, cr: 1.0, ct: 0.75, sweep: 8, dih: 0, thick: 0.1 },
-  // Detail from the three-view of the DA 42 NG AFM, whose side view the outline above matches to within 5 cm
   parts: {
     doors: [[[0.54, 0.608, "c"], [0.542, 0.355], [0.581, 0.273], [0.671, 0.24], [1.096, 0.221], [1.169, 0.257], [1.197, 0.319],
       [1.228, 0.681, "c"]], rect(0.855, 1.015, 0.334, 0.364, 0.015)],
@@ -871,8 +793,6 @@ F.da42 = {
   extras: EXTRAS, overlays: OVERLAYS,
 };
 
-// ---------- Diamond DA40 Diamond Star ----------
-// Reference: Diamond DA 40 NG Airplane Flight Manual, Doc. 6.01.15-E (Rev. 0, 01-Apr-2010), section 1.7 "Three-view drawing"
 F.da40 = {
   kind: "piston", L0: 8.1, over: 0, D: 1, W: 1.15,
   body: [[0.0, 0.72, "c"], [0.069, 0.809], [0.098, 0.818], [0.137, 0.833], [0.172, 0.843], [0.24, 0.862], [0.309, 0.872], [0.392, 0.877, "c"],
@@ -890,7 +810,7 @@ F.da40 = {
     [1.191, 0.172, "c"], [1.176, 0.069, "c"], [1.0, 0.078], [0.848, 0.088], [0.706, 0.098], [0.617, 0.108], [0.519, 0.132], [0.466, 0.152],
     [0.436, 0.162], [0.377, 0.206], [0.368, 0.225, "l"], [0.368, 0.368], [0.377, 0.441], [0.387, 0.539], [0.363, 0.544], [0.323, 0.549],
     [0.255, 0.564], [0.196, 0.583], [0.152, 0.598], [0.064, 0.642]],
-  // the canopy and the rear side window (the winglet stands over its lower edge)
+  // canopy, rear side window
   glass: [[[1.446, 0.911, "c"], [1.583, 0.995], [1.779, 1.093], [2.024, 1.176], [2.171, 1.205], [2.367, 1.196], [2.509, 1.186], [2.577, 1.171, ""],
     [2.617, 1.132, ""], [2.617, 1.063], [2.607, 0.965], [2.573, 0.828], [2.528, 0.735, ""], [2.489, 0.696, ""], [2.401, 0.671], [2.22, 0.662],
     [1.965, 0.652], [1.808, 0.662], [1.74, 0.676, ""], [1.681, 0.711, "c"]],
@@ -899,8 +819,6 @@ F.da40 = {
     [2.744, 0.794], [2.754, 1.014], [2.764, 1.112, ""]]],
   frame: 0.02,
   wing: { le: 2.254, root: 0.6, span: 11.63, cr: 1.45, ct: 0.8, sweep: 1, dih: 5, z: 0.3, t: [0.15, 0.12] },
-  // the wing as the AFM side view draws it: the root section with the fairing round its leading edge,
-  // the lower surface, the flap hinge and the flap's chord line
   wingSide: [
     ["wing", [[2.254, 0.515, "cl"], [3.161, 0.441, "cl"], [3.401, 0.074, "c"], [3.469, 0.059], [3.518, 0.044, "c"], [3.249, 0.044], [2.69, 0.044], [2.524, 0.059],
       [2.318, 0.074], [2.176, 0.088], [2.107, 0.098], [2.034, 0.123], [2.019, 0.147], [2.038, 0.181], [2.083, 0.211], [2.161, 0.245, "cl"]]],
@@ -910,10 +828,10 @@ F.da40 = {
   ],
   eng: { kind: "none", nose: { s: 0.284, z: 0.72, d: 1.8, blades: 3 } },
   parts: {
-    // the cowling's access door and the slot by the spinner
+    // cowling access door, spinner slot
     doors: [[[0.642, 0.711, "l"], [0.774, 0.706], [0.789, 0.691, "l"], [0.789, 0.598], [0.774, 0.583, "l"], [0.647, 0.588], [0.627, 0.603, "l"], [0.627, 0.691]],
       [[0.431, 0.72, "c"], [0.446, 0.72, "c"], [0.446, 0.637, "c"], [0.436, 0.617, "c"], [0.426, 0.627, "c"]]],
-    // the spinner's back plate; the cowl split line, the cowling's aft seam and the lower inlet's two lips
+    // spinner back plate; cowl split line, cowling aft seam, lower inlet lips
     lines: [[[0.402, 0.862], [0.397, 0.72], [0.387, 0.544]],
       [[0.412, 0.568], [0.72, 0.549], [1.049, 0.529], [1.348, 0.515], [1.548, 0.515], [1.612, 0.534]],
       [[1.205, 0.51], [1.196, 0.343], [1.186, 0.196]],
@@ -946,8 +864,7 @@ F.da40 = {
         [0.534, -0.314], [0.534, -0.368], [0.549, -0.387], [0.627, -0.412], [0.701, -0.431], [0.799, -0.431], [0.823, -0.402], [0.858, -0.431],
         [0.995, -0.417], [1.117, -0.387], [1.215, -0.363], [1.235, -0.353, "c"]] } },
     ],
-    // the T-tail as the AFM draws it, with the elevator's horn line; the near winglet, filled without an
-    // edge where it stands on the wing root and outlined where the AFM draws it
+    // T-tail and elevator horn line; near winglet, unstroked where it stands on the wing root
     draw: [({ sk }) => {
       sk.smooth("stab", [[7.095, 1.426, "c"], [7.184, 1.45], [7.287, 1.465], [7.512, 1.465], [7.649, 1.45], [7.757, 1.436], [7.87, 1.421], [7.953, 1.416],
         [8.1, 1.411, "c"], [7.963, 1.406], [7.865, 1.392], [7.742, 1.377], [7.634, 1.362], [7.492, 1.348], [7.252, 1.352], [7.149, 1.367],
@@ -961,8 +878,6 @@ F.da40 = {
   extras: EXTRAS, overlays: OVERLAYS,
 };
 
-// ---------- Cirrus SR20 / SR22 ----------
-// No three-view reachable: measured from a near-side-on photo (Commons), scaled to 7.9 m. Lower confidence
 F.sr22 = {
   kind: "piston", L0: 7.9, over: 0, D: 1, W: 1.27,
   body: [
@@ -995,9 +910,7 @@ F.sr22 = {
   extras: EXTRAS, overlays: OVERLAYS,
 };
 
-// ---------- Pilatus PC-12 ----------
-// No three-view reachable: measured from a side-on photo (Commons), scaled to 14.4 m; detail from Pilatus's side view
-// a rounded-rectangle pane (glass corners are sharp unless flagged smooth)
+// glass points default to corners: unflagged ones made smooth
 const pane12 = (...a) => rect(...a).map((p) => (p[2] ? p : [p[0], p[1], ""]));
 F.pc12 = {
   kind: "turboprop", L0: 14.4, over: 0, D: 1, W: 1.6,
@@ -1008,7 +921,7 @@ F.pc12 = {
     [12.6, 0.78], [12.3, 0.8], [11.2, 0.56], [10.0, 0.42], [8.8, 0.24], [7.5, 0.08], [6.0, -0.04], [4.5, -0.06],
     [3.0, 0.02], [2.4, 0.08], [1.89, 0.14], [1.05, 0.3], [0.6, 0.5], [0.39, 0.62], [0.2, 0.7], [0.1, 0.75],
   ],
-  // the cockpit side window, then the four cabin windows (rounded rectangles, unevenly spaced)
+  // cockpit side window, four cabin windows
   glass: [
     [[2.8, 1.36, "c"], [3.24, 1.68, ""], [3.47, 1.71, ""], [3.77, 1.65, ""], [3.89, 1.53, ""], [3.89, 1.36, ""], [3.8, 1.17, ""],
       [3.47, 1.15, ""], [3.13, 1.15, ""]],
@@ -1021,23 +934,21 @@ F.pc12 = {
   eng: { kind: "none", nose: { s: 0.33, z: 0.81, d: 2.67, blades: 4 } },
   stab: { le: 2.36, z: 3.15, span: 5.2, root: 0.15, cr: 1.55, ct: 0.95, sweep: 30, dih: 0, thick: 0.1 },
   parts: {
-    // the airstair door (1.35 m high, its sill from the brochure's figure) and the cargo door
+    // airstair door, cargo door
     doors: [rect(4.12, 4.85, 0.46, 1.81, 0.08), rect(7.09, 8.53, 0.23, 1.74, 0.1)],
-    // the rudder hinge; the cowling's two seams
+    // rudder hinge; two cowling seams
     lines: [[[12.35, 0.92], [13.44, 2.9]], [[1.64, 1.22], [1.64, 0.22]], [[2.49, 1.29], [2.49, 0.08]]],
-    // the dorsal antenna on the cabin roof; the exhaust stack and two vents on the cowling
+    // dorsal antenna; exhaust stack and two vents as dots
     shapes: [["strut", [[7.9, 1.78, "c"], [8.29, 2.26, "c"], [8.39, 2.21, "c"], [8.09, 1.78, "c"]]]],
     dots: [["inlet", 1.2, 0.81, 0.26, 0.15], ["inlet", 1.81, 0.74, 0.04], ["inlet", 2.3, 0.67, 0.05]],
     draw: [(k) => {
-      // ventral strake under the tail cone
+      // ventral strake
       k.sk.smooth("fin", [[8.86, 0.3, "c"], [11.2, 0.41, "c"], [11.5, 0.86, "c"], [10.6, 0.5], [9.4, 0.36]]);
     }],
   },
   extras: EXTRAS, overlays: OVERLAYS,
 };
 
-// ---------- Daher TBM 900 series ----------
-// Reference: Daher TBM 900 Pilot's Information Manual (tbm.aero), Section 1, Figure 1.2.1, scaled by its own 10.736 m
 F.tbm9 = {
   kind: "turboprop", L0: 10.7, over: 0, D: 1, W: 1.4,
   body: [
@@ -1050,13 +961,12 @@ F.tbm9 = {
     [6.0, 0.08], [5.0, 0], [4.0, -0.02], [3.0, 0], [2.0, 0.05], [1.2, 0.11], [0.8, 0.18], [0.62, 0.28], [0.45, 0.34],
     [0.2, 0.42],
   ],
-  // the windscreen's side pane along the crown, and the pilot's swept side window
+  // windscreen side pane, pilot's side window
   glass: [
     [[3.0, 1.215, "c"], [3.271, 1.378], [3.542, 1.527], [3.76, 1.622], [3.95, 1.657, "c"], [3.868, 1.541], [3.624, 1.432], [3.352, 1.296], [3.108, 1.174, "c"]],
     [[3.502, 0.998, "c"], [3.624, 1.201], [3.787, 1.378], [3.95, 1.459], [4.18, 1.459, "c"], [4.208, 1.215, "c"], [4.14, 1.147, "c"], [3.597, 0.971, "c"]],
   ],
   frame: 0.015,
-  // the three cabin windows, unevenly spaced
   win: [4.569, 5.158, 5.972].map((s) => ({ z: 1.323, from: s, to: s, w: 0.26, h: 0.3 })),
   wing: { le: 4.4, root: 0.65, span: 12.83, cr: 1.95, ct: 1.0, sweep: 3, dih: 6.5, z: 0.12, t: [0.16, 0.12] },
   tip: { h: 0.35, sweep: 45, top: 0.25, base: 0.8 },
@@ -1064,8 +974,7 @@ F.tbm9 = {
   stab: { le: 1.27, z: 1.6, span: 4.85, root: 0.15, cr: 1.4, ct: 0.8, sweep: 15, dih: 4, thick: 0.1 },
   parts: {
     lines: [[[9.81, 1.9], [10.15, 3.38]]],
-    // as the manufacturer's view draws them: the exhaust stack on the cowl's side with its outlet, the
-    // blade antenna on the spine and the swept one under the belly, the ventral strake under the tail cone
+    // exhaust stack, spine blade antenna, belly antenna, ventral strake
     shapes: [
       ["core", [[0.882, 0.808, "c"], [1.208, 0.808], [1.235, 0.618, "c"], [0.882, 0.618, "c"]]],
       ["strut", [[6.23, 1.703, "c"], [6.433, 1.961, "c"], [6.501, 1.948, "c"], [6.461, 1.703, "c"]]],
@@ -1077,8 +986,6 @@ F.tbm9 = {
   extras: EXTRAS, overlays: OVERLAYS,
 };
 
-// ---------- American Champion / Bellanca Citabria ----------
-// No three-view reachable: measured from the side-on, tail-up photo File:Bellanca_7GCBC_ (N68576).jpg, scaled to 6.9 m
 F.ch7b = {
   kind: "piston", L0: 6.9, over: 0, D: 1, W: 0.85,
   body: [
@@ -1109,10 +1016,7 @@ F.ch7b = {
   extras: EXTRAS, overlays: OVERLAYS,
 };
 
-// ---------- Van's Aircraft RV family ----------
-// References: Van's Aircraft's "Weight and Balance Data Quick Reference" sheets: side views of each model
-
-// the body's upper edge at station s (straight between its points, from the nose aft)
+// body's upper edge height at s
 function crown(body, s) {
   for (let i = 1; i < body.length && body[i][0] >= body[i - 1][0]; i++) {
     const [s0, z0] = body[i - 1], [s1, z1] = body[i];
@@ -1120,8 +1024,7 @@ function crown(body, s) {
   }
   return body[0][1];
 }
-// A canopy or window pane: its top follows the body outline from s0 to s1, its lower edge runs through
-// the given [s, z(, flag)] points from aft to front.
+// top follows the body from s0 to s1; lower: [s, z, flag?] points, aft to front
 function pane(body, s0, s1, lower) {
   const n = Math.max(2, Math.ceil((s1 - s0) / 0.1)), top = [];
   for (let i = 0; i <= n; i++) {
@@ -1130,15 +1033,12 @@ function pane(body, s0, s1, lower) {
   }
   return [...top, ...lower];
 }
-// fixed gear: a leg from top to bottom, a wheel of radius r at the axle, and its pant
 const PANT = { f: 0.29, a: 0.54, t: 0.19, b: 0.11 };
 const wheelLeg = (top, bot, at, r, w = [0.09, 0.07], spat = PANT) => ({ leg: [top, bot], w, at, r, spat });
-// a small tailwheel at the end of its spring
 const tailwheel = (top, at, r = 0.065) => ({ leg: [top, [at[0] - 0.02, at[1] + 0.02]], w: [0.05, 0.035], at, r });
 const rv = (o) => ({ kind: "piston", over: 0, D: 1, frame: 0.03, extras: EXTRAS, overlays: OVERLAYS, ...o });
 const withGear = (f, gear) => ({ ...f, parts: { ...f.parts, gear } });
 
-// RV-3: single seat, sliding bubble canopy, the shortest RV
 const RV3_BODY = [
   [0, 0.47, "c"], [0.09, 0.565], [0.2, 0.615], [0.45, 0.689], [0.78, 0.749], [1.2, 0.8], [1.62, 0.84], [1.67, 0.86, "c"],
   [1.74, 0.951], [1.83, 1.019], [1.98, 1.079], [2.16, 1.124], [2.3, 1.132], [2.45, 1.131], [2.7, 1.094], [2.85, 1.055],
@@ -1147,7 +1047,6 @@ const RV3_BODY = [
   [5.45, 0.4, "l"], [2.34, -0.005], [2.04, -0.02, "l"], [0.75, -0.022], [0.71, -0.01, "c"], [0.69, 0.11, "c"], [0.6, 0.142],
   [0.33, 0.277], [0.21, 0.31], [0.06, 0.382],
 ];
-// Detail, glazing, gear and the wing and tailplane side views from Van's CAD three-views
 F.rv3 = rv({
   L0: 5.79, W: 0.72, body: RV3_BODY,
   glass: [
@@ -1164,8 +1063,7 @@ F.rv3 = rv({
     ["hl", [[5.129, 0.661], [5.127, 0.736]], false]],
   parts: {
     lines: [
-      // the spinner's joint; the cowling's lower side; the contour Van's draws along the side of the nose, round
-      // the inlet and back to the wing; the firewall seam
+      // spinner joint; cowling lower side; nose contour round the inlet to the wing; firewall seam
       [[0.288, 0.289], [0.288, 0.643]],
       [[1.046, 0.006], [0.848, 0.057], [0.553, 0.159], [0.288, 0.289]],
       [[2.034, 0.455], [1.048, 0.281], [0.864, 0.259], [0.678, 0.251], [0.639, 0.252], [0.532, 0.268], [0.407, 0.304], [0.364, 0.325], [0.324, 0.35],
@@ -1173,15 +1071,14 @@ F.rv3 = rv({
       [[0.3, 0.47], [0.344, 0.426], [0.351, 0.434], [0.356, 0.463], [0.351, 0.505], [0.326, 0.51], [0.301, 0.509], [0.316, 0.557], [0.326, 0.569],
         [0.361, 0.587], [0.456, 0.619], [0.509, 0.63], [0.574, 0.64], [0.706, 0.643], [0.853, 0.635], [1.058, 0.613], [2.035, 0.455]],
       [[1.121, 0.04], [1.121, 0.775]],
-      // the windscreen's bow, and the sliding canopy's skirt
+      // windscreen bow; canopy skirt
       [[1.942, 1.064], [1.946, 0.755]], [[1.989, 0.756], [1.984, 1.076]],
       [[1.988, 0.756], [2.002, 0.634], [2.8, 0.663], [3.081, 0.776], [3.369, 0.868]],
-      // the rudder hinge above and below the tailplane, and the fittings at the rudder's foot
+      // rudder hinge above and below the tailplane; rudder-foot fittings
       [[5.272, 1.58], [5.274, 0.728]], [[5.275, 0.392], [5.274, 0.673]], [[5.299, 0.392], [5.291, 0.363], [5.201, 0.38]],
       [[5.675, 0.459], [5.717, 0.475], [5.746, 0.502]],
     ],
     gear: [
-      // the main leg fairing and the intersection fairing at its root, the wheel pant and the tyre
       { at: [1.352, -0.539], r: 0.186,
         spat: { pts: [[1.699, -0.404, "cl"], [1.912, -0.465, "cl"], [1.912, -0.524, "cl"], [1.52, -0.638, "c"], [1.515, -0.63], [1.506, -0.628, "c"], [1.432, -0.644],
           [1.355, -0.65], [1.28, -0.645], [1.197, -0.627, "c"], [1.184, -0.637], [1.143, -0.621], [1.093, -0.59], [1.057, -0.554], [1.038, -0.515], [1.038, -0.474],
@@ -1189,7 +1086,6 @@ F.rv3 = rv({
         shapes: [["strut", [[1.224, -0.342, "cl"], [1.093, -0.037, "cl"], [1.236, -0.049, "cl"], [1.322, -0.328, "cl"]]]],
         lines: [[[1.046, 0.006], [1.067, -0.021], [1.092, -0.038], [1.125, -0.028], [1.159, -0.026], [1.242, -0.05], [1.311, -0.004], [1.285, 0.009], [1.258, 0.018],
           [1.2, 0.029], [1.128, 0.036], [1.077, 0.029], [1.055, 0.019], [1.046, 0.006]]] },
-      // the tailwheel: its spring, the fairing round the wheel, the tyre below it
       { at: [5.775, 0.24], r: 0.074,
         spat: { pts: [[6.001, 0.256, "c"], [5.86, 0.229], [5.789, 0.232], [5.687, 0.224], [5.663, 0.23], [5.644, 0.245], [5.631, 0.266], [5.627, 0.292], [5.637, 0.32],
           [5.674, 0.342], [5.746, 0.349], [5.799, 0.346], [5.902, 0.328], [6.002, 0.296, "c"]] },
@@ -1198,7 +1094,6 @@ F.rv3 = rv({
   },
 });
 
-// RV-4: tandem two-seat with the long sliding bubble, narrow fuselage, taildragger only
 const RV4_BODY = [
   [0, 0.46, "c"], [0.04, 0.52], [0.2, 0.6], [0.24, 0.625], [0.57, 0.711], [0.93, 0.779], [1.32, 0.823], [1.62, 0.842, "c"],
   [1.74, 0.984], [1.86, 1.078], [2.04, 1.145], [2.22, 1.18], [2.4, 1.196], [2.64, 1.186], [2.82, 1.154], [3.15, 1.074],
@@ -1207,7 +1102,6 @@ const RV4_BODY = [
   [5.0, 0.285], [4.29, 0.228], [3.4, 0.11], [2.43, 0.012], [2.0, 0, "l"], [1.15, 0, "l"], [0.7, 0], [0.66, 0.03, "c"],
   [0.62, 0.11], [0.45, 0.2], [0.3, 0.28], [0.2, 0.33], [0.1, 0.38],
 ];
-// Detail, glazing, gear and the wing and tailplane side views from Van's CAD three-views
 F.rv4 = rv({
   L0: 6.2, W: 0.78, body: RV4_BODY,
   glass: [
@@ -1225,23 +1119,20 @@ F.rv4 = rv({
     ["hl", [[5.48, 0.732], [5.481, 0.644]], false]],
   parts: {
     lines: [
-      // the spinner's joint; the cowling's lower side above the air outlet; the contour Van's draws along the
-      // side of the nose, round the inlet and back to the wing; the firewall seam
+      // spinner joint; cowling lower side; nose contour round the inlet to the wing; firewall seam
       [[0.238, 0.301], [0.237, 0.655]],
       [[1.076, -0.002], [1.004, 0.01], [0.835, 0.052], [0.622, 0.121], [0.52, 0.159], [0.449, 0.191], [0.238, 0.301]],
       [[1.959, 0.456], [1.09, 0.595], [0.879, 0.625], [0.632, 0.641], [0.5, 0.637], [0.436, 0.628], [0.354, 0.607], [0.288, 0.583], [0.247, 0.558],
         [0.242, 0.541], [0.244, 0.507], [0.285, 0.504], [0.291, 0.493], [0.292, 0.471], [0.289, 0.438], [0.282, 0.425], [0.242, 0.422], [0.244, 0.38],
         [0.258, 0.348], [0.288, 0.324], [0.334, 0.302], [0.419, 0.277], [0.46, 0.266], [0.567, 0.25], [0.791, 0.258], [0.975, 0.28], [1.958, 0.457]],
       [[1.17, 0.793], [1.172, 0.033]],
-      // the windscreen's bow and its cap
+      // windscreen bow, its cap
       [[2.467, 0.808], [2.467, 1.172], [2.427, 1.172], [2.428, 0.862]], [[2.467, 1.141], [2.468, 1.174], [2.425, 1.173], [2.427, 1.14]],
-      // the rudder hinge, above and below the tailplane, and the fin cap's seam
+      // rudder hinge above and below the tailplane; fin-cap seam
       [[5.643, 1.719], [5.646, 0.725]], [[5.649, 0.374], [5.646, 0.654]], [[5.947, 1.664], [5.35, 1.697]],
     ],
-    // the canopy latch at the foot of the bow, drawn over the glass
     marks: [["hl", [[2.376, 0.803], [2.431, 0.864], [2.443, 0.859], [2.446, 0.849], [2.408, 0.805]], false]],
     gear: [
-      // the main leg fairing and its root fittings, the wheel pant and the tyre
       { at: [1.467, -0.597], r: 0.185,
         spat: { pts: [[1.289, -0.415], [1.232, -0.442], [1.188, -0.476], [1.161, -0.514], [1.154, -0.534], [1.152, -0.554], [1.154, -0.574], [1.161, -0.594],
           [1.173, -0.613], [1.188, -0.632], [1.232, -0.665], [1.3, -0.695, "c"], [1.305, -0.688], [1.314, -0.686, "c"], [1.396, -0.703], [1.47, -0.708],
@@ -1250,7 +1141,6 @@ F.rv4 = rv({
         shapes: [["strut", [[1.314, -0.407, "cl"], [1.138, -0.057], [1.148, -0.049], [1.194, -0.043], [1.229, -0.044], [1.29, -0.053, "cl"], [1.413, -0.388, "cl"]]]],
         lines: [[[1.138, -0.057], [1.106, -0.019], [1.091, -0.007], [1.076, -0.002], [1.085, 0.012], [1.114, 0.027], [1.181, 0.033], [1.264, 0.029], [1.334, 0.014],
           [1.384, -0.001], [1.316, -0.037], [1.29, -0.053]]] },
-      // the tailwheel: its spring, fork and wheel
       { at: [6.162, 0.189], r: 0.079,
         shapes: [["strut", [[5.678, 0.374, "c"], [5.988, 0.284, "c"], [5.993, 0.265, "c"], [5.673, 0.349, "c"]]],
           ["strut", [[6.038, 0.222, "cl"], [6.082, 0.222], [6.165, 0.202], [6.173, 0.196], [6.175, 0.186], [6.169, 0.178], [6.163, 0.176, "cl"], [6.038, 0.175, "cl"]]]],
@@ -1260,7 +1150,6 @@ F.rv4 = rv({
   },
 });
 
-// RV-6 / RV-6A: the first side-by-side RV, sliding canopy, short (23 ft) wing and the smaller fin
 const RV6_BODY = [
   [0, 0.39, "c"], [0.12, 0.488], [0.22, 0.525], [0.31, 0.545], [0.36, 0.568], [0.6, 0.615], [1.0, 0.68], [1.4, 0.725],
   [1.73, 0.765, "c"], [1.83, 0.86], [1.95, 0.94], [2.1, 1.0], [2.28, 1.045], [2.42, 1.06], [2.6, 1.047], [2.8, 1.012],
@@ -1269,10 +1158,8 @@ const RV6_BODY = [
   [5.966, 0.4, "l"], [5.573, 0.306], [5.524, 0.302, "l"], [2.97, 0.039], [2.4, 0, "l"], [1.3, 0], [1.22, -0.03], [1.12, -0.085, "l"], [0.6, -0.09],
   [0.54, -0.07, "c"], [0.52, 0.06, "c"], [0.45, 0.11], [0.39, 0.16], [0.33, 0.215], [0.2, 0.258], [0.09, 0.3],
 ];
-// Detail, glazing, gear, the tail and the wing and tailplane side views from Van's CAD three-views
 const RV6_LINES = [
-  // the spinner's joint; the cowl inlet's lip, front edge, ramp and lower opening; the cowling's lower side
-  // above the air outlet; the firewall seam
+  // spinner joint; cowl inlet lip, front edge, ramp, lower opening; cowling lower side; firewall seam
   [[0.34, 0.558], [0.342, 0.216]],
   [[0.369, 0.482], [0.392, 0.46], [0.393, 0.35], [0.383, 0.334], [0.369, 0.327]],
   [[0.392, 0.46], [0.384, 0.474], [0.367, 0.483], [0.368, 0.327]],
@@ -1280,7 +1167,7 @@ const RV6_LINES = [
   [[0.394, 0.282], [0.428, 0.243], [0.458, 0.216], [0.437, 0.234], [0.394, 0.282]],
   [[0.349, 0.214], [0.394, 0.172], [0.475, 0.115], [0.533, 0.085], [0.607, 0.058], [0.762, 0.015], [0.89, -0.004], [1.087, -0.019], [1.175, -0.021]],
   [[1.255, 0.706], [1.259, 0.015]],
-  // the rudder hinge with the counterbalance horn's cutout, and below the tailplane
+  // rudder hinge with horn cutout; hinge below the tailplane
   [[5.506, 0.682], [5.497, 1.661], [5.318, 1.669], [5.321, 1.737]], [[5.317, 1.67], [5.498, 1.655]], [[5.499, 0.623], [5.504, 0.323]],
 ];
 F.rv6 = rv({
@@ -1301,13 +1188,12 @@ F.rv6 = rv({
     ["hl", [[5.16, 0.699], [5.161, 0.604]], false]],
   parts: {
     lines: [...RV6_LINES,
-      // the slider canopy's skirt and rail, and the rear window's frame
+      // canopy skirt and rail; rear window frame
       [[2.67, 1.041], [2.638, 0.653], [2.044, 0.645], [1.845, 0.646], [1.807, 0.656], [1.783, 0.667], [1.762, 0.682], [1.734, 0.711], [1.72, 0.733], [1.709, 0.757]],
       [[2.694, 1.037], [2.659, 0.593], [1.669, 0.588], [1.668, 0.752]],
       [[2.716, 1.034], [2.689, 0.654]],
     ],
     gear: [
-      // the main leg fairing, its root fittings, the wheel pant and the tyre
       { at: [1.545, -0.602], r: 0.177,
         spat: { pts: [[1.927, -0.629, "c"], [2.078, -0.586, "cl"], [2.078, -0.529, "cl"], [1.724, -0.428], [1.622, -0.406], [1.585, -0.402], [1.51, -0.402],
           [1.439, -0.411], [1.375, -0.43], [1.32, -0.456], [1.279, -0.488], [1.253, -0.524], [1.247, -0.543], [1.245, -0.562], [1.247, -0.582], [1.254, -0.601],
@@ -1317,7 +1203,6 @@ F.rv6 = rv({
           [1.505, -0.402, "cl"]]]],
         lines: [[[1.379, -0.075], [1.383, -0.063], [1.461, -0.017], [1.419, -0.002], [1.361, 0.013], [1.319, 0.016], [1.251, 0.015], [1.2, 0.005], [1.185, 0.0],
           [1.179, -0.007], [1.175, -0.021]], [[1.183, -0.023], [1.197, -0.03], [1.213, -0.046], [1.235, -0.08]]] },
-      // the tailwheel: its spring, the fairing round the wheel, the tyre below it
       { at: [5.993, 0.111], r: 0.074,
         spat: { pts: [[5.848, 0.156], [5.852, 0.171], [5.862, 0.185], [5.876, 0.196], [5.893, 0.203], [5.967, 0.213], [6.026, 0.213], [6.055, 0.209],
           [6.112, 0.195], [6.211, 0.159, "cl"], [6.211, 0.114, "cl"], [6.08, 0.091, "c"], [6.072, 0.1, "cl"], [5.908, 0.1], [5.882, 0.107], [5.862, 0.12],
@@ -1327,8 +1212,6 @@ F.rv6 = rv({
     ],
   },
 });
-// The RV-6A from its own panel (same fit): the tip-up canopy, its windscreen with the aft frame, the canopy's
-// front frame, glass edge and skirt; the tricycle gear's leg fairings, pants and tyres, the swept nose leg.
 F.rv6a = {
   ...withGear(F.rv6, [
     { at: [2.161, -0.473], r: 0.176,
@@ -1354,7 +1237,6 @@ F.rv6a.parts = { ...F.rv6a.parts, lines: [...RV6_LINES,
   [[2.136, 0.672], [2.134, 1.028], [2.128, 1.039], [2.116, 1.042], [2.108, 1.037], [2.105, 1.028], [2.108, 0.615], [2.897, 0.621], [2.928, 0.628], [2.958, 0.639],
     [2.999, 0.663], [3.094, 0.747], [3.204, 0.874], [3.223, 0.91], [3.227, 0.939]]] };
 
-// RV-7 / RV-7A: the RV-6's successor with the 25 ft wing, a bigger fin and rudder and a longer forward fuselage
 const RV7_BODY = [
   [0, 0.42, "c"], [0.09, 0.521], [0.2, 0.567], [0.33, 0.6], [0.57, 0.655], [1.0, 0.715], [1.4, 0.76], [1.69, 0.795, "c"],
   [1.8, 0.905], [1.95, 1.015], [2.1, 1.09], [2.28, 1.14], [2.45, 1.15], [2.65, 1.14], [2.85, 1.1], [3.0, 1.06],
@@ -1364,21 +1246,19 @@ const RV7_BODY = [
   [1.3, 0], [1.24, -0.04], [1.15, -0.068, "l"], [0.63, -0.062], [0.56, -0.04, "c"], [0.53, 0.12, "c"], [0.45, 0.165],
   [0.33, 0.235], [0.18, 0.285], [0.09, 0.322],
 ];
-// Detail, glazing, gear and the wing and tailplane side views from Van's CAD three-views
 const RV7_GLASS = [
   pane(RV7_BODY, 1.77, 2.77, [[2.709, 0.699], [1.945, 0.706], [1.913, 0.716], [1.881, 0.741], [1.864, 0.769], [1.859, 0.813]]),
   pane(RV7_BODY, 2.84, 3.26, [[2.79, 0.699], [2.775, 0.699, "c"]]),
 ];
-// the CAD's wing root section and tailplane section
+// wing root and tailplane sections
 const RV7_WING_SIDE = [["wing", [[2.653, 0.018], [2.538, 0.01], [2.267, 0.0], [2.004, 0.003], [1.831, 0.017], [1.636, 0.047], [1.594, 0.059],
   [1.575, 0.067], [1.563, 0.077], [1.557, 0.086], [1.555, 0.098], [1.558, 0.11], [1.567, 0.123], [1.6, 0.151], [1.645, 0.174], [1.705, 0.191],
   [1.768, 0.202], [1.843, 0.206], [1.971, 0.204], [2.08, 0.198], [2.247, 0.183], [2.55, 0.142], [3.027, 0.059, "c"], [3.027, 0.051, "c"], [2.749, 0.026]]]];
 const RV7_STAB_SIDE = [
   ["stab", [[4.957, 0.656], [4.956, 0.643], [4.965, 0.632], [5.009, 0.62], [5.126, 0.607], [5.273, 0.602], [5.464, 0.609], [5.889, 0.646, "c"],
     [5.886, 0.65, "c"], [5.631, 0.677], [5.412, 0.693], [5.284, 0.698], [5.171, 0.696], [5.042, 0.688], [4.992, 0.676], [4.969, 0.666]]],
-  ["hl", [[5.302, 0.697], [5.301, 0.602]], false],   // the stabiliser's spar line
+  ["hl", [[5.302, 0.697], [5.301, 0.602]], false],   // stab spar line
 ];
-// the tailwheel as the CAD draws it: the spring, the fork and the wheel
 const RV7_TAILWHEEL = {
   at: [6.054, 0.234], r: 0.075,
   shapes: [["strut", [[5.545, 0.298, "c"], [5.885, 0.275, "c"], [5.878, 0.292, "c"], [5.551, 0.32, "c"]]],
@@ -1388,18 +1268,15 @@ const RV7_TAILWHEEL = {
     [[6.007, 0.21], [5.999, 0.248]], [[6.054, 0.246], [5.999, 0.248]], [[6.007, 0.21], [6.061, 0.224], [6.066, 0.23], [6.066, 0.238], [6.062, 0.243], [6.054, 0.246]],
     [[5.948, 0.198], [5.949, 0.194], [5.98, 0.2], [5.979, 0.204]]],
 };
-// lines both RV-7 sheets draw alike:
 const RV7_LINES = [
-      // the spinner's joint with the cowling; the inlet's lip, its lower edge and the ramp up from it; the
-      // cowling's lower side above the air outlet; the firewall seam
+      // spinner joint; inlet lip, lower edge, ramp; cowling lower side; firewall seam
       [[0.358, 0.608], [0.356, 0.265]],
       [[0.386, 0.535], [0.402, 0.526], [0.41, 0.512], [0.409, 0.401], [0.399, 0.385], [0.385, 0.379]],
       [[0.386, 0.535], [0.384, 0.378], [0.409, 0.333], [0.452, 0.283], [0.473, 0.265]],
       [[0.386, 0.535], [0.407, 0.551], [0.471, 0.589], [0.508, 0.604], [0.6, 0.633], [0.714, 0.66]],
       [[1.206, 0.014], [1.074, 0.02], [0.887, 0.039], [0.721, 0.075], [0.598, 0.117], [0.482, 0.172], [0.45, 0.192], [0.364, 0.261]],
       [[1.276, 0.05], [1.281, 0.746]],
-      // the rudder hinge with its two hinge brackets, the counterbalance horn's cutout, the hinge below the
-      // tailplane and its fittings
+      // rudder hinge, two hinge brackets, horn cutout; hinge below the tailplane, its fittings
       [[5.563, 0.682], [5.566, 0.958], [5.579, 0.959], [5.584, 0.965], [5.583, 1.005], [5.579, 1.009], [5.566, 1.009], [5.57, 1.52], [5.58, 1.521],
         [5.584, 1.526], [5.584, 1.566], [5.58, 1.571], [5.571, 1.571], [5.571, 1.683], [5.392, 1.694], [5.397, 1.789], [5.398, 1.834]],
       [[5.554, 0.616], [5.551, 0.315]],
@@ -1413,12 +1290,11 @@ F.rv7 = rv({
   stab: { le: 1.23, z: 0.69, span: 3.1, root: 0.12, cr: 0.92, ct: 0.58, sweep: 13, dih: 0, thick: 0.1 },
   parts: {
     lines: [...RV7_LINES,
-      // the slider canopy's skirt and the rear window's frame
+      // canopy skirt; rear window frame
       [[2.806, 1.081], [2.731, 0.643], [1.961, 0.649], [1.656, 0.621], [1.635, 0.787]],
       [[2.837, 1.074], [2.773, 0.702]],
     ],
     gear: [
-      // main leg fairing, the intersection fairing at its root, the wheel pant and the tyre below it
       { at: [1.571, -0.576], r: 0.178,
         spat: { pts: [[1.401, -0.4], [1.346, -0.425], [1.304, -0.457], [1.278, -0.493], [1.271, -0.512], [1.268, -0.531], [1.271, -0.551],
           [1.277, -0.57], [1.303, -0.607], [1.344, -0.639], [1.409, -0.668, "c"], [1.414, -0.662], [1.421, -0.659, "c"], [1.501, -0.677], [1.572, -0.682],
@@ -1431,7 +1307,6 @@ F.rv7 = rv({
     ],
   },
 });
-// The RV-7A from its own panel of the CAD sheet (same fit, within 1 cm): Van's draws it with the tip-up canopy
 const RV7A_GEAR = [
   { at: [2.196, -0.536], r: 0.178,
     spat: { pts: [[2.163, -0.333], [2.238, -0.334], [2.327, -0.349], [2.732, -0.469, "cl"], [2.732, -0.526, "cl"], [2.356, -0.632, "c"], [2.351, -0.624],
@@ -1454,11 +1329,10 @@ F.rv7a = {
     pane(RV7_BODY, 2.18, 3.19, [[2.918, 0.71], [2.18, 0.716]]),
   ],
 };
-// the tip-up canopy's lines: the windscreen's aft frame, the canopy's front frame and its skirt
+// tip-up canopy: windscreen aft frame, canopy front frame, skirt
 F.rv7a.parts = { ...F.rv7a.parts, lines: [...RV7_LINES, [[2.119, 0.75], [2.121, 1.087]], [[2.175, 1.105], [2.172, 0.716]],
   [[2.153, 0.716], [2.153, 0.635], [2.25, 0.634], [2.311, 0.621], [2.968, 0.616], [3.324, 0.977]]] };
 
-// RV-9 / RV-9A: the RV-7 fuselage and tail with the longer (28 ft), narrower-chord
 F.rv9 = rv({
   ...F.rv7, wingSide: undefined, stabSide: undefined, L0: 6.22,
   wing: { le: 1.6, root: 0.53, span: 8.53, cr: 1.346, ct: 1.346, sweep: 0, dih: 3.5, z: 0.08, t: [0.15, 0.135] },
@@ -1471,22 +1345,21 @@ F.rv9 = rv({
     ["hl", [[5.421, 0.706], [5.42, 0.628]], false]],
   parts: {
     lines: [
-      // rudder hinge and horn, its three hinge brackets
+      // rudder hinge and horn, three hinge brackets
       [[5.577, 0.309], [5.584, 0.689], [5.593, 1.671], [5.413, 1.682], [5.422, 1.824]],
       [[5.59, 1.562], [5.608, 1.536], [5.595, 1.511]], [[5.59, 0.998], [5.608, 0.973], [5.59, 0.947]], [[5.585, 0.437], [5.61, 0.413], [5.592, 0.409]],
-      // cowl: the inlet's lips and face, the spinner's backplate line, the firewall seam
+      // cowl inlet lips and face, spinner backplate line, firewall seam
       [[0.684, 0.653], [0.57, 0.626], [0.522, 0.613], [0.478, 0.597], [0.441, 0.582], [0.376, 0.544], [0.355, 0.528], [0.371, 0.519], [0.379, 0.505],
         [0.378, 0.394], [0.375, 0.385], [0.368, 0.378], [0.354, 0.371], [0.378, 0.325], [0.421, 0.275], [0.442, 0.257]],
       [[0.354, 0.528], [0.353, 0.37]], [[0.327, 0.601], [0.324, 0.257]], [[1.232, 0.743], [1.225, 0.013]],
-      // the windscreen's lower frame and the canopy skirt
+      // windscreen lower frame, canopy skirt
       [[1.6, 0.788], [1.657, 0.741], [1.856, 0.706], [2.05, 0.705], [2.065, 0.71], [2.08, 0.723], [2.089, 0.74], [2.091, 0.755]],
       [[3.3, 0.98], [2.943, 0.619], [2.284, 0.625], [2.223, 0.638], [2.125, 0.639], [2.126, 0.721]],
     ],
-    // over the glass: the frame bar between windscreen and canopy, the canopy frame's lower edge
+    // frame bar between windscreen and canopy, canopy frame lower edge
     marks: [["hull", [[2.08, 0.755, "c"], [2.094, 1.092, "c"], [2.15, 1.111, "c"], [2.145, 0.721, "c"]]],
       ["hl", [[3.141, 0.964], [2.893, 0.714], [2.126, 0.721]], false]],
     gear: [
-      // the RV-9's main-leg fairing with its intersection fairing and pant, from its own panel
       { at: [1.537, -0.614], r: 0.178, spat: { pts: [[1.549, -0.413], [1.441, -0.42], [1.376, -0.436], [1.32, -0.46], [1.278, -0.491], [1.251, -0.526],
         [1.241, -0.565], [1.248, -0.603], [1.273, -0.64], [1.339, -0.688], [1.378, -0.704], [1.435, -0.708], [1.469, -0.715], [1.54, -0.721],
         [1.614, -0.718], [1.685, -0.705], [1.698, -0.714], [1.972, -0.642], [2.074, -0.618, "c"], [2.076, -0.561, "c"], [1.675, -0.433], [1.625, -0.421]] },
@@ -1497,7 +1370,6 @@ F.rv9 = rv({
     ],
   },
 });
-// RV-9A gear from its panel: the main-leg fairing and pant, the nose-leg fairing and pant
 F.rv9a = withGear(F.rv9, [
   { at: [2.136, -0.516], r: 0.178, spat: { pts: [[2.105, -0.313], [2.068, -0.317], [1.999, -0.33], [1.938, -0.351], [1.889, -0.38], [1.855, -0.414],
     [1.837, -0.452], [1.836, -0.491], [1.854, -0.529], [1.888, -0.564], [1.936, -0.593], [1.975, -0.609], [2.033, -0.612], [2.067, -0.618],
@@ -1513,10 +1385,9 @@ F.rv9a = withGear(F.rv9, [
       [0.573, -0.44], [0.565, -0.453], [0.526, -0.476, "c"], [0.527, -0.463], [0.532, -0.448], [0.868, -0.082], [0.876, -0.072], [0.877, -0.067],
       [0.875, -0.061], [0.87, -0.059, "c"]]]] },
 ]);
-// the RV-9A's tail tie-down ring on its stem (where the RV-9 has its tailwheel)
+// tail tie-down ring on its stem
 F.rv9a.parts = { ...F.rv9a.parts, lines: [...F.rv9a.parts.lines, [[5.519, 0.31], [5.519, 0.276]]], dots: [["hub", 5.521, 0.251, 0.025]] };
 
-// RV-8 / RV-8A: the bigger tandem two-seater (after the RV-4) with the long sliding bubble
 const RV8_BODY = [
   [0, 0.435, "c"], [0.06, 0.501], [0.15, 0.552], [0.3, 0.59], [0.36, 0.605], [0.48, 0.651], [1.0, 0.75], [1.7, 0.835, "c"],
   [1.77, 0.933], [1.86, 1.022], [2.07, 1.15], [2.28, 1.222], [2.58, 1.271], [2.91, 1.267], [3.27, 1.204], [3.45, 1.15],
@@ -1525,8 +1396,6 @@ const RV8_BODY = [
   [6.32, 0.44, "l"], [5.94, 0.355, "l"], [2.79, 0.017], [2.28, 0, "l"], [1.0, -0.005], [0.84, 0.014], [0.69, 0.057],
   [0.54, 0.122], [0.36, 0.25], [0.18, 0.303], [0.09, 0.345],
 ];
-// RV-8 gear from the CAD: the main leg's fairing with its intersection fairing and the wheel pant (the tyre
-// shows below it), and the tailwheel's spring and fork
 const RV8_GEAR = [
   { at: [1.711, -0.591], r: 0.198, spat: { pts: [[1.713, -0.751], [1.653, -0.748], [1.596, -0.74], [1.543, -0.725], [1.496, -0.705],
     [1.47, -0.689], [1.438, -0.662], [1.416, -0.633], [1.406, -0.602], [1.408, -0.57], [1.421, -0.539], [1.446, -0.51], [1.481, -0.484],
@@ -1539,7 +1408,6 @@ const RV8_GEAR = [
     ["strut", [[6.205, 0.241, "c"], [6.237, 0.241, "c"], [6.237, 0.193, "c"], [6.205, 0.192, "c"]]],
     ["strut", [[6.204, 0.189, "c"], [6.246, 0.189, "c"], [6.326, 0.17, "c"], [6.323, 0.145, "c"], [6.204, 0.144, "c"]]]] },
 ];
-// Detail from Van's CAD three-views, drawn 1:1 in inches: the RV-8 side view fits this outline within 2 cm
 F.rv8 = rv({
   L0: 6.4, W: 0.86, body: RV8_BODY,
   glass: [
@@ -1557,9 +1425,9 @@ F.rv8 = rv({
     ["hl", [[5.659, 0.739], [5.659, 0.652]], false]],
   parts: {
     lines: [
-      // rudder hinge and horn, the rudder's top and lower edges
+      // rudder hinge and horn, rudder top and lower edges
       [[5.833, 0.354], [5.834, 1.728], [5.673, 1.732], [5.674, 1.817]], [[5.671, 1.735], [6.124, 1.715]], [[5.931, 0.365], [6.316, 0.454]],
-      // cowl: inlet lips and face, upper skin line, firewall seam running into the exit lip under the belly
+      // cowl inlet lips and face, upper skin line, firewall seam into the exit lip
       [[0.34, 0.524], [0.425, 0.58], [0.462, 0.596], [0.554, 0.627], [0.668, 0.655]],
       [[0.34, 0.524], [0.356, 0.516], [0.364, 0.502], [0.365, 0.391], [0.355, 0.374], [0.341, 0.367]], [[0.34, 0.524], [0.341, 0.367]],
       [[0.431, 0.255], [0.366, 0.322], [0.341, 0.367]], [[1.937, 0.861], [0.618, 0.674]],
@@ -1569,14 +1437,12 @@ F.rv8 = rv({
       [[2.004, 0.782], [3.422, 0.838]],
       [[2.151, 0.788], [2.152, 0.65], [3.31, 0.656], [3.4, 0.716], [3.466, 0.745], [3.535, 0.764], [3.681, 0.788], [3.79, 0.814], [3.896, 0.847], [4.0, 0.888]],
     ],
-    // the canopy's aft frame, over the glass
+    // canopy aft frame
     marks: [["hl", [[3.402, 0.837], [3.421, 0.91], [3.768, 0.892]], false],
       ["hl", [[3.422, 0.838], [3.52, 0.845], [3.618, 0.858], [3.714, 0.878], [3.809, 0.904], [3.902, 0.935]], false]],
     gear: RV8_GEAR,
   },
 });
-// RV-8A gear from the CAD: the raked main-leg fairing with its intersection fairing and pant, and the nose
-// leg's fairing and pant (the tyres show below the pants)
 F.rv8a = withGear(F.rv8, [
   { at: [2.32, -0.545], r: 0.182, spat: { pts: [[2.859, -0.487, "c"], [2.449, -0.372], [2.398, -0.362], [2.301, -0.357], [2.242, -0.362],
     [2.186, -0.374], [2.135, -0.391], [2.091, -0.413], [2.066, -0.43], [2.038, -0.458], [2.021, -0.488], [2.015, -0.52], [2.021, -0.552],
@@ -1592,7 +1458,6 @@ F.rv8a = withGear(F.rv8, [
       [0.654, -0.486], [0.7, -0.476], [0.742, -0.472, "c"], [1.088, -0.087], [1.111, -0.07], [1.128, -0.061], [1.145, -0.055], [1.173, -0.051, "c"]]]] },
 ]);
 
-// RV-10: the four-seater: a cabin with a roof rather than a bubble, big gull-wing doors
 const RV10_BODY = [
   [0, 0.52, "c"], [0.12, 0.62], [0.27, 0.683], [0.54, 0.714], [0.78, 0.765], [1.05, 0.79], [1.38, 0.836], [1.6, 0.875],
   [1.76, 0.9, "c"], [1.89, 1.0], [2.04, 1.113], [2.18, 1.215], [2.32, 1.275], [2.5, 1.31], [2.7, 1.328], [2.91, 1.33],
@@ -1601,7 +1466,6 @@ const RV10_BODY = [
   [6.89, 0.405, "l"], [5.82, 0.288], [4.29, 0.134], [3.72, 0.07], [3.12, 0, "l"], [1.5, 0], [1.2, -0.015], [0.9, -0.03],
   [0.7, -0.03], [0.6, 0.0, "c"], [0.55, 0.15], [0.48, 0.226], [0.36, 0.32], [0.27, 0.35], [0.12, 0.42],
 ];
-// Detail from Van's CAD three-views ("3 VIEW ALL RV.dwg"): the RV-10 side view
 F.rv10 = rv({
   L0: 7.44, W: 1.27, body: RV10_BODY,
   glass: [
@@ -1620,24 +1484,24 @@ F.rv10 = rv({
   eng: { kind: "none", nose: { s: 0.27, z: 0.52, d: 2.03, blades: 3 } },
   stab: { le: 1.36, z: 0.88, span: 3.6, root: 0.14, cr: 0.99, ct: 0.62, sweep: 12, dih: 0, thick: 0.1 },
   parts: {
-    // the gull-wing door (hinged at the roof) and the baggage door
+    // gull-wing door, baggage door
     doors: [[[2.251, 0.661, "c"], [2.254, 0.456], [2.265, 0.445, "l"], [3.181, 0.455], [3.199, 0.467, "cl"], [3.191, 1.273, "c"], [3.007, 1.295],
       [2.728, 1.297], [2.561, 1.281], [2.497, 1.268], [2.46, 1.25], [2.43, 1.215, "cl"], [2.251, 0.674, "c"]],
       [[4.376, 0.732, "cl"], [3.85, 0.71, "cl"], [3.856, 0.195, "cl"], [4.194, 0.233, "cl"], [4.38, 0.417, "cl"]]],
     lines: [
-      // rudder hinge and horn, the rudder's lower edge
+      // rudder hinge and horn, rudder lower edge
       [[6.895, 0.432], [6.89, 0.907], [6.87, 1.967], [6.586, 1.992], [6.601, 2.161]], [[7.382, 0.525], [6.895, 0.432]],
-      // cowl: upper and lower lines, inlet face and lower lip, the firewall seam into the lower lip
+      // cowl upper and lower lines, inlet face and lower lip, firewall seam
       [[0.429, 0.644], [0.593, 0.682], [0.823, 0.725], [1.413, 0.809]], [[0.426, 0.631], [0.429, 0.312]],
       [[0.431, 0.304], [0.502, 0.245], [0.582, 0.192], [0.672, 0.143], [0.8, 0.094], [0.931, 0.056], [1.067, 0.029], [1.204, 0.009], [1.342, -0.004], [1.48, -0.009]],
       [[1.449, 0.814], [1.48, 0.591], [1.487, -0.099], [1.106, -0.101], [1.003, -0.091], [0.899, -0.074], [0.794, -0.046]],
-      // the windscreen's lower frame and its corner fairing
+      // windscreen lower frame, corner fairing
       [[2.18, 0.7], [1.976, 0.779], [1.894, 0.806]],
       [[2.251, 0.728], [2.251, 0.74], [2.176, 0.743], [2.143, 0.755], [2.113, 0.773], [2.089, 0.798], [2.07, 0.827], [2.059, 0.86], [2.054, 0.898], [1.414, 0.809]],
     ],
-    // the elevator joint over the tailplane, the seam of the main-wheel pant
+    // elevator joint, main-wheel pant seam
     marks: [["hl", [[6.706, 0.924], [6.706, 0.846]], false], ["hl", [[2.762, -0.693], [2.759, -0.538]], false]],
-    // the tail light at the foot of the rudder
+    // tail light
     dots: [["hub", 7.405, 0.568, 0.06, 0.032]],
     gear: [
       { at: [2.765, -0.568], r: 0.19, spat: { pts: [[2.413, -0.502], [2.424, -0.474], [2.447, -0.443], [2.479, -0.416], [2.525, -0.389], [2.573, -0.37],
@@ -1651,7 +1515,6 @@ F.rv10 = rv({
   },
 });
 
-// RV-12 / RV-12iS: the light-sport RV: Rotax with a three-blade propeller, one big forward-hinged canopy
 const RV12_BODY = [
   [0, 0.555, "c"], [0.12, 0.64], [0.25, 0.682], [0.69, 0.733], [1.0, 0.765], [1.27, 0.795, "c"], [1.35, 0.888], [1.45, 0.967],
   [1.55, 1.031], [1.65, 1.077], [1.75, 1.11], [1.85, 1.13], [2.01, 1.142], [2.2, 1.13], [2.4, 1.085], [2.6, 1.03], [2.94, 0.96, "l"],
@@ -1660,7 +1523,6 @@ const RV12_BODY = [
   [5.82, 0.49], [5.6, 0.44, "l"], [2.31, 0.016], [2.0, 0, "l"], [0.96, 0.02], [0.82, -0.01], [0.72, -0.015],
   [0.6, 0.032], [0.42, 0.142], [0.3, 0.267], [0.24, 0.42], [0.12, 0.47],
 ];
-// Detail from Van's CAD three-views ("3 VIEW ALL RV.dwg"): the RV-12 side view fits within 0.6 cm
 F.rv12 = rv({
   L0: 6.07, W: 1.12, body: RV12_BODY,
   glass: [
@@ -1682,18 +1544,18 @@ F.rv12 = rv({
     [5.54, 0.576], [5.5, 0.581], [5.46, 0.59]]], ["hl", [[6.058, 0.633], [6.058, 0.589]], false]],
   parts: {
     lines: [
-      // fin root fairing and dorsal joint, rudder hinge, the rudder's leading-edge gap, top and bottom edges
+      // fin root fairing, dorsal joint, rudder hinge, rudder LE gap, top and bottom edges
       [[4.742, 0.821], [5.615, 0.752]], [[4.942, 1.273], [4.943, 0.805]], [[5.66, 0.755], [5.658, 1.576], [5.659, 1.617], [5.657, 1.895]],
       [[5.668, 0.749], [5.635, 1.895]], [[5.657, 1.895], [5.988, 1.896]], [[5.66, 0.741], [5.83, 0.741], [5.991, 0.8]], [[5.616, 0.447], [5.616, 0.528]],
-      // the spinner's backplate line, the cowl's aft seam and lower panel
+      // spinner backplate line, cowl aft seam and lower panel
       [[0.25, 0.42], [0.25, 0.68]], [[0.797, 0.152], [0.796, 0.395], [0.952, 0.396], [0.942, 0.73]],
-      // canopy frame: the sill below the front glass, the roll bar's foot
+      // canopy sill below the front glass, roll-bar foot
       [[1.223, 0.782], [1.269, 0.792], [1.281, 0.712], [1.311, 0.649], [1.366, 0.597], [1.427, 0.571], [1.472, 0.566], [2.085, 0.634], [2.186, 0.661],
         [2.263, 0.682]],
     ],
-    // an access panel on the forward fuselage
+    // access panel
     doors: [[[1.187, 0.402, "c"], [1.226, 0.401, "c"], [1.225, 0.464, "c"], [1.187, 0.463, "c"]]],
-    // the inlet beside the spinner, the step under the belly
+    // inlet beside the spinner, belly step
     marks: [["inlet", [[0.112, 0.57], [0.12, 0.6], [0.15, 0.6], [0.176, 0.52], [0.17, 0.477], [0.13, 0.5]]],
       ["strut", [[1.31, 0.0, "c"], [1.322, 0.0, "c"], [1.322, -0.087, "c"], [1.346, -0.087, "c"], [1.346, -0.106, "c"], [1.243, -0.106, "c"],
         [1.243, -0.087, "c"], [1.31, -0.087, "c"]]]],
@@ -1704,7 +1566,6 @@ F.rv12 = rv({
   },
 });
 
-// RV-14 / RV-14A: the newest two-seat side-by-side RV: a wider
 const RV14_BODY = [
   [0, 0.45, "c"], [0.06, 0.515], [0.15, 0.564], [0.24, 0.593], [0.35, 0.625], [0.93, 0.721], [1.2, 0.76], [1.62, 0.81, "c"],
   [1.75, 0.94], [1.86, 1.0], [2.04, 1.093], [2.22, 1.152], [2.43, 1.182], [2.64, 1.177], [2.85, 1.15], [3.0, 1.1],
@@ -1713,7 +1574,6 @@ const RV14_BODY = [
   [5.8, 0.353, "l"], [3.06, 0.044], [2.16, 0, "l"], [1.3, -0.01], [1.17, -0.02], [0.93, 0.005], [0.66, 0.083],
   [0.51, 0.152], [0.36, 0.275], [0.15, 0.333], [0.06, 0.382],
 ];
-// Detail from Van's CAD three-views ("3 VIEW ALL RV.dwg"): the RV-14 and RV-14A side views fit this outline within 0.6 cm
 F.rv14 = rv({
   L0: 6.43, W: 1.17, body: RV14_BODY,
   glass: [
@@ -1741,7 +1601,7 @@ F.rv14 = rv({
     lines: [
       // rudder hinge and horn
       [[5.821, 0.346], [5.829, 0.729], [5.827, 1.728], [5.645, 1.737], [5.653, 1.883]],
-      // the spinner's backplate line, the firewall seam, the windscreen's base, the canopy sill and aft frame
+      // spinner backplate line, firewall seam, windscreen base, canopy sill and aft frame
       [[0.35, 0.28], [0.35, 0.62]], [[1.212, 0.755], [1.236, 0.571], [1.236, 0.472]],
       [[1.574, 0.807], [1.604, 0.576], [2.722, 0.574], [2.741, 0.639]], [[2.737, 0.642], [1.957, 0.644]],
     ],
@@ -1774,7 +1634,7 @@ F.rv14a = withGear(F.rv14, [
       [0.602, -0.438], [0.646, -0.423], [0.699, -0.411, "c"], [1.181, -0.033, "c"], [1.258, -0.044, "c"], [1.258, 0.017, "c"]]]] },
 ]);
 
-// the registered model name tells the tricycle "A" from the taildragger (an unknown name: the taildragger)
+// tricycle "A" by model name; an unknown name is the taildragger
 const tri = (n, a, tw) => (name) => (new RegExp(`RV[\\s-]?${n}\\s*-?A\\b`, "i").test(name || "") ? a : tw);
 
 export const families = F;

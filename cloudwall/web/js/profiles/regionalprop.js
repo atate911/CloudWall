@@ -1,10 +1,8 @@
-// Regional and commuter turboprops of the 1950s to 1990s. Format: see ../profiles.js.
 const F = {};
 
 const lerp = (x, y, t) => x + (y - x) * t;
-// A dorsal fin blending into the fin's leading edge: from the crown at s0 (from the tail end,
-// metres, negative) up to the leading-edge point (s1, z1). Filled without a stroke first, then
-// stroked along the outside only, so it merges with the fin and fuselage behind it.
+// from the crown at s0 (m, < 0: from the tail end) up to the fin LE point (s1, z1); filled unstroked,
+// then stroked outside only, so it merges with the fin
 const dorsal = (s0, s1, z1, bulge = 0.5) => ({ sk, at, top, f, L }) => {
   const a = at(s0), b = at(s1), za = top(a), m = (t, u) => [lerp(a, b, t), za + (z1 - za) * u];
   const te = L - f.fin.le + f.fin.cr - 0.25;
@@ -12,9 +10,7 @@ const dorsal = (s0, s1, z1, bulge = 0.5) => ({ sk, at, top, f, L }) => {
   sk.smooth("fin", [...curve, [b + 0.5, z1 - 0.2, "c"], [te, top(te) + 0.08, "c"], [te, top(te) - 0.4, "c"], [a - 0.3, za - 0.4, "c"]], true, ' style="stroke:none"');
   sk.smooth("fin", curve, false, ' style="fill:none"');
 };
-// A nacelle traced off the side view, in metres ([s, z, flag] from the nose tip and keel), with the
-// spinner joint at s = sp. Drawn among the extras, so the wing (whose side view, with its dihedral,
-// climbs across the nacelle) passes in front of it as it does on the drawings.
+// [s, z, flag], m; sp: spinner joint s. An extra so the wing, climbing across it with dihedral, passes in front
 const nacelle = (outline, sp) => ({ sk }) => {
   sk.smooth("nac", outline);
   if (sp) {
@@ -22,21 +18,15 @@ const nacelle = (outline, sp) => ({ sk }) => {
     if (zs.length > 1) sk.poly("hl", [[sp, Math.max(...zs)], [sp, Math.min(...zs)]], false);
   }
 };
-// The propeller, drawn last: hub at (s, z), diameter d.
 const propeller = (s, z, d, blades) => ({ sk, prop }) => prop(sk, s, z, d, blades);
-// A straight dorsal fillet from the crown at s0 to the fin's leading edge at (s1, z1); s from the
-// tail end (negative), drawn like dorsal() so it merges with the fin behind it.
+// s0, s1 < 0: from the tail end
 const fillet = (s0, s1, z1) => ({ sk, at, top, f, L }) => {
   const a = at(s0), b = at(s1), te = L - f.fin.le + f.fin.cr - 0.25;
   const edge = [[a - 0.3, top(a - 0.3) - 0.01, "c"], [a, top(a) + 0.01, "cl"], [b, z1, "c"]];
   sk.smooth("fin", [...edge, [b + 0.5, z1 - 0.2, "c"], [te, top(te) + 0.08, "c"], [te, top(te) - 0.4, "c"], [a - 0.3, top(a - 0.3) - 0.4, "c"]], true, ' style="stroke:none"');
   sk.smooth("fin", edge, false, ' style="fill:none"');
 };
-// Parts traced off a type's drawing: [class, points]. Classes: strut (a filled outline: antennas),
-// fin (a filled fin-coloured outline: strakes), door (an outline), hl (a panel line),
-// dot ([s, z, rx, ry]: a small dark port).
-// Cabin windows drawn over a nacelle that stands in front of them, the way the renderer draws a
-// window row: stations s (metres), centre height z (in D), width and height (metres).
+// windows over a nacelle that stands in front of them; z in D, w and h in m
 const windowsOver = (stations, z, w, h) => ({ sk, D }) => {
   const run = Math.abs(h - w);
   const d = stations.map((s) => {
@@ -45,6 +35,7 @@ const windowsOver = (stations, z, w, h) => ({ sk, D }) => {
   }).join("");
   sk.path("win", d, ` stroke-width="${Math.min(w, h)}"`);
 };
+// [class, points]: strut (filled), fin (filled), door (outline), hl (panel line), dot ([s, z, rx, ry])
 const marks = (parts) => ({ sk }) => {
   for (const [cls, p] of parts) {
     if (cls === "dot") sk.ellipse("inlet", ...p);
@@ -55,8 +46,6 @@ const marks = (parts) => ({ sk }) => {
   }
 };
 
-// ---------- Embraer EMB 120 Brasilia ----------
-// Reference: Wikimedia Commons "Embraer EMB 120 Brasilia v1.0.png", scaled to the published length of 20.00 m
 F.e120 = {
   kind: "turboprop", L0: 18.84, over: 1.16, D: 2.24, W: 2.28, fwd: 0.5, fair: 0.04, fairFwd: 0.1, fairAft: 1.05, floor: 0.2,
   nose: {
@@ -93,8 +82,6 @@ F.e120 = {
   overlays: [propeller(5.79, 0.95, 2.82, 4)],
 };
 
-// ---------- Fokker 50 ----------
-// Reference: Wikimedia Commons "KLM Fokker 50.png", scaled to the published length of 25.25 m
 F.f50 = {
   kind: "turboprop", L0: 25.25, over: 0, D: 2.72, W: 2.7, fwd: 0.5, fair: 0, floor: 0.2,
   nose: {
@@ -127,7 +114,6 @@ F.f50 = {
   ],
 };
 
-// Fokker F27 Friendship, drawn as the F27-500: the same airframe 0.19 m shorter, half as many cabin windows
 F.f27 = {
   ...F.f50, L0: 25.06,
   win: [{ z: 0.5, from: 7.0, to: 16.3, pitch: 0.927, w: 0.32, h: 0.48 }],
@@ -140,8 +126,6 @@ F.f27 = {
   ],
 };
 
-// ---------- Saab 340 ----------
-// Reference: a near side-on Commons photo of Saab 340B JA001C, scaled to the published length of 19.73 m
 F.sf34 = {
   kind: "turboprop", L0: 19.54, over: 0.19, D: 2.37, W: 2.31, fwd: 0.5, fair: 0.04, fairFwd: 0.1, fairAft: 1.05, floor: 0.2,
   nose: {
@@ -170,8 +154,6 @@ F.sf34 = {
   ],
 };
 
-// ---------- CASA/IPTN CN-235 ----------
-// Reference: Wikimedia Commons "EADS CASA CN-235.svg", scaled to the published length of 21.40 m
 const cnSponson = ({ shaded }) => shaded([[5.91, 0.16, "c"], [6.51, 0.57], [7.44, 0.92], [8.59, 1.08], [9.65, 1.06], [10.46, 0.92],
   [11.04, 0.63], [11.35, 0.4, "c"], [11.16, 0.11], [10.69, -0.22], [9.42, -0.3], [7.68, -0.26], [6.51, -0.13], [6.05, 0.05]]);
 F.cn35 = {
@@ -210,8 +192,6 @@ F.cn35 = {
   ],
 };
 
-// ---------- Grumman Gulfstream I (G-159) ----------
-// Reference: Wikimedia Commons "Grumman G-159 Gulfstream I AN1488671.jpg", scaled to the published length of 19.43 m
 F.g159 = {
   kind: "turboprop", L0: 19.0, over: 0.43, D: 2.47, W: 2.4, fwd: 0.5, fair: 0.04, fairFwd: 0.1, fairAft: 1.05, floor: 0.2,
   nose: {
@@ -243,8 +223,6 @@ F.g159 = {
   ],
 };
 
-// ---------- Embraer EMB 110 Bandeirante ----------
-// Reference: Wikimedia Commons "G-OFLT Embraer EMB110 Bandeirante Flightline CVT 03-93 (46900426885).jpg"
 F.e110 = {
   kind: "turboprop", L0: 14.04, over: 1.06, D: 2.05, W: 1.7, fwd: 0.5, fair: 0, floor: 0.2,
   nose: {

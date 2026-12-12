@@ -1,9 +1,5 @@
-// Boeing and McDonnell Douglas single-aisle airliners. Format: see ../profiles.js.
 const F = {};
 
-// ---------- helpers ----------
-
-// Upper outline of the wing as seen from the side at station s (the union of its sections).
 function wingTop(sec, upper, s) {
   let m = -Infinity;
   for (let i = 0; i <= 100; i++) {
@@ -13,11 +9,8 @@ function wingTop(sec, upper, s) {
   return m;
 }
 
-// Blended winglet (Aviation Partners, 737NG and 757): drawn as an overlay so that its leading
-// edge can run into the wing's in a long curve. Offsets are metres from the tip section's
-// leading edge (ds) and from its upper surface (dz): root = where the blend leaves the wing's
-// leading edge, le = blend points, top = [leading, trailing edge] at the top, h = height,
-// te = trailing-edge points down to the wing's trailing edge.
+// m from the tip LE (ds) and upper surface (dz): root (blend start), le [ds, dz] points, top [LE, TE] ds, h, te
+// [ds, dz] points; an overlay so its LE can run into the wing's in a long curve
 const blendedWinglet = (t) => ({ sk, sec, upper }) => {
   const q = sec(1), z = upper(q, 0.3), s0 = q.le, a = s0 + t.root, za = wingTop(sec, upper, a);
   const [tl, tt] = t.top, zt = z + t.h;
@@ -29,15 +22,13 @@ const blendedWinglet = (t) => ({ sk, sec, upper }) => {
   sk.smooth("wl", edge, false, ' style="fill:none"');
 };
 
-// A door drawn at its own sill height (the renderer fixes the sill per kind of door):
-// [s (< 0 from the tail-cone end), width, sill height above the keel, height], all metres.
+// z0: sill above the keel, m
 const plugDoor = (s, w, z0, h) => ({ sk, at }) => {
   const [x, y] = sk.xy(at(s) + w / 2, z0 + h);
   sk.out.push(`<rect class="door" x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w}" height="${h}" rx="0.2"/>`);
 };
 
-// The radome's joint with the fuselage: a seam across the nose s metres aft of the tip, as the
-// ACAP's side view draws it, run between the nose's upper and lower outlines.
+// s: m aft of the nose tip
 const noseAt = (pts, x) => {
   for (let i = 1; i < pts.length; i++) {
     const [a, za] = pts[i - 1], [b, zb] = pts[i];
@@ -49,9 +40,7 @@ const radomeJoint = (s) => ({ sk, f, D }) => {
   const zt = noseAt([[0, f.nose.tip], ...f.nose.top], s / D), zb = noseAt([[0, f.nose.tip], ...f.nose.bot], s / D);
   if (zt != null && zb != null) sk.poly("hl", [[s, zt * D - 0.06], [s, zb * D + 0.06]], false);
 };
-// Probes on the right side at the stations the ACAP's sensor table gives: [kind, s aft of the nose,
-// z above the keel] (the tables give heights from the entry door's sill). Their size is nominal:
-// pitot a short tube pointing forward from its base, aoa a vane trailing aft, port a flush static port.
+// [pitot | aoa | port, s, z], m; sizes nominal
 const probes = (list) => ({ sk }) => {
   for (const [kind, s, z] of list) {
     if (kind === "pitot") sk.poly("strut", [[s + 0.05, z - 0.03], [s - 0.17, z - 0.013], [s - 0.17, z + 0.013], [s + 0.05, z + 0.03]]);
@@ -60,8 +49,6 @@ const probes = (list) => ({ sk }) => {
   }
 };
 
-// ---------- Boeing 737 NG and MAX ----------
-// References: 737NG ACAP D6-58325-7 Rev C and 737 MAX ACAP D6-38A004 Rev K
 const B737_NOSE = {
   tip: 0.377,
   top: [[0.1, 0.506], [0.2, 0.561], [0.3, 0.606], [0.4, 0.666], [0.5, 0.753], [0.6, 0.803], [0.7, 0.845], [0.8, 0.87],
@@ -73,11 +60,8 @@ const B737_GLASS = [
   [[0.505, 0.711], [0.583, 0.703], [0.568, 0.56], [0.456, 0.602]],
   [[0.583, 0.703], [0.695, 0.693], [0.76, 0.661], [0.568, 0.56]],
 ];
-// fin root leading edge (on the crown) at 31.64 m from the nose on the -800 and -8
 const B737_FIN = { cr: 5.45, ct: 1.56, h: 6.97, sweep: 40, fillet: [3.04, 1.3, "l"], cap: 0.1 };
-// stabilizer root leading edge 34.35 m from the nose (34.52 m at the side of the tail cone in plan)
 const B737_STAB = { z: 0.8, span: 14.35, root: 0.8, cr: 3.5, ct: 0.8, sweep: 34.5, dih: 7 };
-// starboard doors, from the MAX door-location table
 const ngDoors = (exits, aft = -6.14, cargo = 8.53) => [[4.67, 0.86], [cargo, 1.24, "C"], ...exits.map((e) => [e, 0.51, "E", "w"]),
   [aft - 3.91, 1.24, "C"], [aft, 0.79]];
 F.b737ng = {
@@ -97,11 +81,8 @@ F.b737ng = {
   eng: { kind: "fan", at: [0.187], fwd: 3.07, drop: 0.44, len: 4.74, dia: 1.95, style: "flat", fx: 0.66, cx: 0.83, pylon: false },
   fin: { le: 38.02 - 31.64, ...B737_FIN },
   stab: { le: 38.02 - 34.35, ...B737_STAB },
-  // the radome joint 0.96 m aft of the nose (fig. 2.2.5), and the right-side probes of fig. 2.7.3
   extras: [radomeJoint(0.96), probes([["pitot", 1.57, 1.84], ["pitot", 1.57, 1.54], ["aoa", 1.57, 1.31]])],
 };
-// Blended winglet (737-700W/-800W/-900ERW), from fig. 2.2.6 and table 2.3.3: top 1.2 m above the
-// crown (winglet tip 6.76 m, fuselage top 5.56 m above the ground), 2.44 m of blade above its blend.
 F.b737ngw = {
   ...F.b737ng,
   overlays: [blendedWinglet({ root: -1.9, h: 3.0, top: [2.0, 2.6],
@@ -118,16 +99,11 @@ F.b737max = {
   eng: { kind: "fan", at: [0.187], fwd: 3.45, drop: 0.42, len: 5.25, dia: 2.25, fx: 0.67, cx: 0.81, chev: true, pyFront: 0.45, pyTe: 0.6, pyAft: 0.9 },
   fin: { le: 38.92 - 31.64, ...B737_FIN },
   stab: { le: 38.92 - 34.35, ...B737_STAB },
-  // split scimitar (fig. 2.2.2 and table 2.3.2): upper blade tip 0.6 m above the crown, 2.92 m tip to tip
   tip: { h: 2.44, sweep: 38, top: 0.4, base: 1.24, blend: 0.12, lo: 0.38, loSweep: 60, loTip: 0.65 },
 };
-// 737-900ER / 737-9 / 737-10 mid-cabin exit: 0.69 m wide, 1.24 m tall, sill 1.52 m above the keel
-// (737-9 fig. 2.2.3), with one window; 7.8 m ahead of service door 2 on the -900ER and -9.
 const midExitWin = (mid, from, to) => [{ z: 0.62, from, to: mid - 0.62, pitch: 0.508, w: 0.25, h: 0.34 },
   { z: 0.62, from: mid + 0.62, to, pitch: 0.508, w: 0.25, h: 0.34 }, { z: 0.62, from: mid, to: mid, w: 0.25, h: 0.34 }];
 
-// ---------- Boeing 737 Classic (-300/-400/-500) ----------
-// Reference: 737 ACAP D6-58325-6 Rev E, figs. 2.2.5 (737-400) and 2.2.6 (737-500); table 2.3.2
 const clDoors = (exits, cargo = 8.6) => [[4.67, 0.86], [cargo, 1.24, "C"], ...exits.map((e) => [e, 0.51, "E", "w"]),
   [-10.12, 1.24, "C"], [-6.21, 0.79]];
 F.b737cl = {
@@ -142,12 +118,10 @@ F.b737cl = {
   eng: { kind: "fan", at: [0.234], fwd: 3.53, drop: 0.73, len: 4.95, dia: 2.1, style: "flat", fx: 0.636, cx: 0.81, pylon: false },
   fin: { le: 6.29, cr: 5.36, ct: 1.46, h: 6.17, sweep: 40.4, fillet: [2.66, 1.41, "l"], cap: 0.1 },
   stab: { le: 4.62, z: 0.78, span: 12.7, root: 0.8, cr: 3.88, ct: 2.1, sweep: 32.5, dih: 7 },
-  extras: [],   // the NG's radome joint and probes are from the NG ACAP, not checked against the Classic's
+  extras: [],   // the NG's probes are unverified on the Classic
 };
 
-// A wing-to-body fairing that shows on the side of the fuselage above the wing root: outline
-// [ds from the wing root leading edge, z] in metres, front-bottom round the top to the aft-bottom
-// where it runs into the keel. Drawn on the fuselage, under the wing.
+// [ds from the wing-root LE, z], m: front-bottom over the top to aft-bottom
 const rootFairing = (pts) => ({ sk, f, L }) => {
   const le = f.wing.le + (L - f.L0) * (f.fwd ?? 0.5), P = pts.map(([ds, z]) => [le + ds, z]);
   const [s0, z0] = P[0], [s1, z1] = P[P.length - 1];
@@ -155,8 +129,6 @@ const rootFairing = (pts) => ({ sk, f, L }) => {
   sk.smooth("hull", P, false, ' style="fill:none"');
 };
 
-// ---------- Boeing 757 ----------
-// Reference: 757 ACAP D6-58327 Rev H, figs. 2.2.1 (757-200, overwing-exit cabin) and 2.2.2 (757-300)
 const b757Doors = (exits) => [[4.78, 0.76], [10.95, 1.4, "C"], [13.99, 0.84], ...exits.map((e) => [e, 0.52, "E", "w"]),
   [-15.19, 1.4, "C"], [-8.74, 0.76]];
 F.b757 = {
@@ -186,7 +158,6 @@ F.b757 = {
   eng: { kind: "fan", at: [0.268], fwd: 3.86, drop: 1.22, len: 5.15, dia: 2.56, style: "long", fx: 0.825 },
   fin: { le: 9.2, cr: 6.29, ct: 2.43, h: 7.22, sweep: 43.8, fillet: [1.75, 1.8] },
   stab: { le: 6.55, z: 0.625, span: 15.21, root: 1.68, cr: 4.26, ct: 1.75, sweep: 36.3, dih: 7 },
-  // the fairing's side, from 3.2 m ahead of the wing root to 12 m behind it, 1.9 m up the fuselage
   extras: [rootFairing([[-2.6, 0.1], [-3.19, 0.62], [-2.64, 1.2], [-1.74, 1.6], [-0.64, 1.87], [1.86, 1.95], [5.86, 1.9],
     [9.06, 1.76], [10.26, 1.6], [11.26, 1.25], [12.01, 0.72], [11.86, 0.38], [10.66, 0.03]])],
 };
@@ -196,8 +167,6 @@ F.b757w = {
     le: [[-1.6, 0.08], [-0.4, 0.5], [1.15, 1.3]], te: [[2.4, 1.3], [1.95, 0.35], [1.85, -0.02]] })],
 };
 
-// ---------- Boeing 717 (MD-95) ----------
-// Reference: 717 ACAP D6-58330 Rev B, fig. 2.2 (717-200), side and plan views
 F.b712 = {
   kind: "narrow", L0: 34.4, over: 3.4, D: 3.58, W: 3.34, fwd: 0.5, fair: 0.02,
   nose: {
@@ -230,8 +199,6 @@ F.b712 = {
   stab: { le: 1.62, z: "T", drop: 0.95, span: 11.24, root: 0.3, cr: 4.0, ct: 1.24, sweep: 33.3, dih: -2, bullet: [3.4, 0.55] },
 };
 
-// ---------- McDonnell Douglas MD-80 series (MD-81/82/83/88) ----------
-// Reference: MD-80 ACAP (scanned), fig. 2.2 "General airplane dimensions, MD-81, -82, -83 and -88": overall 45.02 m
 F.md80 = {
   ...F.b712, L0: 41.58, over: 3.44, D: 3.6, fwd: 0.5, fair: 0.02,
   tail: {
@@ -249,8 +216,6 @@ F.md80 = {
   stab: { le: 1.83, z: "T", drop: 0.35, span: 12.25, root: 0.2, cr: 3.6, ct: 0.8, sweep: 39.3, dih: -1.5, bullet: [4.0, 0.35] },
 };
 
-// ---------- Boeing P-8 Poseidon ----------
-// Lower confidence: no Boeing figure
 const satcom = (s0, len, h) => ({ sk, top }) => {
   const z = (s) => top(s) - 0.02;
   sk.smooth("hull", [[s0, z(s0), "c"], [s0 + len * 0.25, z(s0 + len * 0.25) + h * 0.9], [s0 + len * 0.6, z(s0 + len * 0.6) + h],
@@ -266,7 +231,6 @@ F.p8 = {
 
 export const families = F;
 export const types = {
-  // fwd: share of each stretch ahead of the wing, from the ACAP engine-inlet stations -600/-700: one pair of overwing exits
   B734: "b737cl",
   B735: ["b737cl", { doors: clDoors([2.36], 7.58) }],
   B736: ["b737ng", { fwd: 0.547, fairAft: 1.0, doors: ngDoors([2.92], -6.14, 7.13) }],
@@ -280,7 +244,6 @@ export const types = {
   P8: "p8",
   MD82: "md80", MD83: "md80", MD88: "md80",
   B752: "b757w",
-  // 757-300: also a smaller door 3 behind the wing (36.0 m; drawn panel 0.8 x 1.5 m)
   B753: ["b757", { doors: b757Doors([2.46, 3.29]), extras: [...F.b757.extras, plugDoor(-18.05, 0.8, 1.6, 1.45)],
     win: [{ z: 0.623, from: 6.24, to: -18.6, pitch: 0.517, w: 0.3, h: 0.37 }, { z: 0.623, from: -16.33, to: -11.85, pitch: 0.517, w: 0.3, h: 0.37 },
       { z: 0.623, from: -6.72, to: -6.72, w: 0.3, h: 0.37 }] }],
