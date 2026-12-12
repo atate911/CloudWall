@@ -1,4 +1,3 @@
-"""The station: position from receiver.json, elevation from config, sanity checks."""
 from __future__ import annotations
 
 import logging
@@ -29,8 +28,7 @@ class Station:
 
 
 def read_adsb_im_env(path: str) -> dict:
-    """Read ONLY the _WANTED keys from adsb.im's .env: the file also holds feeder keys and other
-    secrets, so nothing else is parsed, kept or logged."""
+    """Only _WANTED: the file also holds feeder keys and secrets, so nothing else is parsed, kept or logged."""
     out = {}
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
@@ -48,7 +46,6 @@ def read_adsb_im_env(path: str) -> dict:
 
 
 def build_station(cfg, receiver: dict | None) -> Station:
-    """Station from config + receiver.json, warning about disagreements."""
     sc = cfg.station
     lat, lon, src = sc["lat"], sc["lon"], "config"
     if receiver and "lat" in receiver and "lon" in receiver:

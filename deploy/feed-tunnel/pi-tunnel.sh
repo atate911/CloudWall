@@ -18,7 +18,6 @@
 #   sudo bash pi-tunnel.sh restart
 #   sudo bash pi-tunnel.sh uninstall [--purge]    # stop and remove (--purge also deletes key and user)
 #
-# keygen and install check that this machine is a receiver; --force skips that check.
 
 set -euo pipefail
 
@@ -28,7 +27,7 @@ KNOWN="$CONF_DIR/known_hosts"
 CONF="$CONF_DIR/tunnel.conf"
 UNIT="${UNIT:-/etc/systemd/system/adsb-tunnel.service}"
 SVC="adsb-tunnel"
-LUSER="${LUSER:-adsbtunnel}"          # local system user on the Pi that runs ssh
+LUSER="${LUSER:-adsbtunnel}"
 
 say()  { printf '%s\n' "$*"; }
 ok()   { printf '  [OK]   %s\n' "$*"; }
@@ -37,8 +36,7 @@ die()  { printf '  [FAIL] %s\n' "$*" >&2; exit 1; }
 need_root() { [ "$(id -u)" -eq 0 ] || die "run with sudo"; }
 nologin() { for n in /usr/sbin/nologin /sbin/nologin /bin/false; do [ -x "$n" ] && { echo "$n"; return; }; done; }
 
-# Is this the receiver? Its aircraft data, adsb.im, a decoder service or container. The partner
-# script runs on the VPS, and running this one there by mistake is easy (both are in the repo).
+# running this on the VPS by mistake is easy: both scripts are in the repo
 is_receiver() {
   curl -fsm 3 "http://127.0.0.1:${1:-8080}/data/aircraft.json" -o /dev/null 2>/dev/null && return 0
   [ -d /opt/adsb ] && return 0
@@ -89,11 +87,8 @@ cmd_keygen() {
 }
 
 ssh_args() {   # host port ruser rport lport [coverage port] [station port]
-  # -F /dev/null: ignore the system's ssh_config. Every option the tunnel needs is set here, and a
-  # bad line there (adsb.im images have shipped "IPQoS 0x00", which newer OpenSSH refuses) would
-  # otherwise stop ssh from starting at all.
-  # With Coverage3D, a second forward: the VPS's port 10 after the receiver's (18090) to Coverage3D;
-  # with the CloudWall station, another: 15 after it (18095) to the station (8095).
+  # -F /dev/null: a bad system ssh_config line (adsb.im images shipped "IPQoS 0x00", which newer
+  # OpenSSH refuses) would stop ssh starting; every option needed is set here.
   local extra=()
   [ -n "${6:-}" ] && extra+=(-R "127.0.0.1:$(( $4 + 10 )):127.0.0.1:$6")
   [ -n "${7:-}" ] && extra+=(-R "127.0.0.1:$(( $4 + 15 )):127.0.0.1:$7")
@@ -127,7 +122,7 @@ cmd_install() {
   [ -e "$KEY" ] || die "no key yet: run 'sudo bash pi-tunnel.sh keygen' first"
   check_receiver "$lport" "$force"
   ensure_user
-  # a short name (like a VPS's own hostname "ubuntu") usually means nothing from home
+  # a short name (like a VPS's own hostname "ubuntu") means nothing from home
   if ! getent ahosts "$host" >/dev/null 2>&1; then
     die "this Pi can't look up '$host'. Use the VPS's public IP address or full domain name (what you type to ssh to it from home)."
   fi
@@ -166,13 +161,13 @@ cmd_install() {
 
   say "3. Test connection (8 seconds)"
   mapfile -t args < <(ssh_args "$host" "$port" "$ruser" "$rport" "$lport" "$cport" "$sport")
-  # a tunnel already running holds the VPS's port, so the test would be refused: paused for it
+  # a running tunnel holds the VPS's port, so the test would be refused
   local was_up=0
   if [ -z "${NO_SYSTEMD:-}" ] && systemctl is-active --quiet "$SVC" 2>/dev/null; then
     was_up=1
     say "  The tunnel is running already: stopping it for the test (it starts again below)."
     systemctl stop "$SVC"
-    sleep 3                         # the VPS lets go of the port once the session closes
+    sleep 3                         # for the VPS to let go of the port
   fi
   local err; err=$(mktemp); local rc=0
   timeout 8 runuser -u "$LUSER" -- ssh "${args[@]}" 2>"$err" || rc=$?
@@ -238,7 +233,6 @@ EOF
   fi
 }
 
-# What a failed test connection's error means, and what to do about it.
 explain_failure() {   # error-text host port [coverage port] [station port]
   local e="$1"
   case "$e" in
@@ -282,8 +276,7 @@ cmd_uninstall() {
   if [ "${1:-}" = "--purge" ]; then
     rm -rf "$CONF_DIR"
     ok "deleted $CONF_DIR (key, host keys, settings)"
-    # the VPS's tunnel account has the same name: if this is the VPS (run here by mistake),
-    # leave that account alone
+    # on the VPS (run here by mistake) the tunnel account has the same name
     if [ -e "/var/lib/$LUSER/.ssh/authorized_keys" ]; then
       say "  Kept user '$LUSER': it holds the VPS side's authorized_keys (vps-tunnel.sh setup)."
     else

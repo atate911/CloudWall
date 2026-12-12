@@ -1,12 +1,7 @@
-"""SQLite storage: raw points (compact integers), per-day aggregates, batched writes.
-
-`points` units: t unix s; hex with bit 24 set for '~' addresses; src 0 ADS-B, 1 MLAT, 2 UAT;
-lat_e5/lon_e5 degrees * 1e5; alt* feet; rssi_d dBFS * 10; dist_c nm * 100; brg_d degrees * 10
-(0..3599); elev_c degrees * 100.
-
-Each completed UTC day's histogram rows (binning.py) are kept forever in daily_dist / daily_rssi
-at the resolution then in force; raw points are deleted after `retention_days`. Queries use
-aggregates for whole days and raw rows for the partial days at the edges.
+"""points: t unix s; hex bit 24 = '~' address; src 0 ADS-B, 1 MLAT, 2 UAT; lat_e5/lon_e5 deg*1e5;
+alt* ft; rssi_d dBFS*10; dist_c nm*100; brg_d deg*10 (0..3599); elev_c deg*100.
+Each completed UTC day's histogram rows stay forever in daily_* at the resolution then in force;
+raw points expire. Queries use aggregates for whole days, raw rows for the partial days at the edges.
 """
 from __future__ import annotations
 
@@ -64,7 +59,7 @@ class Store:
             os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         self._local = threading.local()
         self._mem = None
-        if path == ":memory:":                    # tests: one shared connection
+        if path == ":memory:":                    # each :memory: connection is its own database
             self._mem = self._open()
         with self.db() as c:
             c.executescript(SCHEMA)
@@ -72,7 +67,7 @@ class Store:
     def _open(self):
         c = sqlite3.connect(self.path, timeout=30, check_same_thread=False, isolation_level=None)
         c.execute("PRAGMA journal_mode=WAL")
-        c.execute("PRAGMA synchronous=NORMAL")      # WAL + NORMAL: safe, far fewer fsyncs
+        c.execute("PRAGMA synchronous=NORMAL")      # safe with WAL, far fewer fsyncs
         c.execute("PRAGMA busy_timeout=30000")
         return c
 
@@ -84,7 +79,6 @@ class Store:
             c = self._local.c = self._open()
         return c
 
-    # ---- writes ----
     def insert_points(self, points: list[Point]) -> int:
         if not points:
             return 0
@@ -107,7 +101,6 @@ class Store:
         return len(rows)
 
     def existing_times(self, t0: int, t1: int) -> set:
-        """(t, hex) pairs already stored in a window."""
         return set(self.db().execute("SELECT t, hex FROM points WHERE t BETWEEN ? AND ?", (t0, t1)))
 
     def invalidate_days(self, t0: int, t1: int):
@@ -123,7 +116,6 @@ class Store:
         r = self.db().execute("SELECT v FROM meta WHERE k=?", (k,)).fetchone()
         return r[0] if r else default
 
-    # ---- aggregation / retention ----
     @staticmethod
     def _group_sql(sector_deg, band_ft, max_alt_ft):
         nb = binning.n_bands(band_ft, max_alt_ft)
@@ -133,7 +125,6 @@ class Store:
         return sector, band, rb
 
     def raw_hist(self, t0, t1, srcs, sector_deg, band_ft, max_alt_ft):
-        """Histogram rows (binning.py) for raw points with t0 <= t < t1."""
         sector, band, rb = self._group_sql(sector_deg, band_ft, max_alt_ft)
         ph = ",".join("?" * len(srcs))
         a = (t0, t1, *srcs)
@@ -146,11 +137,10 @@ class Store:
         return d, r
 
     def aggregate_days(self, sector_deg, band_ft, max_alt_ft, now=None, limit_days=400) -> int:
-        """Aggregate completed days that have raw points but no aggregate yet. Returns days done."""
         now = now or time.time()
         res = res_key(sector_deg, band_ft, max_alt_ft)
         c = self.db()
-        cur_day = int((now - 600) // DAY)            # a day is "complete" 10 minutes after midnight
+        cur_day = int((now - 600) // DAY)            # complete 10 min after midnight
         first = c.execute("SELECT min(t) FROM points").fetchone()[0]
         if first is None:
             return 0
@@ -181,7 +171,6 @@ class Store:
         return n
 
     def prune(self, retention_days: int, now=None) -> int:
-        """Delete raw points older than the retention window; aggregates are kept."""
         cutoff = int((now or time.time()) - retention_days * DAY)
         c = self.db()
         cur = c.execute("DELETE FROM points WHERE t < ?", (cutoff,))
@@ -191,7 +180,6 @@ class Store:
             log.info("pruned %d raw points older than %d days", n, retention_days)
         return n
 
-    # ---- reads ----
     def time_bounds(self):
         c = self.db()
         a = c.execute("SELECT min(t), max(t) FROM points").fetchone()
@@ -201,7 +189,6 @@ class Store:
         return (min(lo), max(hi)) if lo else (None, None)
 
     def coverage_hist(self, t0, t1, srcs, sector_deg, band_ft, max_alt_ft):
-        """Histogram rows for [t0, t1): aggregates for whole days, raw rows for the rest."""
         lo, hi = self.time_bounds()
         if lo is None or not srcs:
             return [], []
@@ -209,7 +196,7 @@ class Store:
         if t1 <= t0:
             return [], []
         c = self.db()
-        # aggregates exist at one resolution; a coarser one it divides evenly is folded from its rows
+        # a coarser resolution that divides evenly is folded from the stored one
         res, fold_s, fold_b, done = res_key(sector_deg, band_ft, max_alt_ft), 1, 1, set()
         for have, in c.execute("SELECT DISTINCT res FROM daily_done WHERE day BETWEEN ? AND ?", (t0 // DAY, t1 // DAY)).fetchall():
             try:
@@ -223,8 +210,8 @@ class Store:
             if len(days) > len(done) or (len(days) == len(done) and have == res_key(sector_deg, band_ft, max_alt_ft)):
                 res, fold_s, fold_b, done = have, sector_deg // fs, band_ft // fb, days
         fold = lambda s, b: (s // fold_s, b if b < 0 else b // fold_b)
-        d0 = -(-t0 // DAY)                 # first day that starts inside the range
-        d1 = t1 // DAY                     # days d0..d1-1 are entirely inside
+        d0 = -(-t0 // DAY)
+        d1 = t1 // DAY                     # days d0..d1-1 are wholly inside
         agg_days = [d for d in range(d0, d1) if d in done]
         raw_iv = []
         cursor = t0
@@ -256,7 +243,7 @@ class Store:
         return drows, rrows
 
     def points(self, t0, t1, srcs, limit):
-        """(total, stride k, rows): raw points down-sampled by keeping every k-th second."""
+        """(total, k, rows): keeps every k-th second."""
         ph = ",".join("?" * len(srcs))
         c = self.db()
         total = c.execute(f"SELECT count(*) FROM points WHERE t>=? AND t<? AND src IN ({ph})",

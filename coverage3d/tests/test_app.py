@@ -1,4 +1,3 @@
-"""End-to-end: demo data -> API JSON, sampler loop against a fake feed, import."""
 import gzip
 import json
 import tempfile
@@ -47,16 +46,16 @@ class AppTests(unittest.TestCase):
         feed = FakeFeed()
         s = Sampler(cfg, store, [feed])
         s.poll_once(); s.poll_once()
-        self.assertEqual(len(s.buffer), 2)                 # only the direct ADS-B aircraft, twice
+        self.assertEqual(len(s.buffer), 2)                 # direct ADS-B only, twice
         self.assertEqual(s.counters["mode_s_seen"], 2)
         seen, at = len(s.live), s.live_time
         self.assertGreater(seen, 0)
         feed.hold = True
-        s.poll_once()                                      # the same snapshot again: the live list stays
+        s.poll_once()
         self.assertEqual((len(s.live), s.live_time), (seen, at))
         feed.hold = False
         feed.fail = True
-        s.poll_once()                                      # feed down: no exception, state recorded
+        s.poll_once()
         self.assertFalse(s.up[0])
         s.flush()
         self.assertEqual(store.total_points(), 2)
@@ -73,7 +72,7 @@ class AppTests(unittest.TestCase):
         s.poll_once()
         self.assertEqual(len(s.buffer), 1)
         self.assertAlmostEqual(s.station.lat, 45.59)
-        feed.receiver = lambda: None                       # and one that stops answering moves nothing
+        feed.receiver = lambda: None
         s.refresh_station()
         self.assertAlmostEqual(s.station.lat, 45.59)
 
@@ -131,7 +130,7 @@ class AppTests(unittest.TestCase):
             with self.assertLogs("coverage3d.importer", "WARNING"):
                 r = importer.import_files(cfg, store, st, [d, str(Path(d) / 'chunk_1.gz')])
             self.assertEqual(r["imported"], 2)
-            self.assertEqual(importer.import_files(cfg, store, st, [d])["imported"], 0)   # de-duplicated
+            self.assertEqual(importer.import_files(cfg, store, st, [d])["imported"], 0)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,3 @@
-"""Configuration: defaults, TOML loading and validation (settings documented in config.example.toml)."""
 from __future__ import annotations
 
 import copy
@@ -12,47 +11,46 @@ log = logging.getLogger("coverage3d.config")
 
 DEFAULTS: dict = {
     "station": {
-        # WGS84. The live position comes from receiver.json; these are the fallback and the
-        # reference for the "wrong position" warning.
+        # fallback for receiver.json, and the reference for the position warning
         "lat": 45.590000,
         "lon": -122.474000,
-        "ground_elevation_m": 23.0,      # above mean sea level
-        "antenna_height_m": 4.0,         # above ground
-        "position_warn_m": 100.0,        # warn if receiver.json differs from lat/lon by more
-        "adsb_im_env": "/opt/adsb/config/.env",   # read ONLY FEEDER_LAT/LONG/ALT_M from it
-        "position_source": "receiver",   # "receiver" = use receiver.json (matches readsb); "config" = lat/lon above
+        "ground_elevation_m": 23.0,      # AMSL
+        "antenna_height_m": 4.0,         # AGL
+        "position_warn_m": 100.0,        # receiver.json vs lat/lon
+        "adsb_im_env": "/opt/adsb/config/.env",   # only FEEDER_LAT/LONG/ALT_M are read
+        "position_source": "receiver",   # or "config"
     },
     "sampler": {
         "poll_interval_s": 2.0,
         "http_timeout_s": 4.0,
-        "max_seen_pos_s": 2.0,           # ignore positions older than this
-        "min_nac_p": 5,                  # skip nac_p below this (when present)
+        "max_seen_pos_s": 2.0,
+        "min_nac_p": 5,                  # checked only when present
         "max_distance_nm": 400.0,
         "min_alt_ft": -1500,
         "max_alt_ft": 60000,
-        "max_speed_kt": 1000.0,          # implied speed between two points of one aircraft
-        "flush_interval_s": 60.0,        # batch writes to protect the SD card
-        "record_mlat": True,             # store MLAT points (shown only if the page asks)
-        "backfill_on_start": True,       # import tar1090 history on first start
+        "max_speed_kt": 1000.0,          # implied by two points of one aircraft
+        "flush_interval_s": 60.0,        # batched to spare the SD card
+        "record_mlat": True,
+        "backfill_on_start": True,       # tar1090 history, first start only
         "backfill_dir": "/run/adsb-feeder-ultrafeeder/tar1090",
     },
     "coverage": {
-        "sector_deg": 5,                 # 1..10, must divide 360 evenly
-        "band_ft": 2500,                 # 1000 / 2500 / 5000 ...
+        "sector_deg": 5,
+        "band_ft": 2500,
         "max_alt_ft": 45000,
-        "stat": "p95",                   # "p95" or "max"
-        "min_points_per_bin": 3,         # bins with fewer points are not drawn
+        "stat": "p95",
+        "min_points_per_bin": 3,
         "cache_s": 60,
     },
     "storage": {
         "db_path": "/var/lib/coverage3d/coverage.db",
-        "retention_days": 30,            # raw points; daily aggregates are kept forever
+        "retention_days": 30,            # raw points; daily aggregates kept forever
     },
     "server": {
         "bind": "0.0.0.0",
         "port": 8090,
-        "offline_tiles_dir": "",         # z/x/y.png tree for the offline basemap (optional)
-        "airports_csv": "",              # optional OurAirports airports.csv
+        "offline_tiles_dir": "",         # z/x/y.png tree
+        "airports_csv": "",              # OurAirports format
     },
     "web": {
         "basemap": "liberty",
@@ -120,7 +118,7 @@ def load(path: str | None = None) -> Config:
     if sources:
         srcs = [SourceCfg(**{k: v for k, v in s.items() if k in SourceCfg.__dataclass_fields__})
                 for s in sources]
-        for s, given in zip(srcs, sources):        # the default fallback file is the default source's only
+        for s, given in zip(srcs, sources):        # the default file belongs to the default source only
             if "files" not in given and ("urls" in given or s.band != "1090"):
                 s.files = []
     else:

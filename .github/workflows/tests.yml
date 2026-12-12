@@ -1,7 +1,3 @@
-# Runs the test suite on every pull request and on main. The tests use no network and no
-# packages beyond Python's own. Node is there for the tests of the page's drawing modules, and a
-# browser (Playwright's Chromium) for the smoke test that walks the page itself: CloudWall needs
-# neither to run.
 name: Tests
 
 on:
@@ -29,7 +25,7 @@ jobs:
           node-version: 22
       - name: A browser, for the page's smoke test, and the linter
         run: |
-          npm install --no-save playwright@1 eslint@9      # (together: a second install would take the first away)
+          npm install --no-save playwright@1 eslint@9      # together: a second install would remove the first
           npx playwright install --with-deps chromium
       - name: Lint (undefined and unused names, Python and JavaScript)
         run: |
@@ -39,8 +35,8 @@ jobs:
       - name: Tests
         run: python -m unittest discover -s tests
         env:
-          CLOUDWALL_BROWSER_TESTS: "1"      # the browser tests must run here, not be skipped
-      - name: Coverage3D's tests (until it is folded into CloudWall)
+          CLOUDWALL_BROWSER_TESTS: "1"      # run them here, not skip
+      - name: Coverage3D's tests
         run: python -m unittest discover -s tests
         working-directory: coverage3d
       - name: Installs and starts as a package
@@ -48,8 +44,6 @@ jobs:
           pip install .
           cd "$RUNNER_TEMP" && cloudwall --version
 
-  # The parts the unit tests can only pretend at: a real install under systemd on the runner, then an
-  # update, the way back, a backup put back, a request to the root helper, and taking it off again.
   rehearsal:
     runs-on: ubuntu-latest
     steps:
@@ -125,9 +119,6 @@ jobs:
           sudo cloudwall uninstall --purge
           test ! -e /etc/cloudwall && test ! -e /opt/cloudwall && test ! -e /etc/systemd/system/cloudwall.service
 
-  # A receiver's station, the same way: the Pi's own parts stood in for (vcgencmd, lsusb, a decoder
-  # answering, piaware's status), then installed, checked, updated, joined to a wall on the same
-  # machine, given a stick for the radio (which must write its config), and taken off.
   station-rehearsal:
     runs-on: ubuntu-latest
     steps:

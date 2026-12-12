@@ -22,7 +22,7 @@ class IndexTests(unittest.TestCase):
         self.assertEqual(binning.band_index(2500, 2500, 45000), 1)
         self.assertEqual(binning.band_index(-500, 2500, 45000), 0)
         self.assertEqual(binning.band_index(44999, 2500, 45000), 17)
-        self.assertEqual(binning.band_index(52000, 2500, 45000), 17)     # above the top: top band
+        self.assertEqual(binning.band_index(52000, 2500, 45000), 17)
         self.assertEqual(binning.band_index(1200, 2500, 45000, ground=True), binning.GROUND)
         self.assertEqual(binning.n_bands(2500, 45000), 18)
         self.assertEqual(binning.n_bands(1000, 45000), 45)
@@ -36,7 +36,7 @@ class IndexTests(unittest.TestCase):
 
 class BinTests(unittest.TestCase):
     def test_bin_stats(self):
-        pts = [(10.0, 3000, False, d, -20.0, 100 + i) for i, d in enumerate(range(1, 101))]  # 1..100 nm
+        pts = [(10.0, 3000, False, d, -20.0, 100 + i) for i, d in enumerate(range(1, 101))]
         d, r = binning.hist_rows(pts, 5, 2500, 45000)
         bins = binning.build_bins(d, r)
         b = bins[(2, 1)]
@@ -49,7 +49,7 @@ class BinTests(unittest.TestCase):
 
     def test_p95_resists_a_bad_position(self):
         pts = [(10.0, 3000, False, 50.0 + (i % 10), -20.0, i) for i in range(200)]
-        pts.append((10.0, 3000, False, 380.0, -20.0, 999))         # one wild point
+        pts.append((10.0, 3000, False, 380.0, -20.0, 999))
         bins = binning.build_bins(*binning.hist_rows(pts, 5, 2500, 45000))
         b = bins[(2, 1)]
         self.assertEqual(b["max_nm"], 380.0)
@@ -62,7 +62,6 @@ class BinTests(unittest.TestCase):
         self.assertNotIn((40, 2), bins)
 
     def test_histograms_add_up(self):
-        """Rows from two days merged == rows from all points at once (what makes aggregates valid)."""
         rng = random.Random(1)
         pts = [(rng.uniform(0, 360), rng.uniform(0, 44000), False, rng.uniform(1, 200), rng.uniform(-30, -5), i)
                for i in range(3000)]
@@ -114,8 +113,8 @@ class StoreTests(unittest.TestCase):
         before = binning.build_bins(*self.s.coverage_hist(self.base, self.base + 4 * DAY, [0], 5, 2500, 45000))
         coarse = binning.build_bins(*self.s.coverage_hist(self.base, self.base + 4 * DAY, [0], 10, 5000, 45000))
         self.assertEqual(self.s.aggregate_days(5, 2500, 45000, now=now), 4)
-        self.assertEqual(self.s.aggregate_days(5, 2500, 45000, now=now), 0)      # idempotent
-        # wider sectors and taller tiers are put together from the aggregates kept
+        self.assertEqual(self.s.aggregate_days(5, 2500, 45000, now=now), 0)
+        # folded from the 5/2500 aggregates
         folded = binning.build_bins(*self.s.coverage_hist(self.base, self.base + 4 * DAY, [0], 10, 5000, 45000))
         self.assertEqual(set(coarse), set(folded))
         for k in coarse:
@@ -125,7 +124,6 @@ class StoreTests(unittest.TestCase):
         for k in before:
             self.assertEqual(before[k]["count"], after[k]["count"])
             self.assertAlmostEqual(before[k]["p95_nm"], after[k]["p95_nm"], places=6)
-        # raw points older than the retention window are deleted; the aggregates answer the query
         deleted = self.s.prune(1, now=now)
         self.assertGreater(deleted, 0)
         self.assertEqual(self.s.total_points(), 0)

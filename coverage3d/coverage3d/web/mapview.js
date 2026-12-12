@@ -1,4 +1,3 @@
-// The 3D map: MapLibre basemap + terrain + native label/ring layers, and deck.gl data layers on top.
 import { destination, altColor, rssiColor, GROUND_COLOR, ringLabel, FT_M } from "./util.js";
 
 const GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
@@ -22,7 +21,7 @@ function rasterStyle(bm) {
   const layers = [{ id: "base", type: "raster", source: "base" }];
   if (bm.labels) {
     sources.labels = { type: "raster", tiles: bm.labels, tileSize: 256, maxzoom: 17 };
-    layers.push({ id: "ref-labels", type: "raster", source: "labels" });   // place names stay on top of imagery
+    layers.push({ id: "ref-labels", type: "raster", source: "labels" });
   }
   return { version: 8, glyphs: GLYPHS, sources, layers };
 }
@@ -34,15 +33,15 @@ const FONT = ["Noto Sans Bold"];
 export class MapView {
   constructor(containerId, handlers) {
     this.containerId = containerId;
-    this.h = handlers;           // {onHover(lngLat), onClick(info), onCamera(cam), onError(msg)}
+    this.h = handlers;
     this.map = null;
     this.overlay = null;
     this.orbiting = false;
     this.ready = false;
-    this.state = null;           // last state given to update()
+    this.state = null;
   }
 
-  // the map is re-created whenever the basemap changes: the safest way to swap styles
+  // re-created per basemap: safer than swapping styles
   create(basemapId, camera, station) {
     if (this.map) { this.stopOrbit(); this.map.remove(); }
     this.ready = false;
@@ -81,7 +80,6 @@ export class MapView {
     return this.loaded;
   }
 
-  /** Text labels need the OpenFreeMap glyph files: tell the user if they are unreachable. */
   probeFonts() {
     if (MapView.fontsChecked) return;
     MapView.fontsChecked = true;
@@ -99,7 +97,6 @@ export class MapView {
     return this.map.getStyle().layers.find((l) => l.type === "symbol")?.id;
   }
 
-  // ---- static layers
   setup(station) {
     const map = this.map;
     const before = (this.beforeId = this.firstSymbolId());
@@ -110,14 +107,14 @@ export class MapView {
     for (const id of ["bands", "rings", "bearings", "footprints", "footprints-b", "ringlabels", "bearlabels", "station", "airports", "peaks"]) map.addSource(id, { type: "geojson", data: EMPTY });
 
     map.addLayer({ id: "bands-fill", type: "fill", source: "bands", paint: { "fill-color": "#ffffff", "fill-opacity": 0.07 } }, before);
-    // dark casing + amber line so rings read on light, dark and satellite maps
+    // casing so rings read on light, dark and satellite maps
     map.addLayer({ id: "rings-casing", type: "line", source: "rings", paint: { "line-color": "#000", "line-opacity": ["case", ["get", "major"], 0.45, 0.2], "line-width": ["case", ["get", "major"], 3.2, 2] } }, before);
     map.addLayer({ id: "rings-line", type: "line", source: "rings", paint: { "line-color": "#ffc83d", "line-opacity": ["case", ["get", "major"], 0.95, 0.55], "line-width": ["case", ["get", "major"], 1.4, 0.8] } }, before);
     map.addLayer({ id: "bearings-line", type: "line", source: "bearings", paint: { "line-color": "#ffc83d", "line-opacity": 0.5, "line-width": 0.8, "line-dasharray": [3, 3] } }, before);
     map.addLayer({ id: "footprints-line", type: "line", source: "footprints", paint: { "line-color": ["get", "color"], "line-width": 2, "line-opacity": 0.95 } }, before);
     map.addLayer({ id: "footprints-b-line", type: "line", source: "footprints-b", paint: { "line-color": ["get", "color"], "line-width": 2, "line-dasharray": [2, 2], "line-opacity": 0.95 } }, before);
 
-    // labels drawn last, above the basemap's own
+    // no beforeId: above the basemap's own labels
     const text = (extra = {}, paint = {}) => ({
       layout: { "text-font": FONT, "text-size": 12, "text-pitch-alignment": "viewport", "text-rotation-alignment": "viewport", "text-max-width": 20, ...extra },
       paint: { "text-color": "#fff", "text-halo-color": "rgba(0,0,0,0.85)", "text-halo-width": 1.6, ...paint },
@@ -130,7 +127,7 @@ export class MapView {
     map.addLayer({ id: "peaks-sym", type: "symbol", source: "peaks",
       ...text({ "text-field": ["get", "label"], "text-anchor": "top", "text-offset": [0, 0.7], "text-size": 11.5, "symbol-sort-key": ["get", "elev"] }, { "text-color": "#f2d9c4" }) });
     map.addLayer({ id: "airports-dot", type: "circle", source: "airports", paint: { "circle-radius": ["case", ["get", "pinned"], 4.5, 3.2], "circle-color": "#2b8cff", "circle-stroke-color": "#fff", "circle-stroke-width": 1.2 } });
-    for (const [id, pinned] of [["airports-other", false], ["airports-sym", true]])   // pinned airports are never hidden by collisions
+    for (const [id, pinned] of [["airports-other", false], ["airports-sym", true]])
       map.addLayer({ id, type: "symbol", source: "airports", filter: ["==", ["get", "pinned"], pinned],
         ...text({ "text-field": ["get", "code"], "text-anchor": "left", "text-offset": [0.7, 0], "text-size": 12.5, "text-allow-overlap": pinned, "symbol-sort-key": ["get", "rank"] }, { "text-color": "#bfe0ff" }) });
     map.addLayer({ id: "station-dot", type: "circle", source: "station", paint: { "circle-radius": 6, "circle-color": "#ff3b6b", "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
@@ -150,8 +147,7 @@ export class MapView {
     } catch (e) { /* terrain tiles unavailable offline */ }
   }
 
-  // ---- data updates
-  /** `statics` re-derives the GeoJSON layers (rings, labels...). */
+  /** statics: also rebuild the GeoJSON layers (rings, labels...). */
   update(state, statics = false) {
     this.state = state;
     if (!this.ready) return;
@@ -194,7 +190,6 @@ export class MapView {
       set("airports", ref.airports.map((a) => ({ type: "Feature", properties: { code: a.code, name: a.name, rank: a.rank, pinned: pinned.has(a.code) }, geometry: { type: "Point", coordinates: [a.lon, a.lat] } })));
       set("peaks", ref.peaks.map((p) => ({ type: "Feature", properties: { label: `${p.name} · ${p.elev_ft.toLocaleString()} ft`, elev: -p.elev_ft }, geometry: { type: "Point", coordinates: [p.lon, p.lat] } })));
     }
-    // ground footprint of each altitude band
     const fp = (c, visible) => (c ? c.bands.filter((b) => visible(b) && b.sectors.length > 2).map((b) => ({ type: "Feature", properties: { color: this.bandCss(b, c) }, geometry: { type: "LineString", coordinates: this.ring(b, c, state.station).map((p) => [p[0], p[1]]) } })) : []);
     set("footprints", fp(cov, (b) => state.isVisible(b)));
     set("footprints-b", fp(covB, (b) => state.isVisible(b)));
@@ -205,7 +200,7 @@ export class MapView {
     return `rgb(${c[0]},${c[1]},${c[2]})`;
   }
 
-  /** Distance per sector. "smooth" bridges 1-2 sector gaps and applies a 1-2-1 average (clicks still show raw numbers). */
+  /** nm per sector; "smooth" bridges 1-2 sector gaps and 1-2-1 averages (clicks still show raw numbers). */
   dists(band, cov) {
     const n = cov.n_sectors, raw = new Array(n).fill(0);
     for (const s of band.sectors) raw[s.s] = s.dist_nm;
@@ -218,12 +213,10 @@ export class MapView {
     return filled.map((v, i) => { if (v <= 0) return 0; const l = at(filled, i - 1) || v, r = at(filled, i + 1) || v; return (l + 2 * v + r) / 4; });
   }
 
-  /** Closed outline of a band: one vertex per sector, at its centre bearing. */
   ring(band, cov, station, z = 0) {
     const n = cov.n_sectors, step = cov.sector_deg, d = this.dists(band, cov);
     const pts = [];
     for (let i = 0; i < n; i++) {
-      // no data in a sector: the outline pinches to the station
       const [lo, la] = d[i] > 0 ? destination(station.lat, station.lon, (i + 0.5) * step, d[i]) : [station.lon, station.lat];
       pts.push([lo, la, z]);
     }
@@ -231,7 +224,6 @@ export class MapView {
     return pts;
   }
 
-  // ---- deck.gl layers
   updateDeck(state) {
     if (!this.overlay) return;
     const L = this.buildLayers(state);
@@ -249,7 +241,6 @@ export class MapView {
 
     const cake = s.style === "cake";
     if (st.cov && s.fill && cake) {
-      // "Upside-down wedding cake": each altitude band is a solid tier as wide as its coverage
       const lo = (b) => b.lo_ft * FT_M * ex, hi = (b) => b.hi_ft * FT_M * ex;
       const data = covBands.map((b) => ({ band: b, polygon: this.ring(b, st.cov, stn, lo(b)), h: hi(b) - lo(b), color: [...altColor((b.lo_ft + b.hi_ft) / 2), alpha] }));
       layers.push(new deck.SolidPolygonLayer({ id: "cov-cake", data, ...common, extruded: true, getPolygon: (d) => d.polygon, getElevation: (d) => d.h, getFillColor: (d) => d.color,
@@ -266,7 +257,7 @@ export class MapView {
       const quads = [];
       for (let i = 0; i + 1 < covBands.length; i++) {
         const a = covBands[i], b = covBands[i + 1];
-        if (b.index !== a.index + 1) continue;       // only join neighbouring bands
+        if (b.index !== a.index + 1) continue;
         const A = this.ring(a, st.cov, stn, bandMid(a)), B = this.ring(b, st.cov, stn, bandMid(b));
         const col = [...altColor(((a.hi_ft) )), Math.round(alpha * 0.8)];
         for (let k = 0; k < A.length - 1; k++) {
@@ -315,14 +306,12 @@ export class MapView {
         radiusUnits: "pixels", getRadius: 5, pickable: true, onClick: (i) => this.h.onClick({ kind: "live", ...i }), updateTriggers: { getPosition: [ex] } }));
       if (s.liveLabels) layers.push(new deck.TextLayer({ id: "live-labels", data: A, ...common, getPosition: (a) => [a.lon, a.lat, alt(a)], getText: (a) => a.flight || a.hex, getSize: 12, getColor: [255, 255, 255, 255], outlineWidth: 3, outlineColor: [0, 0, 0, 220], fontSettings: { sdf: true }, getTextAnchor: "start", getPixelOffset: [9, 0], billboard: true, updateTriggers: { getPosition: [ex] } }));
     }
-    // antenna line, and a faint axis up through the stack
     const antM = Math.max(stn.antenna_height_m, 0.5);
     layers.push(new deck.PathLayer({ id: "station-axis", data: [{ p: [[stn.lon, stn.lat, 0], [stn.lon, stn.lat, 45000 * FT_M * ex]] }], ...common, getPath: (d) => d.p, getColor: [255, 59, 107, 90], widthUnits: "pixels", getWidth: 1, updateTriggers: { getPath: [ex] } }));
     layers.push(new deck.PathLayer({ id: "station-antenna", data: [{ p: [[stn.lon, stn.lat, stn.ground_elevation_m], [stn.lon, stn.lat, stn.ground_elevation_m + antM + 30]] }], ...common, getPath: (d) => d.p, getColor: [255, 59, 107, 255], widthUnits: "pixels", getWidth: 4 }));
     return layers;
   }
 
-  // ---- camera
   view2D() { this.stopOrbit(); this.map.easeTo({ pitch: 0, bearing: 0, duration: 800 }); }
   view3D() { this.stopOrbit(); this.map.easeTo({ pitch: 72, bearing: 0, duration: 800 }); }
   reset(station, nm = 200) {
@@ -338,7 +327,7 @@ export class MapView {
     let last = performance.now();
     const step = (now) => {
       if (!this.orbiting) return;
-      this.map.setBearing(this.map.getBearing() + ((now - last) / 1000) * 6);   // 6 degrees per second
+      this.map.setBearing(this.map.getBearing() + ((now - last) / 1000) * 6);
       last = now;
       requestAnimationFrame(step);
     };

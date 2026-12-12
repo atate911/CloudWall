@@ -1,4 +1,3 @@
-"""Live data sources: read readsb's JSON files over HTTP (tar1090) or straight from disk."""
 from __future__ import annotations
 
 import json
@@ -9,17 +8,15 @@ log = logging.getLogger("coverage3d.feeds")
 
 
 def _sibling(location: str, name: str) -> str:
-    """The file `name` next to aircraft.json (URL or path)."""
     return location.rsplit("/", 1)[0] + "/" + name
 
 
 class ReadsbFeed:
-    """One readsb instance. Tries each URL, then each file, and uses the first that works."""
 
     def __init__(self, name, band, urls, files, timeout=4.0):
         self.name, self.band, self.timeout = name, band, timeout
         self.locations = list(urls) + list(files)
-        self.working: str | None = None          # last location that answered
+        self.working: str | None = None
 
     def _read(self, location: str):
         if location.startswith(("http://", "https://")):
@@ -41,7 +38,7 @@ class ReadsbFeed:
                         log.info("[%s] reading %s", self.name, loc)
                     self.working = loc
                 return data
-            except Exception as e:                 # try the next one
+            except Exception as e:
                 err = e
         raise OSError(f"no live source answered for {filename} ({err})")
 

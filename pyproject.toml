@@ -14,7 +14,7 @@ dynamic = ["version"]
 cloudwall = "cloudwall.app.main:main"
 
 [tool.setuptools.packages.find]
-include = ["cloudwall", "cloudwall.*"]        # every layer's folder, found rather than listed
+include = ["cloudwall", "cloudwall.*"]
 
 [tool.setuptools.package-data]
 cloudwall = ["web/*", "web/css/*", "web/js/*", "web/js/admin/*", "web/js/admin/pages/*", "web/js/profiles/*", "web/maps/*", "web/fonts/*", "data/*", "data/types/*", "radio/README.md"]

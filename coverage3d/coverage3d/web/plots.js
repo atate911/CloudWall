@@ -1,4 +1,3 @@
-// 2D companion plots drawn on <canvas> (no chart library).
 import { radioHorizonNm, UNIT_NM, GROUND_COLOR, rgbCss } from "./util.js";
 
 function setup(canvas) {
@@ -11,7 +10,6 @@ function setup(canvas) {
 }
 const nice = (v, step) => Math.ceil(v / step) * step;
 
-/** Distance (x) against altitude (y): point density, with the theoretical horizon curve. */
 export function drawVertical(canvas, data, unit) {
   const { g, w, h, fg, muted, line } = setup(canvas);
   g.clearRect(0, 0, w, h);
@@ -41,7 +39,6 @@ export function drawVertical(canvas, data, unit) {
   g.fillStyle = fg; g.textAlign = "left"; g.fillText("- - radio horizon", L + 6, T + 12);
 }
 
-/** Range by bearing for one band (or the best over all). Optional compare series B (dashed). */
 export function drawPolar(canvas, covA, covB, bandIndex, unit, color) {
   const { g, w, h, muted, line } = setup(canvas);
   g.clearRect(0, 0, w, h);

@@ -1,4 +1,3 @@
-"""Reference places for the map: airports, peaks and towns (bundled CSVs, optional OurAirports file)."""
 from __future__ import annotations
 
 import csv
@@ -8,7 +7,7 @@ from pathlib import Path
 
 log = logging.getLogger("coverage3d.reference")
 DATA = Path(__file__).parent / "data"
-# always shown, whatever the airports file says
+# always shown
 PINNED = {"PDX", "VUO", "HIO", "TTD", "SPB", "SLE", "EUG", "SEA", "BFI", "PAE", "YKM", "RDM"}
 
 
@@ -25,7 +24,7 @@ def load_airports(extra_csv: str = "") -> list[dict]:
     if extra_csv:
         try:
             for r in _read(extra_csv):
-                # OurAirports airports.csv columns
+                # OurAirports columns
                 typ = r.get("type", "")
                 rank = {"large_airport": 1, "medium_airport": 2}.get(typ)
                 if rank is None and not (typ == "small_airport" and r.get("scheduled_service") == "yes"):

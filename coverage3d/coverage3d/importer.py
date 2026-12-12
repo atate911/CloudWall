@@ -1,9 +1,4 @@
-"""Back-fill the database from history files on the Pi: aircraft.json-style snapshots
-(``{"now": ..., "aircraft": [{...}]}``), plain or gzipped, e.g. tar1090's ``history_<ms>.json``.
-
-tar1090's ``chunk_*.gz`` positional-array layout is unverified, so it is skipped with a message
-rather than guessed at; extend `_snapshots_from` to support it.
-"""
+"""tar1090's positional-array layout is unverified, so it is skipped rather than guessed at."""
 from __future__ import annotations
 
 import glob
@@ -56,7 +51,6 @@ def expand_paths(paths):
 
 
 def import_files(cfg, store, station, paths, band="1090") -> dict:
-    """Import snapshots from `paths` (files or directories). Returns a summary dict."""
     files = expand_paths(paths)
     flt = PointFilter(station.lat, station.lon, station.antenna_asl_m, station.ground_elevation_m,
                       cfg.sampler, band)
@@ -83,7 +77,7 @@ def import_files(cfg, store, station, paths, band="1090") -> dict:
     have = store.existing_times(t0 - 2, t1 + 2)
     fresh = [p for p in points if (p.t, p.hex) not in have]
     store.insert_points(fresh)
-    store.invalidate_days(t0, t1)          # touched days' aggregates must be rebuilt
+    store.invalidate_days(t0, t1)
     res = {"files": len(files), "snapshots": len(snaps), "imported": len(fresh),
            "duplicates": len(points) - len(fresh)}
     log.info("import: %s", res)
@@ -91,7 +85,6 @@ def import_files(cfg, store, station, paths, band="1090") -> dict:
 
 
 def backfill_on_first_start(cfg, store, station) -> dict | None:
-    """If the database is empty, import tar1090's history, once. None if nothing was done."""
     if not cfg.sampler["backfill_on_start"] or store.total_points() or store.get_meta("backfilled"):
         return None
     d = cfg.sampler["backfill_dir"]

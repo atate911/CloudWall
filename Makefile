@@ -1,6 +1,3 @@
-# CloudWall developer and admin tasks. `make help` lists them.
-# Setting a machine up for good is `sudo python3 -m cloudwall install` (see README.md, Install):
-# these targets are shortcuts to it and to running CloudWall from this checkout while working on it.
 VENV := .venv
 BIN  := $(VENV)/bin
 

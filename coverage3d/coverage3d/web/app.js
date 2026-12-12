@@ -1,4 +1,3 @@
-// Coverage3D page: UI state, data loading, wiring between the API, the map and the plots.
 import { $, esc, getJSON, store, haversineNm, bearingDeg, fmtDist, fmtBrg, fmtAlt, fmtTime, altColor, rgbCss, rgbHex, GROUND_COLOR, ALT_STOPS, RSSI_STOPS, UNIT_NM, clamp } from "./util.js";
 import { MapView, BASEMAPS } from "./mapview.js";
 import { drawVertical, drawPolar } from "./plots.js";
@@ -15,7 +14,7 @@ const DEFAULTS = {
   points: false, colorBy: "alt", live: true, liveLabels: true, bandLo: 0, bandHi: 99, hidden: [], polarBand: "all", panel: true, tab: "layers",
 };
 const S = { settings: { ...DEFAULTS, ...(store(KEY) || {}) } };
-const st = {                       // everything the map needs
+const st = {
   settings: S.settings, station: null, cov: null, covB: null, points: null, live: [], outline: null, ref: null, maxR: 200, covKey: 0, visKey: "",
   isVisible: (b) => isVisible(b),
 };
@@ -29,7 +28,6 @@ function isVisible(b) {
 const save = () => store(KEY, S.settings);
 const banner = (msg) => { const b = $("banner"); b.textContent = msg; b.hidden = !msg; if (msg) setTimeout(() => (b.hidden = true), 8000); };
 
-// ---- API
 function rangeQuery(prefix = "") {
   const s = S.settings, q = new URLSearchParams();
   const day = (v, end) => Math.floor(new Date(v + (end ? "T23:59:59" : "T00:00:00")).getTime() / 1000);
@@ -73,13 +71,13 @@ async function loadPoints() {
   } catch (e) { banner("Points: " + e.message); }
 }
 async function loadVertical() {
-  try { vert = await getJSON("api/vertical?" + commonQuery(rangeQuery())); drawPlots(); } catch (e) { /* plot stays empty */ }
+  try { vert = await getJSON("api/vertical?" + commonQuery(rangeQuery())); drawPlots(); } catch (e) { }
 }
 async function loadStats() {
   try {
     const d = await getJSON("api/stats?" + commonQuery(rangeQuery()));
     S.stats = d; renderStats();
-  } catch (e) { /* ignore */ }
+  } catch (e) { }
 }
 async function loadLive() {
   try {
@@ -90,12 +88,11 @@ async function loadLive() {
 }
 async function loadOutline() {
   if (!S.settings.readsbOutline) { st.outline = null; return pushMap(); }
-  try { const o = await getJSON("api/outline"); st.outline = o?.actualRange?.last24h?.points || null; pushMap(); } catch (e) { /* none */ }
+  try { const o = await getJSON("api/outline"); st.outline = o?.actualRange?.last24h?.points || null; pushMap(); } catch (e) { }
 }
 function setStatus(cls, title) { const e = $("status"); e.className = cls; e.title = title; }
 const refreshAll = () => { loadCoverage(); loadPoints(); loadVertical(); loadStats(); loadOutline(); };
 
-// ---- map glue
 function pushMap(statics = false) {
   st.visKey = [S.settings.bandLo, S.settings.bandHi, S.settings.hidden.join(".")].join("|");
   st.settings = S.settings;
@@ -131,7 +128,7 @@ async function onClick(info) {
     showInfo(`${head}Bearing ${sc.brg0}°–${sc.brg1}°<br>${st.cov.stat === "max" ? "Max" : "95th pct"} range: <b>${fmtDist(sc.dist_nm, u)}</b> (p95 ${sc.p95_nm} nm, max ${sc.max_nm} nm)<br>${sc.count.toLocaleString()} points · median ${sc.rssi_med ?? "–"} dBFS · weakest ${sc.rssi_min ?? "–"} dBFS<br>${fmtTime(sc.first)} → ${fmtTime(sc.last)}`, x, y);
   } else if (info.kind === "point") {
     const P = st.points, i = info.object;
-    let name = ""; try { name = (await getJSON("api/aircraft?hex=" + P.hex[i])).callsign || ""; } catch (e) { /* none */ }
+    let name = ""; try { name = (await getJSON("api/aircraft?hex=" + P.hex[i])).callsign || ""; } catch (e) { }
     showInfo(`<b class="t">${esc(name || P.hex[i])}</b>${esc(P.hex[i])}<br>${fmtTime(P.t[i])}<br>${fmtAlt(P.alt[i])} · ${fmtDist(P.dist[i], S.settings.units)}<br>RSSI ${P.rssi[i] ?? "–"} dBFS`, x, y);
   } else if (info.kind === "live") {
     const a = info.object;
@@ -139,7 +136,6 @@ async function onClick(info) {
   }
 }
 
-// ---- panels
 function renderLegend() {
   const s = S.settings, g = (stops) => `linear-gradient(90deg,${stops.map((c) => rgbCss(c)).join(",")})`;
   let h = `<b>Altitude</b><div class="bar" style="background:${g(ALT_STOPS)}"></div><div class="ticks"><span>0</span><span>15k</span><span>30k</span><span>45k ft</span></div>`;
@@ -151,7 +147,7 @@ function renderLegend() {
 function renderBands() {
   const cov = st.cov, nb = cov.n_bands, s = S.settings;
   for (const id of ["bandLo", "bandHi"]) $(id).max = nb - 1;
-  // shown tiers are stored as indexes: reset them when the tier height changes
+  // tiers are stored as indexes, so reset when the tier height changes
   if (s.bandsOf && s.bandsOf !== cov.band_ft) { s.bandLo = 0; s.bandHi = nb - 1; s.hidden = []; }
   s.bandsOf = cov.band_ft;
   s.bandLo = clamp(s.bandLo, 0, nb - 1); s.bandHi = clamp(s.bandHi, 0, nb - 1);
@@ -196,7 +192,6 @@ function drawPlots() {
   drawPolar($("plot-polar"), st.cov, st.covB, bi, S.settings.units, bi === "all" ? [11, 100, 214] : bi === "-1" ? GROUND_COLOR : altColor(+bi * st.cov.band_ft + st.cov.band_ft / 2));
 }
 
-// ---- UI wiring
 function bindCheck(id, after) {
   const el = $(id); el.checked = !!S.settings[id];
   el.onchange = () => { S.settings[id] = el.checked; save(); after ? after() : pushMap(true); };
@@ -222,7 +217,6 @@ async function init() {
   if (!s.bandFt) s.bandFt = cfg.coverage.band_ft;
   if (!store(KEY)) s.stat = cfg.coverage.stat;
 
-  // basemap list (offline only when the Pi serves a tile tree)
   const sel = $("basemap");
   for (const [id, b] of Object.entries(BASEMAPS)) if (!b.offline || cfg.offline_tiles) sel.add(new Option(b.label, id));
   if (!BASEMAPS[s.basemap]) s.basemap = "liberty";
@@ -277,7 +271,7 @@ async function init() {
   setInterval(loadLive, 2000);
   setInterval(() => { loadCoverage(); loadPoints(); loadVertical(); loadOutline(); }, 60000);
   setInterval(loadStats, 10000);
-  window.__c3d = { S, st, mv: () => mv };        // handy in the browser console
+  window.__c3d = { S, st, mv: () => mv };        // for the browser console
 }
 function waitLibs() {
   return new Promise((res, rej) => {

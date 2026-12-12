@@ -48,9 +48,9 @@ class PointFilterTests(unittest.TestCase):
         p = flt().process(ac(), NOW)
         self.assertIsNotNone(p)
         self.assertEqual(p.callsign, "SKW3997")
-        self.assertEqual(p.alt, 2525)                   # alt_geom preferred
-        self.assertAlmostEqual(p.dist_nm, 4.17, delta=0.1)     # r_dst 4.168 in the real record this is moved from
-        self.assertAlmostEqual(p.brg, 296.3, delta=0.5)        # r_dir 296.3 likewise
+        self.assertEqual(p.alt, 2525)                   # alt_geom
+        self.assertAlmostEqual(p.dist_nm, 4.17, delta=0.1)     # readsb's r_dst
+        self.assertAlmostEqual(p.brg, 296.3, delta=0.5)        # r_dir
         self.assertEqual(p.t, round(NOW - 0.27))
 
     def test_alt_falls_back_to_baro(self):
@@ -62,7 +62,7 @@ class PointFilterTests(unittest.TestCase):
         p = flt().process(ac(alt_baro="ground", alt_geom=None), NOW)
         self.assertTrue(p.ground)
         self.assertIsNone(p.alt_baro)
-        self.assertEqual(p.alt, round(23 * geo.FT_PER_M))      # ground elevation
+        self.assertEqual(p.alt, round(23 * geo.FT_PER_M))
 
     def test_missing_position_or_stale(self):
         f = flt()
@@ -74,7 +74,7 @@ class PointFilterTests(unittest.TestCase):
         f = flt()
         self.assertIsNone(f.process(ac(nac_p=4), NOW))
         self.assertIsNotNone(f.process(ac(hex="b00001", nac_p=5), NOW))
-        self.assertIsNotNone(f.process(ac(hex="b00002", nac_p=None), NOW))    # absent -> allowed
+        self.assertIsNotNone(f.process(ac(hex="b00002", nac_p=None), NOW))
         f2 = filters.PointFilter(*ST, {**CFG, "min_nac_p": 8})
         self.assertIsNone(f2.process(ac(nac_p=7), NOW))
 
@@ -88,19 +88,17 @@ class PointFilterTests(unittest.TestCase):
     def test_duplicate_update_skipped(self):
         f = flt()
         self.assertIsNotNone(f.process(ac(), NOW))
-        # next poll 2 s later, same position message: seen_pos grew by 2 -> same position time
+        # same position message, a poll later
         self.assertIsNone(f.process(ac(seen_pos=1.27), NOW + 1.0))
         self.assertEqual(f.stats["reject_duplicate"], 1)
-        # a genuinely new position is accepted
         self.assertIsNotNone(f.process(ac(lat=45.6217, seen_pos=0.2), NOW + 2.0))
 
     def test_speed_jump_rejected_then_recovers(self):
         f = flt()
         self.assertIsNotNone(f.process(ac(), NOW))
-        far = dict(lat=46.5, lon=-122.7)                       # ~52 nm away within 2 s: impossible
+        far = dict(lat=46.5, lon=-122.7)                       # ~52 nm in 2 s
         self.assertIsNone(f.process(ac(seen_pos=0.1, **far), NOW + 2))
         self.assertIsNone(f.process(ac(seen_pos=0.1, lat=46.5005, lon=-122.7), NOW + 4))
-        # third consecutive rejection: the old point was the bad one, so we re-anchor
         self.assertIsNotNone(f.process(ac(seen_pos=0.1, lat=46.501, lon=-122.7), NOW + 6))
 
     def test_non_icao_hex(self):

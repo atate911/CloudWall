@@ -1,9 +1,5 @@
-"""Which aircraft.json entries count as "my antenna heard this aircraft".
-
-Only signals received directly from the aircraft belong in the coverage map, judged by readsb's
-``type``: adsb_* -> ADSB, mlat -> MLAT (optional layer), uat -> UAT; adsr_*/tisb_* (rebroadcast by
-a ground station) and anything else are rejected.
-"""
+"""Only signals heard directly from the aircraft count; readsb's adsr_*/tisb_* types are
+rebroadcast by ground stations, so are rejected."""
 from __future__ import annotations
 
 from collections import Counter
@@ -19,7 +15,6 @@ DIRECT_TYPES = {"adsb_icao", "adsb_icao_nt", "adsb_other"}
 
 
 def classify_source(ac_type: str | None, source_band: str = "1090") -> int | None:
-    """Map readsb ``type`` to a coverage source id, or None if it must not be used."""
     if ac_type in DIRECT_TYPES:
         return SRC_UAT if source_band == "978" else SRC_ADSB
     if ac_type == "uat":
@@ -30,7 +25,7 @@ def classify_source(ac_type: str | None, source_band: str = "1090") -> int | Non
 
 
 def parse_hex(hexstr: str) -> int:
-    """ICAO hex -> int. A leading '~' (non-ICAO address) sets bit 24."""
+    """'~' = non-ICAO address."""
     if hexstr.startswith("~"):
         return int(hexstr[1:], 16) | (1 << 24)
     return int(hexstr, 16)
@@ -50,7 +45,7 @@ class Point:
     lon: float
     alt_baro: int | None
     alt_geom: int | None
-    alt: int                  # altitude used for coverage (geom, else baro, ground -> ground elev)
+    alt: int                  # ft: geom, else baro; ground elevation on the ground
     ground: bool
     rssi: float | None
     dist_nm: float
@@ -59,8 +54,6 @@ class Point:
 
 
 class PointFilter:
-    """Turns aircraft.json entries into validated Points; keeps per-aircraft state for
-    de-duplication and the speed-jump check. ``stats`` counts every rejection reason."""
 
     def __init__(self, station_lat, station_lon, antenna_asl_m, ground_elev_m, sampler_cfg,
                  source_band: str = "1090"):
@@ -108,7 +101,6 @@ class PointFilter:
         if not hexs:
             return None
 
-        # duplicate: the same update seen again has the same position time, or identical coordinates
         pos_t = now - seen_pos
         prev = self.last.get(hexs)
         if prev and (abs(pos_t - prev[0]) < 0.25 or (prev[1] == lat and prev[2] == lon)):
@@ -138,7 +130,7 @@ class PointFilter:
             st["reject_distance"] += 1
             return None
 
-        # jump check; rejected 3 times running, assume the previous point was the bad one and reset
+        # 3 rejections running: the previous point was the bad one
         if prev and pos_t > prev[0]:
             dt = pos_t - prev[0]
             if dt < 120:

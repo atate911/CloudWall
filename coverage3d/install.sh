@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Coverage3D installer for the Raspberry Pi. Idempotent: safe to run again to update.
-# Never touches the adsb.im containers. Usage:  sudo ./install.sh [--airports]
+# Idempotent; never touches the adsb.im containers. Usage:  sudo ./install.sh [--airports]
 set -euo pipefail
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -24,7 +23,7 @@ install -d -m 0755 "$PREFIX" "$PREFIX/app" "$CONF_DIR"
 install -d -m 0750 -o "$USER_NAME" -g "$USER_NAME" "$DATA_DIR"
 
 echo "== application code -> $PREFIX/app"
-rm -rf "$PREFIX/app/coverage3d"                       # drop stale files from older versions
+rm -rf "$PREFIX/app/coverage3d"                       # drops stale files
 cp -a "$SRC/coverage3d" "$PREFIX/app/coverage3d"
 find "$PREFIX/app" -name __pycache__ -prune -exec rm -rf {} +
 cp "$SRC/README.md" "$SRC/requirements.txt" "$PREFIX/"
