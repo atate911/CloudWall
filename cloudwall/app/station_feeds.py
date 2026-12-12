@@ -1,8 +1,5 @@
-"""What a station fetches for its wall from your home address, where the networks know you as a
-feeder: the feeds the wall wants through it (sent back every few seconds), and the feed check
-(gather/feedcheck.py) when the board asks for one. Only the networks' own read addresses are ever
-fetched (reference/aggregators.asked_by_station), so nothing a wall names can reach into the home
-network or anywhere else."""
+"""Fetched from the home address, where the networks know you as a feeder. Only the networks' own read
+addresses are fetched (aggregators.asked_by_station), so nothing a wall names can reach into the home network."""
 import json
 import logging
 import threading
@@ -14,13 +11,12 @@ from ..gather import feedcheck, feeds
 from ..reference import aggregators
 
 log = logging.getLogger("cloudwall.station")
-LEAST_EVERY_S = 2           # however often the wall asks, a feed is fetched no oftener than this
+LEAST_EVERY_S = 2           # however often the wall asks
 MOST_URLS = 20
 MOST_ROUNDS, LEAST_GAP_S = 10, 5
 
 
 def decoder_reader(station):
-    """A function reading this station's own decoder (its aircraft.json), wherever sense found it."""
     def read():
         where = ((station.facts() or {}).get("decoder") or {}).get("where")
         if not where:
@@ -38,15 +34,15 @@ class StationFeeds:
         self.start = start or (lambda fn, name: threading.Thread(target=fn, daemon=True, name=name).start())
         self.lock = threading.Lock()
         self.urls, self.every = [], 5.0
-        self.next_at = {}           # address -> when it may be fetched again
-        self.check = None           # what's said of the latest check: {"id", "round", "of", "result" or "error"}
-        self.done = set()           # the checks already taken
+        self.next_at = {}           # url -> when it may be fetched again
+        self.check = None           # {"id", "round", "of", "result" or "error"}
+        self.done = set()
         self.error = None
         self.fetching = False
-        self.on_check = None        # called when a check ends (the reporter reports at once)
+        self.on_check = None        # the reporter reports at once
 
     def take(self, wanted):
-        """The wall's wishes, from a report's answer: {"fetch": {"urls", "every"}, "check": job}."""
+        """wanted: {"fetch": {"urls", "every"}, "check": job}, from a report's answer."""
         wanted = wanted if isinstance(wanted, dict) else {}
         fetch = wanted.get("fetch") if isinstance(wanted.get("fetch"), dict) else {}
         urls = [u for u in fetch.get("urls") or [] if isinstance(u, str) and aggregators.asked_by_station(u)][:MOST_URLS]
@@ -66,11 +62,10 @@ class StationFeeds:
             self.start(lambda: self.run_check(job), "feed-check")
 
     def said(self):
-        """For the next report (its applied["feeds"]): that this station fetches feeds, and the check."""
+        """The next report's applied["feeds"]."""
         with self.lock:
             return {"fetching": len(self.urls), "check": dict(self.check) if self.check else None, "error": self.error}
 
-    # -- the feeds the wall wants through this station --
     def fetch_once(self):
         now = self.clock()
         with self.lock:
@@ -112,7 +107,6 @@ class StationFeeds:
                 wait = self.every if self.urls else 10
             time.sleep(wait)
 
-    # -- the feed check --
     def run_check(self, job):
         try:
             job = dict(job, rounds=min(int(job.get("rounds") or feedcheck.ROUNDS), MOST_ROUNDS),

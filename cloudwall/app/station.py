@@ -1,27 +1,7 @@
-"""`cloudwall station`: a machine with antennas (a Raspberry Pi with an ADS-B stick, VHF sticks, or
-both), part of CloudWall. It says how the machine is (sense/station.py: power, temperature, clock,
-SD card, the sticks, the decoder, the feeders, the tunnel, the radio's programs), and takes its
-settings from the wall, so every receiver is managed from the one control board.
-
-Joining: the board's Stations page makes a code; on the station,
-`sudo cloudwall station join https://<the wall> <code>` signs it up and keeps its key in
-/etc/cloudwall/station.toml. From then on the service reports to the wall every REPORT_S over
-HTTPS (it asks; nothing on the wall reaches in, so it works from behind a home router), and each
-answer brings the settings held there for it: its name, what each stick is for (ADS-B, the VHF
-radio, or spare), the radio's channels and how to listen. What it can do with them, it does, and
-says so in its next report: for the radio, it writes RTLSDR-Airband's config for the sticks given to
-it (radio/airband.py) and, while the radio is set to listen, runs rtl_airband from it and sends each
-call it hears to the wall (radio/receive.py).
-
-It also answers GET /station.json on 127.0.0.1:8095, for `--check` and for a wall that reaches it
-through the feed tunnel instead (pi-tunnel.sh --station). It never changes the system; it says
-nothing secret. Installed by `sudo cloudwall install --role station` as cloudwall-station.service.
-
-  cloudwall station --check                    how this receiver is, at a terminal (exit 2: failed)
-  cloudwall station --json                     what it reports
-  sudo cloudwall station join <wall> <code>    join a wall (--name to name it)
-  sudo cloudwall station leave                 stop reporting to it
-"""
+"""`cloudwall station`: a machine with antennas. It asks the wall every REPORT_S over HTTPS (nothing on the
+wall reaches in, so it works behind a home router); each answer brings its settings. Also answers
+GET /station.json on 127.0.0.1:8095 (--check; a wall reaching it through the feed tunnel). It never
+changes the system and says nothing secret."""
 import argparse
 import base64
 import json
@@ -44,18 +24,16 @@ from .station_feeds import StationFeeds, decoder_reader
 from .watch import sd_notify
 
 log = logging.getLogger("cloudwall.station")
-CACHE_S = 15            # the facts are gathered at most this often, however often they're asked for
-REPORT_S = 20           # a joined station reports this often: soon after the scanner is switched, it hears it
-SEND_S = 2              # and sends the radio's calls this soon after they're heard
+CACHE_S = 15
+REPORT_S = 20           # so it hears soon after the scanner is switched
+SEND_S = 2
 CONF = Path(os.environ.get("CLOUDWALL_STATION", "/etc/cloudwall/station.toml"))
 STATE = Path(os.environ.get("CLOUDWALL_DATA", "/var/lib/cloudwall")) / "station"
-RUN = Path(os.environ.get("RUNTIME_DIRECTORY", "/run/cloudwall-station"))    # systemd's RAM disk for the service
+RUN = Path(os.environ.get("RUNTIME_DIRECTORY", "/run/cloudwall-station"))    # systemd's RAM disk
 
-
-# -- joining a wall -----------------------------------------------------------------------------------
 
 def read_conf(path=None):
-    """{"wall", "id", "key", "name"} from station.toml, or None when this station hasn't joined."""
+    """{"wall", "id", "key", "name"}, or None if not joined."""
     import tomllib
     path = Path(path or CONF)
     try:
@@ -85,7 +63,7 @@ def write_conf(conf, path=None):
 
 
 def at_home(url):
-    """Is this address on the home network (where plain http:// is no risk)?"""
+    """On the home network, where plain http:// is no risk?"""
     import ipaddress
     host = (urlsplit(url).hostname or "").lower()
     if host == "localhost" or host.endswith((".local", ".lan", ".home", ".internal")) or "." not in host:
@@ -97,8 +75,7 @@ def at_home(url):
 
 
 def join(wall, code, name=None, post=post_json, conf_path=None):
-    """Join `wall` (its address, with its private link's /k/<key> if it has one) with a code from its
-    control board. Returns the station's name there."""
+    """wall: its address, with /k/<key> if it has a private link. Returns the station's name there."""
     wall = wall.rstrip("/")
     if not wall.startswith(("http://", "https://")):
         raise SystemExit("cloudwall station join: give the wall's address as the control board shows it (https://…)")
@@ -119,15 +96,11 @@ def join(wall, code, name=None, post=post_json, conf_path=None):
     return got.get("name")
 
 
-# -- reporting, and taking the settings -----------------------------------------------------------------
-
 def apply(desired, facts, state=None, radio=None):
-    """What this station does with its settings from the wall, said back in its next report. Only
-    what's safe and in its own folder: the radio's config, written for the sticks given to it, and
-    rtl_airband run from it (by `radio`, a radio.receive.Radio) while the radio is set to listen."""
+    """Only what's safe and in its own folder. radio: a radio.receive.Radio."""
     state = Path(state or STATE)
     jobs = desired.get("jobs") or {}
-    # each stick as the wall names it: by its serial number, or by its USB id when it has none
+    # as the wall names a stick: serial number, else USB id
     sticks = [s.get("serial") or s.get("id") for s in (facts or {}).get("sdr") or []]
     applied = {"name": desired.get("name"), "jobs": {k: v for k, v in jobs.items() if k in sticks}}
     runner, radio = radio, desired.get("radio") or {}
@@ -141,7 +114,6 @@ def apply(desired, facts, state=None, radio=None):
     else:
         from ..radio import airband, channels as ch, plan as rp
         chans = [ch.Channel(int(hz), str(name), str(kind)) for hz, name, kind in radio["channels"]]
-        # a stick with a serial number is named by it; one without, by where USB finds it
         serials = {s.get("serial") for s in facts.get("sdr") or [] if s.get("serial")}
         receivers = [rp.Receiver("rtlsdr", i, serial=key if key in serials else "") for i, key in vhf]
         scanner = None
@@ -155,7 +127,7 @@ def apply(desired, facts, state=None, radio=None):
             return applied
         gain = radio.get("gain")
         squelch = float(radio.get("squelch") or 0)
-        stats = str(RUN / "rtl_airband.stats") if RUN.is_dir() else None       # a RAM disk: written every few seconds
+        stats = str(RUN / "rtl_airband.stats") if RUN.is_dir() else None       # RAM disk: written every few seconds
         text = airband.config(p, gain=float(gain) if gain else None, correction=int(radio.get("ppm") or 0),
                               spool=str(state / "radio" / "spool"), pidfile=str(state / "rtl_airband.pid"),
                               squelch_snr=squelch if squelch > 0 else None, stats=stats)
@@ -179,23 +151,21 @@ def apply(desired, facts, state=None, radio=None):
 
 
 class Reporter:
-    """Reports to the wall every REPORT_S, and takes the settings each answer brings."""
 
     def __init__(self, conf, station, post=post_json, state=None, radio=None, feeds=None):
         self.conf, self.station, self.post, self.state = conf, station, post, Path(state or STATE)
         self.radio = radio
         self.applied, self.last_error = None, None
         self.stopped = threading.Event()
-        self.nudged = threading.Event()     # report now, not in REPORT_S (a feed check just ended)
+        self.nudged = threading.Event()     # report now (a feed check just ended)
         self.feeds = feeds or StationFeeds(conf, post, decoder=decoder_reader(station))
         self.feeds.on_check = self.nudged.set
         self.send_error = None
         self.saved = None           # desired.json as last written
-        self.beat = time.monotonic()    # the reporting loop's last turn: the watchdog's sign of life
+        self.beat = time.monotonic()    # the watchdog's sign of life
 
     def resume(self):
-        """Started with the wall out of reach (a power cut that took the internet too): the radio goes on
-        from the settings it last had, its calls kept in the outbox until they can be sent."""
+        """The wall out of reach at start (a power cut took the internet too): go on with the last settings."""
         try:
             desired = json.loads((self.state / "desired.json").read_text())
         except (OSError, ValueError):
@@ -216,7 +186,7 @@ class Reporter:
         try:
             if self.saved is None and path.exists():
                 self.saved = path.read_text()
-            if text != self.saved:              # an SD card: written when it changes, not every report
+            if text != self.saved:              # SD card: written only when it changes
                 self.state.mkdir(parents=True, exist_ok=True)
                 path.write_text(text)
                 self.saved = text
@@ -234,7 +204,7 @@ class Reporter:
             self.beat = time.monotonic()
             try:
                 self.report_once()
-            except Exception as e:              # the wall away, or this station taken off it: said once, tried again
+            except Exception as e:
                 said = str(getattr(e, "code", "") or e)
                 if said != self.last_error:
                     log.warning("couldn't report to %s: %s", self.conf["wall"], e)
@@ -252,7 +222,6 @@ class Reporter:
                 return
 
     def send_calls(self):
-        """Send the radio's calls waiting in its outbox to the wall, oldest first. How many went."""
         if self.radio is None:
             return 0
         sent = 0
@@ -286,7 +255,7 @@ class Reporter:
                 log.exception("sending the radio's calls failed")
 
     def alive(self):
-        """Is the reporting loop still turning? (A report can take its 20 s timeout, then the wait.)"""
+        """A report can take its 20 s timeout, then the wait."""
         return time.monotonic() - self.beat < 3 * REPORT_S + 60
 
     def start(self):
@@ -331,7 +300,7 @@ def make_server(host, port, station):
             if path == "/station.json":
                 try:
                     return self._send(200, station.facts())
-                except Exception as e:                 # a fact that failed in itself: said, not a crash
+                except Exception as e:
                     log.exception("gathering the receiver's state failed")
                     return self._send(500, {"error": str(e)})
             if path == "/healthz":
@@ -408,7 +377,7 @@ def main(argv):
         log.info("not joined to a wall: `sudo cloudwall station join <wall> <code>` (the wall's Stations page makes the code)")
     sd_notify("READY=1")
 
-    def watchdog():         # systemd restarts the station if these stop (WatchdogSec in its unit)
+    def watchdog():         # WatchdogSec in its unit
         while True:
             if reporter is None or reporter.alive():
                 sd_notify("WATCHDOG=1")

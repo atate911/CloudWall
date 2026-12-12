@@ -1,7 +1,3 @@
-"""The control board's Feeds page, worked out here: every network a receiver can share with, which of
-them yours sends to and how each would be asked; the feed check (gather/feedcheck.py), run by your
-receiver's station from your home address and by this server from its own, and the order it
-recommends; and what the station fetches for this wall (gather/feeds.Relay)."""
 import logging
 import threading
 import time
@@ -19,7 +15,6 @@ DECODERS = ("readsb", "dump1090-fa", "dump1090-mutability")
 
 
 def access_said(a, fed=None, keyed=False):
-    """Who may read a network, in words, as it stands for you."""
     if a.access == aggregators.OPEN:
         return "Open to anyone" + (": your key raises its limit" if keyed else "")
     if a.access == aggregators.FEEDERS:
@@ -54,9 +49,7 @@ class FeedBoard:
         self.lock = threading.Lock()
         self.check = None
 
-    # -- which station, and what it feeds --
     def home_station(self):
-        """The joined station with the ADS-B decoder: the one that feeds the networks, from your home address."""
         for st in (self.admin.stations.all() if self.admin.stations else []):
             f = st.get("facts") or {}
             if f.get("decoder") or any(u in (f.get("units") or {}) for u in DECODERS):
@@ -65,8 +58,7 @@ class FeedBoard:
 
     @staticmethod
     def fed(st):
-        """{aggregator id: connected (True, False, or None where it can't be seen)} for the networks
-        the station's decoder sends to, and the feeders' own programs (piaware, fr24feed)."""
+        """{aggregator id: connected (None: can't be seen)}, from the decoder's and feeder programs' links."""
         seen = {}
         f = (st or {}).get("facts") or {}
         for s in f.get("sharing") or []:
@@ -90,10 +82,7 @@ class FeedBoard:
         urls = list(src.get("urls") or [])
         return urls[1:] if src.get("merge") and len(urls) > 1 else [u for u in urls if not feeds.is_own(u)]
 
-    # -- the station's side --
     def desired(self, sid):
-        """What the station fetches for this wall, in its report's answer: the addresses wanted through
-        it, and the check asked of it."""
         home = self.home_station()
         if not home or home["id"] != sid:
             return {}
@@ -109,7 +98,6 @@ class FeedBoard:
         return out
 
     def took(self, sid, applied):
-        """A station's report: what it says of the check asked of it."""
         said = ((applied or {}).get("feeds") or {}).get("check")
         with self.lock:
             c = self.check
@@ -124,14 +112,12 @@ class FeedBoard:
             self._judge()
 
     def answers(self, sid, body):
-        """The answers a station fetched for this wall."""
         home = self.home_station()
         if self.relay is None or not home or home["id"] != sid:
             raise ValueError("this station isn't the one asked to fetch feeds for this wall")
         self.relay.put(sid, body.get("answers"))
         return {"ok": True}
 
-    # -- the check --
     def start(self):
         now = self.clock()
         with self.lock:
@@ -154,7 +140,6 @@ class FeedBoard:
         return {"ok": True, "check": self.view(), "said": "Checking the feeds: about a minute"}
 
     def _run_here(self, job):
-        """This server's own check, with the keys set here and any feed of your own in the list."""
         src = self._source()
         keyed = {a.host: {a.key_header: src[a.key_setting]} for a in aggregators.CATALOGUE
                  if a.url and a.key_setting and src.get(a.key_setting)}
@@ -183,7 +168,7 @@ class FeedBoard:
         return feedcheck.ROUNDS * feedcheck.GAP_S + SPARE_S
 
     def _judge(self):
-        """Under the lock: once both sides are in (or given up on), the judgement."""
+        """Call under the lock."""
         c, now = self.check, self.clock()
         if c["home"] is None and not c["home_error"]:
             if c["home_seen"] is None and now - c["started"] > PICKUP_S:
@@ -200,7 +185,6 @@ class FeedBoard:
             c["state"], c["finished"] = "done", now
 
     def view(self):
-        """The check as the board shows it, or None before the first."""
         with self.lock:
             c = self.check
             if not c:
@@ -211,7 +195,6 @@ class FeedBoard:
                                       "home_error", "here_error", "judged")}
 
     def use(self):
-        """Put the check's recommended order in [source] urls, after your receiver, and how to ask them."""
         with self.lock:
             judged = (self.check or {}).get("judged")
         if not judged or not judged["order"]:
@@ -226,9 +209,7 @@ class FeedBoard:
         return {"ok": True, "restart": True,
                 "said": "The recommended order is saved. Restart CloudWall for it to take effect."}
 
-    # -- the page --
     def _states(self):
-        """{address: what it's doing now} from the first place's running feeds."""
         out = {}
         try:
             parts = getattr(self.admin.places.first.source, "parts", {}) or {}

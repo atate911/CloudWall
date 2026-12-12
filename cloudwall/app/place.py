@@ -1,8 +1,4 @@
-"""One place CloudWall watches: its tracker, logbook, weather and airspace, and the threads feeding them.
-
-Each place fetches only while a screen is showing it. What isn't particular to a place is fetched
-once for all of them (gather/shared.py).
-"""
+"""A place fetches only while a screen shows it; what isn't particular to one is fetched once (gather/shared.py)."""
 import json
 import logging
 import re
@@ -24,42 +20,38 @@ log = logging.getLogger("cloudwall")
 
 class Place:
     def __init__(self, cfg, store, source, shared=None, demo=False, named=False):
-        """store: this place's logbook. shared: what all places share (its own if none is given)."""
         self.cfg, self.store, self.source, self.demo = cfg, store, source, demo
         self.id, self.name = cfg["place"]["id"], cfg["place"]["name"]
         self.tag = f"{self.name}: " if named else ""        # log prefix
         self.shared = shared or Shared(Enricher(store, demo=source if demo else None))
         self.tracker = Tracker(cfg, store, self.shared.enricher)
         trk = cfg["tracking"]
-        # with no screen: "pause" asks only your receiver (free); "log" keeps polling the public feed slowly too
-        # for the logbook, but makes no paid lookups and fetches no weather
+        # no screen: "pause" asks only your receiver; "log" also polls the public feed slowly, unbilled, no weather
         self.when_idle = str(trk.get("when_idle", "pause")).lower()
         self.activity = Activity(int(trk.get("idle_after_seconds", 90)))
         if demo:
             self.activity.idle = lambda: False      # demo traffic costs nothing
         self.stopped = threading.Event()
         self.threads = []
-        self.restarts = []                          # times a thread tripped and was started again
-        self.added = False                          # set up from a screen rather than the config file
-        self.weather = None         # the airport's latest report, in short
-        self.weather_full = None    # a day of reports and the forecast (the Weather tab)
+        self.restarts = []                          # times a thread tripped and restarted
+        self.added = False                          # set up from a screen, not the config file
+        self.weather = None
+        self.weather_full = None    # the Weather tab's
         self.tfrs = []
-        self.heard = []             # military aircraft heard nearby with no position
+        self.heard = []             # military aircraft heard, with no position
         self.contrails = None
-        self.airports = None        # the airports around, their reports and forecasts
-        self.temps = None           # the model's temperatures for the next day
+        self.airports = None
+        self.temps = None
 
     def summary(self):
         ap = self.cfg["airport"]
         return {"id": self.id, "name": self.name, "icao": ap["icao"], "iata": ap["iata"], "city": ap.get("city"),
                 "zip": self.cfg["home"].get("zip"), "added": self.added,
-                # to a few hundred feet: enough for a screen's own location to match a place
+                # enough for a screen's own location to match a place
                 "lat": round(self.cfg["home"]["lat"], 3), "lon": round(self.cfg["home"]["lon"], 3)}
 
-    # -- what a screen asks for (server.py) --
     def state(self, pin=None, range_nm=0, square=False, reach=1.0):
-        """Everything a screen draws; counts as a screen looking. pin: the flight this screen
-        follows. range_nm, square, reach: how far its radar or map looks, so the feed is asked that far."""
+        """pin: the flight this screen follows. range_nm, square, reach: how far its radar or map looks."""
         self.activity.touch()
         self.tracker.want_range(range_nm, square, reach)
         self.tracker.want_pin(pin)
@@ -70,13 +62,12 @@ class Place:
                     live_routes=live.status() if live else None)
 
     def weather_report(self):
-        """The Weather tab. Counts as a screen looking, too."""
         self.activity.touch()
         full = self.weather_full or {}
         stale = weather.is_stale((full.get("now") or {}).get("time")) if full else None
         out = dict(full, stale=stale, contrails=self.contrails, tfrs=self.tfrs)
         if full.get("now"):
-            # (worked out here: the landing direction is the tracker's, the runways and time zone the place's)
+            # here: the landing direction is the tracker's, the runways and time zone the place's
             ap, flow = self.cfg["airport"], self.tracker.flow
             out.update(headline=weather_words.headline(full, ap.get("runways"), flow, ap.get("tz"), ap.get("iata") or ap["icao"]),
                        notes=weather_words.notes(full), landing=flow,
@@ -89,13 +80,10 @@ class Place:
         return out
 
     def explain(self, text):
-        """A report or forecast pasted in or picked, group by group, in the airport's time zone."""
         self.activity.touch()
         return explain.explain(text, self.cfg["airport"].get("tz"))
 
     def airport_weather(self, icao):
-        """The last day of reports and the forecast at one of the airports around (or this place's own),
-        as the Weather tab has its own; None for an airport that isn't one of them."""
         self.activity.touch()
         ap = self.cfg["airport"]
         near = {a["icao"]: a for a in self.airports or []}
@@ -111,22 +99,18 @@ class Place:
         return self.tracker.heatmap()
 
     def logbook(self):
-        """The Logbook tab; each row carries its type's shape and length, to draw it by."""
         book = self.store.logbook(time.strftime("%Y-%m-%d"))
         for row in book["types"] + book["types_today"] + book["recent"]:
             row.update(aircraft.shape(row.get("type")))
         return book
 
     def flyovers(self, before=None, limit=50):
-        """The logbook's flyovers before `before`, a page at a time (the Logbook tab's "Earlier")."""
         rows, more = self.store.flyovers(before, limit)
         for row in rows:
             row.update(aircraft.shape(row.get("type")))
         return {"flyovers": rows, "more": more}
 
     def about_type(self, type_code, hexid=None):
-        """The panel a tap on a type opens; with hexid, what the logbook knows of that airframe too,
-        and, while it is in the air here, what it is doing in the air traffic system."""
         e = about.entry(type_code) or {}
         return dict(aircraft.shape(type_code), type=type_code,
                     name=e.get("name") or self.store.type_name(type_code), family=e.get("family"),
@@ -135,13 +119,11 @@ class Place:
                     seen=self.store.type_seen(type_code), airframe=self.store.airframe_seen(hexid) if hexid else None,
                     now=atc.describe(self.tracker.live(hexid), self.cfg["airport"]) if hexid else None)
 
-    # -- its threads --
     def stop(self):
         self.stopped.set()
         self.activity.touch()                       # wakes the poller if it's waiting for a screen
 
     def retire(self):
-        """Stop for good: once its threads have ended, close its logbook and its feed's workers."""
         self.stop()
 
         def let_go():
@@ -156,7 +138,6 @@ class Place:
         threading.Thread(target=let_go, daemon=True, name=f"retire-{self.id}").start()
 
     def _keep_going(self, loop):
-        """A thread's body: an unexpected error is logged and the loop restarted, not left dead."""
         while not self.stopped.is_set():
             try:
                 return loop()
@@ -179,7 +160,7 @@ class Place:
             self.tfrs, self.contrails = tfr.demo(self.cfg["home"]), contrails.demo()
             self.temps = outlook.demo()
             self.airports = area.demo(ap, ap["icao"], self.cfg["extras"]["airports_radius_nm"])
-            now = time.time()                   # the demo's day: west, east through the showers, west again
+            now = time.time()
             self.tracker.flow_log = [{"time": now - 30 * 3600, "dir": "west", "runways": "28L / 28R"},
                                      {"time": now - 14 * 3600, "dir": "east", "runways": "10L / 10R"},
                                      {"time": now - 5 * 3600, "dir": "west", "runways": "28L / 28R"}]
@@ -192,9 +173,9 @@ class Place:
         home, trk, activity, tracker = self.cfg["home"], self.cfg["tracking"], self.activity, self.tracker
         paused = False
         while not self.stopped.is_set():
-            self.beat = time.monotonic()        # the watcher's sign that this loop still turns
+            self.beat = time.monotonic()        # the watcher's sign this loop still turns
             idle = activity.idle()
-            # nobody watching, "pause": your own receiver is still asked (it costs nothing), the public feeds aren't
+            # "pause": your own receiver is still asked (free), the public feeds aren't
             own_only = idle and self.when_idle == "pause"
             if own_only and not hasattr(self.source, "receiver"):
                 if not paused:
@@ -214,7 +195,6 @@ class Place:
                 tracker.failed(self.source.name, e)
             else:
                 try:
-                    # idle: with no screen open nothing is paid for
                     tracker.update(raw, self.source.name, idle=idle, contrails=self.contrails)
                 except Exception as e:      # CloudWall's own fault, not the feed's
                     log.exception("%sthe feed answered, but the board couldn't be worked out from it", self.tag)
@@ -238,9 +218,8 @@ class Place:
             time.sleep(5)
 
     def _extras(self):
-        """Military jets heard, flight restrictions, the contrail forecast. Paused with no screen open."""
         cfg, ex, shared = self.cfg, self.cfg["extras"], self.shared
-        jobs = [  # (enabled, every seconds, name, what it sets, fetch)
+        jobs = [  # (enabled, every s, name, attribute set, fetch)
             (ex["military"], 60, "military aircraft", "heard",
              lambda: feeds.heard_near(shared.military(ex["military_url"]), cfg["home"], ex["military_radius_nm"])),
             (ex["tfr"], 900, "flight restrictions", "tfrs", lambda: shared.restrictions(cfg["home"], ex["tfr_radius_nm"])),
@@ -264,19 +243,18 @@ class Place:
 
 
 class Places:
-    """Every place watched: the config file's, then those set up from a screen (saved to saved_path,
-    removable; the config file's aren't). make(place_config) builds a Place. elsewhere(id, home):
-    is the logbook on disk under that id another place's? A new place is never given such an id."""
+    """The config file's places, then those set up from a screen (saved to saved_path, removable).
+    elsewhere(id, home): is the logbook on disk under that id another place's? Such ids aren't reused."""
     LIMIT = 12
 
     def __init__(self, cfg, make, saved_path=None, elsewhere=None):
         self.cfg, self.make, self.saved_path = cfg, make, Path(saved_path) if saved_path else None
         self.elsewhere = elsewhere or (lambda pid, home: False)
-        self.saved = config.Saved(cfg)      # the wall panel's settings are used as saved
+        self.saved = config.Saved(cfg)
         self.lock = threading.Lock()
         self.places = {}            # id -> Place, in order
-        self.added = {}             # id -> the entry it was set up from, as saved
-        self.on_change = None       # called after a place is added or removed
+        self.added = {}             # id -> its saved entry
+        self.on_change = None
 
     def __iter__(self):
         return iter(list(self.places.values()))
@@ -325,14 +303,13 @@ class Places:
                 renumbered = renumbered or place.id != e.get("id")
             except ValueError as err:
                 log.warning("saved place %s left out: %s", e.get("name"), err)
-        if renumbered:      # a file from before ids were kept, or an id the config file took
+        if renumbered:      # an id missing, or one the config file took
             with self.lock:
                 self._save()
 
     def add(self, e, save=True, pid=None):
-        """A place from a screen: {name, lat and lon, zip, airport ("auto" or an ICAO code)}.
-        Raises ValueError with a message for the screen. pid: the id a saved place had; kept, since
-        its logbook file and each screen's choice are named by it. None or taken: the next free one."""
+        """e: {name, lat, lon, zip, airport ("auto" or ICAO)}; raises ValueError for the screen. pid: a
+        saved place's id, kept since its logbook file and screens' choices are named by it."""
         with self.lock:
             if len(self.places) >= self.LIMIT:
                 raise ValueError(f"CloudWall watches up to {self.LIMIT} places: remove one first")
@@ -340,7 +317,7 @@ class Places:
             if str(ap.get("icao", "auto")).lower() != "auto" and not airports.lookup(ap["icao"]):
                 raise ValueError(f"{ap['icao'].upper()} isn't an airport CloudWall knows")
             if not (isinstance(pid, str) and re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", pid) and pid not in self.places):
-                # skip ids whose leftover logbook is another place's (this place coming back reuses its own)
+                # skip ids whose leftover logbook is another place's
                 pid = placing.unique_id(home["name"], self.places, lambda i: self.elsewhere(i, home))
             place = self.make(placing.place_config(self.cfg, pid, home, ap))
             place.added = True
@@ -356,7 +333,7 @@ class Places:
         return place
 
     def remove(self, pid):
-        """Remove a place set up from a screen. Its logbook stays on disk."""
+        """Its logbook stays on disk."""
         with self.lock:
             if pid not in self.added:
                 raise ValueError("Only places set up from a screen can be removed here; the config file's stay")
@@ -377,7 +354,6 @@ class Places:
 
 
 class AnyActivity:
-    """Is a screen showing any place? For shared services that should wait while nobody looks."""
 
     def __init__(self, places):
         self.places = places

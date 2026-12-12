@@ -1,8 +1,3 @@
-"""The control board's API (/api/admin/...); the server hands every such request here (srv.admin).
-
-Everything but whoami and sign-in is the owner's alone (serve/auth.py). A request naming a host
-CloudWall doesn't answer to is refused, and so is one a browser says comes from another site.
-"""
 import base64
 import binascii
 import json
@@ -23,17 +18,13 @@ from ..operate.system import System
 from ..sense import station
 from ..serve import auth
 
-log = logging.getLogger("cloudwall.admin")
-
-# Sections only the control board uses: read from the file as saved, so they need no restart.
-LIVE = config.LIVE
-JOIN_TRIES = 5              # wrong join codes from one address in JOIN_WINDOW_S before it waits
+JOIN_TRIES = 5              # per address per JOIN_WINDOW_S
 JOIN_WINDOW_S = 300
-REPORT_BODY = 256 * 1024    # a station's report: its facts, a few kB
-CALL_BODY = 4 * 1024 ** 2   # a radio call: a minute of 8 kHz audio, in base64, is about 1.3 MB
-FEEDS_BODY = 8 * 1024 ** 2  # the feeds a station fetched for the wall: a few hundred aircraft each
-PRUNE_S = 3600              # old calls are forgotten at most this often
-BROADCAST_KEEP_S = 600      # ATIS and the weather, which never stop: only their last ten minutes are kept
+REPORT_BODY = 256 * 1024
+CALL_BODY = 4 * 1024 ** 2   # a minute of 8 kHz audio in base64 is ~1.3 MB
+FEEDS_BODY = 8 * 1024 ** 2
+PRUNE_S = 3600
+BROADCAST_KEEP_S = 600      # ATIS and weather never stop
 
 log = logging.getLogger("cloudwall")
 UNDER_SYSTEMD = bool(os.environ.get("INVOCATION_ID"))
@@ -46,7 +37,7 @@ class Admin:
         self.feeds = FeedBoard(self, relay)
         self.stations, self.calls, self.frequencies = stations, calls, frequencies
         self.pruned = 0
-        self.join_tries = {}          # address -> [times of wrong join codes]
+        self.join_tries = {}          # address -> [times of wrong codes]
         self.provider, self.demo = provider, demo
         self.owner = auth.Owner(cfg, store)
         self.reader = config.Saved(cfg)
@@ -54,15 +45,13 @@ class Admin:
         self.doctor_cache = (0, None)
         self.lock = threading.Lock()
 
-    # -- who may --
     @staticmethod
     def proxied(h):
         return any(h.headers.get(k) for k in ("X-Forwarded-For", "X-Real-IP", "Forwarded"))
 
     @staticmethod
     def _visitor(h):
-        """Whose wrong passwords these count as: behind a local proxy (Caddy), the visitor it names,
-        else everyone would be one address and a stranger's guesses would lock the owner out."""
+        """Behind a local proxy, the visitor it names: else a stranger's guesses would lock the owner out."""
         address = h.client_address[0]
         said = (h.headers.get("X-Forwarded-For") or "").split(",")[-1].strip()
         return said if said and auth.is_local(address) else address
@@ -71,13 +60,11 @@ class Admin:
         return self.owner.role(auth.cookies_of(h.headers.get("Cookie")), h.client_address[0], self.proxied(h))
 
     def may_change(self, h):
-        """For the screens' own changes (places): anyone until there is an owner, then the owner."""
         return not self.owner.exists() or self.role(h) == "owner"
 
     def _secure(self, h):
         return h.headers.get("X-Forwarded-Proto") == "https"
 
-    # -- the API --
     def handle(self, h, method, path):
         q = parse_qs(urlsplit(h.path).query)
         name = path[len("/api/admin/"):].strip("/")
@@ -109,7 +96,7 @@ class Admin:
             got = self.route(method, name, q, body or {})
         except (guide.Answered, ValueError, PermissionError) as e:
             return h._send(400, {"error": str(e)})
-        except Exception as e:                 # still answered, not a dropped connection
+        except Exception as e:                 # answered, not a dropped connection
             log.exception("admin: %s %s failed", method, name)
             return h._send(400 if isinstance(e, (KeyError, TypeError)) else 500, {"error": f"That didn't work ({type(e).__name__}: {e})"})
         if method == "POST" and name == "password":      # sessions were the old password's: keep this one
@@ -121,7 +108,7 @@ class Admin:
             return h._send(200, got[1], got[2], headers={"Cache-Control": "private, max-age=86400"})
         if isinstance(got, tuple) and got[0] == "restart":
             h._send(200, got[1])
-            threading.Timer(0.6, os._exit, [0]).start()        # systemd starts it again (Restart=always)
+            threading.Timer(0.6, os._exit, [0]).start()        # systemd's Restart=always
             return None
         return h._send(200 if got is not None else 404, got if got is not None else {"error": "not found"})
 
@@ -225,17 +212,13 @@ class Admin:
             raise ValueError(f"The alert address didn't take it: {e}") from None
         return {"ok": True, "said": "Test alert sent: it should reach you within a few seconds"}
 
-    # -- the stations: the machines with antennas ------------------------------------------------
     def stations_api(self, h, path):
-        """What a station asks of the wall: to join (with a code from the board), and to report
-        (with its own key), each report answered with the settings held here for it."""
         if self.stations is None:
             return h._send(404, {"error": "stations aren't taken here"})
         body = h._body(CALL_BODY if path.endswith("/calls") else FEEDS_BODY if path.endswith("/feeds") else REPORT_BODY)
         if body is None:
             return h._send(400, {"error": "bad json"})
-        # who asked: behind Caddy (on this machine), the address it passes on; anyone else's own address,
-        # since anyone could write the header
+        # only a local proxy's header is trusted: anyone could write one
         addr = h.client_address[0]
         if auth.is_local(addr) and self.proxied(h):
             addr = (h.headers.get("X-Forwarded-For") or addr).split(",")[0].strip()
@@ -280,7 +263,6 @@ class Admin:
         return h._send(200, {"desired": desired})
 
     def take_call(self, sid, body):
-        """A call a station heard: kept with its audio. Returns its id."""
         if self.calls is None:
             raise ValueError("calls aren't kept by this CloudWall (it runs without a logbook folder)")
         kind = body.get("type")
@@ -299,7 +281,7 @@ class Admin:
         st = self.stations.public(sid)
         cid = self.calls.add(st["name"] if st else sid, freq, body.get("channel") or "", body.get("kind") or "other",
                              start, max(start, end), level, audio, kind)
-        if str(body.get("kind")) in ("atis", "weather"):     # a broadcast: its last ten minutes are enough
+        if str(body.get("kind")) in ("atis", "weather"):
             self.calls.forget(freq, time.time() - BROADCAST_KEEP_S)
         if time.time() - self.pruned > PRUNE_S:
             self.pruned = time.time()
@@ -318,22 +300,27 @@ class Admin:
             out.append(st)
         return {"stations": out, "taken": True, "now": time.time(), "code": paths.code_id()}
 
-    # -- the radio (VHF): its settings, its plan, and the calls the stations send ----------------
     def radio_channels(self):
         from ..radio import channels as ch
+        lines = tuple(str(line) for line in (self.saved().get("radio") or {}).get("channels") or [])
+        cached = getattr(self, "_channels", None)
+        if cached and cached[0] == lines:       # a scanner request asks a dozen times
+            return list(cached[1])
         out = []
-        for line in (self.saved().get("radio") or {}).get("channels") or []:
-            mhz, _, name = str(line).strip().partition(" ")
+        for line in lines:
+            mhz, _, name = line.strip().partition(" ")
             try:
                 hz = ch.parse_mhz(mhz)
             except ValueError:
                 continue
             words = name.strip() or f"{mhz} MHz"
             out.append(ch.Channel(hz, words, ch.kind_of_name(words)))
-        return ch.with_guard(out) if out else []
+        out = ch.with_guard(out) if out else []
+        self._channels = (lines, out)
+        return list(out)
 
     def radio_groups(self):
-        """[(name, [Channel])]: each group of channels heard together, as the settings write them."""
+        """[(name, [Channel])]"""
         from ..radio import channels as ch
         known = {c.freq: c for c in self.radio_channels()}
         out = []
@@ -353,12 +340,11 @@ class Admin:
         return out
 
     def radio_group(self):
-        """The active group's name, or "" for every channel (also when the group named is gone)."""
+        """"" for every channel, also when the group named is gone."""
         want = str((self.saved().get("radio") or {}).get("group") or "").strip()
         return want if any(n == want for n, _ in self.radio_groups()) else ""
 
     def radio_picked(self):
-        """The channels picked by hand (with no group chosen), as Channels; [] for none."""
         from ..radio import channels as ch
         known = {c.freq: c for c in self.radio_channels()}
         out = []
@@ -373,24 +359,18 @@ class Admin:
         return out
 
     def radio_listening(self):
-        """The channels the sticks listen to: the active group's, else those picked, else all of them."""
         group = self.radio_group()
         if group:
             return next(chans for n, chans in self.radio_groups() if n == group)
         return self.radio_picked() or self.radio_channels()
 
     def radio_desired(self):
-        """The radio's settings as a station takes them: its channels in hertz, and how to listen."""
         r = self.saved().get("radio") or {}
         return {"enabled": bool(r.get("enabled")), "mode": r.get("mode", "parked"), "gain": r.get("gain"),
                 "ppm": r.get("ppm", 0), "squelch": r.get("squelch", 0), "voice_filter": r.get("voice_filter", True),
                 "channels": [[c.freq, c.name, c.kind] for c in self.radio_listening()]}
 
-    # -- the scanner, as the screens see it and change it (/api/radio) ---------------------------
     def screen_radio(self, h, method, path):
-        """GET /api/radio: the scanner (on or off, its groups, its channels, the latest calls); POST: turn it
-        on or off, choose a group, or set the groups, by whoever may change places; GET
-        /api/radio/calls/<id>: a call's audio."""
         m = re.fullmatch(r"/api/radio/calls/(\d+)", path)
         if m and method == "GET":
             got = self.calls.audio(int(m.group(1))) if self.calls else None
@@ -429,13 +409,13 @@ class Admin:
                     raise ValueError("a group needs a name and at least one channel")
                 lines.append(f"{name}: {', '.join(dict.fromkeys(mhz))}")
             self.set_setting({"section": "radio", "key": "groups", "value": lines})
-        if "group" in body:                  # a group, or every channel: what was picked by hand goes
+        if "group" in body:
             group = str(body["group"] or "").strip()
             if group and group not in [n for n, _ in self.radio_groups()]:
                 raise ValueError(f"there's no group called {group}")
             self.set_setting({"section": "radio", "key": "group", "value": group})
             self.set_setting({"section": "radio", "key": "picked", "value": []})
-        if "picked" in body:                 # channels picked by hand: one to stay on it, several to scan them
+        if "picked" in body:                 # one to stay on it, several to scan them
             picked = []
             for f in body["picked"] if isinstance(body["picked"], list) else []:
                 try:
@@ -449,12 +429,10 @@ class Admin:
                 raise ValueError("The scanner has no channels yet: add them on the control board's Radio page")
             self.set_setting({"section": "radio", "key": "enabled", "value": bool(body["on"])})
 
-    SPARK_STEP, SPARK_N = 300, 12            # each channel's last hour, in five-minute spans
+    SPARK_STEP, SPARK_N = 300, 12            # the last hour, in five-minute spans
 
     def scanner(self, may_change=False, q=None):
-        """The scanner for the screens. `q` (the query): `after` (only calls newer than that id: a screen
-        listening asks every few seconds), `before` (older than: the next page), `freq` (one channel's,
-        in MHz), `since` (a time: the last hour's, for its lanes), `limit`."""
+        """q: after (newer than that call id), before (older: the next page), freq (MHz), since (a time), limit."""
         from ..radio.channels import format_mhz, parse_mhz
         q = q or {}
 
@@ -508,10 +486,8 @@ class Admin:
                            "kind": c["kind"], "station": c["station"], "level": c["level"], "peaks": c["peaks"]} for c in calls]}
 
     def scanner_map(self, chans):
-        """Where the channels are, for the Scanner's airspace: {"home", "main" (the place's airport's code),
-        "airports": {code: {name, lat, lon, runways: [[[lat, lon], [lat, lon]], ...]}}, "of": {mhz: code}}.
-        A channel belongs to the airport its name begins with ("PDX Tower"); one that names none (a
-        "Portland Approach") to the place's own airport."""
+        """{"home", "main" (the place's airport's code), "airports": {code: {name, lat, lon, runways}},
+        "of": {mhz: code}}. A channel is the airport's its name begins with ("PDX Tower"), else the place's."""
         from ..radio.channels import format_mhz
         from ..reference import airports as ap
         place = self.places.first if self.places else None
@@ -539,9 +515,7 @@ class Admin:
         return {"home": {"lat": home.get("lat"), "lon": home.get("lon")}, "main": main, "airports": found, "of": of}
 
     def scanner_likely(self, listening):
-        """The aircraft in range and the channels they are probably on (radio/predict.py), of those listened
-        to, most likely first: [{"hex", "callsign", "mhz": [...]}]. Only aircraft with a callsign, and only
-        the first place's: the one the stations' radio is for."""
+        """[{"hex", "callsign", "mhz": [most likely first]}]. The first place's: the stations' radio is for it."""
         from ..radio import predict
         from ..radio.channels import format_mhz
         place = self.places.first if self.places else None
@@ -565,8 +539,6 @@ class Admin:
         return out
 
     def radio_nearby(self, q):
-        """The airband frequencies of the airports near home (gather/frequencies.py), each with the name
-        it would be given and whether it is among the radio's channels already."""
         from ..radio import channels as ch
         if self.frequencies is None:
             raise ValueError("finding frequencies isn't available in this CloudWall")
@@ -594,7 +566,7 @@ class Admin:
                 if hz in here:
                     continue
                 here.add(hz)
-                # an approach shared by several fields is shown under each: it is theirs, named for its facility
+                # an approach shared by several fields is shown under each
                 kind = ch.kind_of(f["type"])
                 rows.append({"mhz": ch.format_mhz(hz), "name": ch.name_for(a["code"], kind, f["description"]), "kind": kind,
                              "about": f["description"] or f["type"], "chosen": hz in chosen})
@@ -604,8 +576,6 @@ class Admin:
         return {"nm": radius, "home": {"lat": lat, "lon": lon}, "fetched": when, "airports": out}
 
     def radio_calls(self, q):
-        """The latest calls (after id `after`), the last hour's activity on each channel, and how the
-        radio is on each station with a stick given to it."""
         def one(k, default=0):
             try:
                 return float((q.get(k) or [default])[0])
@@ -630,8 +600,7 @@ class Admin:
                          for f, (n, sec, last) in sorted(hour.items())]}
 
     def radio_plan(self):
-        """Which channels each stick given to the radio would hear at once (radio/plan.py), and
-        what's left to scan: worked out here from the settings, as the stations will."""
+        """Worked out here from the settings, as the stations will."""
         from ..radio import plan as rp
         chans = self.radio_listening()
         sticks = self.stations.vhf() if self.stations else []
@@ -653,19 +622,17 @@ class Admin:
                 "scanner": {"station": where.get(p.scanner.serial), "serial": p.scanner.serial} if p and p.scanner else None,
                 "unheard": [{"mhz": c.mhz, "name": c.name} for c in (p.unscanned if p else [])]}
 
-    # -- your receiver ---------------------------------------------------------------------------
     def saved(self):
-        """The settings as saved (not as running), for what is used as saved (config.LIVE)."""
+        """As saved, not as running: for config.LIVE settings."""
         return self.reader.cfg()
 
     def receiver_urls(self, cfg=None):
-        """(the receiver's web server, Coverage3D's), as reached from this machine, or None each."""
+        """(receiver's web server, Coverage3D's) as reached from this machine; None each."""
         url, cov, _ = station.urls(cfg or self.saved())
         return url, cov
 
     def station_home(self):
-        """The ADS-B receiver's address on the home network, as its station says (its own `lan` fact): the
-        address its adsb.im pages answer at from home, when [receiver] home_url isn't set. Or None."""
+        """The receiver's adsb.im address at home, from its station's `lan` fact."""
         for st in (self.stations.all() if self.stations else []):
             f = st.get("facts") or {}
             if f.get("lan") and ("adsb" in (st["desired"].get("jobs") or {}).values() or f.get("decoder") or f.get("image")):
@@ -673,7 +640,6 @@ class Admin:
         return None
 
     def receiver(self):
-        """How the receiver is doing, from its own receiver.json, stats.json and outline.json."""
         from ..core.http import get_json
         url, cov = self.receiver_urls()
         out = {"url": url, "coverage_url": cov, "home_url": (self.saved().get("receiver") or {}).get("home_url") or self.station_home(),
@@ -720,8 +686,6 @@ class Admin:
         return out
 
     def station(self):
-        """The receiver's CloudWall station: what its machine says (sense/station.py), and what this
-        CloudWall makes of it."""
         from ..core.http import get_json
         for st in (self.stations.all() if self.stations else []):           # a joined station with the decoder
             f = st.get("facts") or {}
@@ -743,8 +707,7 @@ class Admin:
         return out
 
     def relay(self, h, path):
-        """/receiver/... and /coverage/..., relayed for the owner. Only GET; only below the address
-        set; nothing of the board's own (its cookie) passed on."""
+        """Only GET; only below the address set; the board's cookie isn't passed on."""
         from ..core.http import relay
         if not self.owner.host_ok(h.headers.get("Host"), self.proxied(h)):
             return h._send(403, {"error": "The control board answers only to this machine's own names and addresses"})
@@ -770,7 +733,6 @@ class Admin:
         h.end_headers()
         h.wfile.write(data)
 
-    # -- what the board shows --
     def whoami(self, h):
         return {"role": self.role(h), "owner_set": self.owner.exists(), "local": auth.is_local(h.client_address[0]),
                 "version": __version__, "demo": self.demo}
@@ -816,7 +778,6 @@ class Admin:
                 "address": self.cfg["server"].get("address") or None, "checklist": self.checklist()}
 
     def checklist(self):
-        """The few things every wall should have done once, each done or not, with the page that does it."""
         saved = self.saved()
         home = saved.get("home") or {}
         placeholder = (home.get("lat"), home.get("lon")) == (config.DEFAULTS["home"]["lat"], config.DEFAULTS["home"]["lon"])
@@ -840,7 +801,7 @@ class Admin:
         ]
 
     def cache_size(self):
-        """The map tiles' and logos' size on disk (cached ten minutes: it walks a folder)."""
+        """Cached ten minutes: it walks a folder."""
         at, size = getattr(self, "_cache_size", (0, None))
         if time.time() - at > 600:
             folder = config.cache_dir(self.cfg, str(self.cfg["storage"]["db_path"] or config.default_db_path()))
@@ -861,7 +822,6 @@ class Admin:
         return max(times) if times else None
 
     def settings(self):
-        """Every setting as saved, each with what CloudWall is running with and whether it waits for a restart."""
         path = self.cfg.get("_path")
         on_disk = config.load(path) if path else self.cfg
         running = {s["name"]: {st["key"]: st["value"] for st in s["settings"]} for s in schema.describe(self.cfg)}
@@ -871,7 +831,7 @@ class Admin:
             for st in s["settings"]:
                 name, key = s["name"], st["key"]
                 default = config.DEFAULTS.get(name, {}).get(key)
-                # used as saved, or given on the command line (not the file's to change): nothing waits
+                # used as saved, or given on the command line: nothing waits
                 st["live"] = config.is_live(name, key)
                 asis = st["live"] or f"{name}.{key}" in cli
                 # the raw values, so a secret replaced by another still waits
@@ -883,7 +843,6 @@ class Admin:
                 "left_out": on_disk.get("_problems", [])}
 
     def tidy(self, body):
-        """Move a stray settings line under the heading it belongs to (unless set there), or remove it."""
         path = self.cfg.get("_path")
         section, key, action = str(body.get("section") or ""), str(body.get("key") or ""), body.get("action")
         stray = next((x for x in config.strays(path) if x["section"] == section and x["key"] == key), None) if path else None
@@ -910,7 +869,6 @@ class Admin:
         raise ValueError("action must be move or remove")
 
     def _settings_file(self):
-        """The settings file changes go to: the one started from, else the user's own, begun now."""
         if not self.cfg.get("_path"):
             path = str(config.user_config_path())
             config.init(path)
@@ -947,7 +905,7 @@ class Admin:
                 + (f" Note: {st.costs}." if st.costs else ""), "restart": True}
 
     def run_doctor(self, fresh=False):
-        """doctor's findings (cached a minute: it asks the feeds)."""
+        """Cached a minute: it asks the feeds."""
         with self.lock:
             at, found = self.doctor_cache
             if fresh or not found or time.time() - at > 60:
@@ -1008,7 +966,6 @@ class Admin:
         return ("file", p.read_bytes(), "application/gzip", name) if p.is_file() else None
 
     def types_seen(self):
-        """The aircraft types every place's logbook has seen, as `cloudwall types` gives them, as a file."""
         from ..operate import fleet
         got = fleet.export([(p.name, p.store.query(fleet.ROWS)) for p in list(self.places)])
         return ("file", (json.dumps(got, indent=1, ensure_ascii=False) + "\n").encode(), "application/json",
