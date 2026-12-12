@@ -32,12 +32,12 @@
     <span class="chip" id="flow" hidden></span>
     <span class="chip" id="wx" hidden></span>
     <button class="chip em-chip" id="em-chip" hidden></button>
-    <button type="button" class="chip" id="tfr-chip" hidden title="Open the Weather tab: the flight restrictions near the house"></button>
+    <button class="chip" id="tfr-chip" hidden title="Open the Weather tab: the flight restrictions near the house"></button>
     <span class="chip warn" id="link" hidden>Flight data offline</span>
     <span class="chip warn" id="looks-off" hidden></span>
     <span class="chip warn" id="restart" hidden title="CloudWall's code changed after it started (an update), so the server is still running the old version. Restart it to finish: sudo systemctl restart cloudwall (or sudo cloudwall install again)">Updated: restart CloudWall</span>
   </div>
-  <div class="next-line" id="next-line" aria-live="off"></div>
+  <div class="next-line" id="next-line"></div>
   <p class="sr" id="said" aria-live="polite"></p>
   <div class="seg dens" id="dens-seg" role="group" aria-label="How much to show">
     <button data-dens="simple" title="What's happening now: the next aircraft over the house, the landing queue, and anything worth a look">Simple</button>
@@ -81,7 +81,7 @@
           <button data-map="streets" title="A street map">Streets</button>
           <button data-map="sectional" id="ms-chart" title="The FAA's sectional chart: the map pilots fly by, with airspace, airfields and landmarks" hidden>Chart</button>
         </div>
-        <div class="heat-wrap"><div class="seg heat-seg"><button id="btn-heat" aria-pressed="false" title="Today's traffic: every flight's line since midnight">Today's traffic</button></div>
+        <div class="heat-wrap"><div class="seg"><button id="btn-heat" aria-pressed="false" title="Today's traffic: every flight's line since midnight">Today's traffic</button></div>
           <div class="seg heat-by" id="heat-by" role="group" aria-label="Colour today's traffic by"><button data-by="count" title="Brighter where more flights have flown">Busiest</button><button data-by="height" title="Each line in the colour of its height">Height</button></div></div>
         <div class="seg" id="style-seg" role="group" aria-label="Radar style">
           <button data-style="chart" title="Radar drawn as a chart">Chart</button>
@@ -102,7 +102,7 @@
         <svg viewBox="0 0 10 16" aria-hidden="true"><path d="M3.5 3.5L7.5 8l-4 4.5"/></svg></button>
     </div>
     <div class="panel ss" id="notes"></div>
-    <div class="k-cap" id="k-cap" aria-live="off"></div>
+    <div class="k-cap" id="k-cap"></div>
     <div class="panel scroll" id="mini-board"></div>
     <button class="show-all" id="show-all" aria-controls="mini-board" aria-expanded="false"></button>
   </section>

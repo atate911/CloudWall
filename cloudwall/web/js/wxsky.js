@@ -1,6 +1,3 @@
-// The Weather tab's Sky: a picture of the sky over the airport, looking south, with the cloud at its
-// reported heights and amounts (how thick it is is only drawn, never reported), the sun and moon where
-// they are, rain and haze; a slider through the last day and the next; and the almanac.
 import { esc, num, clamp, timeOf, dateOf, POINTS, sunPosition } from "./util.js";
 import { skyToday, moonPosition, moonPhase, moonGlyph, moonSvg } from "./astro.js";
 import { span, at, wet } from "./wxtime.js";
@@ -11,7 +8,7 @@ const COVER = { FEW: "Few clouds", SCT: "Scattered", BKN: "Broken", OVC: "Overca
 const compass = (d) => POINTS[Math.round(d / 22.5) % 16];
 const LONG = { N: "north", NNE: "north-northeast", NE: "north-east", ENE: "east-northeast", E: "east", ESE: "east-southeast", SE: "south-east", SSE: "south-southeast",
   S: "south", SSW: "south-southwest", SW: "south-west", WSW: "west-southwest", W: "west", WNW: "west-northwest", NW: "north-west", NNW: "north-northwest" };
-const sky = { t: null, timer: null };        // the slider's time (null: now), kept through the tab's redraws
+const sky = { t: null, timer: null };        // t: the slider's (null: now), kept through redraws
 
 export function skyHtml(W, state) {
   const { t0, t1, now } = span(W);
@@ -43,7 +40,6 @@ export function drawSky(el, W, state) {
     el.querySelector("#sk-now").hidden = Math.abs(t - now) < 600;
     el.querySelector("#sk-cap").innerHTML = caption(W, state.home, t, now);
   };
-  // the flight categories under the slider, as on the Weather view's chart
   const x = (v) => ((clamp(v, t0, t1) - t0) / (t1 - t0)) * 100;
   const runs = [...W.history.map((m, i) => [Math.max(m.time, t0), i < W.history.length - 1 ? W.history[i + 1].time : now, m.category, ""]),
     ...((W.taf || {}).periods || []).filter((p) => !p.probability && p.change !== "TEMPO" && p.to > now).map((p) => [Math.max(p.from, now), p.to, p.category, " fc"])];
@@ -66,11 +62,10 @@ export function drawSky(el, W, state) {
 }
 function stop() { clearInterval(sky.timer); sky.timer = null; }
 
-// ---------- the picture ----------
 const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 const mix = (a, b, f) => { const p = hex(a), q = hex(b); return `rgb(${p.map((v, i) => Math.round(v + (q[i] - v) * clamp(f, 0, 1))).join(",")})`; };
 const mixHex = (a, b, f) => { const p = hex(a), q = hex(b); return "#" + p.map((v, i) => Math.round(v + (q[i] - v) * clamp(f, 0, 1)).toString(16).padStart(2, "0")).join(""); };
-// the sky's colours by the sun's height: top and horizon
+// [sun elevation °, top, horizon]
 const SKY = [[-18, "#070d1c", "#101a30"], [-10, "#0d1730", "#1f2d4d"], [-5, "#22345c", "#a56e62"], [0, "#3d5a8a", "#e6a46f"], [6, "#5677a6", "#f0c995"], [14, "#5b8dc4", "#bdd4e8"], [40, "#4f86c2", "#c4dbee"]];
 function skyColours(el) {
   for (let i = 1; i < SKY.length; i++) if (el <= SKY[i][0]) { const [a, t1, h1] = SKY[i - 1], [b, t2, h2] = SKY[i], f = (el - a) / (b - a); return [mixHex(t1, t2, f), mixHex(h1, h2, f)]; }
@@ -95,12 +90,10 @@ function scene(box, W, state, t) {
   let s = `<defs><linearGradient id="sk-air" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${tc}"/><stop offset="1" stop-color="${hc}"/></linearGradient>
     <radialGradient id="sk-glow"><stop offset="0" stop-color="#fff6d8" stop-opacity=".9"/><stop offset="1" stop-color="#ffd88a" stop-opacity="0"/></radialGradient></defs>
     <rect width="${width}" height="${yH}" fill="url(#sk-air)"/>`;
-  // stars, on a dark night (behind any cloud)
   if (sun.el < -10) {
     const rnd = seeded(7), n = Math.round(width / 9);
     for (let i = 0; i < n; i++) s += `<circle cx="${(rnd() * width).toFixed(1)}" cy="${(top + rnd() * (yH - top) * 0.85).toFixed(1)}" r="${(0.5 + rnd() * 0.9).toFixed(2)}" fill="#fff" opacity="${(0.35 + rnd() * 0.5) * (1 - cover * 0.8)}"/>`;
   }
-  // the sun and the moon where they are, when in front of us
   const body = (p, draw, name) => {
     if (p.el < -2) return "";
     if (p.az < 85 || p.az > 275) return `<text class="sk-note" x="${width - 8}" y="${top + 14 + (name === "Moon" ? 14 : 0)}" text-anchor="end">${name} up in the ${LONG[compass(p.az)]}, behind you</text>`;
@@ -109,7 +102,6 @@ function scene(box, W, state, t) {
   };
   s += body(sun, (x, y) => `<circle cx="${x}" cy="${y}" r="34" fill="url(#sk-glow)" opacity="${1 - cover * 0.8}"/><circle cx="${x}" cy="${y}" r="9" fill="#fff3c4" opacity="${1 - cover * 0.6}"/>`, "Sun");
   s += body(moon, (x, y) => `<g class="moon" transform="translate(${x} ${y})" opacity="${1 - cover * 0.6}">${moonGlyph(8, ph.phase, ph.fraction)}</g>`, "Moon");
-  // the cloud: each layer at its base, its amount as gaps; drifting with the wind as the clock moves
   const w = r.wind || {}, drift = w.speed && w.dir != null ? -Math.sin(((w.dir + 180) % 360) * RAD) * w.speed : 0;
   const cloudFill = mix(mixHex("#4b5567", "#f5f7f9", light), "#f4c9a4", gold * 0.55), shade = mix("#2c3443", "#b9c3ce", light);
   for (const q of [...layers].sort((a, b) => b.base - a.base)) {
@@ -125,7 +117,6 @@ function scene(box, W, state, t) {
     }
     s += `<g class="sk-cloud" opacity="${0.94 - (OKTAS[q.cover] < 4 ? 0.1 : 0)}">${g}</g>`;
   }
-  // rain or snow from the lowest cloud; haze and mist near the ground
   const v = wet(r.weather), low = layers.length ? Math.min(...layers.map((q) => q.base)) : null;
   if (v >= 0.6) {
     const rnd = seeded(3), n = Math.round((width / 7) * v), y0 = low != null ? fy(low) : top, slant = drift * 0.8, snow = /snow/.test(r.weather || "");
@@ -140,7 +131,6 @@ function scene(box, W, state, t) {
     s += `<linearGradient id="sk-haze" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d7dde4" stop-opacity="0"/><stop offset="1" stop-color="#d7dde4" stop-opacity="${thick}"/></linearGradient>
       <rect y="${yH - (yH - top) * (0.25 + thick * 0.5)}" width="${width}" height="${(yH - top) * (0.25 + thick * 0.5)}" fill="url(#sk-haze)"/>`;
   }
-  // the ground, the airfield on it, and where we're looking
   s += `<rect y="${yH}" width="${width}" height="${height - yH}" fill="${mix("#141b17", "#4b5a4a", light)}"/>`;
   s += `<path d="M${width * 0.3},${height} L${width * 0.47},${yH + 3} L${width * 0.53},${yH + 3} L${width * 0.7},${height} Z" fill="${mix("#20282a", "#6d7774", light)}" opacity=".8"/>`;
   for (const [az, l] of [[90, "East"], [135, "SE"], [180, "South"], [225, "SW"], [270, "West"]]) s += `<text class="sk-dir" x="${clamp(ax(az), 18, width - 18)}" y="${yH + 13}" text-anchor="middle">${l}</text>`;
@@ -162,7 +152,6 @@ function caption(W, home, t, now) {
   return `<b>${esc(when)}:</b> ${esc(captionText(W, home, t))}`;
 }
 
-// ---------- the almanac ----------
 const hm = (ms) => { const m = Math.round(ms / 60000); return `${Math.floor(m / 60)} h ${m % 60} min`; };
 function almanac(home, W) {
   const nowMs = Date.now(), k = skyToday(home.lat, home.lon, nowMs), y = skyToday(home.lat, home.lon, nowMs - 86400000), n = skyToday(home.lat, home.lon, nowMs + 86400000);
@@ -185,7 +174,6 @@ function almanac(home, W) {
 const TRAIL = { persistent: "Long-lasting", short: "Short-lived", none: "None" };
 function contrailStrip(c) {
   if (!c || !c.levels) return `<p class="dim">Waiting for the upper-air forecast.</p>`;
-  // each level a cell, lowest on the left: solid where trails last, striped where they fade
   const cells = c.levels.map((l) => `<div class="ct-cell ct-${l.state}" title="${num(l.ft)} ft: ${Math.round(l.temp_c)}°C, ${l.rhi}% humidity over ice. ${TRAIL[l.state]}">
     <i></i><b>${Math.round(l.ft / 1000)}</b></div>`).join("");
   return `<p class="ct-sum">${esc(c.summary)}.</p>

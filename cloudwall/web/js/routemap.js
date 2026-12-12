@@ -1,7 +1,4 @@
-// The flight card's route map: the great-circle path over map tiles (/tiles/world/z/x/y, zoom 0
-// to 6), with borders, place names, a scale bar and the aircraft where it is now.
-// Everything is in Web Mercator "world units": the world is 256 units square, a tile at zoom z is
-// 256 / 2^z across, and the SVG's viewBox is in those units.
+// Web Mercator "world units": the world is 256 square, a tile at zoom z 256 / 2^z; the viewBox is in them.
 import { clamp, esc, brackets } from "./util.js";
 
 const RAD = Math.PI / 180, MAXZ = 6;
@@ -11,7 +8,7 @@ const wy = (lat) => {
   return ((1 - Math.log(Math.tan(l) + 1 / Math.cos(l)) / Math.PI) / 2) * 256;
 };
 
-// Returns t -> the point a fraction t along the great circle from a to b ({lat, lon} each).
+// returns t (0..1) -> {lat, lon}
 function greatCircle(a, b) {
   const v = (p) => [Math.cos(p.lat * RAD) * Math.cos(p.lon * RAD), Math.cos(p.lat * RAD) * Math.sin(p.lon * RAD), Math.sin(p.lat * RAD)];
   const A = v(a), B = v(b);
@@ -23,7 +20,7 @@ function greatCircle(a, b) {
   };
 }
 
-// World-unit points, longitudes carried on past ±180 so a Pacific crossing stays one unbroken line.
+// longitudes carried on past ±180, so a Pacific crossing stays one unbroken line
 function pathPoints(at, t0, t1, n) {
   const pts = [];
   let prev = null;
@@ -42,7 +39,6 @@ const known = (p) => p && p.lat != null && p.lon != null;
 
 export const mappable = (r) => !!(r && known(r.origin) && known(r.dest));
 
-// Borders and cities (maps/world.json, from Natural Earth), fetched the first time a route is drawn.
 let world = null, worldLoading = null;
 function loadWorld() {
   if (!worldLoading) {
@@ -54,8 +50,7 @@ function loadWorld() {
   return worldLoading;
 }
 
-// The view may run past the date line (x below 0 or above 256), so each line is drawn again a
-// world to the left or right where that copy is in view.
+// the view may run past the date line: each line is drawn again a world left or right where in view
 function borderPaths(lines, vx, vy, vw, vh) {
   let out = "";
   for (const line of lines) {
@@ -78,7 +73,7 @@ function borderPaths(lines, vx, vy, vw, vh) {
   return out;
 }
 
-const MINOR_K = 8;          // thousands of people: below this a place isn't named, unless the map has almost no names
+const MINOR_K = 8;          // thousands of people
 
 let ruler = null;
 function textWidth(text, px) {
@@ -90,24 +85,19 @@ function textWidth(text, px) {
   return ruler.measureText(text).width;
 }
 
-// The places named on the map, chosen by Natural Earth's rank (the zoom it would label a place at):
-// those along the route first, spaced out, then others either side. Minor places (under MINOR_K)
-// only where the map would otherwise have next to no names. None near an airport, across the route
-// or touching another; each label on the side of its dot away from the route.
-// Positions in screen px from the view's top left; `taken` holds boxes in use as
-// [left, top, right, bottom]; z is the map's zoom, fs the labels' size.
+// px from the view's top left; taken: boxes in use, [left, top, right, bottom]; z: zoom; fs: label px
 function pickCities(cities, toPx, path, W, H, taken, z, fs) {
   const EDGE = 3, n = clamp(Math.round((W * H) / 15000), 3, 9), corridor = Math.max(24, 0.1 * Math.min(W, H)), reach = Math.max(60, 0.55 * Math.min(W, H));
-  const along = [0];         // how far along the route each of its points is
+  const along = [0];
   for (let i = 1; i < path.length; i++) along.push(along[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
   const L = along[along.length - 1], [ax, ay] = path[0], [bx, by] = path[path.length - 1];
   const cands = [];
   for (const [name, , lat, lon, pop, capital, rank = 50] of cities) {
     const r = rank / 10;
-    if (r > z + 2) continue;                    // too small a place for this scale, even on the route
+    if (r > z + 2) continue;
     const [x, y] = toPx(lat, lon);
     if (x < EDGE + 2 || x > W - EDGE - 2 || y < fs + 2 || y > H - fs * 0.7) continue;
-    if (Math.min(Math.hypot(ax - x, ay - y), Math.hypot(bx - x, by - y)) < fs * 3.5) continue;   // the airport says it
+    if (Math.min(Math.hypot(ax - x, ay - y), Math.hypot(bx - x, by - y)) < fs * 3.5) continue;   // the airport's code names it
     let near = Infinity, k = 0;
     for (let i = 0; i < path.length; i += 2) {
       const d = Math.hypot(path[i][0] - x, path[i][1] - y);
@@ -115,17 +105,14 @@ function pickCities(cities, toPx, path, W, H, taken, z, fs) {
     }
     const on = near <= corridor;
     if (!on && (r > z + 1.5 || near > reach)) continue;
-    // which side of the route it lies on, as the flight sees it
     const j = Math.min(k + 2, path.length - 1), i0 = Math.max(0, j - 4);
     const side = Math.sign((path[j][0] - path[i0][0]) * (y - path[k][1]) - (path[j][1] - path[i0][1]) * (x - path[k][0])) || 1;
     cands.push({ name, x, y, r, pop, on, at: along[k], side, minor: pop < MINOR_K && !capital, away: near < 4 ? 0 : x >= path[k][0] ? 1 : -1 });
   }
-  // the route's own places count for more, by a step of zoom
   for (const c of cands) c.key = c.r - (c.on ? 1 : 0);
   cands.sort((a, b) => a.key - b.key || b.pop - a.pop);
   const hits = (b) => b[0] < EDGE || b[2] > W - EDGE || taken.some((t) => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1])
-    || path.some(([x, y]) => x > b[0] - 3 && x < b[2] + 3 && y > b[1] - 3 && y < b[3] + 3);   // nor across the route
-  // beside its dot on the side away from the route, else the other side, else a corner above or below
+    || path.some(([x, y]) => x > b[0] - 3 && x < b[2] + 3 && y > b[1] - 3 && y < b[3] + 3);
   const place = (c) => {
     const w = textWidth(c.name, fs) + 2;
     for (const right of c.away < 0 ? [false, true] : [true, false]) {
@@ -145,10 +132,8 @@ function pickCities(cities, toPx, path, W, H, taken, z, fs) {
     taken.push(p.box); picked.push({ ...c, ...p }); c.named = true;
     return true;
   };
-  // first the places that matter at this scale, on the route (spaced out) and around it; then
-  // smaller places on the route, only where a long stretch has nothing bigger
   const gap = Math.max(fs * 5, L / (clamp(Math.round(L / (fs * 10)), 1, n) + 1)), aroundMax = Math.max(2, Math.ceil(n * 0.6));
-  const beside = [];         // the places named off the route: how far along it, and on which side
+  const beside = [];
   for (const c of cands) {
     if (picked.length >= n) break;
     if (c.minor) continue;
@@ -161,7 +146,7 @@ function pickCities(cities, toPx, path, W, H, taken, z, fs) {
     if (c.minor || !c.on || c.r <= z + 1 || [...stops, 0, L].some((at) => Math.abs(at - c.at) < gap * 1.25)) continue;
     if (pick(c)) stops.push(c.at);
   }
-  // a map with next to nothing named (an ocean crossing) takes a couple of lesser places around it
+  // a map with next to nothing named (an ocean crossing) takes a couple of lesser places
   for (const c of cands) {
     if (picked.length >= 2) break;
     if (!c.on && !c.named) pick(c);
@@ -169,32 +154,29 @@ function pickCities(cities, toPx, path, W, H, taken, z, fs) {
   return picked;
 }
 
-// The states, provinces and countries named on the map: each at one of its name points (from
-// world.json) that is in view with room, clear of the route and of names already set, as near the
-// middle of the view as that allows. Those the route crosses or passes nearest come first.
 function pickRegions(regions, toPx, path, W, H, taken, z, fs) {
   const n = clamp(Math.round((W * H) / 26000), 2, 6), out = [];
   const cands = [];
   for (const [name, kind, min, pts, iso] of regions) {
-    if (z < (kind ? Math.max(min / 10 - 0.9, 2.6) : min / 10 - 1.2)) continue;      // too far out to name it
+    if (z < (kind ? Math.max(min / 10 - 0.9, 2.6) : min / 10 - 1.2)) continue;
     const size = kind ? fs * 0.92 : fs * 1.08, text = name.toUpperCase();
     const w = textWidth(text, size) + text.length * size * 0.14 + 6, h = size * 1.1;
-    let best = null, cross = Infinity;      // cross: how near the route comes to the region (to any of its points)
+    let best = null, cross = Infinity;      // cross: how near the route comes to any of its points
     for (let i = 0; i < pts.length; i += 2) {
       const [x, y] = toPx(pts[i], pts[i + 1]);
       if (x > -W && x < 2 * W && y > -H && y < 2 * H) for (let k = 0; k < path.length; k += 2) cross = Math.min(cross, Math.hypot(path[k][0] - x, path[k][1] - y));
       if (x < w / 2 + 4 || x > W - w / 2 - 4 || y < h + 2 || y > H - h - 2) continue;
-      const box = [x - w / 2 - 5, y - h * 0.8 - 4, x + w / 2 + 5, y + h * 0.45 + 4];      // with a little air round it
+      const box = [x - w / 2 - 5, y - h * 0.8 - 4, x + w / 2 + 5, y + h * 0.45 + 4];
       if (taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) continue;
       let near = Infinity;
       for (let k = 0; k < path.length; k += 2) near = Math.min(near, Math.hypot(path[k][0] - x, Math.max(0, Math.abs(path[k][1] - y) - h)));
-      if (path.some(([px, py]) => px > box[0] - 4 && px < box[2] + 4 && py > box[1] - 3 && py < box[3] + 3)) continue;      // nor across the route
+      if (path.some(([px, py]) => px > box[0] - 4 && px < box[2] + 4 && py > box[1] - 3 && py < box[3] + 3)) continue;
       const mid = Math.hypot(x - W / 2, y - H / 2) / Math.hypot(W, H);
       if (!best || near * 0.02 + mid < best.key) best = { name: text, kind, iso, x, y, size, box, near, key: near * 0.02 + mid };
     }
     if (best) cands.push({ ...best, cross });
   }
-  // states before countries (a map that names Oregon needn't name the United States)
+  // states first: a map that names Oregon needn't name the United States
   cands.sort((a, b) => b.kind - a.kind || a.cross - b.cross || a.near - b.near);
   for (const c of cands) {
     if (out.length >= n) break;
@@ -206,20 +188,18 @@ function pickRegions(regions, toPx, path, W, H, taken, z, fs) {
   return out;
 }
 
-// A round length for the map's scale bar, 40 to 110 px long at pxPerNm: [nm, px].
+// [nm, px]
 function scaleBar(pxPerNm, most = 110) {
   const NM = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000], words = (nm) => `${nm.toLocaleString("en-US")} nm`.length * 5.8 + 6;
   let best = [1, pxPerNm];
   for (const nm of NM) if (nm * pxPerNm <= most) best = [nm, nm * pxPerNm];
-  // never shorter than its own words, or they'd run through its end
+  // never shorter than its words, or they'd run through its end
   const longer = NM.find((nm) => nm * pxPerNm >= words(nm));
   if (best[1] < words(best[0]) && longer) best = [longer, longer * pxPerNm];
   return best;
 }
 
-// How the map frames route r in a W x H px box: the path in world units and the scale s (px per
-// world unit), with room for the airport codes, no closer than the tiles allow (zoom 6, a little
-// enlarged) and no farther out than the whole world's height.
+// s: px per world unit, no closer than zoom 6 (a little enlarged), no farther out than the world's height
 const PAD_X = (W) => Math.max(52, 0.15 * W), PAD_Y = (H) => Math.max(26, 0.16 * H);
 function frame(r, W, H) {
   const at = greatCircle(r.origin, r.dest), full = pathPoints(at, 0, 1, 128);
@@ -229,15 +209,14 @@ function frame(r, W, H) {
   const padX = PAD_X(W), padY = PAD_Y(H);
   let s = Math.min(Math.max(W - 2 * padX, W * 0.3) / bw, Math.max(H - 2 * padY, H * 0.3) / bh, 2 ** MAXZ * 1.7);
   s = Math.max(s, H / 256);
-  // and not so far out that the continents repeat across a wide, short box, where the path still fits
+  // nor so far out that the continents repeat across a wide, short box, where the path still fits
   if (s < W / 256 && bh * (W / 256) <= H * 0.9) s = W / 256;
   return { at, full, x0, x1, y0, y1, s };
 }
 
-// px per world unit: the flight card tries its places for the map and keeps the biggest.
+// px per world unit
 export const routeScale = (r, W, H) => (W > 0 && H > 0 && mappable(r) ? frame(r, W, H).s : 0);
 
-// How tall a map W px wide wants to be for route r (a phone's map is as tall as its route needs).
 export function routeHeight(r, W) {
   if (!(W > 0) || !mappable(r)) return 0;
   const f = frame(r, W, 1e6), s = Math.min((W - 2 * PAD_X(W)) / Math.max(f.x1 - f.x0, 0.4), 2 ** MAXZ * 1.7);
@@ -245,12 +224,11 @@ export function routeHeight(r, W) {
   return Math.max(h + 52, h / 0.68);
 }
 
-// layer: the server's "world" layer ({enabled, style, attribution}), or none for plain paper.
-// here: the local airport's code.
+// layer: the server's "world" layer ({enabled, style, attribution}), or none for plain paper; here: the local IATA code
 export function drawRouteMap(box, r, layer, here) {
   const W = box.clientWidth, H = box.clientHeight;
   box._rm = { r, layer, here, W, H, progress: box._rm ? box._rm.progress : null };
-  if (!box._ro) {      // drawn again when the card changes size (or first gives it one)
+  if (!box._ro) {
     box._ro = new ResizeObserver(() => {
       const m = box._rm;
       if (m && (box.clientWidth !== m.W || box.clientHeight !== m.H)) drawRouteMap(box, m.r, m.layer, m.here);
@@ -264,40 +242,34 @@ export function drawRouteMap(box, r, layer, here) {
   const cx = (x0 + x1) / 2, cy = clamp((y0 + y1) / 2, vh / 2, 256 - vh / 2);
   const vx = cx - vw / 2, vy = cy - vh / 2, px = 1 / s;
 
-  // tiles at about one tile pixel per screen pixel
   let tiles = "";
   if (layer && layer.enabled) {
     const dpr = window.devicePixelRatio || 1;
     const z = clamp(Math.ceil(Math.log2(s * dpr) - 0.25), 0, MAXZ), n = 2 ** z, ts = 256 / n, ov = 0.6 * px;
     for (let tx = Math.floor(vx / ts); tx <= Math.floor((vx + vw) / ts); tx++) {
       for (let ty = Math.max(0, Math.floor(vy / ts)); ty <= Math.min(n - 1, Math.floor((vy + vh) / ts)); ty++) {
-        const wrapped = ((tx % n) + n) % n;     // past the date line, the same tiles again
+        const wrapped = ((tx % n) + n) % n;
         tiles += `<image href="tiles/world/${z}/${wrapped}/${ty}" x="${tx * ts}" y="${ty * ts}" width="${ts + ov}" height="${ts + ov}" preserveAspectRatio="none"/>`;
       }
     }
   }
   const [ox, oy] = full[0], [dx, dy] = full[full.length - 1];
-  // labels go on the outside of each end of the line, away from the path
   const label = (x, y, other, code, cls) => {
     const right = x >= other;
     return `<text class="rm-code ${cls}" x="${x + (right ? 7 : -7) * px}" y="${y + cfs * 0.33 * px}" text-anchor="${right ? "start" : "end"}" font-size="${cfs * px}" stroke-width="${3 * px}">${esc(code)}</text>`;
   };
   const cls = (p) => (p.iata && p.iata === here ? "local" : "");
 
-  // the scale bar, measured at the map's middle latitude
   const midLat = Math.atan(Math.sinh(Math.PI * (1 - (2 * cy) / 256))) / RAD;
   const [barNm, barPx] = scaleBar((s * (256 / 360)) / 60 / Math.cos(midLat * RAD), Math.min(110, W * 0.38));
-  // the imagery credit keeps to the room the scale bar leaves, on two lines if it must; where that's
-  // too little, the bar gives up its miles
+  // the credit keeps to the room the scale bar leaves, on two lines if it must; failing that, the bar drops its miles
   const credit = layer && layer.enabled ? layer.attribution : "", lines = (w) => Math.ceil((credit.length * 4.3) / Math.max(1, w));
   const miles = !credit || lines(W - barPx - 92) <= 2, creditW = Math.max(60, W - barPx - (miles ? 92 : 22));
   const creditLines = credit ? lines(creditW) : 0;
-  // an arrowhead, its tip just short of the destination
   const [qx, qy] = full[full.length - 4], al = Math.hypot(dx - qx, dy - qy) || 1, ux = (dx - qx) / al, uy = (dy - qy) / al;
   const tipX = dx - ux * 6 * px, tipY = dy - uy * 6 * px, backX = tipX - ux * 10 * px, backY = tipY - uy * 10 * px;
   const arrow = `M${tipX},${tipY}L${backX - uy * 4.6 * px},${backY + ux * 4.6 * px}L${backX + uy * 4.6 * px},${backY - ux * 4.6 * px}Z`;
 
-  // borders, names and cities, once world.json is here (drawn again when it arrives)
   let ground = "";
   if (!world) loadWorld().then(() => { if (box.isConnected && box._rm && box._rm.r === r) drawRouteMap(box, r, layer, here); });
   else {
@@ -307,17 +279,16 @@ export function drawRouteMap(box, r, layer, here) {
       return [(x - vx) * s, (wy(lat) - vy) * s];
     };
     const pathPx = full.map(([x, y]) => [(x - vx) * s, (y - vy) * s]);
-    // the airport codes' boxes, so no city lands on them
     const codeBox = (x, y, other, code) => {
-      const X = (x - vx) * s, Y = (y - vy) * s, w = code.length * cfs * 0.68 + 8, h = cfs * 0.75, m = fs * 0.8;   // and room round it
+      const X = (x - vx) * s, Y = (y - vy) * s, w = code.length * cfs * 0.68 + 8, h = cfs * 0.75, m = fs * 0.8;
       return x >= other ? [X - 5 - m, Y - h - m, X + 8 + w + m, Y + h + m] : [X - 8 - w - m, Y - h - m, X + 5 + m, Y + h + m];
     };
     const taken = [codeBox(ox, oy, dx, r.origin.iata || ""), codeBox(dx, dy, ox, r.dest.iata || "")];
     if (credit) taken.push([W - Math.min(credit.length * 4.3, creditW) - 12, H - 7 - creditLines * 11, W, H]);
-    taken.push([0, H - 30, barPx + (miles ? 78 : 8), H]);                                               // the scale bar, and its miles beside it
-    // the cities first, which are where they are; then the regions, wherever there is room left
+    taken.push([0, H - 30, barPx + (miles ? 78 : 8), H]);
+    // cities first, as they can't move; the regions take the room left
     const cityList = pickCities(world.cities, toPx, pathPx, W, H, taken, Math.log2(s), fs);
-    for (const c of cityList) taken.push([c.x - 6, c.y - 6, c.x + 6, c.y + 6]);      // their dots too: no state's name across one
+    for (const c of cityList) taken.push([c.x - 6, c.y - 6, c.x + 6, c.y + 6]);      // their dots too
     const regions = pickRegions(world.regions || [], toPx, pathPx, W, H, taken, Math.log2(s), fs).map((g) =>
       `<text class="rm-region${g.kind ? "" : " country"}" x="${vx + g.x * px}" y="${vy + g.y * px}" text-anchor="middle" font-size="${g.size * px}" letter-spacing="${g.size * 0.14 * px}" stroke-width="${2.4 * px}">${esc(g.name)}</text>`).join("");
     const cities = cityList.map((c) => {
@@ -347,7 +318,7 @@ export function drawRouteMap(box, r, layer, here) {
   moveRouteMap(box, box._rm.progress);
 }
 
-// progress: 0 at the origin, 1 at the destination; null leaves the route dashed with no aircraft.
+// progress 0..1; null: no aircraft
 export function moveRouteMap(box, progress) {
   const m = box._rm;
   if (!m) return;
@@ -361,11 +332,11 @@ export function moveRouteMap(box, progress) {
     return;
   }
   const p = clamp(progress, 0, 1);
-  // unwrapped the same way as the whole path so the two stay on top of each other
+  // unwrapped as the whole path is, so the two stay on top of each other
   const pts = pathPoints(m.at, 0, p, Math.max(2, Math.round(128 * p)));
   done.setAttribute("d", d(pts));
   const [x, y] = pts[pts.length - 1];
-  const [[ax, ay], , [bx, by]] = pathPoints(m.at, Math.max(0, p - 0.01), Math.min(1, p + 0.01), 2);      // the route's direction here
+  const [[ax, ay], , [bx, by]] = pathPoints(m.at, Math.max(0, p - 0.01), Math.min(1, p + 0.01), 2);
   craft.style.display = ring.style.display = "";
   craft.setAttribute("transform", `translate(${x} ${y}) rotate(${(Math.atan2(bx - ax, ay - by) / RAD).toFixed(1)}) scale(${m.px})`);
   ring.setAttribute("transform", `translate(${x} ${y})`);

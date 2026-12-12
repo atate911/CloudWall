@@ -1,6 +1,4 @@
-// The phone's compass, for the Sky view: which way the phone is facing (magnetic, not true north).
-// iOS gives the heading directly once asked from a tap; Android gives orientation, from which it
-// is worked out. HTTPS only: browsers keep the compass from plain-HTTP pages.
+// headings are magnetic, not true
 
 const RAD = Math.PI / 180;
 export const compass = { on: false, heading: null, at: 0, failed: "" };
@@ -11,17 +9,17 @@ const screenAngle = () => (screen.orientation && typeof screen.orientation.angle
 
 export function headingFrom(alpha, beta, gamma) {
   if (Math.abs(beta) < 45 && Math.abs(gamma) < 45) {
-    // lying flat-ish: the way the top of the screen points
+    // flat-ish: where the top of the screen points
     return (360 - alpha + screenAngle() + 720) % 360;
   }
-  // held up: the way the back of the phone points (the W3C specification's compass heading)
+  // held up: where the back points (the W3C spec's compass heading)
   const a = alpha * RAD, b = beta * RAD, g = gamma * RAD;
   const rA = -Math.cos(a) * Math.sin(g) - Math.sin(a) * Math.sin(b) * Math.cos(g);
   const rB = -Math.sin(a) * Math.sin(g) + Math.cos(a) * Math.sin(b) * Math.cos(g);
   return ((Math.atan2(rA, rB) / RAD) + 360) % 360;
 }
 
-// Each reading eased into the last, as a direction (so 359° and 1° average to 0°, not 180°).
+// eased as a vector, so 359° and 1° average to 0°, not 180°
 function take(h) {
   const k = compass.heading == null ? 1 : 0.25;
   sx = sx * (1 - k) + Math.sin(h * RAD) * k;
@@ -41,7 +39,7 @@ function onRelative(e) {
   else if (!absolute && e.absolute && e.alpha != null) take(headingFrom(e.alpha, e.beta || 0, e.gamma || 0));   // a browser with no "absolute" event
 }
 
-// Must be called from a tap (iOS asks the person then). Resolves false, with the reason in compass.failed.
+// call from a tap: iOS asks permission then
 export async function startCompass() {
   compass.failed = "";
   if (!window.isSecureContext) { compass.failed = "The compass needs CloudWall opened over HTTPS (the private link)"; return false; }
@@ -62,5 +60,4 @@ export async function startCompass() {
 
 export function stopCompass() { compass.on = false; compass.heading = null; }
 
-// null while off, or while nothing has been heard from the compass lately.
 export const facing = () => (compass.on && compass.heading != null && Date.now() - compass.at < 5000 ? compass.heading : null);

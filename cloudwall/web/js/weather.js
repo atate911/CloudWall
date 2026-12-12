@@ -1,6 +1,3 @@
-// The weather for watching the aircraft: the Weather tab in three views (the weather with the last
-// day and the next, the sky with its almanac, the reports decoded), and a compact version for the
-// quiet-sky rotation. What it says is the server's (gather/weather_words.py, explain.py); this only draws.
 import { $, esc, num, offset, degF, timeOf, dateOf, minutesOf, store, POINTS } from "./util.js";
 import { runwaysFor } from "./map.js";
 import { skyToday, moonSvg } from "./astro.js";
@@ -9,7 +6,6 @@ import { skyHtml, drawSky } from "./wxsky.js";
 import { reportsHtml, drawReports } from "./wxreports.js";
 
 const COVER = { FEW: "Few clouds", SCT: "Scattered", BKN: "Broken", OVC: "Overcast", OVX: "Obscured", VV: "Obscured" };
-// A report may have no category; one no longer current (`old`) keeps its category, dimmed.
 export const catBadge = (n, old) =>
   `<div class="cat-badge${old ? " old" : ""}"><i class="sw big cat-${esc(n.category)}"></i><b>${esc(n.category || "–")}</b></div>`;
 const hoursAgo = (min) => (min < 90 ? `${min} min ago` : `${Math.round(min / 60)} h ago`);
@@ -20,12 +16,11 @@ const compass = (d) => POINTS[Math.round(d / 22.5) % 16];
 const ARROW_PATH = { west: "M8 24 L22 13 V19.5 H40 V28.5 H22 V35 Z", east: "M40 24 L26 13 V19.5 H8 V28.5 H26 V35 Z",
   north: "M24 8 L13 22 H19.5 V40 H28.5 V22 H35 Z", south: "M24 40 L13 26 H19.5 V8 H28.5 V26 H35 Z" };
 
-// ---------- wind and runways ----------
 export function runwayHeadings(state) {
   const home = state.home;
   return runwaysFor(state).map((r) => {
     const [a, b] = r.ends.map(([lat, lon]) => offset(home, { lat, lon }));
-    const hdg = (Math.atan2(b.x - a.x, b.y - a.y) / RAD + 360) % 360;   // true heading of the first end's direction
+    const hdg = (Math.atan2(b.x - a.x, b.y - a.y) / RAD + 360) % 360;   // true heading of the first end (n1)
     const [n1, n2] = r.name.split("/");
     return { name: r.name, ends: [n1, n2], hdg };
   });
@@ -42,7 +37,6 @@ export function windRose(size, w, runways, label = "Wind") {
   for (const [d, l] of [[0, "N"], [90, "E"], [180, "S"], [270, "W"]]) {
     s += `<text class="rose-dir" x="${cx + Math.sin(d * RAD) * (R + 12)}" y="${cy - Math.cos(d * RAD) * (R + 12) + 4}" text-anchor="middle">${l}</text>`;
   }
-  // runways, parallels side by side
   const groups = new Map();
   runways.forEach((r) => { const k = Math.round(r.hdg / 10); groups.set(k, [...(groups.get(k) || []), r]); });
   let labels = "";   // drawn last, so the wind arrow never hides a runway number
@@ -63,9 +57,7 @@ export function windRose(size, w, runways, label = "Wind") {
   return `<svg class="rose" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${esc(label)}">${s}</svg>`;
 }
 
-// The windsock seen from above, at the middle of the rose, streaming downwind. Like an ICAO sock
-// it has five bands and is fully out at 15 kt (each band about 3 kt). Drawn along +x and turned to
-// the wind. Gusts make it swing; calm leaves only its hoop round the mast.
+// seen from above; like an ICAO sock, five bands and fully out at 15 kt
 let socks = 0;
 function planSock(cx, cy, R, w) {
   const speed = (w && w.speed) || 0;
@@ -76,13 +68,12 @@ function planSock(cx, cy, R, w) {
   } else {
     const n = ++socks, e = Math.min(1, speed / 15), L = R * 0.86 * (0.3 + 0.7 * e);
     const deg = (w.dir + 90) % 360;                 // +x turned to point downwind (from w.dir, toward w.dir + 180)
-    const m = 5, r0 = 8.6, r1 = r0 * (0.6 - 0.12 * e), tail = m + L;     // the hoop, the radii; fuller wind, slimmer tail
+    const m = 5, r0 = 8.6, r1 = r0 * (0.6 - 0.12 * e), tail = m + L;     // m: the arm; r0, r1: hoop and tail radii
     const f = (v) => v.toFixed(2);
-    // the cloth's edge: taper, a slight belly, and a ripple, more in a light wind
     const half = (t) => r0 + (r1 - r0) * t + 0.6 * Math.sin(Math.PI * t) + (0.25 + 0.35 * (1 - e)) * Math.sin(Math.PI * 5 * t) * t;
     const edge = (sgn) => Array.from({ length: 25 }, (_, k) => { const t = k / 24; return `${f(m + L * t)},${f(sgn * half(t))}`; });
     const out = `M${edge(-1).join(" L")} L${edge(1).reverse().join(" L")}Z`;
-    const rt = half(1), ex = Math.max(1.2, rt * 0.32);                   // the open tail, seen a little from the side
+    const rt = half(1), ex = Math.max(1.2, rt * 0.32);
     let bands = "";
     for (let i = 0; i < 5; i++) {
       const a = m + (L / 5) * i, b = m + (L / 5) * (i + 1) + (i < 4 ? 0.2 : ex + 1), bow = i ? 1.4 : 0, bow2 = i < 4 ? 1.4 : 0;
@@ -104,7 +95,6 @@ function planSock(cx, cy, R, w) {
   return s + `<circle class="sock-mast" cx="${cx}" cy="${cy}" r="3"/>`;
 }
 
-// ---------- clouds, side view ----------
 function cloudView(width, height, n) {
   const top = Math.max(10000, ...n.clouds.map((c) => Math.min(c.base + 2000, 25000)));
   const padL = width < 320 ? 50 : 64, padR = 8, padT = 14, padB = 26, plotH = height - padT - padB, plotW = width - padL - padR;
@@ -116,7 +106,6 @@ function cloudView(width, height, n) {
     s += `<text class="tick" x="${padL - 8}" y="${y(ft) + 4}" text-anchor="end">${ft ? num(ft) : "Ground"}</text>`;
   }
   s += `<line class="ground" x1="${padL}" x2="${width - padR}" y1="${y(0)}" y2="${y(0)}"/>`;
-  // the layer's name and height beside its blocks, or above them when the figure is too narrow
   const blocks = 8, gap = 3, bw = Math.max(4, Math.min(16, (plotW - 120 - gap * (blocks - 1)) / blocks));
   const beside = plotW - 6 - blocks * (bw + gap) - 8 >= 100;
   n.clouds.forEach((c) => {
@@ -131,7 +120,6 @@ function cloudView(width, height, n) {
   return `<svg class="clouds" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(n.words ? n.words.sky : "The cloud")}">${s}</svg>`;
 }
 
-// ---------- the forecast strip, for the quiet-sky slide ----------
 function tafStrip(width, taf, maxRows = 99) {
   if (!taf || !taf.periods.length) return `<p class="dim">No forecast available.</p>`;
   const now = Date.now() / 1000, t0 = Math.max(taf.from || now, now - 3600), t1 = taf.to || t0 + 86400;
@@ -140,13 +128,12 @@ function tafStrip(width, taf, maxRows = 99) {
   let s = "";
   base.forEach((p) => { if (p.to > t0) s += `<rect class="cat-fill cat-${esc(p.category)}" x="${x(p.from)}" y="18" width="${Math.max(2, x(p.to) - x(p.from) - 2)}" height="20" rx="4"/>`; });
   taf.periods.filter(passing).forEach((p) => { if (p.to > t0) s += `<rect class="cat-fill cat-${esc(p.category)} tempo" x="${x(p.from)}" y="42" width="${Math.max(2, x(p.to) - x(p.from) - 2)}" height="9" rx="3"/>`; });
-  // (an hour too near either end would be cut in half: its label is left out)
+  // a label too near either end would be cut in half
   for (let t = Math.ceil(t0 / 10800) * 10800; t <= t1; t += 10800) if (x(t) > padL + 14 && x(t) < width - padR - 14) s += `<text class="tick" x="${x(t)}" y="12" text-anchor="middle">${hourLabel(t)}</text>`;
   const strip = `<svg class="taf-strip" width="${width}" height="56" viewBox="0 0 ${width} 56" role="img" aria-label="Forecast flight categories">${s}</svg>`;
   return `${strip}<ul class="taf-list">${forecastRows(taf, maxRows)}</ul>`;
 }
 
-// each forecast period still to come: when, its category, and its words
 function forecastRows(taf, maxRows = 99) {
   const now = Date.now() / 1000;
   return taf.periods.filter((p) => p.to > now).slice(0, maxRows).map((p) => {
@@ -159,9 +146,8 @@ function forecastRows(taf, maxRows = 99) {
   }).join("");
 }
 
-// ---------- the tab ----------
 const VIEWS = [["now", "Weather"], ["sky", "Sky"], ["reports", "Reports"]];
-let last = null;                       // (el, W, state): drawn again when the view changes
+let last = null;
 export function renderWeatherTab(el, W, state) {
   if (!W || !W.now) {
     el.innerHTML = `<div class="wx-empty"><h1>Weather</h1><p>Waiting for the latest report from ${esc(state ? state.airport.icao : "the airport")}.</p></div>`;
@@ -190,7 +176,6 @@ export function renderWeatherTab(el, W, state) {
   else drawReports(el, W, state);
 }
 
-// "Straight down 28L/R", from the server's share of the wind on each runway
 function runwayWords(W) {
   const using = W.landing ? W.landing.runways.split("/").map((r) => r.trim()) : [];
   const winds = W.runway_winds || [], w = W.now.wind || {};
@@ -251,7 +236,6 @@ function nowHtml(W) {
   </div>`;
 }
 
-// each forecast period still to come, with the turn of the runways it probably brings
 function comingUp(W) {
   const now = Date.now() / 1000, ahead = (W.flow || {}).ahead || [];
   return W.taf.periods.filter((p) => p.to > now).slice(0, 5).map((p) => {
@@ -265,7 +249,6 @@ function comingUp(W) {
   }).join("");
 }
 
-// today's light: the times, a bar from midnight to midnight, the moon, contrails in a line
 function sunAndMoon(home, W) {
   const nowMs = Date.now(), k = skyToday(home.lat, home.lon, nowMs);
   const mid = nowMs - minutesOf(new Date(nowMs)) * 60000, p = (ms) => Math.max(0, Math.min(100, ((ms - mid) / 86400000) * 100));
@@ -296,8 +279,6 @@ function drawNow(W, state) {
 }
 const inner = (el) => { const c = getComputedStyle(el); return [el.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), el.clientHeight - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom)]; };
 
-// ---------- sun and moon, contrails, restrictions ----------
-// "Sunset 4:38 PM, first quarter moon"
 export function sunMoonLine(home, short = false) {
   const now = Date.now(), k = skyToday(home.lat, home.lon, now);
   let sun;
@@ -308,7 +289,6 @@ export function sunMoonLine(home, short = false) {
   if (short) return [sun, moon[0].toUpperCase() + moon.slice(1)].filter(Boolean).join("<br>");
   return [sun, `${moon}, ${Math.round(k.lit * 100)}% lit`].filter(Boolean).join(", ");
 }
-// In the house's time zone, like every other time on the screens
 const dayClock = (ms) => {
   const d = new Date(ms);
   return dateOf(d) === dateOf(new Date()) ? timeOf(d) : `${dateOf(d, { weekday: "short" })} ${timeOf(d)}`;
@@ -324,7 +304,6 @@ export function tfrAlt(t) {
   return `${t.floor.text === "the surface" ? "Surface" : t.floor.text} to ${t.ceiling.text}`;
 }
 
-// ---------- compact version for the quiet-sky rotation ----------
 export function weatherSlide(el, W, state) {
   const n = W.now, runways = runwayHeadings(state), w = n.words || {};
   const best = (W.runway_winds || [])[0];

@@ -1,14 +1,12 @@
-// The place this screen shows, in the header, and the desktop's menu of places: switching to
-// another, setting one up by ZIP code or coordinates, removing one set up that way.
 import { $, esc, store } from "./util.js";
 
-let current = () => null;       // the page's state, as app.js has it now
+let current = () => null;
 
 export function renderPlace(state, KIOSK) {
   const places = state.places || [], here = places.find((p) => p.id === state.place), many = places.length > 1;
   const label = many && here ? `${here.name} · ${state.airport.icao}` : state.airport.icao || "";
   const st = $("station");
-  // the label in a span of its own, so a long name can be cut short on a phone and keep its arrow
+  // own span: a long name can be cut short on a phone and keep its arrow
   if (st.dataset.label !== label) { st.dataset.label = label; st.innerHTML = label ? `<span>${esc(label)}</span>` : ""; }
   st.disabled = KIOSK;
   st.classList.toggle("menu", !KIOSK);
@@ -44,7 +42,7 @@ $("place-menu").addEventListener("click", async (e) => {
     if (!p || !confirm(`Remove ${p.name}? Its logbook stays on disk.`)) return;
     const r = await placesApi(`api/places?id=${encodeURIComponent(p.id)}`, { method: "DELETE" });
     if (r.error) return alert(r.error);
-    if (p.id === state.place) return showPlace("");      // this screen was on it: back to the first
+    if (p.id === state.place) return showPlace("");      // this screen was on it
     state.places = r.places;
     return openPlaceMenu();
   }
@@ -56,10 +54,8 @@ $("place-menu").addEventListener("click", async (e) => {
 document.addEventListener("pointerdown", (e) => { if (!e.target.closest(".brand")) closePlaceMenu(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePlaceMenu(); });
 
-// ---------- setting a location ----------
 let locTimer = null, locFound = null;
-// The places routes answer 200 or 400, so a 404 means the server is still running code from before
-// an update that this page (read fresh from disk) comes from.
+// these routes answer 200 or 400: a 404 is a server still running the code from before an update
 async function placesApi(url, opts) {
   let r;
   try { r = await fetch(url, opts); } catch (e) { return { error: "CloudWall isn't answering" }; }
@@ -93,12 +89,11 @@ async function lookUpLocation() {
   const opt = (value, html, checked) => `<label class="loc-opt"><input type="radio" name="loc-ap" value="${esc(value)}"${checked ? " checked" : ""}><span>${html}</span></label>`;
   $("loc-airports").innerHTML = `<legend class="label">Airport</legend>` +
     opt("auto", `<b>Closest major airport</b><small>${auto ? `${esc(auto.iata || auto.icao)} · ${esc(auto.name)} · ${auto.dist_nm} nm` : esc(r.auto || "")}</small>`, true) +
-    r.airports.filter((a) => a.icao !== r.auto)            // the automatic choice is the first option already
+    r.airports.filter((a) => a.icao !== r.auto)            // already the first option
       .map((a) => opt(a.icao, `<b>${esc(a.iata || a.icao)} · ${esc(a.name)}</b><small>${esc(a.city || "")} · ${a.dist_nm} nm${a.size === "large" ? " · large" : ""}</small>`)).join("");
   $("loc-save").disabled = false;
 }
-// This device's location: a place already set up within HERE_NM of it is shown straight away.
-// Browsers give a page its location only over HTTPS (or localhost), so a plain-HTTP screen can't have it.
+// nm: a place set up this near the device is shown straight away
 const HERE_NM = 1;
 function nmApart(a, b) {
   const r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
@@ -145,7 +140,6 @@ $("loc-form").addEventListener("submit", async (e) => {
   const airport = ($("loc-form").querySelector("input[name=loc-ap]:checked") || {}).value || "auto";
   $("loc-save").disabled = true;
   $("loc-error").textContent = "";
-  // asked for the owner's password: signed in here, and the place set up in the same go
   if (!$("loc-owner").hidden) {
     const s = await placesApi("api/admin/signin", { method: "POST", body: JSON.stringify({ password: $("loc-password").value }) });
     if (s.error) { $("loc-error").textContent = s.error; $("loc-save").disabled = false; $("loc-password").select(); return; }
@@ -161,7 +155,7 @@ $("loc-form").addEventListener("submit", async (e) => {
     return;
   }
   if (r.error) { $("loc-error").textContent = r.error; $("loc-save").disabled = false; return; }
-  showPlace(r.place.id);                                 // this screen moves to the new place
+  showPlace(r.place.id);
 });
 
 export function placeMenu(getState) { current = getState; }

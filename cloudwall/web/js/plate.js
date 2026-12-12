@@ -1,5 +1,3 @@
-// Type plates and the fleet lineup: the side elevations used as type identifiers, with their
-// real length beneath them like an engineering drawing's dimension line.
 import { drawing, silhouetteScale } from "./silhouette.js";
 import { hasProfile } from "./profiles.js";
 import { esc, num, tidyName } from "./util.js";
@@ -8,18 +6,15 @@ import { iconFor } from "./icons.js";
 
 export const feet = (m) => Math.round(m * 3.28084);
 
-// What a drawing needs of a record: type code, broad shape, length, and model names (which pick a
-// variant sharing a type code). A record without them gets a single-aisle stand-in; a kind no
-// stand-in looks like (a glider, a balloon) gets no drawing.
 const NO_STANDIN = new Set(["glider", "balloon", "airship", "ultralight", "drone", "gyro"]);
+// name: the model names, which pick a variant sharing a type code
 export function typeInfo(a) {
   const none = !a.known && NO_STANDIN.has(a.icon);
   return { type: a.type, shape: none ? null : a.shape || "narrow", length: a.length || 36, known: !!a.known,
     name: [a.model, a.type_name || a.name].filter(Boolean).join(" ") };
 }
 
-// A side elevation over a dimension line. Sizes itself inside its nearest size container (a
-// .sil-box): `share` of its width, or as wide as its height allows. dim: show the length; note: a line under it.
+// sizes itself in its nearest size container (.sil-box): `share` of its width, or as its height allows
 export function plate(info, { share = silhouetteScale(info.length), dim = true, note = "" } = {}) {
   if (!info.shape) return "";
   const d = drawing(info.type, info.shape, info.length, info.name);
@@ -31,10 +26,8 @@ export function plate(info, { share = silhouetteScale(info.length), dim = true, 
   return `<figure class="plate${known ? "" : " standin"}${showDim ? "" : " nodim"}" style="--w:${share.toFixed(3)};--ar:${(d.w / d.h).toFixed(4)}">${d.svg}${caption}</figure>`;
 }
 
-// Lay drawings out at one scale (px per metre) in rows, smallest first, in a W x H px box.
-// items: [{ w, h }] in metres. The scale is capped so the longest spans at most maxShare of the
-// width. An item's slot is at least its `min` (its caption), or minSlot. Returns { k, rows } with rows
-// as arrays of indexes into items.
+// items [{ w, h }] m, box W x H px. Returns { k: px per m, rows: [[item index]] }; the longest spans
+// at most maxShare of W.
 export function lineup(items, W, H, { gap = 18, minSlot = 48, label = 30, rowGap = 10, maxShare = 0.5 } = {}) {
   if (!items.length || W <= 0 || H <= 0) return { k: 0, rows: [] };
   const longest = Math.max(...items.map((i) => i.w));
@@ -60,7 +53,7 @@ export function lineup(items, W, H, { gap = 18, minSlot = 48, label = 30, rowGap
   return { k: lo, rows: best || [] };
 }
 
-// A round length for a scale bar about `px` pixels long at k pixels per metre.
+// k px per m
 export function scaleBar(k, px = 110) {
   const steps = [2, 5, 10, 20, 25, 50, 100];
   const m = steps.reduce((best, s) => (Math.abs(s * k - px) < Math.abs(best * k - px) ? s : best), steps[0]);
@@ -69,20 +62,17 @@ export function scaleBar(k, px = 110) {
 
 export const drawn = (info) => info.known !== false && hasProfile(info.type);
 
-// For a kind with no side elevation: its outline from the radar, nose to the right like the drawings.
+// the radar's outline, turned nose-right like the drawings
 export function kindPlate(kind) {
   const ic = iconFor(kind), r = ic.r * 1.08;
   return `<figure class="plate kindplate"><svg viewBox="${-r} ${-r} ${2 * r} ${2 * r}" aria-hidden="true"><path d="${ic.d}"${ic.upright ? "" : ' transform="rotate(90)"'}/></svg></figure>`;
 }
 
-// Today's types from the logbook's answer, each with how many and its name in words, those with a drawing.
 export function todaysFleet(L) {
   return ((L && L.types_today) || []).map((t) => ({ info: typeInfo(t), n: t.n, words: shortType(tidyName(t.name || t.model || "")) }))
     .filter((t) => drawn(t.info)).slice(0, 36);
 }
 
-// "Boeing 737 MAX 8" -> ["Boeing", "737 MAX 8"]: the maker over the model, split before the first word
-// with a figure in it ("de Havilland Canada" over "DHC-8-400").
 export function makerModel(words, type) {
   const w = (words || "").split(" ").filter(Boolean);
   if (!w.length) return ["", type];
@@ -91,9 +81,7 @@ export function makerModel(words, type) {
   return [w.slice(0, cut).join(" "), w.slice(cut).join(" ")];
 }
 
-// types: [{ info, n, words }] from todaysFleet, or with lines: [small, bold] naming each its own way
-// (the in-range line-up: its type over its flight). box: the element to fill. Each drawing is named in
-// words, and its slot is at least as wide as that name, measured as drawn. about: a tap opens the type.
+// types: todaysFleet's, or each with lines: [small, bold] as its name. about: a tap opens the type.
 export function renderLineup(box, types, { maxShare = 0.72, about = false } = {}) {
   const items = types.map((t) => ({ ...t, ...drawing(t.info.type, t.info.shape, t.info.length, t.info.name), name: t.lines || makerModel(t.words, t.info.type) }))
     .filter((t) => t.svg)
