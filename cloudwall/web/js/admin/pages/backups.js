@@ -1,5 +1,3 @@
-// Safekeeping page: backups of what can't be downloaded again (logbooks, settings, keys, stations), made daily, the
-// disk as one bar, and where things are kept.
 import { el, esc, S, call, toast, value, button, bytes, ago, when, day, plural, loadOverview, title, redrawer } from "../core.js";
 import { icon } from "../icons.js";
 import { diskBar } from "../draw.js";

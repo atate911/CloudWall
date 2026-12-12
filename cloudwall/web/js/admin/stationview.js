@@ -1,6 +1,4 @@
-// A station's machine, drawn the same wherever it appears (the ADS-B page, the Stations page): a
-// row for each part it reports, with its state's dot, and the commands to run on it.
-import { el, esc, num, ago, lasted, bytes, plural, S } from "./core.js";
+import { el, esc, num, lasted, bytes, plural, S } from "./core.js";
 import { line } from "./controls.js";
 import { copyable } from "./parts.js";
 import { icon } from "./icons.js";
@@ -8,7 +6,7 @@ import { icon } from "./icons.js";
 const dot = (st) => `<span class="dot ${st}"></span>`;
 export const JOBS = [["adsb", "ADS-B"], ["vhf", "VHF radio"], ["spare", "Spare"]];
 
-/** Rows for what a station's machine says about itself (sense/station.py's facts). */
+// f: sense/station.py's facts
 export function machineRows(f, wallCode) {
   const rows = [];
   const up = f.uptime_s != null ? lasted(f.uptime_s) : null;
@@ -40,7 +38,6 @@ export function machineRows(f, wallCode) {
   }
   const mlats = (f.sharing || []).filter((s) => s.kind === "mlat");
   if (dec && (mlats.length || dec.mlat)) {
-    // MLAT places aircraft without ADS-B by timing at several receivers: it needs this one synced with its neighbours
     const synced = mlats.filter((s) => s.synced === true), known = mlats.filter((s) => s.synced != null);
     rows.push(line("MLAT", `<span class="line-val">${dot(dec.mlat || synced.length ? "ok" : known.length ? "warn" : "idle")} ${dec.mlat ? `${plural(dec.mlat, "aircraft")} placed by MLAT now` : "None placed by MLAT just now"}</span>
       <span class="dim small">${known.length ? mlats.filter((s) => s.synced != null).map((s) => `${esc(s.name)}: ${s.synced ? `synced${s.peers ? ` with ${s.peers} receivers` : ""}` : "not synced"}`).join("; ")
@@ -59,7 +56,6 @@ export function machineRows(f, wallCode) {
   }
   const fd = Object.entries(f.feeders || {}), shared = f.sharing || [];
   if (fd.length || shared.length) {
-    // FlightAware and Flightradar24 first; then everything else the decoder sends to, folded away
     const say = (c) => c === true ? "connected" : c === false ? "not connected" : "status unknown";
     const up = shared.filter((s) => s.connected === true).length, known = shared.filter((s) => s.connected != null).length;
     const more = shared.length ? `<details class="sharing"><summary>${icon("down", "chev")} Also shared with ${shared.length} other${shared.length === 1 ? "" : "s"}${known ? `: ${up} of ${known} connected` : ""}</summary>
@@ -73,7 +69,7 @@ export function machineRows(f, wallCode) {
   return rows;
 }
 
-/** The commands for what's done at the machine itself (the station only reads). */
+// commands to copy: the station only reads
 export function commandRows(f) {
   const decoderUnit = ["readsb", "dump1090-fa", "dump1090-mutability"].find((n) => f?.units?.[n]);
   return [
@@ -86,15 +82,12 @@ export function commandRows(f) {
 
 const thisMachine = (h) => h === "localhost" || /^127\./.test(h) || h === "[::1]";
 
-/** The address a station joins this wall at: as this board is reached, with its private link if any;
- * opened on the wall's own machine (localhost), its name on the internet instead, where one is set. */
-export const wallAddress = () => {
+const wallAddress = () => {
   const path = location.pathname.replace(/\/admin\/?$/, "");
   if (thisMachine(location.hostname) && S.overview?.address) return `https://${S.overview.address}${path}`;
   return `${location.origin}${path}`;
 };
 
-/** The steps that bring a machine onto this wall, with the code the board made. */
 export function joinSteps(code) {
   const box = el(`<ol class="steps big station-steps">
     <li><b>On the Pi</b>, update CloudWall and install the station (a new Pi: clone CloudWall into ~/CloudWall first, as on the others):<div data-copy="cd ~/CloudWall && git pull && sudo python3 -m cloudwall install --role station"></div></li>
@@ -104,5 +97,3 @@ export function joinSteps(code) {
   box.querySelectorAll("[data-copy]").forEach((d) => d.replaceWith(copyable(d.dataset.copy)));
   return box;
 }
-
-export { ago };

@@ -1,4 +1,3 @@
-// Pieces the pages are built from: heading, problem card, reading (a measured value), small helpers.
 import { el, esc, md, S, call, toast, button, runDoctor, waitFor, lasted, loadOverview, emit, problemsOf } from "./core.js";
 import { icon } from "./icons.js";
 
@@ -6,7 +5,6 @@ export function head(title, sentence, aside = "") {
   return el(`<header class="page-head"><div><h1>${esc(title)}</h1><p>${sentence}</p></div>${aside ? `<div class="page-aside">${aside}</div>` : ""}</header>`);
 }
 
-/** A problem card, with a fix button where CloudWall can fix it itself. */
 export function trouble(f, opt = {}) {
   const cat = S.catalogue?.troubles?.[f.code];
   const steps = f.steps?.length ? f.steps : f.fix ? [f.fix] : [];
@@ -40,7 +38,6 @@ export function trouble(f, opt = {}) {
   return node;
 }
 
-/** A question a problem needs answered before CloudWall can fix it (a time zone, a yes). */
 function ask(f, a) {
   const form = el(`<form class="ask"><label>${esc(a.question)}${a.kind === "yes" ? "" : `<input type="${a.kind === "secret" ? "password" : "text"}" placeholder="${esc(a.example || "")}" autocomplete="off" required>`}</label><button class="btn">${a.kind === "yes" ? "Yes, do it" : "Use this"}</button></form>`);
   form.onsubmit = async (e) => {
@@ -63,9 +60,8 @@ export function pageTroubles(page) {
   return box;
 }
 
-/** A page in views: a strip of tabs, each with its address (#page/view). Every view is drawn at once and
- * hidden, so a setting's address finds it; `lazy` ones (a framed page) are drawn when first shown.
- * `list`: [{id, title, icon, draw(body), lazy}]. Sets page.show(target). */
+// Tabs at #page/view. Views not `lazy` are all drawn at once, hidden, so a setting's address finds it.
+// list: [{id, title, icon, draw(body), lazy}]
 export function views(page, id, list, first) {
   const want = (location.hash.slice(1).split("/")[1] || "");
   let at = list.some((v) => v.id === want) ? want : first || list[0].id;
@@ -85,10 +81,9 @@ export function views(page, id, list, first) {
   page.view = () => at;
   page.show = (target) => { if (!list.some((v) => v.id === target)) return false; show(target); scrollTo({ top: 0 }); return true; };
   page.append(tabs, ...bodies);
-  return { show, at: () => at, body: (vid) => bodies[list.findIndex((v) => v.id === vid)] };
+  return { at: () => at };
 }
 
-/** A row of links to a page's groups, when it has four or more (in the view that's showing). */
 export function jumps(page) {
   page.querySelector(".jumps")?.remove();
   const heads = [...page.querySelectorAll(".group > header h2, .review-page > header h2")].filter((h) => !h.closest("[hidden]"));
@@ -106,7 +101,7 @@ export function reading(value, label, opt = {}) {
   return `<div class="reading ${opt.cls || ""}" ${opt.title ? `title="${esc(opt.title)}"` : ""}><b>${value}</b>${opt.unit ? `<small>${esc(opt.unit)}</small>` : ""}<span>${label}</span></div>`;
 }
 
-/** A link out, in a new tab. `label` is HTML. */
+// label: HTML
 export const out = (href, label, cls = "") => `<a class="out ${cls}" href="${esc(href)}" target="_blank" rel="noopener">${label}${icon("open")}</a>`;
 
 export function copyable(textValue, opt = {}) {

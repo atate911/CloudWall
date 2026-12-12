@@ -1,9 +1,6 @@
-// Settings in words: each value as a person would say it ("Keep the logbook", not "log"), and the
-// whole setup as a paragraph whose parts link to their settings.
 import { esc, num, value, setting, S } from "./core.js";
 
-// each enum value in plain words
-export const CHOICE = {
+const CHOICE = {
   "tracking.when_idle": { log: "Keep the logbook", pause: "Pause" },
   "kiosk.view": { card: "The flight card", radar: "Radar beside the card", map: "Map beside the card", sky: "Sky beside the card" },
   "kiosk.radar": { chart: "A chart", atc: "An ATC screen" },
@@ -33,10 +30,8 @@ export function say(st, v = st.value) {
   return String(v);
 }
 
-export const hostOf = (u) => { try { return /\/data\/aircraft\.json$/.test(u) ? "your receiver" : new URL(String(u).replace(/[{}]/g, "")).hostname; } catch { return String(u); } };
+const hostOf = (u) => { try { return /\/data\/aircraft\.json$/.test(u) ? "your receiver" : new URL(String(u).replace(/[{}]/g, "")).hostname; } catch { return String(u); } };
 
-// -- the setup, said in a paragraph
-/** A link to a setting: its page, opened at it. */
 function to(section, key, text) {
   const st = setting(section, key);
   return `<a class="said" href="#${st?.page || "settings"}/${section}.${key}">${esc(text)}</a>`;

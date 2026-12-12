@@ -1,5 +1,3 @@
-// Health page, in views: open problems with the week's timeline and the whole machine's check; phone
-// alerts (set up and tested here); every problem recorded; and the reference of every known problem.
 import { el, esc, S, call, loadSettings, toast, value, button, runDoctor, problems, ago, when, lasted, plural, setting, title, redrawer } from "../core.js";
 import { icon } from "../icons.js";
 import { timeline } from "../draw.js";
@@ -71,7 +69,7 @@ function known() {
 }
 
 export default {
-  id: "health", views: [["problems", "Problems"], ["alerts", "Alerts"], ["history", "History"], ["known", "Known problems"]],      // for search; drawn below
+  id: "health", views: [["problems", "Problems"], ["alerts", "Alerts"], ["history", "History"], ["known", "Known problems"]],      // for search
   async draw(page) {
     page.redraw = redrawer(page, this);
     const inc = (await call("incidents")).incidents;
@@ -79,7 +77,6 @@ export default {
     page.append(head(title("health"), "Open problems, the last week, alerts, and a check of the whole machine.",
       `<span class="status ${open.some((f) => f.state === "fail") ? "fail" : open.length ? "warn" : "ok"}">${open.length ? plural(open.length, "open problem") : "Nothing open"}</span>`));
 
-    // everything in one place, to paste into a message or an AI and ask for help
     const rep = el(`<section class="glass report"><div class="report-top"><div><h2>Copy a report</h2>
       <p class="dim small">Every problem with what it means and what to do, recent incidents, the feeds, each station and the radio, the settings that do nothing, and the log's recent warnings, as plain text. Nothing secret goes in.</p></div></div>
       <textarea readonly hidden aria-label="The report"></textarea></section>`);
@@ -89,7 +86,7 @@ export default {
       area.hidden = false;
       area.style.height = "18rem";
       let copied = false;
-      try { await navigator.clipboard.writeText(area.value); copied = true; } catch { /* plain http: copied by hand below */ }
+      try { await navigator.clipboard.writeText(area.value); copied = true; } catch { /* needs https */ }
       if (!copied) { area.focus(); area.select(); try { copied = document.execCommand("copy"); } catch { copied = false; } }
       toast(copied ? "Copied: paste it into a message or an AI chat" : "Select the report below and copy it");
     }));

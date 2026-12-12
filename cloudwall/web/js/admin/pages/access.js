@@ -1,12 +1,9 @@
-// Access page: who can see the wall (anyone, only with its private link, or with it as well as
-// behind Caddy's password), the board's password, and how CloudWall is reached.
 import { el, S, call, toast, value, button, loadSettings, emit, title, ask } from "../core.js";
 import { head, pageTroubles, copyable } from "../parts.js";
 import { text, cards, stepper, group, line, advanced } from "../controls.js";
 
 const changed = () => loadSettings();
 
-/** The wall's address with the private link's key, relative to wherever this board is reached. */
 const viewerLink = (key) => `${location.origin}${location.pathname.replace(/\/admin\/?$/, "").replace(/\/k\/[^/]+$/, "")}/k/${key}/`;
 
 function privateLink() {

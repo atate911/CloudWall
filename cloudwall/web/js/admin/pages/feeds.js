@@ -1,8 +1,3 @@
-// Feeds page: where aircraft positions come from. Your receiver and the public networks in the order
-// they're tried, and what each is doing; how feeds work; the check, run by your receiver's station
-// from your home address and by this server, with the order it recommends; and every network your
-// receiver can share with: who may read it, on what terms, whether yours feeds it. All worked out in
-// the server (GET feeds: app/feedboard.py); drawn here.
 import { el, esc, S, house, ownFeed, value, saveSaid, ago, plural, num, title, call, toast, button, restart, redrawer } from "../core.js";
 import { icon } from "../icons.js";
 import { head, pageTroubles } from "../parts.js";
@@ -10,7 +5,7 @@ import { toggle, cards, stepper, group, advanced, segmented, secret, shade } fro
 
 const RECEIVER = { name: "Your receiver, through the tunnel", url: "http://127.0.0.1:18080/data/aircraft.json", own: true };
 const VERDICT = { main: "Main feed", standby: "Standby", spare: "Works", no: "Not usable" };
-let data = { rows: [], states: {}, check: null, station: null, notes: [] };      // GET feeds
+let data = { rows: [], states: {}, check: null, station: null, notes: [] };      // GET feeds (app/feedboard.py)
 
 const hostOf = (u) => { try { return new URL(u.replace(/[{}]/g, "")).hostname; } catch { return u; } };
 const isOwn = (u) => /\/data\/aircraft\.json$/.test(u) || /^https?:\/\/(127\.|localhost|192\.168\.|10\.)/.test(u);
@@ -18,7 +13,6 @@ const rowOf = (u) => data.rows.find((r) => r.url === u);
 const nameOf = (u) => rowOf(u)?.name || (isOwn(u) ? "Your receiver" : hostOf(u));
 const presets = () => [RECEIVER, ...data.rows.filter((r) => r.url && r.readable).map((r) => ({ name: r.name, url: r.url }))];
 
-/** A feed's state now, as the server says it: answering, standing by, resting, or refused. */
 function stateOf(u, i, merge) {
   const p = house() || {}, rx = ownFeed(p);
   if (merge && i === 0) return rx ? (rx.down_since ? ["fail", `not answering since ${ago(rx.down_since)}`] : ["ok", `${plural(rx.count, "aircraft")}, ${rx.lag_s != null ? rx.lag_s.toFixed(1) + " s behind" : "answering"}`]) : ["idle", "waiting for a restart"];
@@ -81,7 +75,6 @@ function editor(page) {
   return box;
 }
 
-/** How it all works, in a few sentences, for someone who hasn't thought about it. */
 function explainer() {
   const away = data.station ? "Your receiver's station asks those networks for this wall, from your home address, and passes the answers on." :
     "A wall away from home reads those through your receiver's station, which asks from your home address: join it on the Stations page.";
@@ -152,7 +145,7 @@ function checkPanel(page) {
     clearTimeout(timer);
     if (running) timer = setTimeout(async () => {
       if (!box.isConnected) return;
-      try { data = await call("feeds"); paint(); } catch { /* looked at again on the next turn */ }
+      try { data = await call("feeds"); paint(); } catch { }
     }, 3000);
   };
   paint();

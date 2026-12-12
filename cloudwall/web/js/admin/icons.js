@@ -1,4 +1,3 @@
-// The board's icons, as SVG paths.
 const P = {
   home: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v8.5h11V10"/><path d="M10.5 18.5v-4.5h3v4.5"/>',
   receiver: '<path d="M12 21V10"/><path d="m8.5 21 3.5-11 3.5 11"/><path d="M9.6 17.5h4.8"/><circle cx="12" cy="8" r="1.6"/><path d="M8.6 4.6a4.8 4.8 0 0 0 0 6.8M15.4 4.6a4.8 4.8 0 0 1 0 6.8"/><path d="M6.2 2.4a8 8 0 0 0 0 11.2M17.8 2.4a8 8 0 0 1 0 11.2"/>',
@@ -31,17 +30,12 @@ const P = {
   moon: '<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/>',
   restart: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>',
   pin: '<path d="M12 21s-6-5.6-6-10.5a6 6 0 0 1 12 0C18 15.4 12 21 12 21z"/>',
-  military: '<path d="M12 3 14 9h6l-5 3.8 2 6.2-5-3.9L7 19l2-6.2L4 9h6z"/>',
-  tfr: '<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>',
-  contrail: '<path d="M4 18 18 6"/><path d="M4 14l8-7M8 19l7-6" stroke-dasharray="1.5 2.5"/><path d="m17 4 3 1-1 3"/>',
   edit: '<path d="M4.5 19.5 5.5 15 15.8 4.7a1.8 1.8 0 0 1 2.5 0l1 1a1.8 1.8 0 0 1 0 2.5L9 18.5z"/><path d="m13.8 6.7 3.5 3.5"/>',
   list: '<path d="M9 6.5h11M9 12h11M9 17.5h11"/><circle cx="4.8" cy="6.5" r="1.1" class="fill"/><circle cx="4.8" cy="12" r="1.1" class="fill"/><circle cx="4.8" cy="17.5" r="1.1" class="fill"/>',
-  undo: '<path d="M9 14 4.5 9.5 9 5"/><path d="M4.5 9.5H15a5 5 0 0 1 0 10h-3"/>',
   stations: '<path d="M12 21V11"/><path d="m8 21 4-10 4 10"/><path d="M9.3 17.5h5.4"/><circle cx="12" cy="9" r="1.4"/><path d="M8.9 5.9a4.4 4.4 0 0 0 0 6.2M15.1 5.9a4.4 4.4 0 0 1 0 6.2"/><rect x="2.5" y="3" width="5" height="4" rx="1"/><rect x="16.5" y="3" width="5" height="4" rx="1"/>',
   radio: '<rect x="3" y="9" width="18" height="11" rx="2"/><path d="M7 9 17 4"/><circle cx="8.5" cy="14.5" r="2.5"/><path d="M14 13h4M14 16h4"/>',
   play: '<path d="M8 5.5v13l10.5-6.5z"/>',
   stop: '<rect x="7" y="7" width="10" height="10" rx="1.5"/>',
-  logo: '<rect x="4" y="6" width="16" height="12" rx="3"/><path d="M8 14.5 12 9l4 5.5"/>',
 };
 
 export function icon(name, cls = "") {

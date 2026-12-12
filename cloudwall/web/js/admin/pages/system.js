@@ -1,5 +1,3 @@
-// Server page: uptime and how it runs, version, restart, the live log, every setting as the file
-// has it, and what to type at the machine.
 import { el, esc, S, call, toast, restart, lasted, when, plural, button, title } from "../core.js";
 import { icon } from "../icons.js";
 import { head, pageTroubles, copyable } from "../parts.js";
@@ -17,7 +15,7 @@ function log() {
       const got = await call(`log?level=${level}`);
       out.innerHTML = got.lines.map((l) => `<div class="${esc(l.level)}"><time>${new Date(l.t * 1000).toLocaleTimeString()}</time><span class="who">${esc(l.name.replace(/^cloudwall\.?/, "") || "cloudwall")}</span>${esc(l.text)}</div>`).join("") || `<div class="dim">Nothing at this level lately: all quiet.</div>`;
       out.scrollTop = out.scrollHeight;
-    } catch { /* next time */ }
+    } catch { }
   };
   box.querySelector(".log-level").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; level = b.dataset.v; box.querySelectorAll(".log-level button").forEach((x) => x.setAttribute("aria-checked", String(x === b))); load(); };
   load();

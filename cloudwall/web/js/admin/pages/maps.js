@@ -1,6 +1,3 @@
-// Radar & maps page: what every screen draws. The map under the radar and the chart under the ATC
-// radar as pictures of the house's own area, the layers on the radar as switches, and the flight card's
-// route map and logos.
 import { S, sky, value, title } from "../core.js";
 import { icon } from "../icons.js";
 import { tileAt } from "../map.js";

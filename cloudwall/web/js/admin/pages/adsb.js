@@ -1,17 +1,12 @@
-// ADS-B page, in views: what the antenna hears and how far (reach, message rate, signal against noise,
-// read in words), its live map, Coverage3D, and how it reaches this server.
-// Without a receiver, the page is the way to connect one.
 import { el, esc, S, call, num, ago, house, ownFeed, value, problems, title, redrawer } from "../core.js";
 import { icon } from "../icons.js";
 import { gauge, signalMeter, polar } from "../draw.js";
 import { head, pageTroubles, out, copyable, trouble, views } from "../parts.js";
 import { text, toggle, group, advanced, line } from "../controls.js";
 
-/** What the numbers mean, in words: [[state, title, words]] */
 function readings(r) {
   const m = r.last15min || r.last1min || {}, out = [], g = r.station?.gain_control;
   if (g?.auto) {
-    // the decoder sets its own gain: what it's doing, without advice to second-guess it
     out.push(["ok", "The gain is automatic", `Set by ${g.how}${r.gain_db != null ? `, at ${r.gain_db} dB now` : ""}. ${m.strong_pct != null ? `${m.strong_pct}% of messages are strong (the aim is under 5%); ` : ""}it rises and falls with the traffic by itself.`]);
   } else if (m.strong_pct != null) {
     if (m.strong_pct > 10) out.push(["warn", "Too much gain", `${m.strong_pct}% of messages are near the receiver's limit (above −3 dBFS): nearby aircraft drown out far ones. Turn the gain down a step in the receiver's setup page${r.gain_db != null ? ` (it's at ${r.gain_db} dB now)` : ""}, until fewer than 5% are, or set it to automatic there (adsb.im: Setup, SDR) and let it follow the traffic.`]);
@@ -103,7 +98,6 @@ function copies(root) {
   root.querySelectorAll("[data-copy]").forEach((d) => d.replaceWith(copyable(d.dataset.copy)));
 }
 
-// the same machine at another port, whatever port or path its address already has
 function onPort(address, port) {
   try { const u = new URL(address); u.port = port; u.pathname = "/"; return u.href; } catch { return `${address.replace(/\/$/, "")}:${port}`; }
 }
@@ -118,7 +112,6 @@ function shares(r) {
     </div>`)]);
 }
 
-/** The machine the ADS-B receiver runs on, as its station reports it (the shared rows: stationview.js). */
 function machine(r) {
   const f = r.station;
   if (!f) {
@@ -148,7 +141,7 @@ function reaches(r, page) {
 }
 
 export default {
-  id: "adsb", views: [["reception", "Reception"], ["map", "Live map"], ["coverage", "Coverage3D"], ["connection", "Connection"]],      // for search; drawn below
+  id: "adsb", views: [["reception", "Reception"], ["map", "Live map"], ["coverage", "Coverage3D"], ["connection", "Connection"]],      // for search
   async draw(page) {
     const r = S.receiver = await call("receiver");
     page.redraw = redrawer(page, this);
@@ -157,7 +150,7 @@ export default {
     page.append(head(title("adsb"), r.url ? "Your ADS-B receiver: reception, range, its live map and Coverage3D, and its connection to this server." : "Your own ADS-B receiver, used alongside the public feeds.", status));
     const t = pageTroubles("adsb");
     if (t) page.append(t);
-    // the station's own problems, as soon as it reports them (the watcher raises them within minutes)
+    // the station's own, before the watcher raises them
     const known = new Set(problems().map((f) => `${f.code}|${f.summary}`));
     const fresh = (r.station_findings || []).filter((f) => (f.state === "warn" || f.state === "fail") && !known.has(`${f.code}|${f.summary}`));
     if (fresh.length) { const box = el(`<section class="troubles"></section>`); fresh.forEach((f) => box.append(trouble(f))); page.append(box); }
@@ -175,7 +168,7 @@ export default {
     const timer = setInterval(async () => {
       if (!page.isConnected) return clearInterval(timer);
       if (document.hidden || v.at() !== "reception") return;
-      try { const fresh = await call("receiver"); S.receiver = fresh; if (fresh.reachable) reception.replaceChildren(hearing(fresh)); } catch { /* next time */ }
+      try { const fresh = await call("receiver"); S.receiver = fresh; if (fresh.reachable) reception.replaceChildren(hearing(fresh)); } catch { }
     }, 10000);
   },
 };

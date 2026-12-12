@@ -1,5 +1,3 @@
-// The control board (/admin): the rail with each part's state, page routing, sign-in, and the dock
-// of saved settings waiting for a restart.
 import { $, el, esc, S, call, on, leavePage, toast, waiting, restart, loadOverview, loadSettings, setting, whenSignedOut, plural, pageState, save, title, board } from "./core.js";
 import { say } from "./words.js";
 import { icon } from "./icons.js";
@@ -8,7 +6,7 @@ import { jumps } from "./parts.js";
 import overview from "./pages/overview.js";
 import adsb from "./pages/adsb.js";
 import feeds from "./pages/feeds.js";
-import whereabouts from "./pages/location.js";      // not `location`: that is the address bar
+import whereabouts from "./pages/location.js";      // not `location`: that is window.location
 import routes from "./pages/routes.js";
 import panel from "./pages/panel.js";
 import maps from "./pages/maps.js";
@@ -20,9 +18,8 @@ import settings from "./pages/settings.js";
 import stations from "./pages/stations.js";
 import radio from "./pages/radio.js";
 
-// what draws each page of the board's map (core/schema.py, which orders and names them)
 const PAGES = [overview, stations, adsb, radio, whereabouts, feeds, routes, panel, maps, access, health, backups, system, settings];
-// the old pages' addresses, for bookmarks
+// old addresses, for bookmarks
 const MOVED = { home: "overview", receiver: "adsb", positions: "feeds", places: "location", safekeeping: "backups", server: "system",
                 look: "panel", display: "panel", screens: "panel", storage: "backups", log: "system", problems: "health" };
 
@@ -35,12 +32,11 @@ function rail() {
     return `<a href="#${p.id}" class="${current?.id === p.id ? "on" : ""} ${st}" ${current?.id === p.id ? 'aria-current="page"' : ""}>
       ${icon(p.icon)}<span class="nav-name">${esc(p.title)}</span>${st ? `<i class="nav-mark ${st}" title="${st === "fail" ? "Something here has stopped working" : "Something here needs a look"}"></i>` : ""}</a>`;
   }).join("")).join("");
-  // on a phone the tabs are one scrolling row: keep the open one in view
+  // on a phone the rail is one scrolling row
   if (nav.scrollWidth > nav.clientWidth) nav.querySelector("a.on")?.scrollIntoView({ block: "nearest", inline: "center" });
   $("#version").textContent = S.overview ? `CloudWall ${S.overview.version}` : "";
 }
 
-// Saved settings waiting for a restart, each with an Undo
 function dock() {
   const list = waiting();
   const d = $("#dock");
@@ -69,7 +65,6 @@ async function go(redo) {
   try {
     if (!S.overview) await loadOverview();
     if (!S.settings) await loadSettings();
-    // an address naming a setting goes to that setting's page, whatever page it names (old addresses do)
     const [sec, key] = (target || "").split("."), at = key && setting(sec, key);
     if (at && want !== at.page && want !== "settings" && PAGES.some((p) => p.id === at.page)) { location.replace(`#${at.page}/${target}`); return; }
     if (MOVED[want]) { location.replace(`#${MOVED[want]}`); return; }
@@ -78,7 +73,6 @@ async function go(redo) {
     if (e.message !== "signed out") main.replaceChildren(el(`<div class="page"><div class="empty bad"><h1>The board couldn't load this page</h1><p>${esc(e.message)}</p><p><button class="btn" onclick="location.reload()">Try again</button></p></div></div>`));
     return;
   }
-  // the same page, another part of it: shown, not drawn again
   const shown = main.querySelector(":scope > .page");
   if (current === page && target && shown?.isConnected && !redo) {
     if (!shown.show?.(target) && !reveal(target) && page.id !== "settings" && target.includes(".")) location.replace(`#settings/${target}`);
@@ -92,12 +86,12 @@ async function go(redo) {
     const fresh = el(`<div class="page page-${page.id}"></div>`);
     leavePage();
     await page.draw(fresh);
-    if (mine !== drawing) return;        // a later address was asked for while this one was being drawn
+    if (mine !== drawing) return;        // a later go() overtook this one
     main.replaceChildren(fresh);
     document.title = `${title(page.id)}: CloudWall control board`;
     if (changed && !target) { main.focus({ preventScroll: true }); scrollTo({ top: 0 }); }
     rail(); dock(); jumps(fresh);
-    // a setting its page isn't showing just now (a provider's before it has a key) opens on All settings
+    // a setting its page hides just now (a provider's before its key) opens on All settings
     if (target && !fresh.view) requestAnimationFrame(() => { if (!reveal(target) && page.id !== "settings" && target.includes(".")) location.replace(`#settings/${target}`); });
     else if (target?.includes(".")) requestAnimationFrame(() => { if (!reveal(target)) location.replace(`#settings/${target}`); });
   } catch (e) {
@@ -135,13 +129,13 @@ async function start() {
   if (S.who.role !== "owner") return signIn(S.who);
   document.body.classList.remove("signed-out");
   $("#signout").hidden = !S.who.owner_set;
-  try { S.catalogue = await call("catalogue"); }      // the board's map too: nothing to draw without it
+  try { S.catalogue = await call("catalogue"); }
   catch (e) { if (e.message !== "signed out") $("#main").replaceChildren(el(`<div class="page"><div class="empty bad"><h1>The board couldn't load</h1><p>${esc(e.message)}</p><p><button class="btn" onclick="location.reload()">Try again</button></p></div></div>`)); return; }
   await go();
   clearInterval(start.timer);
-  start.timer = setInterval(async () => {          // the rail and the open page keep up by themselves
+  start.timer = setInterval(async () => {
     if (document.hidden) return;
-    try { await loadOverview(); rail(); current?.tick?.(); } catch { /* said on the next action */ }
+    try { await loadOverview(); rail(); current?.tick?.(); } catch { }
   }, 30000);
 }
 
@@ -156,9 +150,8 @@ $("#dock-text").onclick = () => {
   const l = $("#dock-list"), open = l.hidden;
   l.hidden = !open; $("#dock-text").setAttribute("aria-expanded", String(open));
 };
-// show every setting's explanation under it (remembered in localStorage)
-const explain = (on) => { document.body.classList.toggle("explain", on); $("#explain").checked = on; try { localStorage.setItem("cloudwall.explain", on ? "1" : ""); } catch { /* fine */ } };
+const explain = (on) => { document.body.classList.toggle("explain", on); $("#explain").checked = on; try { localStorage.setItem("cloudwall.explain", on ? "1" : ""); } catch { } };
 $("#explain").onchange = (e) => explain(e.target.checked);
-try { explain(!!localStorage.getItem("cloudwall.explain")); } catch { /* fine */ }
+try { explain(!!localStorage.getItem("cloudwall.explain")); } catch { }
 addEventListener("hashchange", () => go());
 start();
