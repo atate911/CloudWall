@@ -1,5 +1,3 @@
-// The radar's and the Map view's key: what each mark drawn right now means, read off the drawing
-// itself, so it lists only what is on the screen.
 import { esc, brackets } from "./util.js";
 import { catIcon } from "./situation.js";
 import { HEIGHT_STOPS } from "./heat.js";
@@ -7,7 +5,6 @@ import { HEIGHT_STOPS } from "./heat.js";
 const sw = (inner, vb = "-8 -6 16 12") => `<svg class="key-sw" viewBox="${vb}" aria-hidden="true">${inner}</svg>`;
 const CATS = [["arr", "Arriving at the airport"], ["dep", "Departing from it"], ["loc", "Flying locally"], ["pass", "Passing over"]];
 
-// [swatch, words] for what the radar (or the Map view) in svg shows now
 function entries(svg, map) {
   const has = (sel) => !!svg.querySelector(sel), out = [];
   for (const [c, words] of CATS) if (has(`#s-craft .craft.c-${c}`)) out.push([catIcon(c, null, 16), words]);

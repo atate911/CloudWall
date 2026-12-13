@@ -1,9 +1,6 @@
-// Airbus widebodies. Format: see ../profiles.js.
 const F = {};
 
-// Cargo doors and other openings the renderer's door model can't size (it ties a cargo door's
-// height to the cabin floor): drawn as plain rectangles right after the fuselage, so the wing,
-// engines and tail still pass in front of them. [s (centre; < 0 from the tail end), width, sill z, height] in metres.
+// openings the door model can't size: [s (centre; < 0 from the tail end), width, sill z, height], m
 const openings = (list, cls = "door cargo") => ({ sk, at }) => {
   for (const [s, w, z0, h] of list) {
     const [x, y] = sk.xy(at(s) + w / 2, z0 + h);
@@ -12,15 +9,12 @@ const openings = (list, cls = "door cargo") => ({ sk, at }) => {
   }
 };
 
-// The edge of the wing-to-body fairing on the fuselage side, ahead of the wing: points [ds, z] in
-// metres, ds from the wing root leading edge (so it follows the wing when a variant is stretched).
+// [ds from the wing-root LE, z], m: follows the wing on a stretch
 const fairing = (pts) => ({ sk, f, L }) => {
   const le = f.wing.le + (L - (f.L0 || L)) * (f.fwd ?? 0.5);
   sk.smooth("hl", pts.map(([ds, z]) => [le + ds, z]), false);
 };
 
-// ---------- A330 / A340-200/-300 ----------
-// Reference: Airbus A330 AC (Airplane Characteristics) rev. Dec 2025, 2-2-0 General Aircraft Dimensions
 const A330_NOSE = {
   tip: 0.447,
   top: [[0.05, 0.525], [0.1, 0.564], [0.15, 0.593], [0.2, 0.616], [0.25, 0.657], [0.3, 0.701], [0.35, 0.744], [0.4, 0.778],
@@ -35,7 +29,7 @@ const A330_TAIL = {
     [2.1, 0.224], [1.9, 0.275], [1.7, 0.33], [1.5, 0.388], [1.3, 0.452], [1.1, 0.52], [0.9, 0.592], [0.7, 0.652],
     [0.5, 0.708], [0.3, 0.77], [0.2, 0.815], [0.1, 0.87], [0, 0.925]],
 };
-// flight deck: windshield, sliding window, rear side window
+// windshield, sliding window, rear side window
 const A330_GLASS = [
   [[0.329, 0.63], [0.238, 0.633], [0.297, 0.705], [0.363, 0.703]],
   [[0.452, 0.614], [0.355, 0.614], [0.355, 0.645], [0.394, 0.702], [0.452, 0.702]],
@@ -48,15 +42,12 @@ const A330 = {
   kind: "wide", D: 5.64, W: 5.64, fwd: 0.6, fair: 0.075, fairAft: 1.39,
   nose: A330_NOSE, tail: A330_TAIL, glass: A330_GLASS, frame: 0.035, floor: 0.456,
   wing: A330_WING,
-  // canted winglet, 2.7 m along its span, 1.4 m tall in side view
   tip: { h: 1.38, sweep: 56, top: 0.6, base: 0.86 },
   ftf: [0.194, 0.309, 0.432, 0.562],
-  // Rolls-Royce Trent 700 (the most common A330 engine): long-duct nacelle with a short exhaust cone
   eng: { kind: "fan", at: [0.248], fwd: 5.61, drop: 2.23, len: 8.13, dia: 3.12, style: "long", fx: 0.868 },
   stab: { le: 7.41, z: 0.79, span: 19.4, root: 1.5, cr: 4.81, ct: 1.95, sweep: 33.5, dih: 5.5 },
 };
-// Door 4 sits 0.2 m higher than doors 1 and 2 (2-3-0 jacked sill heights 6.32 / 6.53 m), so it is
-// drawn as an opening of its own; the Type I exit (door 3) is a narrow full-height door.
+// door 4's sill sits 0.2 m higher: drawn as an opening
 F.a333 = {
   ...A330, L0: 63.67, over: 0,
   doors: [[5.85, 1.07], [17.74, 1.07], [35.96, 0.81]],
@@ -65,8 +56,6 @@ F.a333 = {
   win: [{ ...WIN, from: 7.24, to: 14.17 }, { ...WIN, from: 15.22, to: 33.75 }, { ...WIN, from: 39.38, to: 49.53 }],
   fin: { le: 11.25, cr: 7.75, ct: 2.93, h: 8.41, sweep: 44.1, fillet: [1.8, 1.65], rudder: 0.69 },
 };
-// A330-200: 3.18 m shorter ahead of the wing and 2.15 m behind it, and a fin 0.9 m taller with a
-// longer root (FIGURE-2-2-0-991-002); the fin tip trailing edge is the aftmost point (overall 59.0 m).
 F.a332 = {
   ...A330, L0: 58.44, over: 0.56,
   wing: { ...A330_WING, le: 19.72 },
@@ -77,9 +66,7 @@ F.a332 = {
   fin: { le: 11.4, cr: 8.61, ct: 2.9, h: 9.32, sweep: 44.3, fillet: [1.8, 1.65], rudder: 0.7 },
 };
 
-// A330neo: same fuselages; Trent 7000 and the new 64 m wing with a sharklet
-// The sharklet is drawn from the tip section: [ds from tip leading edge, dz from tip chord] in metres,
-// up the leading edge to the point and back down the trailing edge.
+// [ds from the tip LE, dz from the tip chord], m
 const sharklet = (pts) => ({ sk, sec }) => {
   const q = sec(1);
   sk.smooth("wl", pts.map(([ds, dz, fl]) => [q.le + ds, q.z + dz, fl]));
@@ -93,7 +80,6 @@ const A330NEO = {
 F.a339 = { ...F.a333, ...A330NEO };
 F.a338 = { ...F.a332, ...A330NEO };
 
-// A340-200/-300: the A330-200/-300 airframe with four CFM56-5C in long-duct nacelles with a short exhaust nozzle
 const CFM56_5C = { kind: "fan", at: [0.245, 0.636], fwd: 4.34, drop: 1.85, len: 6.35, dia: 2.42, style: "long", fx: 0.893 };
 F.a343 = { ...F.a333, eng: CFM56_5C };
 F.a342 = {
@@ -105,8 +91,6 @@ F.a342 = {
   win: [{ ...WIN, from: 7.21, to: 16.25 }, { ...WIN, from: 18.9, to: 31.65 }, { ...WIN, from: 37.99, to: 45.4 }],
 };
 
-// ---------- A340-500/-600 ----------
-// Reference: Airbus A340-500/-600 AC, FIGURE-2-2-0-991, 2-7-0 door locations
 const A346_TAIL = {
   top: [[2.0, 1], [1.4, 0.99], [1.0, 0.98], [0.5, 0.97], [0, 0.958]],
   bot: [[3.6, 0], [3.2, 0.033], [2.8, 0.098], [2.4, 0.179], [2.0, 0.276], [1.8, 0.327], [1.6, 0.385], [1.4, 0.449],
@@ -136,8 +120,6 @@ F.a345 = {
   win: [{ ...WIN, from: 7.28, to: 17.12 }, { ...WIN, from: 20.05, to: 35.49 }, { ...WIN, from: 42.66, to: 51.2 }],
 };
 
-// ---------- A350 ----------
-// Reference: Airbus A350 AC rev. Jul 2026, FIGURE-2-2-0-991-001 sheets 1-2, -002 (A350-1000), 2-7-0 FIGURE-2-7-0-991-001
 const A350_NOSE = {
   tip: 0.262,
   top: [[0.05, 0.35], [0.1, 0.402], [0.15, 0.446], [0.2, 0.489], [0.25, 0.527], [0.3, 0.568], [0.35, 0.612], [0.4, 0.66],
@@ -170,8 +152,6 @@ F.a359 = {
   fin: { le: 10.16, cr: 7.0, ct: 3.04, h: 8.48, sweep: 44, fillet: [0.8, 0.5], rudder: 0.67, round: 0.6 },
   stab: { le: 7.26, z: 0.7, span: 19.24, root: 1.5, cr: 5.59, ct: 1.9, sweep: 36, dih: 5 },
 };
-// A350-1000: 6.99 m longer (3.85 m ahead of the wing), doors from 2-7-0, the trailing-edge extension
-// adds ~0.1 m of tip chord; same fin, tail and nacelle (Trent XWB-97).
 F.a35k = {
   ...F.a359, L0: 72.25, over: 1.34,
   wing: { ...F.a359.wing, le: 26.35, ct: 2.38 },
@@ -180,8 +160,6 @@ F.a35k = {
   win: [{ ...A350_WIN, from: 8.39, to: 21.1, pitch: 0.635 }, { ...A350_WIN, from: 24.9, to: 38.8, pitch: 0.663 }, { ...A350_WIN, from: 44.9, to: 57.6, pitch: 0.634 }],
 };
 
-// ---------- A380 ----------
-// Reference: Airbus A380 AC rev. Dec 2025, FIGURE-2-2-0-991-001 sheets 1-2 and 2-7-0 FIGURE-2-7-0-991-002 (door locations)
 const A380_NOSE = {
   tip: 0.29,
   top: [[0.1, 0.463], [0.2, 0.537], [0.3, 0.625], [0.4, 0.711], [0.5, 0.777], [0.6, 0.829], [0.7, 0.868], [0.8, 0.898],
@@ -196,7 +174,6 @@ const A380_TAIL = {
 };
 const A380_WIN = { z: 0.456, pitch: 0.635, w: 0.25, h: 0.36 };
 const A380_UWIN = { z: 0.779, pitch: 0.64, w: 0.25, h: 0.34, upper: true };
-// Antennas and probes, from A380 AC fig. 2-11-0-991-001: on the spine GPS 1 and 2, TCAS top 1 and 2, VHF 1
 const A380_AERIALS = [
   ["dome", 8.77, 9.02, 0.05, 1], ["dome", 9.06, 9.31, 0.05, 1], ["dome", 11.38, 11.71, 0.08, 1], ["dome", 13.29, 13.62, 0.08, 1],
   ["blade", 14.88, 15.5, 0.58, 1], ["flat", 17.06, 18.83, 0.25, 1], ["dome", 28.69, 28.98, 0.06, 1], ["dome", 30.1, 30.4, 0.06, 1],
@@ -224,7 +201,7 @@ F.a388 = {
     { ...A380_UWIN, from: 13.04, to: 19.38 }, { ...A380_UWIN, from: 22.55, to: 38.73 }, { ...A380_UWIN, from: 41.9, to: 47.61 },
     { ...A380_UWIN, from: 50.79, to: 53.01 }],
   wing: { le: 20.25, root: 3.57, span: 79.75, cr: 17.0, kink: [0.26, 12.55], ct: 3.8, sweep: 36.8, dih: 5.6, z: 0.21, t: [0.12, 0.1] },
-  // wingtip fence, measured off the side view: [ds from tip leading edge, dz from tip chord]
+  // wingtip fence
   overlays: [sharklet([[1.6, -0.01, "c"], [1.9, 0.26], [3.1, 0.84], [4.08, 1.36, "c"], [4.56, 1.39, "c"], [4.35, 0.94], [3.8, 0.49, "c"],
     [3.8, -0.61], [3.75, -1.04, "c"], [3.1, -0.7], [2.4, -0.31], [1.8, -0.11]])],
   ftf: [0.3, 0.42, 0.54, 0.68],
@@ -233,11 +210,8 @@ F.a388 = {
   stab: { le: 11.9, z: 0.665, span: 30.37, root: 2.0, cr: 9.0, ct: 3.9, sweep: 37.2, dih: 4.5 },
 };
 
-// ---------- A300-600 ----------
-// Reference: Airbus A300-600 Airplane Characteristics, 2.2 Airplane Dimensions page 2
 F.a306 = {
   ...A330, L0: 54.08, over: 0, fair: 0.06, fairAft: 1.4,
-  // doors 1 and 2, the Type I exit behind the wing, the aft door
   doors: [[5.76, 1.07], [12.96, 1.0], [30.05, 0.76], [41.27, 1.07]],
   extras: [fairing([[-3.0, 0], [-2.6, 0.6], [-1.8, 1.25], [-0.6, 1.9], [1.1, 2.35], [2.8, 2.55]])],
   win: [{ ...WIN, from: 7.15, to: 11.0 }, { ...WIN, from: 14.0, to: 29.4 }, { ...WIN, from: 35.68, to: 39.93 }],

@@ -1,15 +1,8 @@
-// The Scanner tab, and the scanner button beside the settings: the VHF radio from the wall.
-//   Listen: this screen plays each call as it comes in, in order, a few seconds after it ends (the
-//     stations send whole calls), skipping channels muted here.
-//   The channels listened to, each with its light, its last hour and who is probably on it now.
-//   The aircraft on the flight card and the channel it is probably on, to listen to it alone.
-//   The log of calls: filtered by channel, each with its outline, to play or save.
-//   What it listens to (folded away): every channel, a group, or channels picked by hand.
-// What is worked out (the guesses, the outlines, the sparklines) is the server's (/api/radio);
-// what is this screen's alone (listening, mutes, volume) is kept here.
+// The Scanner tab and button. The guesses, outlines and sparklines are the server's (/api/radio);
+// listening, mutes and volume are this screen's.
 import { $, esc, store, timeOf } from "./util.js";
 
-export const SCANNER_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7.2V2.8"/><rect x="6.5" y="7.2" width="11" height="14" rx="2"/><path d="M9.3 10.6h5.4"/><circle cx="12" cy="16.3" r="2.1"/></svg>`;
+const SCANNER_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7.2V2.8"/><rect x="6.5" y="7.2" width="11" height="14" rx="2"/><path d="M9.3 10.6h5.4"/><circle cx="12" cy="16.3" r="2.1"/></svg>`;
 const POLL_S = 6, LIVE_POLL_S = 2, STALE_S = 120, FRESH_S = 45;
 
 let S = null, busy = false, err = "", making = false, setupOpen = false;
@@ -17,12 +10,11 @@ let log = [], older = true, filter = "";
 let hero = null, traffic = [];
 let view = store("scanView") === "time" ? "time" : "air", zoom = 3600;
 const ON_AIR_S = 20;
-// ATIS and the weather never stop: the station keeps them only when they are all that is listened to,
-// and the tape, the summary and Listen leave them out
+// ATIS and weather never stop: kept only when they are all the station listens to; tape, summary and Listen skip them
 const BROADCAST = new Set(["atis", "weather"]);
-const broadcastOnly = () => S && S.channels.filter((c) => c.listening).every((c) => BROADCAST.has(c.kind));              // a call this recent is still "on the air" over the radar
+const broadcastOnly = () => S && S.channels.filter((c) => c.listening).every((c) => BROADCAST.has(c.kind));
 const listen = { on: false, queue: [], now: null, audio: null, url: null };
-let manual = null;                  // a call played by hand: {id, audio, url}
+let manual = null;                  // played by hand: {id, audio, url}
 
 const clock = (t) => timeOf(t, { hour: "numeric", minute: "2-digit", second: "2-digit" });
 const ago = (s) => s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`;
@@ -30,7 +22,6 @@ const mutes = () => { try { return new Set(JSON.parse(store("scanMute") || "[]")
 const volume = () => { const v = parseFloat(store("scanVol")); return Number.isFinite(v) ? v : 0.8; };
 const chan = (mhz) => S && S.channels.find((c) => c.mhz === mhz);
 
-// -- talking to the server ---------------------------------------------------------------------------
 async function ask(body, query = "") {
   const r = await fetch(`api/radio${query}`, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
   const got = await r.json().catch(() => ({}));
@@ -54,14 +45,12 @@ async function change(body) {
 
 const maxId = () => log.length ? log[0].id : 0;
 
-/** The tab opened, or the button's once-a-minute look. */
 export async function loadScanner() {
   const first = `?since=${Math.floor(Date.now() / 1000 - 3600)}&limit=500`;
   try { take(await ask(null, log.length ? `?after=${maxId()}&limit=100` : first), log.length > 0); } catch { /* the next try */ }
   paint(!$("sc-setup")?.childElementCount);
 }
 
-/** The aircraft the flight card shows, from the app's state: its likely channel is said here. */
 export function setScannerHero(h, aircraft) {
   const was = hero && hero.hex;
   hero = h ? { hex: h.hex, callsign: (h.callsign || "").trim(), flight: h.ident || h.route?.flight || "" } : null;
@@ -71,7 +60,6 @@ export function setScannerHero(h, aircraft) {
   else if (view === "air") paintCanvas();
 }
 
-// -- listening ---------------------------------------------------------------------------------------
 function hear(calls) {
   const muted = mutes(), all = broadcastOnly();
   for (const c of [...calls].sort((a, b) => a.id - b.id)) if (!muted.has(c.mhz) && (all || !BROADCAST.has(c.kind))) listen.queue.push(c);
@@ -117,7 +105,7 @@ function setListening(on) {
   paintOnAir();
 }
 
-// The live trace and the meter: the playing call's own audio, through one analyser for the page.
+// one analyser for the page: the playing call's audio drives the trace and the meter
 const scope = { ctx: null, an: null, buf: null, raf: 0 };
 function analyse(audio) {
   try {
@@ -132,7 +120,7 @@ function analyse(audio) {
     }
     if (scope.ctx.state === "suspended") scope.ctx.resume();
     scope.ctx.createMediaElementSource(audio).connect(scope.an);
-  } catch { return; }             // no analyser: the call still plays, without the trace
+  } catch { return; }             // the call still plays, without the trace
   cancelAnimationFrame(scope.raf);
   const frame = () => {
     const a = (manual && manual.audio) || listen.audio;
@@ -189,7 +177,7 @@ function playByHand(id) {
   const was = manual && manual.id;
   if (manual) { manual.audio?.pause(); if (manual.url) URL.revokeObjectURL(manual.url); manual = null; }
   if (was === id) { next(); paintLive(); return; }
-  if (listen.now) { listen.audio?.pause(); listen.queue.unshift(listen.now); listen.now = listen.audio = null; }   // back in the queue
+  if (listen.now) { listen.audio?.pause(); listen.queue.unshift(listen.now); listen.now = listen.audio = null; }
   manual = { id };
   paintLive();
   fetchAudio(id).then((url) => {
@@ -205,7 +193,6 @@ function playByHand(id) {
   }).catch(() => { manual = null; err = "That call couldn't be played"; paintLive(); });
 }
 
-// -- words -------------------------------------------------------------------------------------------
 const KIND = { tower: "Tower", ground: "Ground", clearance: "Clearance delivery", atis: "ATIS", approach: "Approach", departure: "Departure",
   center: "Center", ctaf: "Common traffic", unicom: "Unicom", weather: "Weather", guard: "Guard", fss: "Flight service" };
 
@@ -241,7 +228,6 @@ const tone = (mhz, kind) => kind === "guard" ? "guard" : mhz === heroMhz() ? "he
 const playing = () => listen.now || (manual && log.find((c) => c.id === manual.id)) || null;
 const shortName = (c) => c.name.replace(/^[A-Z0-9]{2,4} /, "") || c.name;
 
-/** The aircraft probably on a channel, the one on the flight card first and marked. */
 function whoOn(mhz) {
   const c = chan(mhz);
   if (!c || !c.likely.length) return "";
@@ -250,7 +236,6 @@ function whoOn(mhz) {
   return names.slice(0, 3).map((n) => n === lead ? `<b class="hero">${esc(n)}</b>` : esc(n)).join(", ") + (names.length > 3 ? ` and ${names.length - 3} more` : "");
 }
 
-// -- drawing -----------------------------------------------------------------------------------------
 function paintButton() {
   const b = $("btn-scan");
   if (!b) return;
@@ -281,9 +266,6 @@ function status_() {
     <button class="sc-switch" role="switch" aria-checked="${S.on}" aria-label="Scanner" title="Scanner ${S.on ? "on" : "off"}" data-on ${S.may_change && S.set_up && !busy ? "" : "disabled"}><span class="knob"></span></button></header>`;
 }
 
-/** The airband, 118 to 137 MHz, as an instrument's scale: each channel a needle (taller for those
- *  listened to), the slice each stick hears framed in the mark's brackets, the one playing raised
- *  by its live level. */
 const LO = 118, HI = 137;
 function bandScope() {
   const x = (mhz) => 8 + (mhz - LO) / (HI - LO) * 584, p = playing();
@@ -307,7 +289,6 @@ function bandScope() {
   return `<svg class="sc-band" viewBox="0 0 600 74" role="img" aria-label="The airband from 118 to 137 MHz, with the channels on it${(S.slices || []).length ? " and the part the stick hears" : ""}">${s}</svg>`;
 }
 
-/** What is on the air: the band, the frequency, the call's outline and level, who is probably talking. */
 function readout() {
   const c = playing();
   if (c) {
@@ -362,7 +343,6 @@ function spark(vals) {
     `<rect x="${i * 8 + 0.5}" y="${(19 - 17 * v / top).toFixed(1)}" width="6" height="${Math.max(0.8, 17 * v / top).toFixed(1)}"/>`).join("")}</svg>`;
 }
 
-/** The channels: choose all, a group or by hand above; each row its lamp, last hour and who's on it. */
 function channels() {
   const muted = mutes(), now = S.now, p = playing();
   const groups = [{ name: "", label: "All" }, ...S.groups.map((g) => ({ name: g.name, label: g.name }))];
@@ -386,7 +366,6 @@ function channels() {
     <div id="sc-setup-slot"></div><ul>${rows}</ul></section>`;
 }
 
-// -- the canvas: the airspace, or the timeline --------------------------------------------------------
 const VIEW_W = 1000, VIEW_H = 640, REACH_NM = 22;
 
 function sector(cx, cy, r0, r1, a0, a1) {
@@ -399,9 +378,6 @@ function sector(cx, cy, r0, r1, a0, a1) {
   return `M${x1.toFixed(1)},${y1.toFixed(1)}A${r1},${r1} 0 ${large} 1 ${x2.toFixed(1)},${y2.toFixed(1)}L${x3.toFixed(1)},${y3.toFixed(1)}A${r0},${r0} 0 ${large} 0 ${x4.toFixed(1)},${y4.toFixed(1)}Z`;
 }
 
-/** The airspace as a chart: each channel drawn as its place (a tower's circle, approach's ring, the
- *  airfield for ground), each aircraft with the channel it is probably on, the place of the call
- *  playing lit and its probable talkers bracketed. */
 function airspace() {
   const m = S.map || {}, main = (m.airports || {})[m.main], c0 = main || m.home;
   if (!c0 || c0.lat == null) return `<p class="sc-hint">Where the channels are isn't known: set the place's airport.</p>`;
@@ -413,9 +389,6 @@ function airspace() {
   for (let nm = -40; nm <= 40; nm += 5) {
     s += `<line class="as-grid" x1="${f(VIEW_W / 2 + nm * k)}" y1="0" x2="${f(VIEW_W / 2 + nm * k)}" y2="${VIEW_H}"/><line class="as-grid" x1="0" y1="${f(VIEW_H / 2 + nm * k)}" x2="${VIEW_W}" y2="${f(VIEW_H / 2 + nm * k)}"/>`;
   }
-  // the places, by airport and kind
-  // drawn as places: towers, approach and departure, ground, and the common frequency of a field with no
-  // tower; the rest (clearance, ATIS, weather, unicom, ops) listed in the corner
   const byPlace = {}, listed = [];
   const towered = new Set(S.channels.filter((c) => c.kind === "tower").map((c) => (m.of || {})[c.mhz] || m.main));
   for (const c of S.channels) {
@@ -428,7 +401,7 @@ function airspace() {
   }
   let places = "", labels = "";
   const cls = (c) => `as-place ${c.listening ? "" : "off"} ${c.mhz === live ? "on" : ""} ${tone(c.mhz, c.kind)}`;
-  const stack = {};                     // the small places' labels, a column beside their airport
+  const stack = {};
   for (const [key, list] of Object.entries(byPlace)) {
     const [code, kind] = key.split("|"), apt = (m.airports || {})[code];
     if (!apt) continue;
@@ -448,7 +421,6 @@ function airspace() {
       if (lab) labels += `<text class="as-plabel ${c.mhz === live ? "on" : ""} ${c.listening ? "" : "off"}" x="${f(lab[0])}" y="${f(lab[1])}" text-anchor="${anchor}"><tspan class="f">${esc(c.mhz)}</tspan> ${esc(shortName(c))}</text>`;
     });
   }
-  // the airports, home and the rings round the main one
   let base = "";
   if (main) {
     const [x, y] = P(main.lat, main.lon);
@@ -467,7 +439,6 @@ function airspace() {
     const [x, y] = P(m.home.lat, m.home.lon);
     base += `<path class="as-home" d="M${f(x)},${f(y - 7)}l6,5v6h-12v-6z"/><text class="as-homelab" x="${f(x + 10)}" y="${f(y + 4)}">Home</text>`;
   }
-  // the aircraft, each with the channel it is probably on
   const guess = Object.fromEntries(S.aircraft.map((a) => [a.hex, a.mhz[0]]));
   let craft = "";
   for (const a of traffic) {
@@ -482,7 +453,6 @@ function airspace() {
       <text class="as-cs" x="${f(x + 13)}" y="${f(y - 3)}">${esc(a.ident || (a.callsign || a.hex).trim())}</text>
       ${ch ? `<text class="as-tag" x="${f(x + 13)}" y="${f(y + 12)}">${esc(ch)}</text>` : ""}</g>`;
   }
-  // guard: the sheet's frame
   const guard = S.channels.find((c) => c.kind === "guard");
   const frame = guard ? `<rect class="as-guard ${guard.mhz === live ? "on" : ""}" data-ch="${esc(guard.mhz)}" x="1.5" y="1.5" width="${VIEW_W - 3}" height="${VIEW_H - 3}"/>
     <text class="as-plabel guardlab ${guard.mhz === live ? "on" : ""}" x="14" y="${VIEW_H - 14}"><tspan class="f">${esc(guard.mhz)}</tspan> Guard${guard.mhz === live ? ": a call on the emergency channel" : ", the emergency channel, all around"}</text>` : "";
@@ -498,7 +468,6 @@ function bracketsAt(x, y, h) {
   return `M${f(x - h)},${f(y - h + a)}V${f(y - h)}H${f(x - h + a)}M${f(x + h - a)},${f(y - h)}H${f(x + h)}V${f(y - h + a)}M${f(x + h)},${f(y + h - a)}V${f(y + h)}H${f(x + h - a)}M${f(x - h + a)},${f(y + h)}H${f(x - h)}V${f(y + h - a)}`;
 }
 
-/** The recorder: a track for each channel, a block for each call at its time and length. */
 function timeline() {
   const end = S.now, span = zoom, start = end - span, p = playing();
   const inSpan = log.filter((c) => c.end >= start);
@@ -535,10 +504,9 @@ function canvas() {
     <div class="sc-canvas-body ${view}">${view === "air" ? airspace() : timeline()}</div></section>`;
 }
 
-/** The tape: the latest calls in order, the quiet between them squeezed out. */
 function tape() {
   const all = broadcastOnly(), recent = log.filter((c) => all || !BROADCAST.has(c.kind)).slice(0, 14).reverse(), p = playing();
-  if (!recent.length) return "";      // the readout above says there are none yet
+  if (!recent.length) return "";
   let s = "";
   recent.forEach((c, i) => {
     const prev = recent[i - 1];
@@ -574,7 +542,6 @@ function calls() {
   return `<section class="sc-log"><h2>Calls</h2>${chips}${body}${older && log.length ? `<button class="sc-tool" data-older>Show earlier calls</button>` : ""}</section>`;
 }
 
-/** The airspace moves with the traffic: only the canvas is drawn again, every update. */
 function paintCanvas() {
   const body = document.querySelector("#sc-live .sc-canvas-body");
   if (body && S && view === "air") body.innerHTML = airspace();
@@ -593,9 +560,7 @@ function paintLive() {
   paintProgress();
 }
 
-// -- on the Overhead tab: the latest call over the radar, and its probable talkers marked on it --------
-/** The aircraft probably talking now: on the channel of the call playing here, or of one heard in the
- *  last few seconds. A set of hex codes, or null. */
+// on the channel of the call playing, or heard within ON_AIR_S: a Set of hexes, or null
 export function talkingNow() {
   if (!S || !S.on) return null;
   const c = playing() || (log[0] && S.now - log[0].end < ON_AIR_S ? log[0] : null);
@@ -661,7 +626,6 @@ function paint(setup) {
   paintLive();
 }
 
-// -- taps --------------------------------------------------------------------------------------------
 async function loadOlder() {
   const oldest = log.length ? log[log.length - 1].id : 0;
   try {
@@ -717,7 +681,7 @@ export function startScanner() {
     store("scanVol", e.target.value);
     for (const a of [listen.audio, manual && manual.audio]) if (a) a.volume = +e.target.value;
   });
-  // ticking channels: those ticked are scanned in place of a group (none, or all of them: every channel)
+  // ticked channels replace the group; none or all: every channel
   box.addEventListener("change", (e) => {
     if (!e.target.closest("[data-tick]")) return;
     const want = [...box.querySelectorAll("[data-tick]:checked")].map((c) => c.dataset.tick);
@@ -731,8 +695,6 @@ export function startScanner() {
   });
   $("on-air")?.addEventListener("click", (e) => { if (e.target.closest("[data-air-listen]")) setListening(!listen.on); });
   loadScanner();
-  // asked every LIVE_POLL_S while this screen listens, POLL_S while the tab is open or the scanner is on
-  // (for the line over the radar), once a minute otherwise
   let n = 0;
   setInterval(() => {
     n += 1;

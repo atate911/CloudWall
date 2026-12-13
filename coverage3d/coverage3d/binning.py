@@ -1,12 +1,6 @@
-"""Coverage bins: bearing sectors x altitude bands.
-
-Raw points are summarised as histogram rows (SQL GROUP BY in the store, or `hist_rows` here);
-rows from several ranges or days can simply be added together.
-
-  dist row : (sector, band, dist_bucket, n, dmax_nm, rssi_min, t_min, t_max)
-  rssi row : (sector, band, rssi_bucket, n)
-
-dist_bucket = floor(nm); rssi_bucket = floor(dBFS). Band -1 is the "ground" band.
+"""Histogram rows (SQL in store, or hist_rows); rows from several ranges or days add up.
+  dist row: (sector, band, floor(nm), n, dmax_nm, rssi_min, t_min, t_max)
+  rssi row: (sector, band, floor(dBFS), n)
 """
 from __future__ import annotations
 
@@ -25,12 +19,10 @@ def n_bands(band_ft: int, max_alt_ft: int) -> int:
 
 
 def sector_index(brg_deg: float, sector_deg: int) -> int:
-    """Sector i spans [i*sector_deg, (i+1)*sector_deg) degrees true: sector 0 starts at north."""
     return int((brg_deg % 360.0) // sector_deg) % n_sectors(sector_deg)
 
 
 def band_index(alt_ft: float, band_ft: int, max_alt_ft: int, ground: bool = False) -> int:
-    """Below 0 -> band 0; above the maximum -> top band; ground -> GROUND."""
     if ground:
         return GROUND
     i = int(math.floor(alt_ft / band_ft)) if alt_ft > 0 else 0
@@ -42,7 +34,6 @@ def band_range_ft(i: int, band_ft: int) -> tuple[int, int]:
 
 
 def percentile(sorted_vals: list, p: float) -> float:
-    """Linear-interpolated percentile (p in 0..100) of an already sorted list."""
     if not sorted_vals:
         raise ValueError("empty")
     if len(sorted_vals) == 1:
@@ -53,7 +44,7 @@ def percentile(sorted_vals: list, p: float) -> float:
 
 
 def hist_rows(points, sector_deg: int, band_ft: int, max_alt_ft: int):
-    """Python equivalent of the SQL aggregation. points: iterable of (brg, alt_ft, ground, dist_nm, rssi, t)."""
+    """points: (brg, alt_ft, ground, dist_nm, rssi, t)."""
     dist = {}
     rssi = defaultdict(int)
     for brg, alt, ground, d, r, t in points:
@@ -78,7 +69,7 @@ def hist_rows(points, sector_deg: int, band_ft: int, max_alt_ft: int):
 
 
 def _hist_percentile(buckets: list[tuple[int, int]], total: int, p: float, vmax: float) -> float:
-    """buckets: sorted [(bucket_lower, n)], 1-wide. Interpolates inside the bucket; never exceeds vmax."""
+    """buckets: sorted [(lower, n)], 1 wide."""
     target = total * p / 100.0
     cum = 0
     for lo, n in buckets:
@@ -90,7 +81,6 @@ def _hist_percentile(buckets: list[tuple[int, int]], total: int, p: float, vmax:
 
 
 def build_bins(dist_rows, rssi_rows, min_points: int = 1) -> dict:
-    """Combine histogram rows into {(sector, band): bin}; bins under min_points are dropped."""
     acc: dict = {}
     for s, b, bucket, n, dmax, rmin, tmin, tmax in dist_rows:
         a = acc.setdefault((s, b), {"n": 0, "dmax": 0.0, "rmin": None, "t0": tmax, "t1": tmin, "h": defaultdict(int)})

@@ -1,9 +1,3 @@
-"""RTLSDR-Airband's UDP audio into transmissions.
-
-One socket a channel, all watched by one thread; each packet goes to the segmenter, and each call
-it finishes to `on_call`. This is the piece a Place will one day run as a thread of its own; for
-now the command line runs it to save calls to a folder.
-"""
 import selectors
 import socket
 import time
@@ -12,10 +6,7 @@ from .segment import Segmenter, decode
 
 
 def listen(ports, on_call, stop, segmenter=None, host="127.0.0.1", clock=time.time):
-    """Hear every port in `ports` ({port: channel}) until the event `stop` is set.
-
-    `on_call(transmission)` is called on this thread for each finished call, its `channel` the
-    value `ports` gives for the port it came in on."""
+    """ports: {port: channel}. on_call(transmission) runs on this thread."""
     seg = segmenter or Segmenter()
     sel = selectors.DefaultSelector()
     socks = []

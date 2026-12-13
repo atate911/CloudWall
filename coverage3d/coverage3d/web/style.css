@@ -61,7 +61,7 @@ canvas { width: 100%; display: block; border: 1px solid var(--line); border-radi
 #info { position: absolute; z-index: 7; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; max-width: 280px;
   box-shadow: 0 4px 16px rgba(0,0,0,.35); font-size: 13px; }
 #info b.t { display: block; margin-bottom: 4px; } #info .x { position: absolute; top: 2px; right: 6px; cursor: pointer; border: 0; background: none; font-size: 16px; }
-.maplibregl-ctrl-bottom-right { right: 380px; } #panel.hidden ~ .x, .maplibregl-ctrl-top-left { top: 46px; }
+.maplibregl-ctrl-bottom-right { right: 380px; } .maplibregl-ctrl-top-left { top: 46px; }
 @media (max-width: 760px) {
   #panel { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; height: 52vh; border-radius: 14px 14px 0 0; border-width: 1px 0 0; padding-bottom: env(safe-area-inset-bottom); }
   #legend { top: auto; bottom: calc(52vh + 52px); width: 160px; } #panel.hidden ~ #legend { bottom: 78px; }

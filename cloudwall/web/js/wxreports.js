@@ -1,18 +1,14 @@
-// The Weather tab's Reports: the airport's reports and forecast as sent, each group explained beside
-// it (by the server, gather/explain.py); the last day's reports to pick from; a box to paste any
-// report into; and the same for the airports around, chosen from a list.
 import { esc, num, timeOf, dateOf, api } from "./util.js";
 
 const COVER = { FEW: "Few clouds", SCT: "Scattered", BKN: "Broken", OVC: "Overcast", OVX: "Obscured", VV: "Obscured" };
-// what the reader chose, kept through the tab's redraws each minute
+// kept through the tab's redraws
 const pick = { icao: null, time: null, pasted: "" };
-const airportsSeen = new Map();         // icao -> {at, data}
-const explained = new Map();            // text -> the server's explanation (or an error)
-let current = null;                     // (el, W, state)
+const airportsSeen = new Map();
+const explained = new Map();
+let current = null;
 
-// ---------- ceiling and visibility on one ladder ----------
-// The four categories are the ladder's rungs, the same height on both sides: the ceiling on the
-// left, the visibility on the right, so whichever is lower is the one that sets the category.
+// [category, share of the height, ceiling ft from, to, visibility mi from, to]: each rung the same
+// height on both tapes, so the lower reading is the one that sets the category
 const RUNGS = [["VFR", 0.4, 3000, 12000, 5, 10], ["MVFR", 0.22, 1000, 3000, 3, 5], ["IFR", 0.19, 500, 1000, 1, 3], ["LIFR", 0.19, 0, 500, 0, 1]];
 export function ladder(width, height, n) {
   const padT = 10, padB = 18, H = height - padT - padB, x0 = 44, tw = 14, xv = width - 50;
@@ -33,7 +29,6 @@ export function ladder(width, height, n) {
   s += `<text class="tick" x="${x0 - 5}" y="${padT + 9}" text-anchor="end">none</text><text class="ld-head" x="${x0 + tw / 2}" y="${height - 4}" text-anchor="middle">ceiling</text>`;
   for (const v of [1, 3, 5]) s += `<text class="tick" x="${xv + tw + 5}" y="${yv(v) + 3.5}">${v} mi</text>`;
   s += `<text class="tick" x="${xv + tw + 5}" y="${padT + 9}">10+</text><text class="ld-head" x="${xv + tw / 2}" y="${height - 4}" text-anchor="middle">visibility</text>`;
-  // the cloud's layers, an eighth of the sky a block, at their heights beside the ceiling's tape
   const placed = [], room = xv - 8 - (x0 + tw + 70);
   for (const c of [...n.clouds].filter((q) => q.base != null).sort((a, b) => a.base - b.base)) {
     const yy = Math.max(padT + 6, yc(c.base)), ceil = c.base === n.ceiling, bw = 5.5;
@@ -41,7 +36,6 @@ export function ladder(width, height, n) {
     const name = room >= 96 ? `${COVER[c.cover] || c.cover} ${num(c.base)}` : room >= 34 ? num(c.base) : "";
     if (name && !placed.some((p) => Math.abs(p - yy) < 12)) { placed.push(yy); s += `<text class="layer${ceil ? " ceil" : ""}" x="${x0 + tw + 70}" y="${yy + 4}">${esc(name)}</text>`; }
   }
-  // the readings: the lower of the two sets the category, and is drawn in ink
   const cy = yc(n.ceiling), vy = yv(n.visibility), byCeil = cy >= vy - 0.5;
   s += `<path class="ld-ptr${byCeil ? " sets" : ""}" d="M${x0 - 1},${cy} l-7,-5 v10Z"/><line class="ld-mark${byCeil ? " sets" : ""}" x1="${x0}" x2="${x0 + tw}" y1="${cy}" y2="${cy}"/>`;
   s += `<path class="ld-ptr${byCeil ? "" : " sets"}" d="M${xv + tw + 1},${vy} l7,-5 v10Z"/><line class="ld-mark${byCeil ? "" : " sets"}" x1="${xv}" x2="${xv + tw}" y1="${vy}" y2="${vy}"/>`;
@@ -84,7 +78,6 @@ export function drawReports(el, W, state) {
   show();
 }
 
-// the chosen airport's day: the place's own is in hand; another is asked for, and kept a few minutes
 function dayOf(icao, W) {
   if (!icao || icao === W.station) return Promise.resolve(W);
   const kept = airportsSeen.get(icao);
@@ -125,7 +118,6 @@ async function show() {
       <span class="r">${esc((r.raw || "").replace(/^(METAR|SPECI)\s+\S+\s+\S+\s+/, ""))}</span></button>`).join("") || `<p class="dim">No reports in the last day.</p>`;
   $("rp-hist").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { pick.time = +b.dataset.t; pick.pasted = ""; $("rp-paste").value = ""; show(); }));
   const pasted = pick.pasted, isTaf = /^\s*TAF\b/i.test(pasted);
-  // the report column: the one pasted, or the one picked
   if (pasted && !isTaf) {
     $("rp-rep-title").textContent = "The report you pasted";
     render($("rp-rep-raw"), $("rp-rep-dec"), await explain(pasted));
@@ -139,7 +131,6 @@ async function show() {
     lb.innerHTML = ladder(Math.max(180, lb.clientWidth - 12), Math.max(170, Math.min(230, lb.clientHeight - 12 || 200)), chosen);
     $("rp-lad-main").textContent = `${chosen.ceiling == null ? "No ceiling" : `Ceiling ${num(chosen.ceiling)} ft`}; ${chosen.visibility == null ? "visibility not given" : chosen.visibility_plus || chosen.visibility >= 10 ? "10+ miles" : `${chosen.visibility} miles`}.`;
   }
-  // the forecast column: the one pasted, or the airport's
   const taf = W.taf && W.taf.raw;
   $("rp-taf-title").textContent = pasted && isTaf ? "The forecast you pasted" : `The forecast${pick.icao ? `, ${W.station}` : ""}`;
   if (pasted && isTaf) render($("rp-taf-raw"), $("rp-taf-dec"), await explain(pasted));
@@ -147,7 +138,6 @@ async function show() {
   else { $("rp-taf-raw").textContent = ""; $("rp-taf-dec").innerHTML = `<tr><td class="dim">No forecast from this airport.</td></tr>`; }
 }
 
-// the report as sent, each group a chip, and its meaning beside it in the table; either one lights the other
 function render(raw, table, got) {
   if (!got || got.error) { raw.textContent = ""; table.innerHTML = `<tr><td class="dim">${esc((got && got.error) || "")}</td></tr>`; return; }
   raw.innerHTML = got.groups.map((g, i) => (g.text ? `${g.part === "change" ? "<br>" : ""}<span class="g${g.part === "remarks" ? " rmk" : ""}" data-i="${i}">${esc(g.text)}</span>` : "")).join(" ");

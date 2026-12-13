@@ -1,9 +1,5 @@
-"""Everything about how CloudWall stands, as one plain-text report: its problems with what they mean
-and what to do, recent incidents, each place's feeds, each station, the radio, the settings that
-do nothing, and the recent warnings in the log. For pasting into a message or an AI to ask for
-help: nothing secret goes in (no keys, passwords or private links), and each part is gathered on
-its own, so one that fails says so and the rest still come.
-"""
+"""A plain-text report for pasting into a message or an AI: nothing secret goes in (no keys, passwords
+or private links)."""
 import socket
 import time
 
@@ -23,7 +19,7 @@ def _part(out, title, fn):
     try:
         lines = fn()
         out.extend(lines if lines else ["(nothing)"])
-    except Exception as e:                  # one part failing still leaves the rest
+    except Exception as e:
         out.append(f"(couldn't be gathered: {type(e).__name__}: {e})")
 
 

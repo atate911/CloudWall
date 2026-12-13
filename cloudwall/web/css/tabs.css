@@ -1,4 +1,3 @@
-/* ---------- board ---------- */
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th { text-align: left; padding: .2rem .7rem .6rem;
   position: sticky; top: calc(-1 * var(--pad)); background: var(--sheet); z-index: 1; border-bottom: 1px solid var(--rule); }
@@ -18,12 +17,9 @@ td.num, th.num { text-align: right; }
 .board td.lg .logo-tile + .sw { display: none; }
 .board td.soon { color: var(--magenta); font-weight: 700; }
 .board td.empty { text-align: center; color: var(--slate); padding: 2.5rem; font-family: var(--sans); }
-.board-foot { text-align: center; font-size: var(--fs-xs); color: var(--slate); margin-top: 1.2rem; }
 
-/* ---------- logbook ---------- */
 .stats { display: grid; grid-template-columns: repeat(6, 1fr); margin-bottom: .5rem; border-bottom: 1px solid var(--rule); }
-.stat { padding: .2rem 0 1rem 1.1rem; }
-.stat { border-left: 1px solid var(--rule); }
+.stat { padding: .2rem 0 1rem 1.1rem; border-left: 1px solid var(--rule); }
 .stat:first-child { padding-left: 0; border-left: 0; }
 .stat .v { font: 700 var(--fs-4xl)/1.15 var(--sans); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
@@ -37,7 +33,7 @@ td.num, th.num { text-align: right; }
 .coll.unknown .sil-box code { font: 700 var(--fs-1) var(--mono); color: var(--slate); }
 .coll figcaption { display: flex; flex-direction: column; gap: .12rem; font-size: var(--fs-s); min-width: 0; }
 .coll figcaption > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* the name gets two lines, kept for every tile so a row's counts line up, rather than "Cessna 172S Sky…" */
+/* two lines on every tile, so a row's counts line up */
 .coll figcaption > div:first-child { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.3; min-height: 2.6em; }
 .coll figcaption code { font: 700 var(--fs-s) var(--mono); color: var(--ink); }
 .coll figcaption span { color: var(--ink-2); }
@@ -50,7 +46,6 @@ td.num, th.num { text-align: right; }
   background: repeating-linear-gradient(90deg, var(--slate) 0 1px, transparent 0 calc(100% / 24)) top left / 100% .25rem no-repeat,
     repeating-linear-gradient(90deg, var(--ink-2) 0 1px, transparent 0 25%) top left / calc(100% + 1px) .45rem no-repeat; }
 
-/* narrower windows: give the card more room */
 @media (max-width: 1100px) {
   #view-now { grid-template-columns: 1.3fr 1fr; gap: 1rem; }
   body > header { gap: 1rem; } .chips { gap: 1rem; }
@@ -62,23 +57,16 @@ td.num, th.num { text-align: right; }
 }
 @media (prefers-reduced-motion: reduce) { .flaps.changed, .enter > *, .view.active, .noroute.pending { animation: none !important; } .c-fill { transition: none; } }
 
-/* ---------- weather ---------- */
-/* the flight categories' colours are base.css's */
 .sw { display: inline-block; width: .7rem; height: .7rem; border-radius: var(--corner); margin: 0 .3rem 0 .7rem; vertical-align: -.05rem; }
 .sw:first-child { margin-left: 0; }
 .sw.big { width: 1rem; height: 2.6rem; margin: 0; }
-.sw[class*="cat-"], .cat-fill { background: var(--rule); fill: var(--rule); }       /* (no category to give: a report with no visibility) */
+.sw[class*="cat-"], .cat-fill { background: var(--rule); fill: var(--rule); }       /* no category: a report with no visibility */
 .cat-badge.old, #wx.old { opacity: .5; } .old-note { color: var(--red); }
 .sw.cat-VFR, .cat-fill.cat-VFR { background: var(--cat-VFR); fill: var(--cat-VFR); }
 .sw.cat-MVFR, .cat-fill.cat-MVFR { background: var(--cat-MVFR); fill: var(--cat-MVFR); }
 .sw.cat-IFR, .cat-fill.cat-IFR { background: var(--cat-IFR); fill: var(--cat-IFR); }
 .sw.cat-LIFR, .cat-fill.cat-LIFR { background: var(--cat-LIFR); fill: var(--cat-LIFR); }
 .cat-fill.tempo { opacity: .55; }
-/* the lines are ink: colour on this tab is kept for the flight categories */
-.sw.ln-temp { background: var(--ink); height: .2rem; vertical-align: .2rem; }
-.sw.ln-dew { background: var(--slate); height: .2rem; vertical-align: .2rem; }
-.sw.ln-wind { background: var(--ink-2); height: .2rem; vertical-align: .2rem; }
-.sw.dot-gust { background: var(--ink); width: .55rem; height: .55rem; border-radius: 99px; }
 
 .wx-head { display: flex; gap: 1.1rem; align-items: center; }
 .cat-badge { display: flex; align-items: center; gap: .6rem; flex: none; }
@@ -97,7 +85,7 @@ figcaption p { margin: 0; } figcaption .cap-main { font-weight: 700; color: var(
 .rose-calm { font: 700 16px var(--sans); fill: var(--ink-2); }
 .clouds .grid { stroke: var(--rule); stroke-width: 1; }
 .clouds .ground { stroke: var(--ink-2); stroke-width: 2; }
-.clouds .tick, .taf-strip .tick, .wd .tick, .wsky .tick, .ladder .tick, .wa-map .tick, .wa-aloft .tick { font: 400 11px var(--sans); fill: var(--slate); font-variant-numeric: tabular-nums; }
+.clouds .tick, .taf-strip .tick, .wd .tick, .ladder .tick { font: 400 11px var(--sans); fill: var(--slate); font-variant-numeric: tabular-nums; }
 .okta { fill: none; stroke: var(--tick); stroke-width: 1; }
 .okta.on { fill: var(--slate); stroke: none; opacity: .75; }
 .okta.on.ceil { fill: var(--ink); opacity: .9; }
@@ -107,8 +95,8 @@ figcaption p { margin: 0; } figcaption .cap-main { font-weight: 700; color: var(
 .clouds { overflow: visible; }
 
 .ln { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.ln.temp { stroke: var(--ink); } .ln.dew { stroke: var(--slate); }
-.ln.wind, .ln.ceil, .ln.vis { stroke: var(--ink-2); }
+.ln.dew { stroke: var(--slate); }
+.ln.ceil { stroke: var(--ink-2); }
 .gust { fill: var(--ink); stroke: var(--sheet); stroke-width: 2; }
 .taf-list { list-style: none; padding: 0; margin: .4rem 0 0; font-size: var(--fs-s); }
 .taf-list li { display: grid; grid-template-columns: 9rem 4.6rem minmax(0, 1fr); gap: .6rem; padding: .35rem 0; border-top: 1px solid var(--rule); align-items: baseline; }
@@ -124,10 +112,9 @@ figcaption p { margin: 0; } figcaption .cap-main { font-weight: 700; color: var(
 .sw-taf h2 { margin: 0 0 .3rem; }
 .sw-taf .taf-list { font-size: var(--fs-s); }
 
-/* short screens: the weather slide shows the forecast strip only */
 @media (max-height: 720px) { .wx-slide .taf-list { display: none; } }
 
-/* windsock seen from above: the one literal-coloured thing on the page, because windsocks are orange */
+/* literal colours: windsocks are orange */
 .sock-band { stroke: none; }
 .sock-band.o { fill: #e8641c; } .sock-band.w { fill: #fbf9f4; }
 body.night .sock-band.o { fill: #c95a1d; } body.night .sock-band.w { fill: #cfd3d8; }

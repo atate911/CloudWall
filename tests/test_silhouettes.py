@@ -1,5 +1,3 @@
-"""The flight card's side-view drawings: every aircraft type CloudWall knows draws as its own
-profile. Runs the browser modules under Node, so it is skipped where Node isn't installed."""
 import csv
 import json
 import re
@@ -20,13 +18,11 @@ for (const [type, [shape, length]] of Object.entries(types)) {
   try { svg = silhouette(type, shape, length); } catch (e) { error = String(e && e.stack || e); }
   out[type] = { mapped: mapped.has(type), error, svg };
 }
-// unknown types fall back to a family for their broad shape
 for (const shape of ["narrow", "wide", "quad", "regional", "bizjet", "turboprop", "piston", "heli", "fighter"]) {
   let svg = "", error = null;
   try { svg = silhouette("ZZZZ", shape, 30); } catch (e) { error = String(e); }
   out["fallback:" + shape] = { mapped: true, error, svg };
 }
-// variants sharing a type code are told apart by model name: tailwheel RV-7 vs nosewheel RV-7A
 const fam = (t, name) => { const f = _profile(t, "piston", 6.2, name); return f && JSON.stringify(f.gear || f.parts?.gear || null); };
 out["variants"] = { rv7: fam("RV7", "Vans RV-7"), rv7a: fam("RV7", "VANS AIRCRAFT RV-7A"), plain: fam("RV7", "") };
 console.log(JSON.stringify(out));
@@ -34,7 +30,6 @@ console.log(JSON.stringify(out));
 
 
 def data_types():
-    """ICAO type -> [shape, length] from the server's table of types (those it has measured)."""
     table = WEB.parent.parent / "data" / "types.csv"
     with open(table, newline="", encoding="utf-8") as f:
         return {r["type"]: [r["shape"], float(r["length_m"])]
@@ -55,7 +50,6 @@ class SilhouetteTest(unittest.TestCase):
     def test_table_is_read(self):
         self.assertGreater(len(self.types), 100)
 
-    # types in the table still waiting for a drawing of their own; they get a faint stand-in
     PENDING = {"F16", "F18", "F18H", "F22", "F35", "A10", "T38", "T6"}
 
     def test_every_type_has_its_own_profile(self):
@@ -79,7 +73,6 @@ class SilhouetteTest(unittest.TestCase):
                 self.assertNotIn("NaN", d["svg"])
                 self.assertNotIn("Infinity", d["svg"])
                 w, h = map(float, re.search(r'viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"', d["svg"]).groups())
-                # a side view is longer than it is tall, and not absurdly so
                 self.assertTrue(1.2 < w / h < 9, f"aspect {w / h:.2f}")
 
 
@@ -87,7 +80,6 @@ PLATE_SCRIPT = r"""
 const dir = process.argv[1];
 const p = await import(dir + "/plate.js");
 const out = {};
-// the lineup: smallest first, wrapped into rows, one scale for all
 const items = [{ w: 6.4, h: 2.1 }, { w: 8.5, h: 2.9 }, { w: 31, h: 10 }, { w: 40, h: 12.6 }, { w: 64, h: 19 }, { w: 76, h: 20 }];
 for (const [W, H] of [[400, 300], [780, 600], [1200, 500]]) {
   const r = p.lineup(items, W, H), slot = (i) => Math.max(items[i].w * r.k, 48);
@@ -107,8 +99,6 @@ console.log(JSON.stringify(out));
 
 @unittest.skipUnless(shutil.which("node"), "needs node")
 class PlateTest(unittest.TestCase):
-    """The type plate and the fleet lineup's layout."""
-
     @classmethod
     def setUpClass(cls):
         run = subprocess.run(["node", "--input-type=module", "-e", PLATE_SCRIPT, str(WEB)],
@@ -122,7 +112,7 @@ class PlateTest(unittest.TestCase):
             with self.subTest(box):
                 W, H = map(int, box.split("x"))
                 r = self.out[box]
-                self.assertEqual([i for row in r["rows"] for i in row], list(range(6)))   # smallest first, none lost
+                self.assertEqual([i for row in r["rows"] for i in row], list(range(6)))
                 self.assertTrue(all(w <= W + 0.01 for w in r["widths"]), r["widths"])
                 self.assertLessEqual(r["height"], H + 0.01)
                 self.assertLessEqual(r["k"] * 76, W * 0.5 + 0.01)                        # one airliner never fills it

@@ -1,6 +1,3 @@
-// Kiosk mode: the wall panel, a 7–13" screen read from across the room. One aircraft at a time,
-// very large; when the sky is quiet, a slow rotation of large slides.
-// Sizes are in vh, nothing under 4vh but the map's credit, so 1024×600 and 1920×1080 read the same.
 import { $, esc, num, mmss, ident, since, degF, timeOf } from "./util.js";
 import { boardFlight, showLogo, localWords, heardGroups, shortType } from "./parts.js";
 import { latest, refresh } from "./fresh.js";
@@ -14,21 +11,17 @@ import { profileHtml, profileFrom } from "./profile.js";
 const SLIDE_SECONDS = 12;
 let cur = { hex: null }, slide = 0, slideAt = Date.now(), shownKey = null, radarSlide = false;
 
-// ---------- a plane overhead ----------
-// The aircraft's side elevation; null for a kind with no drawing (a glider or balloon not in the table).
 function craft(a) {
   const info = typeInfo(a);
   if (!info.shape) return null;
   const d = drawing(info.type, info.shape, info.length, info.name);
   return d.svg ? { svg: d.svg, ar: d.w / d.h } : null;
 }
-// For an aircraft with no route: "Over Vancouver, heading east"
 function whereWords(a, state) {
   const w = a.dist != null ? where(a, state) : "", head = a.track != null && (a.gs || 0) > 15 ? `heading ${dir8(a.track)}` : "";
   const s = [w, head].filter(Boolean).join(", ");
   return s ? s[0].toUpperCase() + s.slice(1) : "";
 }
-// Under the route: the arrival is the provider's time, or CloudWall's estimate, which says "about"
 const clockAt = (t) => timeOf(t);
 function routeFoot(r) {
   const arrives = r.landed || r.eta || r.eta_est;
@@ -37,14 +30,12 @@ function routeFoot(r) {
   return `<div class="k-foot"><span>${r.departed ? `Left ${esc(clockAt(r.departed))}` : ""}</span><span>${esc(dist)}</span>` +
     `<span>${arrives ? `${r.landed ? "Landed" : "Arrives"} ${!r.landed && !r.eta ? "about " : ""}${esc(clockAt(arrives))}` : ""}</span></div>`;
 }
-// 0 to 1, or null when the route doesn't say
 function progressOf(r) {
   if (r.progress != null) return Math.max(0, Math.min(1, r.progress));
   return r.flown_nm != null && r.left_nm != null ? r.flown_nm / Math.max(1, r.flown_nm + r.left_nm) : null;
 }
 function routeBlock(a, state) {
   const r = a.route, here = state.airport, d = craft(a);
-  // with no side elevation (a glider, a balloon), the aircraft's outline from the radar instead
   const drawn = (cls = "") => (d ? `<span class="k-craft ${cls}" style="--ar:${d.ar.toFixed(3)}">${d.svg}</span>`
     : cls ? `<span class="k-craft kind ${cls}" style="--ar:1">${kindPlate(a.icon || "light")}</span>` : "");
   if (a.route_pending && !r) return `<div class="k-alone">${drawn("big")}<div class="k-note">Looking up its route</div></div>`;
@@ -57,7 +48,7 @@ function routeBlock(a, state) {
       ${routeFoot(r)}
     </div>`;
   }
-  if (a.medical) {         // a medical flight: the hospital it's going to, or has just left
+  if (a.medical) {
     const what = a.icon === "heli" || a.icon === "tandem" ? "Medical helicopter" : "Air ambulance";
     const h = a.hospital, w = h ? hospitalWords(h, { short: true }) : what, soon = h && h.state !== "left" ? arrival(h, state) : "";
     return `<div class="k-alone">${drawn("big")}<div class="k-note k-med">${medIcon(40)}<span>${esc(w[0].toUpperCase() + w.slice(1))}${soon || h ? `<small>${esc(soon ? `There ${soon}` : h.name)}</small>` : ""}</span></div></div>`;
@@ -85,7 +76,7 @@ function planeHtml() {
   </div>`;
 }
 
-// A photo of this airframe (planespotters.net), with its photographer's credit as their terms ask
+// planespotters.net's terms ask for the photographer's credit
 function showPhoto(a) {
   const fig = $("k-photo");
   if (!fig || !a.photo || !a.photo_by || cur.photo === a.photo) return;
@@ -128,7 +119,6 @@ function showPlane(el, a, state) {
   cur.a = a;
 }
 
-// across the room, "Wind 300° 6 kt" reads faster than the sentence on the Weather tab
 function shortWind(w) {
   if (!w || !w.speed) return "Calm wind";
   return `Wind ${w.variable ? "variable" : String(w.dir).padStart(3, "0") + "°"} ${w.speed}${w.gust ? "G" + w.gust : ""} kt`;
@@ -137,8 +127,7 @@ function shortWind(w) {
 function updateWhen(a, elapsed) {
   const left = a.cpa_s - elapsed;
   $("k-when").textContent = left > 5 ? mmss(left) : a.dist < 1.5 ? "Now" : "Passed";
-  $("k-when").classList.toggle("word", !(left > 5));   // a word in place of a time is set smaller, to fit
-  // once it has gone by, where to look for it
+  $("k-when").classList.toggle("word", !(left > 5));
   $("k-when-l").textContent = left > 5 ? "overhead in" : a.dist < 1.5 ? "look up" : a.dist != null ? `${num(a.dist)} nm ${dir8(a.brg)}` : "heading away";
 }
 
@@ -147,7 +136,6 @@ export function kioskCaption(state) {
   return `<b>${esc(s.head)}</b>${heard ? `<span>${heard.n} ${esc(heard.text)}, no position</span>` : ""}`;
 }
 
-// ---------- quiet sky ----------
 function nextSlideHtml(n, state) {
   const r = n.route && n.route.plausible ? n.route : null;
   return `<div class="k-card k-slide">
@@ -202,18 +190,17 @@ function airspaceHtml(state) {
   </div>`;
 }
 
-// The radar among the quiet-sky slides: the page shows the radar beside this card (body.radar-slide)
+// body.radar-slide: the page shows the radar beside this card
 function radarSlideHtml(state) {
   return `<div class="k-card k-slide k-onradar"><div class="k-kicker">On the radar</div>${stripHtml(state, { short: true, notes: 0 })}</div>`;
 }
 const onRadar = (on) => document.body.classList.toggle("radar-slide", on);
 
-// The runway side view as a slide, while anything is landing or taking off: the desktop's drawing,
-// its lettering enlarged with the panel's height. A tap on an aircraft brings up its card (app.js).
 function sideSlideHtml(state) {
   const from = profileFrom(state);
   return `<div class="k-card k-slide k-side"><div class="k-kicker">Side view, seen from the ${esc(from)}</div><div class="prof-box" id="k-side"></div></div>`;
 }
+// drawn small and scaled up, so its lettering grows with the panel's height
 function drawSide(state) {
   const box = $("k-side"), r = box && box.getBoundingClientRect();
   if (!r || r.width < 50 || r.height < 50) return;
@@ -236,7 +223,7 @@ function showIdle(el, state) {
   const wx = latest("api/weather"), log = latest("api/logbook");
   const slides = [state.next ? "next" : "quiet"];
   if ((state.heard || []).length) slides.unshift("military");
-  if (radarSlide && picture(state).air.length) slides.splice(1, 0, "radar");      // something to see on it
+  if (radarSlide && picture(state).air.length) slides.splice(1, 0, "radar");
   if (sideWorth(state)) slides.splice(radarSlide && picture(state).air.length ? 2 : 1, 0, "side");
   if ((state.tfrs || []).some((t) => t.active && !t.drones_only)) slides.push("airspace");
   if (wx && wx.now && !wx.stale) slides.push("weather");
@@ -251,7 +238,7 @@ function showIdle(el, state) {
     if (kind === "side") drawSide(state);          // the aircraft move along it
     return;
   }
-  const again = shownKey && shownKey.startsWith("radar") && kind === "radar";     // the same slide, its words updated
+  const again = shownKey && shownKey.startsWith("radar") && kind === "radar";     // the same slide, new words: no entrance
   shownKey = key;
   if (kind === "radar") { el.innerHTML = words; if (again) return; }
   else if (kind === "next") el.innerHTML = nextSlideHtml(state.next, state);
@@ -262,13 +249,13 @@ function showIdle(el, state) {
   else if (kind === "side") { el.innerHTML = sideSlideHtml(state); drawSide(state); }
   else {
     el.innerHTML = weatherSlideHtml(wx, state);
-    // drawn at a fixed size and scaled to its box, so its lettering grows with it
+    // fixed size, scaled to its box, so its lettering grows with it
     $("k-rose").innerHTML = windRose(250, wx.now.wind, runwayHeadings(state));
   }
   el.firstElementChild.classList.add("k-enter");
 }
 
-// The card's "k-body"; something else drawn in the card (the emergency) is replaced by it again.
+// replaces anything else drawn in the card (the emergency)
 function body(el) {
   let b = el.querySelector(":scope > .k-body");
   if (!b) {
@@ -279,7 +266,7 @@ function body(el) {
   }
   return b;
 }
-// radar: whether the radar can be one of the quiet-sky slides (the card has the screen to itself)
+// radar: whether the radar can be a quiet-sky slide (the card has the screen to itself)
 export function renderKiosk(el, state, { radar = false } = {}) {
   radarSlide = radar;
   if (state.hero) { onRadar(false); showPlane(body(el), state.hero, state); }
@@ -291,5 +278,5 @@ export function tickKiosk(elapsed, state) {
 }
 export function kioskNext() { slide++; slideAt = Date.now(); shownKey = null; }
 
-// Something else drew in the card (the emergency takeover): rebuild from scratch next time.
+// after something else drew in the card (the emergency)
 export function forgetKiosk() { cur = { hex: undefined }; shownKey = null; onRadar(false); }

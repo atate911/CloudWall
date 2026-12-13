@@ -10,7 +10,7 @@ from cloudwall.picture.tracker import Tracker
 import support
 from support import PDX, StubEnricher, fa_flight, iso, plane
 
-setUpModule, tearDownModule = support.setUpModule, support.tearDownModule       # the guard that keeps tests off the network
+setUpModule, tearDownModule = support.setUpModule, support.tearDownModule
 
 
 class FlightAwareTest(unittest.TestCase):
@@ -19,9 +19,9 @@ class FlightAwareTest(unittest.TestCase):
     def setUp(self):
         self.calls = []
         self.flights = [
-            fa_flight("LAS", "OAK", off=iso(-30000), on=iso(-25000), sched_off=-30000),   # earlier leg, landed
-            fa_flight("SMF", "PDX", off=iso(-4200), sched_off=-4800),                     # in the air now
-            fa_flight("PDX", "LAS", sched_off=9000),                                      # next leg
+            fa_flight("LAS", "OAK", off=iso(-30000), on=iso(-25000), sched_off=-30000),
+            fa_flight("SMF", "PDX", off=iso(-4200), sched_off=-4800),
+            fa_flight("PDX", "LAS", sched_off=9000),
         ]
 
         def fake(url, timeout=0, headers=None):
@@ -48,7 +48,7 @@ class FlightAwareTest(unittest.TestCase):
         r = self.fa.route("SWA2327")
         self.assertEqual((r["origin"]["iata"], r["dest"]["iata"], r["flight"]), ("SMF", "PDX", "WN2327"))
         self.assertAlmostEqual(r["dest"]["lat"], PDX[0], 3)
-        self.assertEqual(self.fa.used_today(), 1)            # airports came from the bundled table
+        self.assertEqual(self.fa.used_today(), 1)            # airports from the bundled table
         self.fa.route("SWA2327")
         self.assertEqual(self.fa.used_today(), 2)
 
@@ -65,7 +65,7 @@ class FlightAwareTest(unittest.TestCase):
         self.assertFalse(self.fa.available())
         n = len(self.calls)
         self.assertIsNone(self.fa.route("SWA2327"))
-        self.assertEqual(len(self.calls), n)                  # no request was sent
+        self.assertEqual(len(self.calls), n)
 
     def test_tracker_uses_flightaware_only_when_needed(self):
         enricher = Enricher(self.store, live=self.fa)
@@ -76,10 +76,10 @@ class FlightAwareTest(unittest.TestCase):
         self.store.cache_put("aircraft", "a1", None)
         self.store.cache_put("aircraft", "a2", None)
         t = Tracker(self.cfg, self.store, enricher)
-        far = plane("a2", "SWA2327", 12.0, track=90)          # same callsign, far away, not inbound
+        far = plane("a2", "SWA2327", 12.0, track=90)          # far away, not inbound
         t.update([far], "test")
         time.sleep(0.2)
-        self.assertEqual(self.calls, [])                      # nothing overhead: no billed lookup
+        self.assertEqual(self.calls, [])
         for _ in range(20):
             t.update([plane("a1", "SWA2327", 1.0)], "test")
             hero = t.snapshot()["hero"]
@@ -101,7 +101,6 @@ class Flightradar24Test(unittest.TestCase):
     def setUp(self):
         from cloudwall.gather import flightradar24, live
         self.calls, self.fail = [], None
-        # a flight-summary/light row for a flight in the air (field names from the API spec)
         self.row = {"fr24_id": "3a01b036", "flight": "WN2327", "callsign": "SWA2327", "operating_as": "SWA",
                     "painted_as": "SWA", "type": "B737", "reg": "N7715E", "orig_icao": "KSMF",
                     "datetime_takeoff": "2026-11-17T02:41:09", "dest_icao": "KPDX", "datetime_landed": None,
@@ -131,7 +130,7 @@ class Flightradar24Test(unittest.TestCase):
         r = self.fr.route("SWA2327")
         self.assertEqual((r["origin"]["iata"], r["dest"]["iata"], r["flight"]), ("SMF", "PDX", "WN2327"))
         self.assertEqual((r["origin"]["city"], r["dest"]["city"]), ("Sacramento", "Portland"))
-        self.assertAlmostEqual(r["dest"]["lon"], PDX[1], 1)                  # from the bundled airport table
+        self.assertAlmostEqual(r["dest"]["lon"], PDX[1], 1)
         self.assertEqual(r["departed"], 1794883269.0)                        # 02:41:09 UTC
         self.assertIn("/flight-summary/light?", self.calls[0])
         self.assertIn("callsigns=SWA2327", self.calls[0])
@@ -145,14 +144,14 @@ class Flightradar24Test(unittest.TestCase):
         self.assertEqual(self.fr.used_today(), 1)
         self.rows = [dict(self.row, flight_ended=True)]
         from cloudwall.gather.live import NotYet
-        with self.assertRaises(NotYet):                                      # the leg before, already landed: 2 credits,
-            self.fr.route("SWA2327")                                         # and worth asking again in a while
+        with self.assertRaises(NotYet):                                      # a landed leg: 2 credits
+            self.fr.route("SWA2327")
         self.assertEqual(self.fr.used_today(), 3)
 
     def test_diversion_and_unknown_airport(self):
         self.rows = [dict(self.row, dest_icao_actual="KSEA", orig_icao="ZZZZ")]
         r = self.fr.route("SWA2327")
-        self.assertEqual(r["dest"]["iata"], "SEA")                           # diverted: show where it's really going
+        self.assertEqual(r["dest"]["iata"], "SEA")
         self.assertEqual((r["origin"]["iata"], r["origin"]["lat"]), ("ZZZZ", None))
 
     def test_rejected_key_pauses_without_spending(self):
@@ -163,7 +162,7 @@ class Flightradar24Test(unittest.TestCase):
         self.assertEqual(self.fr.status()["problem"], "API key rejected")
         n = len(self.calls)
         self.fr.route("SWA2327")
-        self.assertEqual(len(self.calls), n)                                 # backing off: nothing sent
+        self.assertEqual(len(self.calls), n)
 
     def test_never_starts_a_request_it_cannot_afford(self):
         import datetime as dt
@@ -208,23 +207,22 @@ class BudgetTest(unittest.TestCase):
         b = p.budget()
         self.assertEqual(b["period_budget"], 12750)                          # 15% held back
         self.assertEqual(b["daily_limit"], 425)                              # 12,750 / 30 days
-        # a busy first fortnight: 500 a day for 14 days
         for i in range(14):
             p.store.cache_put("flightradar24_usage", (dt.date(2026, 11, 1) + dt.timedelta(days=i)).isoformat(), 500)
         p._today = lambda: dt.date(2026, 11, 15)
         b = p.budget()
         self.assertEqual(b["period_used"], 7000)
-        self.assertEqual(b["daily_limit"], (12750 - 7000) // 16)             # what's left, spread over 16 days
+        self.assertEqual(b["daily_limit"], (12750 - 7000) // 16)
         self.assertTrue(p.available())
 
     def test_never_exceeds_budget(self):
         import datetime as dt
         p, _ = self.provider(dt.date(2026, 11, 30), monthly_limit=15000, billing_day=1)
         p.store.cache_put("flightradar24_usage", "2026-11-10", 12700)
-        p.store.cache_put("flightradar24_usage", "2026-11-30", 50)           # last day, budget reached
+        p.store.cache_put("flightradar24_usage", "2026-11-30", 50)
         self.assertEqual(p.budget()["period_used"], 12750)
         self.assertFalse(p.available())
-        p._today = lambda: dt.date(2026, 12, 1)                              # new period
+        p._today = lambda: dt.date(2026, 12, 1)
         self.assertTrue(p.available())
         self.assertEqual(p.budget()["period_used"], 0)
 
@@ -232,13 +230,11 @@ class BudgetTest(unittest.TestCase):
         import datetime as dt
         p, _ = self.provider(dt.date(2026, 11, 1), monthly_limit=15000, daily_limit=200)
         self.assertEqual(p.budget()["daily_limit"], 200)
-        p2, _ = self.provider(dt.date(2026, 11, 1))                           # no monthly limit set
+        p2, _ = self.provider(dt.date(2026, 11, 1))
         self.assertEqual(p2.budget()["daily_limit"], 300)
 
 
 class PaidLookupTroubleTest(unittest.TestCase):
-    """A paid provider that is down or turns a request away isn't asked again with every update."""
-
     def provider(self, route):
         class Provider:
             name, label, mode, general_aviation, enabled, ok = "fake", "Fake24", "always", False, True, True
@@ -264,17 +260,16 @@ class PaidLookupTroubleTest(unittest.TestCase):
         e = Enricher(Store(":memory:"), live=self.provider(route))
         self.assertEqual(e.live_route("ASA512", fetch=True), ("pending", None))
         self.settle(e)
-        # the next updates get "nothing yet" (so the free route shows) without another billed request
         self.assertEqual([e.live_route("ASA512", fetch=True) for _ in range(5)], [("done", None)] * 5)
         self.assertEqual(calls, ["ASA512"])
-        self.assertFalse(e.store.cache_get("live_route", "fake:ASA512", 3600)[0])     # and it isn't kept as "no route"
+        self.assertFalse(e.store.cache_get("live_route", "fake:ASA512", 3600)[0])
         k = ("live_route", "fake:ASA512")
-        e.mem[k] = (None, e.mem[k][1] - enrich.LIVE_RETRY)                              # five minutes on
-        self.assertNotEqual(e.live_route("ASA512", fetch=False)[0], "done")           # it may be asked again
+        e.mem[k] = (None, e.mem[k][1] - enrich.LIVE_RETRY)
+        self.assertNotEqual(e.live_route("ASA512", fetch=False)[0], "done")
 
     def test_a_refused_lookup_is_not_kept_as_no_route(self):
         def route(p, callsign):
-            p.ok = False                                                # HTTP 429: paused for a minute, nothing learned
+            p.ok = False                                                # as on HTTP 429
             return None
         e = Enricher(Store(":memory:"), live=self.provider(route))
         e.live_route("ASA512", fetch=True)
@@ -284,13 +279,13 @@ class PaidLookupTroubleTest(unittest.TestCase):
     def test_a_flight_the_provider_hasnt_caught_up_with_is_asked_about_again(self):
         from cloudwall.gather.live import NotYet
 
-        def route(p, callsign):                                         # just after takeoff: it only knows the leg before
+        def route(p, callsign):
             raise NotYet(callsign)
         e = Enricher(Store(":memory:"), live=self.provider(route))
         e.live_route("ASA512", fetch=True)
         self.settle(e)
-        self.assertEqual(e.live_route("ASA512", fetch=True), ("done", None))          # the free route shows for now
-        self.assertFalse(e.store.cache_get("live_route", "fake:ASA512", 3600)[0])     # not "no route" for 45 minutes
+        self.assertEqual(e.live_route("ASA512", fetch=True), ("done", None))
+        self.assertFalse(e.store.cache_get("live_route", "fake:ASA512", 3600)[0])
 
     def test_no_route_found_is_kept(self):
         e = Enricher(Store(":memory:"), live=self.provider(lambda p, callsign: None))
@@ -304,7 +299,7 @@ class PhotoTest(unittest.TestCase):
         from unittest import mock
         from cloudwall.gather import enrich
         answer = {"photos": [
-            {"id": "1", "thumbnail_large": {"src": "javascript:alert(1)"},       # not an image link
+            {"id": "1", "thumbnail_large": {"src": "javascript:alert(1)"},
              "link": "https://www.planespotters.net/photo/1/n24706", "photographer": "A. Spotter"},
             {"id": "2", "thumbnail": {"src": "https://t.plnspttrs.net/2_280.jpg"},
              "thumbnail_large": {"src": "https://t.plnspttrs.net/2_t.jpg"},
@@ -317,7 +312,6 @@ class PhotoTest(unittest.TestCase):
         self.assertIn("icaoType=B737", url)
         self.assertEqual(pic, {"src": "https://t.plnspttrs.net/2_t.jpg",
                                "link": "https://www.planespotters.net/photo/2/n24706", "by": "B. Spotter"})
-        # nothing to credit, or no photos at all: no photo
         with mock.patch.object(enrich, "get_json", return_value={"photos": [
                 {"thumbnail_large": {"src": "https://t.plnspttrs.net/3.jpg"}, "link": "https://www.planespotters.net/photo/3"}]}):
             self.assertIsNone(enrich.fetch_photo("a24c77"))
@@ -325,7 +319,7 @@ class PhotoTest(unittest.TestCase):
             self.assertIsNone(enrich.fetch_photo("a24c77"))
 
     def test_registry_photo_is_not_used(self):
-        # adsbdb's photo is filed by tail number and can show an older aircraft that wore it
+        # adsbdb files photos by tail number: may show an older airframe
         from unittest import mock
         from cloudwall.gather import enrich
         answer = {"response": {"aircraft": {"type": "737NG 724/W", "manufacturer": "Boeing", "registration": "N24706",

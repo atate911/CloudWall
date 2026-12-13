@@ -1,5 +1,3 @@
-"""Bundled tables: airports (airportsdata, MIT), small fields (fields.csv), runways
-(OurAirports), ZIP codes (Census), airspace and navaids (FAA NASR), hospital helipads."""
 import csv
 import json
 import math
@@ -24,7 +22,7 @@ def _load():
                            "country": r["country"], "lat": float(r["lat"]), "lon": float(r["lon"]), "tz": r["tz"]}
                     table.setdefault(r["icao"], rec)
                     table.setdefault(r["iata"], rec)
-            # small fields by their own code (VUO, 1W1); setdefault: never displacing an airport's
+            # setdefault: a small field never displaces an airport
             with open(_FIELDS, newline="", encoding="utf-8") as f:
                 for r in csv.DictReader(line for line in f if not line.startswith("#")):
                     rec = {"iata": "", "icao": r["icao"], "code": r["code"], "name": r["name"], "city": r["city"],
@@ -37,14 +35,12 @@ def _load():
 
 
 def lookup(code):
-    """Airport record for an ICAO or IATA code, or None."""
     if not code:
         return None
     return _load().get(str(code).strip().upper())
 
 
 def describe(icao=None, iata=None):
-    """The route-end shape CloudWall uses, filled from the table where possible."""
     rec = lookup(icao) or lookup(iata)
     if rec:
         return {"iata": rec["iata"], "icao": rec["icao"], "city": rec["city"], "name": rec["name"],
@@ -52,7 +48,6 @@ def describe(icao=None, iata=None):
     return {"iata": iata or icao, "icao": icao, "city": None, "name": None, "lat": None, "lon": None, "tz": None}
 
 
-# -- runways (see tools/build_data.py)
 _RUNWAYS = paths.DATA / "runways.csv"
 _runways = None
 
@@ -82,13 +77,11 @@ def _load_runways():
 
 
 def runways(icao):
-    """The airport's runways, longest first: name ("10R/28L"), ends [[lat, lon], [lat, lon]] in
-    the name's order, length_ft. [] for an airport not in the table."""
+    """Longest first; ends [[lat, lon], [lat, lon]] in the name's order."""
     return [{k: w[k] for k in ("name", "ends", "length_ft")} for w in _load_runways().get(str(icao or "").upper(), [])]
 
 
 def elevation_ft(icao):
-    """From the longest runway with an elevation, else the field's own, or None."""
     code = str(icao or "").upper()
     rec = _load().get(code)
     return next((w["elev_ft"] for w in _load_runways().get(rec["icao"] if rec else code, []) if w["elev_ft"] is not None),
@@ -96,7 +89,6 @@ def elevation_ft(icao):
 
 
 def nearby(lat, lon, radius_nm, exclude=()):
-    """Airports in the table within radius_nm, nearest first, in the shape of [airport] others."""
     from ..core.geo import haversine_nm
     skip = {str(c).upper() for c in exclude if c}
     out, seen = [], set()
@@ -112,7 +104,6 @@ def nearby(lat, lon, radius_nm, exclude=()):
     return [f for _, f in sorted(out, key=lambda x: x[0])]
 
 
-# -- airline airports and ZIP codes
 _AIRLINE = paths.DATA / "airline_airports.csv"
 _ZIPS = paths.DATA / "zips.csv"
 _airline = None
@@ -134,8 +125,6 @@ def _load_airline():
 
 
 def airline_nearby(lat, lon, n=6):
-    """The n airports with airline service nearest a point: record plus size ("large" or
-    "medium") and dist_nm."""
     from ..core.geo import haversine_nm
     table = _load()
     out = []
@@ -147,15 +136,12 @@ def airline_nearby(lat, lon, n=6):
 
 
 def pick_airport(lat, lon):
-    """ICAO code of the nearest large airport within BIG_AIRPORT_NM, else the nearest with
-    airline service; None far from any."""
     near = airline_nearby(lat, lon, n=40)
     big = next((a for a in near if a["size"] == "large" and a["dist_nm"] <= BIG_AIRPORT_NM), None)
     return (big or (near[0] if near else {})).get("icao")
 
 
 def zip_point(zip_code):
-    """A US ZIP code's (lat, lon), or None."""
     global _zips
     with _lock:
         if _zips is None:
@@ -164,8 +150,6 @@ def zip_point(zip_code):
 
 
 def locate(text):
-    """A US ZIP code ("98683", "98683-1234") or coordinates ("45.63, -122.66") as
-    {"lat", "lon", "zip"}, or None."""
     import re
     t = str(text or "").strip()
     m = re.fullmatch(r"(\d{5})(?:-\d{4})?", t)
@@ -180,7 +164,6 @@ def locate(text):
     return None
 
 
-# -- airspace, navaids (the ATC-style radar's video map) and helipads
 _AIRSPACE = paths.DATA / "airspace.json"
 _NAVAIDS = paths.DATA / "navaids.csv"
 _HELIPADS = paths.DATA / "helipads.csv"
@@ -203,9 +186,7 @@ def _load_airspace():
 
 
 def airspace_near(lat, lon, reach_nm=VIDEO_MAP_NM, own=None):
-    """Class B and C areas within about reach_nm, and the Class D of `own` (the airport's
-    three-letter code): {id, class, floor, ceiling (ft; floor 0 is the surface), label: [lat, lon],
-    rings: [[[lat, lon], ...], ...]}."""
+    """Class D only of `own` (the airport's three-letter code). floor/ceiling ft, floor 0 the surface."""
     dlat, dlon = reach_nm / 60, reach_nm / (60 * max(0.1, math.cos(math.radians(lat))))
     out = []
     for a in _load_airspace():
@@ -218,7 +199,6 @@ def airspace_near(lat, lon, reach_nm=VIDEO_MAP_NM, own=None):
 
 
 def navaids_near(lat, lon, reach_nm=VIDEO_MAP_NM):
-    """VOR and TACAN stations within reach_nm, nearest first: {ident, name, type, lat, lon}."""
     global _navaids
     from ..core.geo import haversine_nm
     with _lock:
@@ -229,8 +209,6 @@ def navaids_near(lat, lon, reach_nm=VIDEO_MAP_NM):
 
 
 def helipads_near(lat, lon, reach_nm):
-    """Hospital helipads (US only) within reach_nm, nearest first: {code, name, short, city, lat,
-    lon, elevation_ft}."""
     global _helipads
     from ..core.geo import haversine_nm
     with _lock:

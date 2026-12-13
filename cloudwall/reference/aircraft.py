@@ -1,8 +1,5 @@
-"""Aircraft types by ICAO designator, from data/types.csv (shape, length, rare, radar icon) and
-data/cwt.csv (the FAA's wake categories, A super to I small; see tools/build_data.py). The
-display keeps no table of its own: each record carries these.
-"""
 import csv
+import functools
 import re
 import threading
 
@@ -13,13 +10,12 @@ _types = None
 _cwt = None
 _lock = threading.Lock()
 
-# (shape, length in m) fallbacks for a type not in the table: by ADS-B emitter category,
+# (shape, length m) for a type not in the table: by emitter category, then wake category, then ANY
 BY_CATEGORY = {"A1": ("piston", 8), "A2": ("bizjet", 16), "A3": ("narrow", 38), "A4": ("narrow", 47),
                "A5": ("wide", 62), "A6": ("fighter", 19), "A7": ("heli", 12)}
-# then by wake category,
 BY_WAKE = {"A": ("wide", 70), "B": ("wide", 64), "C": ("wide", 55), "D": ("wide", 50), "E": ("narrow", 47),
            "F": ("narrow", 38), "G": ("regional", 28), "H": ("bizjet", 16), "I": ("piston", 9)}
-ANY = ("narrow", 36)        # then a single-aisle airliner
+ANY = ("narrow", 36)
 
 
 def _rows(name):
@@ -36,16 +32,14 @@ def _table():
 
 
 def _category(type_code, category):
-    """The emitter category, as far as it is believable: A6 ("high performance") is set by mistake
-    in some small aircraft's transponders, so it counts only for a type the wake table lacks."""
+    """A6 ("high performance") is set by mistake in some small aircraft's transponders: it counts only
+    for a type the wake table lacks."""
     if category == "A6" and type_code and wake(type_code):
         return None
     return category
 
 
 def shape(type_code, category=None):
-    """{"shape", "length" (m), "known"} for a type: from the table, else (known False) from the
-    transponder's category, else its wake category, else a single-aisle airliner's."""
     category = _category(type_code, category)
     t = _table().get(str(type_code or "").upper())
     if t and t["shape"] and t["length_m"]:
@@ -59,7 +53,7 @@ def rare(type_code):
 
 
 def wake(type_code):
-    """The type's wake category, A to I, or None."""
+    """FAA wake category: A (super) to I (small)."""
     global _cwt
     with _lock:
         if _cwt is None:
@@ -67,7 +61,7 @@ def wake(type_code):
     return _cwt.get(str(type_code or "").upper())
 
 
-# the radar's icon (drawn by icons.js). Order matters: a hang glider is an ultralight, not a glider
+# order matters: a hang glider is an ultralight, not a glider
 ICON_WORDS = [(kind, re.compile(words, re.I)) for kind, words in (
     ("balloon", r"balloon|\bcameron\b|lindstrand|ultramagic|kubicek|thunder (and|&) colt"),
     ("airship", r"airship|blimp|zeppelin"),
@@ -91,9 +85,15 @@ ICON_OF_WAKE = {"A": "heavy", "B": "heavy", "C": "heavy", "D": "heavy", "E": "ai
 
 
 def icon(type_code, desc=None, category=None):
-    """The radar's icon, or None. In turn: the table's icon for the type; its description's words
-    (a floatplane shares its type with one on wheels, so only the description says seaplane);
-    its type's shape; a helicopter by description; its emitter category; its wake category."""
+    """The radar's icon. Description words come before the type's shape: a floatplane shares its type
+    with one on wheels."""
+    if all(v is None or type(v) is str for v in (type_code, desc, category)):
+        return _icon(type_code, desc, category)
+    return _icon.__wrapped__(type_code, desc, category)
+
+
+@functools.lru_cache(maxsize=4096)
+def _icon(type_code, desc, category):
     code, desc = str(type_code or "").upper(), desc or ""
     t = _table().get(code) or {}
     if t.get("icon"):

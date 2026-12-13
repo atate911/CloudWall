@@ -1,98 +1,66 @@
-# About each type
+# Type write-ups
 
-What the panel a tap on an aircraft's drawing opens says about its type: a short write-up, a few
-facts chosen for that type, and the years it was delivered. One TOML file per family, named for it
-(`b737max.toml`, `e175.toml`). `cloudwall/reference/about.py` reads them, and `tests/test_maps.py` holds
-every file to this format. `python3 tools/type_notes.py` lists which types have a write-up and which
-still need one, the ones seen most over the house first.
+For the About panel: one TOML file per family (`b737max.toml`). Read once at start by
+`reference/about.py` (restart to see a change); a bad file is left out with a warning, and
+`tests/test_maps.py` fails on any problem. Every type in `data/types.csv` and `data/seats.csv` must
+have one. `python3 tools/type_notes.py` lists missing ones, most seen first.
 
-Every type in `data/types.csv` and `data/seats.csv` has a write-up, and a test keeps it so. A type
-from outside them (the feed can send any ICAO designator) still opens the panel: its drawing, its
-usual seats and wake category, and what the logbook knows of it. A file makes it worth opening. The files are read as CloudWall starts, so
-restart it to see a change.
-
-## The file
+## Format
 
 ```toml
-name = "Boeing 737 MAX"                       # the family
-types = ["B37M", "B38M", "B39M", "B3XM"]      # the ICAO type designators it covers
-production = [2017]                           # years delivered: [first] while still built, [first, last] once ended
-checked = "2026-11"                           # when its facts were last checked against its sources
-sources = [                                   # the pages every fact and number was checked against
-  "https://...",
-]
+name = "Boeing 737 MAX"                       # family
+types = ["B37M", "B38M", "B39M", "B3XM"]      # ICAO designators covered; each in one file only
+production = [2017]                           # delivery years: [first] while built, [first, last] once ended
+checked = "2026-11"                           # YYYY-MM facts last checked
+sources = ["https://..."]                     # http(s) pages every fact was checked against; required
 
 text = """
-The first paragraph. Lines may be wrapped anywhere; a blank line starts the next paragraph.
+Paragraphs split at blank lines; lines may wrap anywhere.
+"""                                           # required unless every type has its own variant text
 
-The second.
-"""                                           # needed unless every type has a text of its own (below)
-
-[facts]                                       # in the order shown; only what's worth knowing of this type
+[facts]                                       # shown in this order; values are text
 "Range" = "6,570 km"
-"Max takeoff weight" = "88,300 kg"
 
-[variants.B753]                               # where one model differs from its family
+[variants.B753]                               # key must be in types
 name = "Boeing 757-300"
-more = """A paragraph added after the family's text."""
-# text = """...""" instead replaces the family's text; production and facts work as above,
-# a variant's facts going over the family's and adding to them
+more = """Paragraph appended to the family's text."""
+# or text = """...""" to replace it (not both); production as above;
+# a variant's facts override and extend the family's
 [variants.B753.facts]
 "Max takeoff weight" = "up to 122,400 kg (269,800 lb)"
 ```
 
-A family whose models are each seen often enough to be worth telling apart gives every one a `text`
-of its own and leaves out the family's: the 737 Next Generation and MAX, the A320 and A320neo. Each
-of those is written to stand alone, about that model first (what it is for, what sets it apart from
-its sisters, how to tell it from them overhead), with its generation's story told once, on the model
-the others derive from (the 737-800, the MAX 8, the A320, the A320neo), and only a line of it on the
-rest. No paragraph is shared between two of them, and each has its own first flight and, where its
-deliveries differ from the family's, its own `production`.
+Limits: at most 3 paragraphs per type, each under 900 characters. No "Seats" fact: seats come from
+`data/seats.csv`, wake category from `data/cwt.csv`.
 
-Seats are left out: they come from `data/seats.csv`, by airline, and the panel adds them, with the
-wake category from `data/cwt.csv`.
+A family whose models are each seen often (737 NG and MAX, A320 and A320neo) gives every model its
+own `text` and no family text: each stands alone, about that model first (role, what sets it apart,
+how to tell it overhead); the generation's story told once, on the base model (737-800, MAX 8,
+A320, A320neo), a line of it elsewhere; no shared paragraphs; own first flight and own `production`
+where deliveries differ.
 
-The facts are short and alike from type to type, so that one panel reads like the next:
+## Facts
 
-- **Labels** from this set where one fits: First flight, Entered service, Built, Engines (Engine for
-  a single), Range, Max takeoff weight, Max payload, Cruise, Top speed, Ceiling. Another label is
-  fine for a fact that belongs to the type alone ("Sling load", "Max transfer fuel").
-- **Both units**, the one the type's makers use first: ranges in nautical miles, "3,300 nm
-  (6,110 km)"; weights in kilograms for airliners, "88,300 kg (194,700 lb)", and in pounds for
-  light, American military and historic aircraft, "68,000 lb (30,800 kg)"; speeds in knots, "290 kt",
-  or Mach; heights in feet. Round converted figures as the source rounds its own.
-- **"up to"** before a weight or range only when the type is offered at several, and the figure is
-  the greatest. A figure for one model of a family names it: "Lycoming IO-360, 180 hp (172S)", or
-  after a comma when the figure already has brackets, "640 nm (1,185 km), 172S".
-- **Engines** as "2 × CFM LEAP-1B", with power or thrust where it says something: "PT6A-67P,
-  1,200 shp".
-- **Dates** as month and year, "June 2003"; counts as "1,050", or "over 2,000" for a figure still
-  growing. The panel also works out, for the airframe tapped, where its
-build year falls in `production`, and how often the type and that airframe have come over.
+- Labels from: First flight, Entered service, Built, Engines (Engine if single), Range, Max takeoff
+  weight, Max payload, Cruise, Top speed, Ceiling. Others only for a fact unique to the type.
+- Both units, the maker's first: ranges "3,300 nm (6,110 km)"; weights kg first for airliners,
+  lb first for light, US military and historic aircraft; speeds kt or Mach; heights ft. Round
+  conversions as the source does.
+- "up to" only when offered at several and the figure is the greatest. A figure for one model
+  names it: "Lycoming IO-360, 180 hp (172S)", or after a comma if already bracketed: "640 nm
+  (1,185 km), 172S".
+- Engines "2 × CFM LEAP-1B", with power/thrust where telling: "PT6A-67P, 1,200 shp".
+- Dates "June 2003"; counts "1,050", or "over 2,000" if still growing.
 
-## How they are written
+## Writing
 
-The write-ups are for enthusiasts, so they say what an enthusiast would tell a friend standing next
-to them, not what a spec sheet lists.
-
-- **The shape follows how often it's seen.** A type over the house every day (an E175, a 737) gets
-  a dense, data-led write-up: what it is built from and why it looks and performs as it does. A
-  rare visitor (a DC-3, a B-17) gets its story. Most sit between.
-- **Numbers earn their place.** One that explains something (the MAX's bigger fan, and why the nose
-  gear grew) or is notable (a cabin pressurised to 6,000 ft) belongs; length, wingspan and cruise
-  speed for their own sake don't. The same goes for the facts strip: three to six that matter for
-  this type, not a table every type fills in.
-- **Engineering where it explains.** Materials, engines, systems, structure, when they say why the
-  aircraft is the way it is.
-- **Appearance, when it's distinctive,** in the prose, where it falls naturally: the split winglets,
-  the wings that flex up in flight, the engines under the wing where a CRJ has them on the tail. Not
-  every type needs it, and never as a tacked-on line.
-- **Write it as prose, not a formula.** Let sentences run where the idea needs room; don't clip them
-  to sound terse. No set-up lines ("It nearly didn't survive"), no headings, no "which is why"
-  chains, and no sentence that only tells you the next one will be interesting.
-- **Two paragraphs, three at most.** One good story can be one paragraph.
-- **True for years.** Fleet counts, prices and order books go out of date; leave them out, or say
-  "as of" with a year. Prefer facts that won't move.
-- **Every number checked.** Each fact against a source listed in `sources` (the manufacturer, the
-  FAA or EASA type certificate, the operator, reputable aviation press), and `checked` set to the
-  month it was done.
+- For enthusiasts: what you'd tell a friend beside you, not a spec sheet.
+- Length follows frequency: daily types get dense, data-led write-ups (what it's built from and why
+  it looks and flies as it does); rare visitors their story.
+- Numbers only when they explain or are notable; 3–6 facts that matter, not a fixed table.
+- Engineering and appearance only where they explain or are distinctive, woven into prose.
+- Prose, not a formula: no set-up lines, headings, "which is why" chains or teaser sentences.
+- 2 paragraphs, 3 at most.
+- True for years: no fleet counts, prices or order books unless "as of" a year.
+- Every number checked against a listed source (manufacturer, FAA/EASA type certificate,
+  operator, reputable press); set `checked`.

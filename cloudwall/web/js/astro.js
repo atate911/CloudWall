@@ -1,5 +1,4 @@
-// Sun and moon for the house: rise and set times, twilight, golden and blue hour, and the moon's phase.
-// Low-precision formulas (after Meeus, via SunCalc): good to a minute or two.
+// low-precision formulas: good to a minute or two
 import { sunPosition } from "./util.js";
 
 const RAD = Math.PI / 180, OBL = RAD * 23.4397;
@@ -26,7 +25,7 @@ export function moonPosition(ms, lat, lon) {
   return { el: el / RAD, az: (az / RAD + 180) % 360 };
 }
 
-// phase: 0 new, 0.25 first quarter, 0.5 full, 0.75 last quarter; fraction: share of the disc lit
+// phase: 0 new, 0.25 first quarter, 0.5 full, 0.75 last quarter; fraction: share lit
 export function moonPhase(ms) {
   const d = days(ms), s = sunCoords(d), m = moonCoords(d), sd = 149598000;
   const phi = Math.acos(Math.sin(s.dec) * Math.sin(m.dec) + Math.cos(s.dec) * Math.cos(m.dec) * Math.cos(s.ra - m.ra));
@@ -58,7 +57,6 @@ function crossings(alt, threshold, from, to, step = 5 * 60000) {
 }
 
 function nextPhase(from, target) {
-  // the first hour after `from` when the phase passes `target` (0 = new, 0.5 = full)
   let prev = moonPhase(from).phase;
   for (let t = from + 3600000; t < from + 31 * 86400000; t += 3600000) {
     const p = moonPhase(t).phase;
@@ -69,12 +67,12 @@ function nextPhase(from, target) {
 }
 
 export function skyToday(lat, lon, now = Date.now()) {
-  // solar midnight to solar midnight, so sunrise comes before sunset whatever the screen's timezone
+  // solar midnight to solar midnight, so sunrise precedes sunset whatever the timezone
   const DAY = 86400000, shift = (((-lon / 15) * 3600000) % DAY + DAY) % DAY;
   const from = Math.floor((now - shift) / DAY) * DAY + shift, to = from + DAY;
   const sunAlt = (t) => sunPosition(t, lat, lon).el, moonAlt = (t) => moonPosition(t, lat, lon).el;
   const sun = crossings(sunAlt, -0.833, from, to), civil = crossings(sunAlt, -6, from, to);
-  // golden hour: the sun below 6° up and above 4° down; blue hour, from there to 6° down
+  // golden hour: sun 6° up to 4° down; blue hour: on to 6° down
   const gold = crossings(sunAlt, 6, from, to), blue = crossings(sunAlt, -4, from, to);
   const moon = crossings(moonAlt, 0.133, from, to), ph = moonPhase(now);
   return {
@@ -83,11 +81,12 @@ export function skyToday(lat, lon, now = Date.now()) {
     daylight: sun.up && sun.down ? sun.down - sun.up : null,
     moonrise: moon.up, moonset: moon.down, moonUp: moonAlt(now) > 0,
     phase: ph.phase, lit: ph.fraction, phaseName: phaseName(ph.phase),
-    nextFull: nextPhase(now, 0.5), nextNew: nextPhase(now, 0),
+    // getters: a month's hourly scan each, and only the sky page reads them
+    get nextFull() { return nextPhase(now, 0.5); }, get nextNew() { return nextPhase(now, 0); },
   };
 }
 
-// The moon as seen from the northern hemisphere: lit on the right while waxing.
+// as seen from the northern hemisphere: lit on the right while waxing
 export function moonGlyph(r, phase, fraction) {
   const k = Math.abs(Math.cos(phase * 2 * Math.PI)) * r;
   const gibbous = fraction > 0.5, waning = phase > 0.5;

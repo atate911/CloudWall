@@ -1,6 +1,3 @@
-// All settings page: the setup said in a paragraph, then every setting on one line, grouped by
-// page; a line opens to change it. Filters: what you've set, what waits for a restart, and the
-// settings file's lines that do nothing (with a fix for each).
 import { el, esc, S, setting, call, toast, loadSettings, plural, onPage, sky, title, pagesList, redrawer } from "../core.js";
 import { icon } from "../icons.js";
 import { head } from "../parts.js";
@@ -9,7 +6,7 @@ import { say, setup } from "../words.js";
 
 let filter = "all";
 
-/** [[page, [setting...]]] in the menu's order. */
+// [[page, [setting...]]], menu order
 function byPage() {
   const out = {};
   for (const sec of S.settings.sections) for (const s of sec.settings) {
@@ -31,7 +28,6 @@ function rowHtml(st) {
     <div class="row-edit" hidden></div></li>`;
 }
 
-/** The settings file's lines that do nothing or couldn't be used, each with its fix. */
 function strays(page) {
   const list = S.settings.strays || [], out = S.settings.left_out || [];
   if (!list.length && !out.length) return null;
@@ -56,7 +52,7 @@ function strays(page) {
   return box;
 }
 
-/** Grouped under section names, since keys repeat (Flightradar24 and FlightAware both have an API key). */
+// by section: keys repeat across sections (api_key)
 function sections(items) {
   const by = [];
   for (const st of items) {
@@ -69,7 +65,7 @@ function sections(items) {
 
 export default {
   id: "settings", async draw(page) {
-    if (!S.sky) await sky();             // (the airport's name, for the setup in words)
+    if (!S.sky) await sky();             // the airport's name, for setup()
     page.redraw = redrawer(page, this);
     const groups = byPage(), all = groups.flatMap(([, l]) => l);
     const mine = all.filter((st) => st.changed && !st.secret && st.default !== null && st.default !== undefined), wait = all.filter((st) => st.waiting);
@@ -115,7 +111,6 @@ export default {
       if (!b) return;
       location.hash = `#settings/${b.dataset.f}`;
     };
-    // a line opens to change its setting; one at a time
     list.onclick = (e) => {
       const btn = e.target.closest(".row-main");
       if (!btn) return;
@@ -149,7 +144,6 @@ export default {
     };
     onPage("settings", repaint);
 
-    // #settings/<section>.<key>: that line, open. #settings/mine, #settings/wait: that filter
     page.show = (target) => {
       const f = bar.querySelector(`[data-f="${CSS.escape(target)}"]`);
       if (f) { filter = target; bar.querySelectorAll("[data-f]").forEach((x) => x.setAttribute("aria-checked", String(x === f))); apply(); return true; }

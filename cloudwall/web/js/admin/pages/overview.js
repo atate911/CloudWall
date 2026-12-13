@@ -1,5 +1,3 @@
-// Home page: CloudWall as one diagram (sky, feeds, server, what it feeds), each part showing its
-// state and linking to its page, on one screen: its actions in its head, what needs doing under it.
 import { el, esc, S, sky, problems, problemsOf, house, ownFeed, ago, lasted, num, plural, button, runDoctor, call, toast, loadOverview, value } from "../core.js";
 import { icon } from "../icons.js";
 import { scope } from "../draw.js";
@@ -8,7 +6,7 @@ import { head, trouble } from "../parts.js";
 const NODES = ["sky", "receiver", "radio", "feeds", "routes", "core", "screens", "logbook", "alerts"];
 const EDGES = [["sky", "receiver"], ["sky", "radio"], ["sky", "feeds"], ["receiver", "core"], ["radio", "core"], ["feeds", "core"], ["routes", "core"],
                ["core", "screens"], ["core", "logbook"], ["core", "alerts"]];
-// the pages whose problems light each tile
+// pages whose problems light each tile
 const SHOWS = { receiver: ["adsb"], radio: ["radio"], feeds: ["feeds"], routes: ["routes"], core: ["system"], screens: ["panel", "maps", "location", "access"], logbook: ["backups"] };
 
 function stateOf(id) {
@@ -16,7 +14,6 @@ function stateOf(id) {
   return mine.some((f) => f.state === "fail") ? "fail" : mine.length ? "warn" : null;
 }
 
-/** Returns [state, value, line under it, page it opens]. */
 function says(id) {
   const o = S.overview, p = house() || {}, rx = ownFeed(p);
   const others = Object.entries(p.feeds || {}).filter(([l]) => !/receiver/i.test(l));
@@ -58,7 +55,6 @@ function says(id) {
   return ["off", "", "", "overview"];
 }
 
-// each tile by the name of the page it opens (CloudWall itself opens System)
 const NAMES = { receiver: "ADS-B", radio: "Radio", feeds: "Feeds", routes: "Routes", core: "CloudWall", screens: "Screens", logbook: "Logbook and backups", alerts: "Alerts" };
 const ICONS = { receiver: "receiver", radio: "radio", feeds: "feeds", routes: "routes", core: "server", screens: "screens", logbook: "logbook", alerts: "bell" };
 
@@ -73,7 +69,6 @@ function node(id) {
     <i class="node-lamp" aria-label="${{ ok: "working", warn: "worth a look", fail: "not working", off: "not set up", idle: "waiting" }[st] || ""}"></i></a>`;
 }
 
-/** The lines between the parts, measured from where the grid put them. */
 function wire(map) {
   const svg = map.querySelector(".wires"), box = map.getBoundingClientRect();
   if (!box.width || getComputedStyle(svg).display === "none") return;
@@ -125,7 +120,7 @@ export default {
       say.textContent = `${plural(n, "aircraft")} within ${num(st.tracking.radius_nm, 1)} nm` + (st.hero ? `, ${st.hero.callsign || st.hero.hex} overhead` : "");
     };
     update();
-    // ask the receiver itself when it's set up but isn't feeding positions (slow, so not awaited)
+    // slow, so not awaited
     if (!ownFeed() && value("receiver", "url") && !S.receiver) call("receiver").then((r) => { S.receiver = r; this.tick(); }).catch(() => {});
     const t = setInterval(() => { if (!canvas.isConnected) clearInterval(t); else if (!document.hidden) update(); }, 5000);
     requestAnimationFrame(() => { scope(canvas, () => S.sky); wire(map); });
@@ -145,18 +140,17 @@ export default {
   },
 };
 
-/** The things every wall should have done once; gone when they all are, or when put away. */
 function checklist() {
   const list = S.overview.checklist || [], left = list.filter((c) => !c.done).length;
   let away = false;
-  try { away = localStorage.getItem("cw-checklist-away") === "1"; } catch { /* private window */ }
+  try { away = localStorage.getItem("cw-checklist-away") === "1"; } catch { }
   if (!left || away || S.overview.demo) return null;
   const box = el(`<section class="glass checklist" aria-label="Setting up">
     <header><h2>Setting up</h2><span class="dim">${list.length - left} of ${list.length} done</span><button type="button" class="btn small quiet" data-away>Put this away</button></header>
     <ol>${list.map((c) => `<li class="${c.done ? "done" : ""}"><a href="#${esc(c.page)}"><i aria-hidden="true">${icon(c.done ? "check" : "plus")}</i>
       <span><b>${esc(c.title)}</b><small>${esc(c.why)}</small></span><span class="sr">${c.done ? "done" : "not done yet"}</span></a></li>`).join("")}</ol></section>`);
   box.querySelector("[data-away]").addEventListener("click", () => {
-    try { localStorage.setItem("cw-checklist-away", "1"); } catch { /* it comes back next time */ }
+    try { localStorage.setItem("cw-checklist-away", "1"); } catch { }
     box.remove();
   });
   return box;

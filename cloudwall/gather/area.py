@@ -1,5 +1,3 @@
-"""The weather at the airports around a place: each one's latest report and its forecast's flight
-categories, from the Aviation Weather Center, nearest first."""
 import json
 import math
 import re
@@ -12,11 +10,11 @@ from . import weather, weather_words
 
 BASE = "https://aviationweather.gov/api/data"
 SUFFIX = re.compile(r"\s+(Arpt|Airport|Muni|Rgnl|Intl|Fld|Field|Arpk|Arfld|AAF|Ind|Airpark|Co|Cnty|State)\.?$", re.I)
-TAF_IDS = 40                                   # stations a forecast request asks for at once
+TAF_IDS = 40                                   # stations per forecast request
 
 
 def get_list(url):
-    """A JSON list; the service answers 204 with no body when there's nothing."""
+    """The service answers 204 with no body when there's nothing."""
     data, _ = http_fetch(url, 15)
     return json.loads(data) if data.strip() else []
 
@@ -30,15 +28,11 @@ def short_name(name, icao):
 
 
 def strip(taf):
-    """A forecast as its flight categories through time."""
     return [{"from": p["from"], "to": p["to"], "category": p["category"], "change": p["change"], "probability": p["probability"]}
             for p in weather.decode_taf(taf)["periods"]]
 
 
 def fetch(icao, lat, lon, radius_nm):
-    """[{icao, name, lat, lon, nm, bearing, time, category, wind, visibility, visibility_plus, ceiling,
-    weather, temp_c, dew_c, raw, summary, forecast}], nearest first; forecast is null for an airport
-    that issues none."""
     dlat, dlon = radius_nm / 60, radius_nm / (60 * max(0.2, math.cos(math.radians(lat))))
     metars = get_list(f"{BASE}/metar?bbox={lat - dlat:.2f},{lon - dlon:.2f},{lat + dlat:.2f},{lon + dlon:.2f}&format=json")
     out = {}
@@ -68,7 +62,6 @@ def fetch(icao, lat, lon, radius_nm):
 
 
 def demo(home, icao, radius_nm=100):
-    """Demo neighbours from the airport table: clear near home, fog to the south, low cloud east."""
     now = int(time.time()) // 3600 * 3600
     picks = [a for a in airports.nearby(home["lat"], home["lon"], radius_nm, exclude=[icao]) if a.get("icao")][:16]
     out = []

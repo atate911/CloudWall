@@ -1,5 +1,3 @@
-// An aircraft squawking 7700, 7600 or 7500 takes over the screen. The desktop can hide it for
-// that flight; the kiosk shows it until the code is cleared.
 import { esc, num, mmss, ident } from "./util.js";
 import { boardFlight, localWords } from "./parts.js";
 
@@ -11,7 +9,7 @@ export function renderEmergency(el, state, list, canHide) {
   const where = r ? `${r.origin.iata} to ${r.dest.iata}` : a.local ? localWords(a, state) : "";
   const others = list.slice(1).map((o) => `${boardFlight(ident(o))} (${o.emergency_code})`).join(", ");
   el.className = "panel em-card";
-  // drawn again only when it reads differently: a press on its button must find the button still there
+  // redrawn only when the words change: a press must find its button still there
   const html = `
     <div class="em-top"><span class="em-code">Squawk <b>${esc(a.emergency_code)}</b></span><span class="em-since">for ${mmss(since)}</span></div>
     <h1 class="em-title">${esc(a.emergency_title)}</h1>

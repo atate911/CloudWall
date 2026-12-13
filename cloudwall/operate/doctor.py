@@ -1,9 +1,5 @@
-"""`cloudwall doctor`: checks each part from outside the running CloudWall (so it works when
-CloudWall won't start), naming problems by their code in core/troubles.py.
-
-Nothing here changes anything. Databases are opened read-only, so running doctor as root never
-leaves files the service can't write.
-"""
+"""Checks from outside the running CloudWall, so it works when CloudWall won't start. Changes
+nothing; databases are opened read-only so running as root never leaves files the service can't write."""
 import copy
 import os
 import shutil
@@ -20,11 +16,10 @@ from ..core.health import Finding, off, ok, trouble
 from ..core.http import get_json
 
 
-WAKE_S = 20                     # how long a woken CloudWall is given to fetch its first positions
+WAKE_S = 20                     # for a woken CloudWall to fetch its first positions
 
 
 class Context:
-    """What the checks look at: the settings as CloudWall would read them, and where its files are."""
 
     def __init__(self, config_path=None, offline=False, ask=None):
         self.config_path = config.find(config_path)
@@ -34,11 +29,11 @@ class Context:
         self.unreadable = False
         try:
             self.cfg = config.load(config_path)
-        except PermissionError:             # the installed settings are the service's
+        except PermissionError:             # installed settings are the service's
             self.unreadable = True
             self.cfg = copy.deepcopy(config.DEFAULTS)
             self.cfg["_problems"] = []
-        except Exception as e:              # a broken file: the other checks go on with the defaults
+        except Exception as e:              # broken file: other checks go on with the defaults
             self.error = e
             self.cfg = copy.deepcopy(config.DEFAULTS)
             self.cfg["_problems"] = []
@@ -138,7 +133,7 @@ def server(ctx):
     try:
         url = f"http://127.0.0.1:{port}" + (f"/k/{key}" if key else "") + "/api/state"
         st = (get_json(url, timeout=10) or {}).get("status") or {}
-        # asking wakes a paused CloudWall: give it a moment to fetch before judging it offline
+        # asking wakes a paused CloudWall: let it fetch before judging it offline
         waited = 0
         while not st.get("ok") and waited < WAKE_S:
             time.sleep(2)
@@ -199,7 +194,7 @@ def feeds(ctx):
 
 
 def service(ctx):
-    """The system install's service only (survey.py covers every other way of being set up)."""
+    """System install only; survey.py covers every other."""
     if not ctx.ask or not Path("/etc/systemd/system/cloudwall.service").exists():
         return
     got = ctx.ask(["systemctl", "is-active", "cloudwall"])
@@ -248,7 +243,7 @@ def python(ctx):
 
 
 def from_server(ctx):
-    """What the running CloudWall's own watcher (app/watch.py) has found, if it is running."""
+    """The running CloudWall's own watcher's findings."""
     if ctx.unreadable:
         return
     s = ctx.cfg["server"]
@@ -268,11 +263,10 @@ for _part, _check in (("system", python), ("settings", settings), ("service", se
 
 
 def doctor(config_path=None, offline=False, ask=None, machine=None):
-    """(findings, the worst state): every registered check, plus the survey of this machine."""
     from .survey import Machine, survey
     m = machine or Machine(ask=ask)
     if m.read("/etc/systemd/system/cloudwall-station.service") is not None and m.read("/etc/systemd/system/cloudwall.service") is None:
-        found = survey(m)               # a receiver, with no wall: its own checks, not a wall's settings and feeds
+        found = survey(m)               # a receiver with no wall: its own checks only
         return found, health.worst(found)
     ctx = Context(config_path, offline, ask)
     found = health.run(ctx)
@@ -280,13 +274,12 @@ def doctor(config_path=None, offline=False, ask=None, machine=None):
     own = {f.code for f in found if f.code and not f.part.startswith("running:")}
     found = [f for f in found if not (f.part.startswith("running:") and f.code in own)]
     mine = {(f.code, _file(f.summary)) for f in found if f.code}
-    # the survey looks at every install's files: one this check has already said is said once
+    # the survey looks at every install's files: say each once
     found += [f for f in survey(m) if not (f.code and (f.code, _file(f.summary)) in mine)]
     return found, health.worst(found)
 
 
 def _file(text):
-    """The first file a finding names, as an absolute path, or None."""
     import re
     m = re.search(r"(/[\w./-]+|[\w.-]+\.toml)", text or "")
     return str(Path(m.group(1)).resolve()) if m else None

@@ -1,9 +1,3 @@
-"""The health watcher: CloudWall checking itself every WATCH_S seconds (is it working? is it true?).
-
-Findings become incidents (health.Monitor); major ones, and a receiver or the radio stopping, go to
-[health] notify_url once they last; repairs marked `auto` in the catalogue are made at once. Also feeds systemd its status line and a watchdog ping
-while the place threads are alive, so a hung CloudWall is restarted.
-"""
 import logging
 import os
 import shutil
@@ -21,25 +15,24 @@ from ..gather import tiles, weather
 
 log = logging.getLogger("cloudwall.health")
 WATCH_S = 30
-DOWN_AFTER_S = 120          # a feed failing this long is a problem (a blip isn't)
-NO_POSITIONS_S = 120        # a watched board with no positions this long is offline
+DOWN_AFTER_S = 120          # a blip isn't a problem
+NO_POSITIONS_S = 120
 WEATHER_GRACE_S = 900
-DEAF_CHECKS = 10            # checks in a row (5 minutes) of a receiver hearing almost nothing
+DEAF_CHECKS = 10            # checks in a row of a receiver hearing almost nothing
 FROZEN_ANSWERS = 3          # identical answers in a row, with aircraft moving
 SKEW_S = 15
 LAG_S = 8
 WEATHER_STALE_S = 3 * 3600
-SUSPECT_AFTER_S = 3 * 3600  # hours of traffic before "none came near" means anything
+SUSPECT_AFTER_S = 3 * 3600  # traffic before "none came near" means anything
 SUSPECT_NM = 8
-STATION_S = 120             # the receiver's station is asked this often (its findings stand between)
-STATION_SILENT_S = 300      # a joined station that hasn't reported this long is a problem
-BACKUP_RETRY_S = 3600       # a daily backup that failed is tried again this often
-FORGET_EVERY_S = 6 * 3600   # old flyovers and calls are deleted this often
-ALERT_HOLD_S = 120          # a problem is sent to the phone once it has lasted this long: one that flickers isn't
+STATION_S = 120             # its findings stand between
+STATION_SILENT_S = 300
+BACKUP_RETRY_S = 3600
+FORGET_EVERY_S = 6 * 3600
+ALERT_HOLD_S = 120          # one that flickers isn't sent
 
 
 def sd_notify(message):
-    """Tell systemd something (READY=1, WATCHDOG=1, STATUS=...); False if it isn't listening."""
     addr = os.environ.get("NOTIFY_SOCKET")
     if not addr:
         return False
@@ -68,19 +61,19 @@ class Watch:
         path = cfg.get("_path")
         self.config_path = Path(path) if path else None
         self.config_stamp = self._stamp()
-        self.deaf = {}              # place id -> checks in a row its receiver has heard almost nothing
+        self.deaf = {}              # place id -> checks running
         self.watched_since = {}     # place id -> when a screen (or "log") began keeping it fetching
-        self.storage_failures = {}  # place id -> checks in a row its logbook couldn't be saved
+        self.storage_failures = {}  # place id -> checks running
         self._saved = config.Saved(cfg)
-        self.alerted = set()        # keys of the problems whose start was sent
+        self.alerted = set()        # keys whose start was sent
         self.stopped = threading.Event()
         self.station_at, self.station_found, self.station_seen = 0, [], False
         self.backup_tried, self.backup_error, self.backing_up = 0, None, False
-        self.calls = None           # the radio's calls (memory/calls.py), trimmed when the disk runs low
+        self.calls = None           # memory/calls.py's; set by main
         self.forgot_at = time.time() - FORGET_EVERY_S + 600       # the first deletion ten minutes in
 
     def saved(self, section):
-        """A section as saved in the file (re-read when the file changes), for the settings used as saved."""
+        """Re-read when the file changes, for the settings used as saved."""
         return self._saved.section(section)
 
     @property
@@ -94,7 +87,6 @@ class Watch:
         except (AttributeError, OSError):
             return None
 
-    # -- the checks --
     def checks(self):
         out = []
         for part, fn in (("settings", self.settings), ("storage", self.storage), ("service", self.service),
@@ -116,7 +108,7 @@ class Watch:
         if stamp and stamp != self.config_stamp:
             try:
                 saved = config.load(self.config_path)
-                # a change only to what is read as saved (the radio, the receiver's addresses) needs no restart
+                # a change only to what is read as saved needs no restart
                 if all(config.without_live(saved, s) == config.without_live(self.cfg, s) for s in config.DEFAULTS if s not in config.LIVE):
                     self.config_stamp = stamp
                 else:
@@ -127,10 +119,8 @@ class Watch:
             yield health.trouble("display.demo", "CloudWall was started with --demo: every aircraft is simulated")
 
     def station(self):
-        """The machines with antennas, as their CloudWall stations report them (sense/station.py).
-        Stations joined to this wall report every 20 s: each one's problems, and one silent for
-        STATION_SILENT_S, are said. Without any joined, a station the tunnel carries is asked every
-        STATION_S; one that answered before and stops is a problem, one never set up isn't."""
+        """Joined stations report every 20 s. Without any, one the tunnel carries is asked every STATION_S:
+        one that answered before and stops is a problem, one never set up isn't."""
         from ..sense import station
         joined = self.stations.all() if self.stations else []
         if joined:
@@ -140,7 +130,7 @@ class Watch:
                 if self.clock() - last > STATION_SILENT_S:
                     found = [health.trouble("receiver.station-down", f"{st['name']} hasn't reported "
                                             + (f"for {(self.clock() - st['seen']) / 60:.0f} min" if st.get("seen") else "since it joined"))]
-                elif st.get("facts"):                   # joined: a station by definition, whatever it has
+                elif st.get("facts"):                   # joined: a station, whatever it has
                     found = [f for f in station.findings(st["facts"], now=self.clock(), jobs=st["desired"].get("jobs"),
                                                          radio=(st.get("applied") or {}).get("radio"),
                                                          wall_code=paths.code_id(), skew=st.get("skew")) if f.state != OK]
@@ -182,8 +172,7 @@ class Watch:
                 yield health.trouble("storage.failing", f"{place.name}: {err}" + (f" ({n} checks running)" if n > 1 else ""))
 
     def backups(self):
-        """A backup made by itself when the newest is [storage] backup_days old (in a thread: it can
-        take a minute); said when there's none recent, or the last try failed."""
+        """Made in a thread: it can take a minute."""
         if self.demo or not self.data_dir:
             return
         from ..operate import backup
@@ -212,8 +201,6 @@ class Watch:
             yield health.trouble("backup.none", f"the newest backup is {age / 86400:.0f} days old")
 
     def forget_old(self):
-        """Flyovers older than [storage] keep_days and the radio's calls older than [radio] keep_days
-        deleted, every FORGET_EVERY_S: kept as long as they're of use, not for ever."""
         now = time.time()
         if self.demo or now - self.forgot_at < FORGET_EVERY_S:
             return
@@ -258,7 +245,7 @@ class Watch:
         if self.demo or "lon" not in home:
             return
         here = time.localtime().tm_gmtoff / 3600
-        expected = home["lon"] / 15                    # solar time: real zones are within ~2 h of it
+        expected = home["lon"] / 15                    # solar time: real zones are within ~2 h
         if abs(here - expected) > 2.5:
             yield health.trouble("clock.timezone", f"this machine's clock is UTC{here:+.0f}, the house is near UTC{expected:+.0f}")
 
@@ -270,14 +257,13 @@ class Watch:
         else:
             self.watched_since.setdefault(place.id, now)
         st = place.tracker.status
-        # judged only after fetching a while: just after an idle pause the last positions are hours old, no fault
+        # just after an idle pause the last positions are hours old: no fault
         fetching = now - max(self.watched_since.get(place.id, now), self.started)
         since = max(st.get("updated") or 0, self.watched_since.get(place.id, now), self.started)
         if watched and not self.demo and fetching > NO_POSITIONS_S and now - since > NO_POSITIONS_S:
             yield health.trouble("feeds.no-positions", f"{place.name}: no positions for {now - since:.0f} s"
                                  + (f" ({st['error']})" if st.get("error") else ""))
-        # (the weather is asked for every 5 minutes while watched: none, or only an old report, after
-        # a quarter of an hour of that means the weather service isn't giving any)
+        # asked every 5 min while watched
         w = place.weather
         if watched and not self.demo and fetching > WEATHER_GRACE_S and (not w or weather.is_stale(w.get("time"), now)):
             yield health.trouble("weather.old", f"{place.name}: " + (
@@ -310,7 +296,7 @@ class Watch:
                                          part="feeds")
         if merged:
             rx, pub = parts["your receiver"].vitals, parts["the public feed"].vitals
-            # (unwatched, the public feed isn't asked: its last count is no measure then)
+            # unwatched, the public feed isn't asked: its count means nothing then
             deaf = rx.ok_at and pub.ok_at and now - rx.ok_at < DOWN_AFTER_S and now - pub.ok_at < DOWN_AFTER_S \
                 and pub.count >= 8 and rx.count < max(1, 0.1 * pub.count)
             n = self.deaf[place.id] = self.deaf.get(place.id, 0) + 1 if deaf else 0
@@ -328,7 +314,7 @@ class Watch:
             yield health.trouble("weather.stale", f"{place.name}: the latest report is {(now - t) / 3600:.0f} h old")
 
     def repair(self, finding):
-        """The safe repairs, made without asking. Returns what was done, in words, or None."""
+        """What was done, in words, or None."""
         if finding.code in ("storage.full", "storage.low", "cache.over") and self.cache_dir:
             limit = self.cfg["map"]["cache_mb"] * 1e6
             target = limit * (0.25 if finding.code == "storage.full" else 0.5) if limit else 500e6
@@ -337,7 +323,7 @@ class Watch:
             calls = self.calls
             if calls is not None and finding.code != "cache.over":
                 size = calls.size()
-                if size > 50e6:             # the radio's calls, the oldest first: down to half (full) or three quarters
+                if size > 50e6:             # oldest first
                     gone = calls.prune(int(self.cfg.get("radio", {}).get("keep_days") or 7),
                                        max_bytes=int(size * (0.5 if finding.code == "storage.full" else 0.75)))
                     if gone:
@@ -351,7 +337,6 @@ class Watch:
                     return f"{place.name}: reopened its logbook file"
         return None
 
-    # -- the loop --
     def check_once(self):
         findings = self.checks()
         changes = self.monitor.observe(findings)
@@ -371,8 +356,7 @@ class Watch:
         return changes
 
     def alive(self):
-        """Is every place's positions thread running and its loop still turning? Gates the systemd
-        watchdog ping (a fault in a check is no reason to be restarted)."""
+        """Gates the systemd watchdog ping: a fault in a check is no reason to be restarted."""
         now = time.monotonic()
         for p in list(self.places):
             if not all(t.is_alive() for t in p.threads[:1]):
@@ -383,7 +367,7 @@ class Watch:
         return True
 
     def alerts(self, changes):
-        """Each problem worth a message, once it has lasted ALERT_HOLD_S; its end only if its start was sent."""
+        """An end is sent only if its start was."""
         if not self.notify_url:
             return
         for what, f in changes:

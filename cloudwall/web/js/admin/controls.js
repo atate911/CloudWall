@@ -1,12 +1,10 @@
-// The controls settings are changed with (switch, pictures, cards, stepper, slider...). Each saves
-// itself the moment it's changed; a setting saved but not yet in use is marked until restart.
 import { $, el, esc, setting, save, num, on, toast, ask } from "./core.js";
 import { icon } from "./icons.js";
 import { say } from "./words.js";
 
 let serial = 0;
 
-/** A page's own control in the standard frame: body.render() draws it, body.node.commit(value) saves. */
+// body.render() draws; body.node.commit(value) saves
 export function custom(section, key, opt, body) { return frame(section, key, opt, body); }
 function frame(section, key, opt, body) {
   const s = setting(section, key);
@@ -41,7 +39,6 @@ function frame(section, key, opt, body) {
     $(".set-says", node).hidden = !says;
     fillHelp(node, section, key, opt);
   };
-  /** Save: shown at once, reverted if the server refuses. A change that cuts screens off is asked about first. */
   node.commit = async (v, { quiet } = {}) => {
     const err = $(".set-error", node), before = setting(section, key);
     err.hidden = true;
@@ -89,8 +86,7 @@ function fillHelp(node, section, key, opt) {
   if (d) d.onclick = () => node.commit(s.default);
 }
 
-/** A value in words: 0.15 of a share is 15%, true is on, empty is "not set". */
-export function show(s, v) {
+function show(s, v) {
   if (v === "" || v === null || v === undefined) return "not set";
   if (typeof v === "boolean") return v ? "on" : "off";
   if (Array.isArray(v)) return v.length ? v.join(", ") : "none";
@@ -99,7 +95,6 @@ export function show(s, v) {
   return String(v);
 }
 
-/** `on`/`off`: what each means, said under it. */
 export function toggle(section, key, opt = {}) {
   const b = el(`<button class="switch" type="button" role="switch"><span class="knob"></span></button>`);
   b.render = () => { const v = !!setting(section, key).value; b.setAttribute("aria-checked", String(v)); };
@@ -109,7 +104,6 @@ export function toggle(section, key, opt = {}) {
   return node;
 }
 
-/** options: [[value, label]] */
 export function segmented(section, key, opt = {}) {
   const s = setting(section, key);
   const options = opt.options || (s?.choices || []).map((c) => [c, c[0].toUpperCase() + c.slice(1)]);
@@ -132,7 +126,6 @@ export function segmented(section, key, opt = {}) {
   return node;
 }
 
-/** options: [{value, title, body, icon}] */
 export function cards(section, key, opt = {}) {
   const wrap = el(`<div class="cards" role="radiogroup">${opt.options.map((o) =>
     `<button type="button" role="radio" class="card-opt" data-v="${esc(JSON.stringify(o.value))}">
@@ -154,7 +147,6 @@ export function cards(section, key, opt = {}) {
   return node;
 }
 
-/** options: [{value, label, art}] where art is HTML (an <img> or a drawing). */
 export function pictures(section, key, opt = {}) {
   const wrap = el(`<div class="pics" role="radiogroup">${opt.options.map((o) =>
     `<button type="button" role="radio" class="pic" data-v="${esc(JSON.stringify(o.value))}">
@@ -177,7 +169,6 @@ export function pictures(section, key, opt = {}) {
   return node;
 }
 
-/** `scale` turns the stored value into what's shown (0.45 → 45). */
 export function slider(section, key, opt = {}) {
   const scale = opt.scale || 1, fmt = opt.format || ((v) => `${num(v, 2)}`);
   const wrap = el(`<div class="slide"><input type="range" min="${opt.min}" max="${opt.max}" step="${opt.step || 1}"><output></output></div>`);
@@ -191,7 +182,6 @@ export function slider(section, key, opt = {}) {
   return node;
 }
 
-/** A number with its unit. `presets`: values one tap away. */
 export function stepper(section, key, opt = {}) {
   const s = setting(section, key);
   const unit = opt.unit ?? s?.unit ?? "", step = opt.step || 1;
@@ -224,7 +214,6 @@ export function stepper(section, key, opt = {}) {
   input.oninput = () => { input.size = Math.max(2, input.value.length); };
   input.onchange = () => {
     const v = parseFloat(input.value);
-    // emptied: back to not set, for a setting that can be (one with no default of its own)
     if (!input.value.trim() && setting(section, key).default == null && setting(section, key).value != null) { clearTimeout(timer); wrap.node.commit(null); return; }
     if (Number.isNaN(v)) { wrap.render(); return; }
     later(clamp(v));
@@ -266,7 +255,6 @@ export function text(section, key, opt = {}) {
   return node;
 }
 
-/** A key or private address: never shown back, only whether one is saved. */
 export function secret(section, key, opt = {}) {
   const wrap = el(`<div class="sec">
     <span class="sec-state"></span>
@@ -296,13 +284,10 @@ export function secret(section, key, opt = {}) {
   return node;
 }
 
-// one stepper press, by unit
 const STEP = { nm: 0.5, ft: 500, s: 5, share: 0.05, MB: 250, credits: 1000, lookups: 100, "°": 0.001, credits_day: 10 };
 
-// numbers with no range of their own that go below zero (the rest are counts and sizes)
 const MAY_BE_NEGATIVE = new Set(["home.elevation_ft"]);
 
-/** Whatever control suits a setting's kind. */
 export function any(section, key, opt = {}) {
   const s = setting(section, key);
   if (!s) return el(`<div></div>`);
@@ -334,7 +319,6 @@ function listText(section, key, opt = {}) {
   return node;
 }
 
-/** A collapsed group whose cover (`summary`) says how its settings stand. */
 export function shade(title, summary, children, opt = {}) {
   const d = el(`<details class="shade ${opt.cls || ""}"><summary><span class="shade-title">${esc(title)}</span><span class="shade-sum"></span>${icon("down", "shade-chev")}</summary><div class="shade-body"></div></details>`);
   const sum = d.querySelector(".shade-sum");
@@ -345,7 +329,7 @@ export function shade(title, summary, children, opt = {}) {
   return d;
 }
 
-/** What the schema calls advanced goes under the group's Advanced shade, whatever the page passed where. */
+// schema-advanced settings go under the Advanced shade, wherever the page put them
 function sorted(children) {
   const isAdvanced = (n) => n.classList?.contains("set") && n.dataset.setting && setting(...n.dataset.setting.split("."))?.advanced;
   const rows = [], rare = [];
@@ -363,7 +347,6 @@ function sorted(children) {
   return [...rows, shade];
 }
 
-/** A titled panel of rows. `about`: words in its header. `aside`: an element beside the rows. */
 export function group(title, about, children, opt = {}) {
   children = sorted(children);
   const g = el(`<section class="group ${opt.aside ? "with-aside" : ""} ${opt.cls || ""}">${title ? `<header><h2>${esc(title)}</h2>${about ? `<p>${about}</p>` : ""}</header>` : ""}<div class="group-body"></div></section>`);
@@ -376,7 +359,6 @@ export function group(title, about, children, opt = {}) {
   return g;
 }
 
-/** A row that isn't one setting. `content`: HTML or an element. */
 export function line(name, content, actions = []) {
   const r = el(`<div class="line"><span class="line-name">${esc(name)}</span><div class="line-body"></div></div>`);
   const body = r.querySelector(".line-body");
@@ -387,7 +369,7 @@ export function line(name, content, actions = []) {
 
 export const advanced = (summary, children) => shade("Advanced", summary, children, { cls: "advanced" });
 
-// Re-render every control when settings are re-read, so two controls of one setting never disagree.
+// so two controls of one setting never disagree
 on("settings", () => {
   document.querySelectorAll(".set").forEach((n) => { if (n.refresh && !n.classList.contains("saving")) { n.querySelector(".set-body > *")?.render?.(); n.refresh(); } });
   document.querySelectorAll(".shade").forEach((d) => d.refreshSummary?.());

@@ -1,5 +1,3 @@
-// Location page: the house on a map (drag a ring to set a distance, click to set its position),
-// its airport, the rarely-touched values under a shade, and the other places watched.
 import { el, esc, S, sky, value, setting, save, call, toast, num, plural, loadOverview, title, ask } from "../core.js";
 import { icon } from "../icons.js";
 import { houseMap } from "../map.js";

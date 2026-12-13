@@ -33,7 +33,6 @@ DATA = Path(__file__).resolve().parent.parent / "cloudwall" / "data"
 
 
 def source(arg, url):
-    """The source file's text: the file given, else downloaded. A .zip yields its first file."""
     raw = Path(arg).read_bytes() if arg else urllib.request.urlopen(url, timeout=120).read()
     if raw[:2] == b"PK":
         with zipfile.ZipFile(io.BytesIO(raw)) as z:
@@ -42,8 +41,6 @@ def source(arg, url):
 
 
 def npm_data(arg, package, version, member):
-    """A data file inside an npm package: arg is the tarball (else downloaded) or the data file
-    itself, gzipped or not."""
     raw = Path(arg).read_bytes() if arg else urllib.request.urlopen(
         f"https://registry.npmjs.org/@squawk/{package}/-/{package}-{version}.tgz", timeout=120).read()
     if raw[:2] == b"\x1f\x8b":
@@ -58,7 +55,7 @@ def npm_data(arg, package, version, member):
 
 
 def simplify(points, tol):
-    """Douglas-Peucker: the fewest points within tol (degrees) of the outline."""
+    """Douglas-Peucker; tol in degrees."""
     if len(points) < 3:
         return points
     (y0, x0), (y1, x1) = points[0], points[-1]
@@ -84,8 +81,7 @@ def inside(lat, lon, ring):
 
 
 def label_point(ring):
-    """A point well inside an outline (the centroid can lie outside a Class C shelf): of a grid
-    across it, the point farthest from its edge."""
+    """The centroid can lie outside a Class C shelf: the grid point farthest from the edge."""
     lats, lons = [p[0] for p in ring], [p[1] for p in ring]
     best, far = (sum(lats) / len(lats), sum(lons) / len(lons)), -1.0
     k = math.cos(math.radians(best[0]))
@@ -142,10 +138,9 @@ def navaids(arg):
            "Rebuild with: python3 tools/build_data.py navaids"], out)
 
 
-# a hospital's heliport, by its name
 HOSPITAL = re.compile(r"\b(HOSP|HOSPITALS?|MEDICAL|MED|MEDCTR|HEALTH|HEALTHCARE|HLTH|CLINIC|TRAUMA|CHILDREN'?S|"
                       r"INFIRMARY|EMERG|EMERGENCY|ER|SANITARIUM|CANCER|REHAB|MERCY|UPMC|AVERA|KAISER|SINAI|MAYO)\b")
-# SPELL: the FAA's abbreviations; DROP: words that are the heliport's, not the hospital's name
+# DROP: the heliport's words, not the hospital's name
 SPELL = {"HOSP": "Hospital", "MED": "Medical", "CTR": "Center", "CNTR": "Center", "MEDCTR": "Medical Center",
          "MEML": "Memorial", "MEM": "Memorial", "RGNL": "Regional", "REGL": "Regional", "REG": "Regional",
          "HLTH": "Health", "UNIV": "University", "CNTY": "County", "CO": "County", "ST": "St.", "MT": "Mount",
@@ -158,7 +153,6 @@ TRAILING = ("Regional Medical Center", "Medical Center", "Hospital", "Health Cen
 
 
 def tidy_name(raw):
-    """'ST VINCENT HOSPITAL & MEDICAL CENTER' -> 'St. Vincent Hospital & Medical Center'."""
     words = []
     for w in raw.replace(",", " ").replace("-", " - ").split():
         if w in DROP or (w.startswith("#") and w[1:].isdigit()):
@@ -179,14 +173,13 @@ def tidy_name(raw):
 
 
 def short_name(name):
-    """The radar's label: 'Emanuel Hospital' -> 'Emanuel', 'Oregon Health Sciences University' -> 'OHSU'."""
     s = name
     for t in TRAILING:
         if s.endswith(" " + t) and len(s) > len(t) + 3:
             s = s[: -len(t) - 1]
             break
     words = s.split()
-    if len(words) >= 3 and words[-1] == "University":     # a university's hospital goes by its initials
+    if len(words) >= 3 and words[-1] == "University":
         return "".join(w[0] for w in words if w not in ("of", "and", "the", "&") and w[0].isalnum()).upper()
     return s
 
@@ -290,14 +283,13 @@ def cwt(arg):
 NE = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/{}.geojson"
 NE_FILES = {"country": "ne_50m_admin_0_boundary_lines_land", "state": "ne_50m_admin_1_states_provinces_lines",
             "cities": "ne_10m_populated_places_simple", "countries": "ne_50m_admin_0_countries", "states": "ne_50m_admin_1_states_provinces"}
-REGION_POINTS = 16      # at most this many places for a region's name, besides Natural Earth's own
+REGION_POINTS = 16      # name points per region, besides Natural Earth's own
 SHORT_NAMES = {"United States of America": "United States"}
 
 
 def name_points(rings, first):
-    """Where a map can set a region's name: Natural Earth's label point (first), then grid points
-    well inside it (a third of a step from the edge), on the finest grid giving at most
-    REGION_POINTS. rings: [[lat, lon], ...] each. Returns a flat [lat, lon, ...]."""
+    """Natural Earth's label point first, then grid points a third of a step inside, on the finest
+    grid giving at most REGION_POINTS. rings: [[lat, lon], ...] each. Returns flat [lat, lon, ...]."""
     rings = [simplify(r, 0.05) for r in rings]
     rings = [r for r in rings if len(r) >= 4]
     boxes = [(min(p[0] for p in r), max(p[0] for p in r), min(p[1] for p in r), max(p[1] for p in r)) for r in rings]
@@ -326,7 +318,7 @@ def name_points(rings, first):
         if abs(lat - first[0]) > 0.3 or abs(lon - first[1]) > 0.3:
             out += [round(lat, 2), round(lon, 2)]
     return out
-CITY_ZOOM = 6.7         # keep the places Natural Earth labels by this zoom (regional towns)
+CITY_ZOOM = 6.7         # places Natural Earth labels by this zoom (regional towns)
 
 
 def borders(arg):

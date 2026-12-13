@@ -1,9 +1,5 @@
-/* ---------- radar and Map view ---------- */
-/* Its controls sit on the column's edges, level with the frames of the sheets beside it (inside its own
-   frame in the ATC style); the scope between them, centred. */
 .scope { --edge: 0px; display: flex; padding: 2.6rem 0; }
 #scope-seg { position: absolute; top: var(--edge); left: var(--edge); z-index: 3; }
-/* the key's button beside the view switch, where the foot's row of buttons has no room to spare */
 #scope > .key-seg { position: absolute; top: var(--edge); left: calc(var(--edge) + var(--seg-w, 11rem)); z-index: 3; }
 #radar .bezel { fill: none; stroke: var(--slate); stroke-width: .3; stroke-linecap: butt; opacity: .8; }
 #radar .bezel.major { stroke: var(--ink-2); stroke-width: .45; }
@@ -15,8 +11,7 @@
 .scope-tools #range-seg { margin-left: auto; }
 .seg .seg-unit { font: var(--fs-s) var(--sans); color: var(--slate); padding: 0 .7rem 0 .2rem; display: flex; align-items: center; }
 #scope:not(.map) #mapstyle-seg, #scope:not(.map) .heat-wrap, #scope.map #style-seg, #scope.map .seg:has(> #btn-tracks) { display: none; }
-/* how to colour today's traffic: just over its button, so turning it on doesn't widen the row (and
-   with it the radar's column, which the card would give way to) */
+/* absolute, so opening it doesn't widen the row and with it the radar's column */
 .heat-wrap { position: relative; display: flex; }
 .heat-wrap > .heat-by { position: absolute; left: 0; bottom: calc(100% + .45rem); background: var(--sheet); box-shadow: 0 1px 4px rgb(10 20 30 / .3); }
 #scope :is(.heat-by, .scope-key)[hidden] { display: none; }
@@ -28,9 +23,7 @@
 #radar text { font-family: var(--sans); fill: var(--slate); }
 #radar .scope-bg { fill: var(--disc); }
 #radar .ring { fill: none; stroke: var(--rule); stroke-width: .5; }
-/* past the range: the map goes on to the panel's edges in grey, under a breath of paper */
-#radar .beyond { fill: var(--paper); opacity: .14; pointer-events: none; }      /* a breath of paper: the map out there is greyed, not hidden */
-/* each aircraft's height under it (the chart radar): small, in the tracks' slate, the selected one in ink */
+#radar .beyond { fill: var(--paper); opacity: .14; pointer-events: none; }
 #radar .alt-tag { font: 400 3.5px var(--sans); font-variant-numeric: tabular-nums; fill: var(--slate); paint-order: stroke; stroke: var(--halo); stroke-width: 1.2px; stroke-linejoin: round; pointer-events: none; }
 #radar .hero .alt-tag { fill: var(--magenta); font-size: 4px; font-weight: 700; }
 body.desk #radar .craft.lead .alt-tag { fill: var(--ink); }
@@ -38,7 +31,6 @@ body.desk.d-detailed #radar .alt-tag { font-size: 3.9px; } body.desk.d-detailed 
 .kiosk #radar .alt-tag { font-size: 11px; stroke-width: 3px; }
 #radar .in-range { fill: #fff; opacity: .16; pointer-events: none; }
 body.night #radar .in-range { opacity: .04; }
-/* the key: what the marks drawn now mean, over the radar's upper right */
 .scope-key { position: absolute; top: 3.1rem; right: var(--edge); z-index: 4; width: min(19rem, calc(100% - 2 * var(--edge)));
   max-height: calc(100% - 7rem); overflow: auto; padding: .7rem .85rem .8rem; background: var(--sheet); border: 1px solid var(--frame);
   border-radius: var(--corner); box-shadow: 0 6px 22px rgb(10 20 30 / .14); font-size: var(--fs-s); color: var(--ink-2); }
@@ -76,7 +68,7 @@ html.phone #scope.sky .attrib { display: none; }
 .compass-note { position: absolute; top: 2.9rem; right: .3rem; z-index: 3; max-width: 70%; font: var(--fs-xs)/1.35 var(--sans);
   color: var(--ink-2); background: var(--sheet); border: 1px solid var(--frame); border-radius: var(--corner); padding: .4rem .55rem; text-align: right; }
 .compass-note:empty, #scope:not(.sky) .compass-note { display: none; }
-/* carried about: a phone or a tablet; a desktop stays at home */
+/* a desktop stays at home */
 .here-seg { display: none; }
 html.phone .scope-tools .here-seg { display: inline-flex; }
 @media (pointer: coarse) { html.desk .scope-tools .here-seg { display: inline-flex; } }
@@ -99,7 +91,6 @@ html.phone .scope-tools .here-seg { display: inline-flex; }
 #radar .apt-label { fill: var(--ink); font-size: 4.6px; font-weight: 700; }
 #radar .apt-mark { fill: none; stroke: var(--slate); stroke-width: .8; }
 #radar .home-mark { fill: none; stroke: var(--ink); stroke-width: .7; }
-/* the Sky view */
 #scope.sky #radar .scope-bg { fill: url(#sky-grad); }
 #radar .sky-z { stop-color: #cfe0ef; } #radar .sky-h { stop-color: #f2f1e8; }
 body.night #radar .sky-z { stop-color: #060f1e; } body.night #radar .sky-h { stop-color: #17283c; }
@@ -112,7 +103,7 @@ body.night #radar .sun { fill: #c99a3a; }
 #radar .peak-label { font-size: 4.2px; fill: var(--magenta); }
 .sky-moon .moon-dark { fill: #6d7a88; } .sky-moon .moon-lit { fill: #f3f0e2; }
 .sky-moon { filter: drop-shadow(0 0 1.5px rgba(243, 240, 226, .6)); }
-/* the selected aircraft's track, fading with height in steps: 0-2, 2-5, 5-10, 10-18, 18-28 and 28+ thousand ft */
+/* b0-b5: 0-2, 2-5, 5-10, 10-18, 18-28, 28+ thousand ft */
 #radar :is(.trk, .path-key) { --trk: var(--magenta); stroke: var(--trk); }
 #radar .trk :is(polyline, line) { fill: none; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; }
 #radar :is(.trk, .path-key) .b1 { stroke: color-mix(in oklch, var(--trk) 86%, var(--disc)); }
@@ -123,7 +114,7 @@ body.night #radar .sun { fill: #c99a3a; }
 #radar .path-key line { stroke-width: 1.6; }
 #radar .path-key text { stroke: none; }
 #radar .craft { transition: opacity .6s; } #radar .craft.entering { opacity: 0; }
-/* aircraft: the halo is painted under the fill so the joins between an icon's parts don't show */
+/* halo under the fill, so the joins between an icon's parts don't show */
 #radar .blip { fill: var(--blue); stroke: var(--disc); stroke-width: 1; stroke-linejoin: round; paint-order: stroke; }
 #radar .hero .blip { fill: var(--magenta); }
 #radar .blip.gnd { fill: var(--slate); opacity: .4; stroke: none; }
@@ -132,9 +123,8 @@ body.night #radar .sun { fill: #c99a3a; }
 #radar .vec { stroke: var(--blue); stroke-width: .45; stroke-linecap: round; opacity: .7; }
 #radar .hero .vec { stroke: var(--magenta); stroke-width: .6; opacity: .9; }
 #radar .hero .tag { fill: var(--magenta); }
-/* the real map under the traffic */
 #radar .basemap { transition: opacity .6s; mix-blend-mode: multiply; }
-/* each filter ends in a slight blur over the whole map, so the tiles' edges don't show as seams */
+/* the blur hides the tiles' seams */
 #radar .basemap.dark, #radar .basemap.carto-dark { filter: invert(1) hue-rotate(180deg) grayscale(.4) contrast(.8) brightness(1.25) blur(.3px); }
 #radar .basemap.light, #radar .basemap.carto-light { filter: grayscale(.3) contrast(1.05) blur(.3px); }
 #radar .basemap.satellite, #radar .basemap.osm, #radar .basemap.custom { filter: grayscale(.45) contrast(.95) brightness(1.1) blur(.3px); }
@@ -142,28 +132,23 @@ body.night #radar .basemap { mix-blend-mode: screen; }
 body.night #radar .basemap.dark, body.night #radar .basemap.carto-dark { filter: grayscale(.2) brightness(1.75) blur(.3px); }
 body.night #radar .basemap.light, body.night #radar .basemap.carto-light { filter: invert(1) hue-rotate(180deg) grayscale(.2) brightness(.9) blur(.3px); }
 body.night #radar .basemap.satellite, body.night #radar .basemap.osm, body.night #radar .basemap.custom { filter: grayscale(.55) brightness(.7) blur(.3px); }
-/* the FAA's charts as the chart-style radar's map ([map] style): muted and softened; inverted at night */
 #radar .basemap:is(.sectional, .terminal, .ifr-low, .ifr-high) { filter: saturate(.4) contrast(.8) brightness(1.05) blur(.3px); }
 body.night #radar .basemap:is(.sectional, .terminal, .ifr-low, .ifr-high) {
   filter: invert(1) hue-rotate(180deg) saturate(.4) contrast(.85) brightness(.85) blur(.3px); }
-/* the ATC style's chart: printed dark on white, so inverted, greyed and faint behind the data blocks */
 #scope.atc #radar .basemap.atc-chart { mix-blend-mode: normal; opacity: .26;
   filter: invert(1) grayscale(1) blur(.6px) contrast(.9); }
 
-/* ---------- the Map view: the map is turned down so the aircraft and their labels (white on both maps) read ---------- */
 #scope.map #radar .basemap.plain-map { mix-blend-mode: normal; opacity: 1; filter: saturate(.7) brightness(.7) contrast(.96); }
-#scope.map #radar .basemap.plain-map .overlay { opacity: .4; }      /* the photos' place names and roads, in the background */
-/* the street map and the chart by day: light and near their own colours, the lettering dark over them */
+#scope.map #radar .basemap.plain-map .overlay { opacity: .4; }
 #scope.map #radar .basemap.plain-map.streets { filter: saturate(.55) contrast(.95); }
-#scope.map #radar .basemap.plain-map:is(.sectional) { filter: saturate(.5) contrast(.9) brightness(1.04); }      /* its yellows and magentas quieter, so the plates lead */
+#scope.map #radar .basemap.plain-map:is(.sectional) { filter: saturate(.5) contrast(.9) brightness(1.04); }
 body.night #scope.map #radar .basemap.plain-map:is(.sectional) { filter: invert(1) hue-rotate(180deg) saturate(.5) brightness(.75) contrast(.9); }
 body:not(.night) #scope.map #radar.light-map .map-label { fill: var(--ink); stroke: rgb(255 255 255 / .92); }
 body:not(.night) #scope.map #radar.light-map .blip { fill: var(--ink); stroke: #fff; }
 #radar #s-heat { pointer-events: none; }
 #radar #s-heat.dark { filter: drop-shadow(0 0 .6px rgb(0 0 0 / .6)); }
-/* with today's traffic on, the map steps back so the lines lead: greyed and darkened, its shapes still there */
 #scope.map #radar.heated .basemap.plain-map { filter: grayscale(.85) brightness(.42) contrast(1.1); }
-#scope.map #radar.heated .basemap.plain-map.satellite { filter: grayscale(.85) brightness(.62) contrast(1.05); }      /* photos start dark */
+#scope.map #radar.heated .basemap.plain-map.satellite { filter: grayscale(.85) brightness(.62) contrast(1.05); }
 body.night #scope.map #radar.heated .basemap.plain-map { filter: grayscale(.85) brightness(.32) contrast(1.1); }
 body.night #scope.map #radar.heated .basemap.plain-map:is(.sectional, .streets) { filter: invert(1) hue-rotate(180deg) grayscale(.85) brightness(.4) contrast(1.1); }
 #scope.map #radar.heated .basemap.plain-map .overlay { opacity: .4; }
@@ -176,13 +161,11 @@ body.night #scope.map #radar .basemap.plain-map.streets { filter: invert(1) hue-
 #scope.map #radar .scope-bg { fill: #3a4a3e; }
 #scope.map #radar .blip { fill: #fff; stroke: rgb(10 20 30 / .85); stroke-width: 1.3; }
 #scope.map #radar .hero .blip { fill: var(--magenta); stroke: #fff; }
-/* aircraft labels on dark plates, white lettering on every map: a layer apart from the map's own names */
 #radar .tag-plate { fill: rgb(14 24 38 / .86); stroke: rgb(255 255 255 / .25); stroke-width: .3; }
 #scope.map #radar .hero .tag-plate { fill: rgb(88 14 52 / .92); stroke: #ffd2e6; }
 #scope.map #radar .tag { fill: #fff; font-size: 5.4px; stroke: none; }
 #scope.map #radar .tag-sub { font-family: var(--sans); font-size: 4.4px; fill: #dfe6ec; stroke: none; }
 #scope.map #radar .hero .tag { fill: #ffd2e6; }
-/* a label set further out than beside its aircraft: a hairline back to it */
 #scope:not(.atc) #radar .leader { stroke: var(--slate); stroke-width: .35; stroke-linecap: round; }
 #scope:not(.atc, .map) #radar .hero .leader { stroke: var(--magenta); }
 #scope.map #radar .leader { stroke: #fff; stroke-width: .45; opacity: .85; }

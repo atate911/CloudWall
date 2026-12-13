@@ -1,14 +1,5 @@
-"""Airband frequencies: what a channel is, how its frequency is written, and where the list comes from.
-
-Frequencies are kept in whole hertz throughout, so a channel can be compared, sorted and written
-into a receiver's config without rounding. Voice ATC is AM between 118.000 and 136.975 MHz. In the
-US channels are 25 kHz apart; in Europe many are 8.33 kHz apart, and their published "channel name"
-is not their frequency: 118.005 is 118.000 MHz on the 8.33 kHz raster, 118.010 is 118.00833, and
-118.015 is 118.01667. `parse_mhz` reads both.
-
-The list of an airport's frequencies comes from OurAirports' airport-frequencies.csv (public
-domain), whose `type` column is mapped onto a few kinds here.
-"""
+"""Frequencies are whole Hz throughout (no rounding). An 8.33 kHz channel's name isn't its
+frequency: 118.005 is 118.000 MHz on the 8.33 raster, 118.010 is 118.00833, 118.015 is 118.01667."""
 import csv
 import io
 from dataclasses import dataclass
@@ -17,7 +8,7 @@ AIRBAND_LO = 118_000_000
 AIRBAND_HI = 136_975_000
 RASTER_25 = 25_000
 
-# OurAirports' type codes, as found in the table, and the kind each is taken for.
+# OurAirports' type codes -> kind
 KINDS = {
     "TWR": "tower", "TOWER": "tower",
     "GND": "ground", "GROUND": "ground",
@@ -33,22 +24,21 @@ KINDS = {
     "AAS": "approach",            # VFR advisory service, given by approach
 }
 
-# How much hearing each kind is worth, when not every channel fits in a receiver: what an
-# aircraft overhead is most likely on, and what is most often busy, first.
+# when not every channel fits: what an aircraft overhead is likely on, and what is busiest, first
 WEIGHTS = {
     "tower": 10, "approach": 8, "departure": 8, "center": 6, "ctaf": 5, "ground": 4,
     "guard": 3, "clearance": 3, "atis": 2, "weather": 2, "unicom": 2, "fss": 1, "other": 1,
 }
 
-GUARD = 121_500_000          # the emergency frequency, heard everywhere
+GUARD = 121_500_000          # emergency, heard everywhere
 
 
 @dataclass(frozen=True)
 class Channel:
     freq: int                  # Hz
-    name: str                  # what a screen calls it: "PDX Tower"
-    kind: str = "other"        # a key of WEIGHTS
-    airport: str = ""          # ICAO ident, empty for one that belongs to no airport (guard)
+    name: str                  # "PDX Tower"
+    kind: str = "other"        # WEIGHTS key
+    airport: str = ""          # ICAO; empty for guard
     weight: float = 0          # 0: the kind's weight
 
     @property
@@ -61,7 +51,7 @@ class Channel:
 
 
 def parse_mhz(text):
-    """'118.7', '123.775' or an 8.33 kHz channel name ('118.005') into Hz; ValueError if not airband."""
+    """Also takes 8.33 kHz channel names ('118.005'); ValueError if not airband."""
     khz = round(float(text) * 1000)
     block, step = divmod(khz, 25)
     if step not in (0, 5, 10, 15):
@@ -73,13 +63,12 @@ def parse_mhz(text):
 
 
 def format_mhz(hz):
-    """Hz into the way a frequency is said: 118700000 -> '118.700', 118008333 -> '118.010'."""
+    """118700000 -> '118.700', 118008333 -> '118.010' (the 8.33 name)."""
     block, rest = divmod(hz, RASTER_25)
     step = (0, 10, 15)[round(rest * 3 / 25_000)]   # 0 on the 25 kHz raster, else the 8.33 name's last digit
     return f"{(block * 25 + step) / 1000:.3f}"
 
 
-# how a kind is said in a channel's name ("PDX Tower")
 WORDS = {"tower": "Tower", "ground": "Ground", "clearance": "Clearance", "atis": "ATIS", "approach": "Approach",
          "departure": "Departure", "center": "Center", "ctaf": "CTAF", "unicom": "Unicom", "weather": "Weather",
          "fss": "Radio", "guard": "Guard"}
@@ -89,7 +78,7 @@ def kind_of(code):
     return KINDS.get((code or "").strip().upper(), "other")
 
 
-# OurAirports' descriptions are written in abbreviations ("PORTLAND APP", "CLNC DEL"): said in full
+# OurAirports' descriptions are abbreviated ("PORTLAND APP", "CLNC DEL")
 SPELT = {"APP": "Approach", "DEP": "Departure", "TWR": "Tower", "GND": "Ground", "CLNC": "Clearance", "DEL": "Delivery",
          "RDO": "Radio", "CTR": "Center", "CNTR": "Center", "ARR": "Arrival", "ADVSY": "Advisory", "SVC": "Service",
          "OPS": "Ops", "UNIC": "Unicom", "UNICOM": "Unicom", "APCH": "Approach", "INFO": "Info", "SOUTH": "South",
@@ -98,7 +87,6 @@ KEPT = {"ATIS", "ASOS", "AWOS", "CTAF", "VFR", "IFR", "ANG", "FBO", "UAS", "AFB"
 
 
 def spoken(description):
-    """An OurAirports description in plain words: "PORTLAND APP" -> "Portland Approach"."""
     def word(w):
         parts = w.split("/")
         return "/".join(p if p.upper() in KEPT else SPELT.get(p.upper(), p.capitalize()) for p in parts)
@@ -106,15 +94,13 @@ def spoken(description):
 
 
 def name_for(code, kind, description):
-    """What a screen calls a channel found in OurAirports' table: the facility its description names
-    ("Portland Approach", "Seattle Radio"), else the field's code and what it is ("PDX Tower")."""
     words = (description or "").split()
     if not words:
         return f"{code} {WORDS.get(kind, 'Radio')}"
     first = words[0].split("/")[0].upper()
     if first == str(code).upper():               # "PDX APP": the field's own code, then what it is
         return f"{code} {spoken(' '.join(words[1:])) or WORDS.get(kind, 'Radio')}"
-    # a description that is only what the channel is ("TWR", "CLNC DEL", "ATIS") says nothing of a place
+    # only what the channel is ("TWR", "CLNC DEL", "ATIS"): says nothing of a place
     if first in SPELT or first in KEPT or first in KINDS or first in WORDS or first.lower() in WORDS:
         said = spoken(description)
         generic = {SPELT.get(w.upper(), w.upper()).lower() for w in words} <= {
@@ -127,7 +113,6 @@ def name_for(code, kind, description):
 
 
 def kind_of_name(name):
-    """The kind a channel's name says it is ("PDX Tower", "Portland App"), or "other"."""
     words = (name or "").lower().split()
     by_word = {w.lower(): k for k, w in WORDS.items()}
     for w in words:
@@ -137,11 +122,7 @@ def kind_of_name(name):
 
 
 def from_ourairports(text, idents):
-    """The channels of the airports named in `idents`, from airport-frequencies.csv's text.
-
-    Rows that aren't airband voice (a VOR's frequency, a UHF military one) are left out. A frequency
-    listed more than once (Portland Approach under every field it serves) is kept once, under the
-    first of `idents` to list it."""
+    """A frequency listed under several fields is kept once, under the first of `idents` to list it."""
     order = {i.upper(): n for n, i in enumerate(idents)}
     rows = []
     for n, r in enumerate(csv.DictReader(io.StringIO(text))):

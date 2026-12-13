@@ -1,10 +1,8 @@
-// Search: an overlay that finds pages and their parts, settings, things to do and problems, and goes
-// to each (a setting's shade opened, a button marked).
 import { el, esc, S, title, pagesList, problems } from "./core.js";
 import { say } from "./words.js";
 import { icon } from "./icons.js";
 
-// each setting is on the page core/schema.py says
+// [label, page, setting, words]; the page must be the one schema.py gives the setting
 const TASKS = [
   ["Change what the wall panel shows", "panel", "kiosk.view", "panel kiosk screen card radar layout"],
   ["Dim the wall panel at night", "panel", "kiosk.quiet", "quiet hours sleep night dark clock"],
@@ -38,7 +36,7 @@ const TASKS = [
   ["Restart CloudWall", "system", "", "restart reboot service"],
 ];
 
-// what can be done from the board, and where its button is: search goes there and marks it (nothing runs from search)
+// [label, page/view, button text, words]: search marks the button, never runs it
 const ACTIONS = [
   ["Back up now", "backups", "Back up now", "backup copy save"],
   ["Restart CloudWall", "system", "Restart CloudWall", "restart reboot service"],
@@ -71,7 +69,6 @@ function entries(pages) {
 
 const RANK = { page: 6, view: 5, task: 4, action: 4, setting: 3, problem: 2, known: 0 };
 
-/** Wait for what a result points at (a button, a known problem) to be drawn, then show it. */
 function mark(e) {
   let tries = 0;
   const look = () => {
@@ -88,7 +85,7 @@ function mark(e) {
   setTimeout(look, 60);
 }
 
-/** The search: a button in the rail, and the overlay it opens (also "/" and Ctrl or Cmd with K). `pages`: the page modules. */
+// pages: the page modules
 export function finder(pages) {
   const box = el(`<div class="finder" role="search"><button type="button" class="finder-box" aria-haspopup="dialog">${icon("positions")}<span>Search the board</span><kbd>/</kbd></button></div>`);
   const dlg = el(`<dialog class="palette" aria-label="Search the board">
@@ -131,7 +128,7 @@ export function finder(pages) {
     else if (e.key === "Enter") { e.preventDefault(); choose(hits[at]); }
   };
   list.onclick = (e) => { const li = e.target.closest("[data-i]"); if (li) choose(hits[+li.dataset.i]); };
-  dlg.onclick = (e) => { if (e.target === dlg) dlg.close(); };       // a click on the dimmed page around it
+  dlg.onclick = (e) => { if (e.target === dlg) dlg.close(); };       // the backdrop
   addEventListener("keydown", (e) => {
     const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
     if ((e.key === "/" && !typing) || (e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey))) { e.preventDefault(); open(); }
@@ -139,7 +136,6 @@ export function finder(pages) {
   return box;
 }
 
-/** Show the setting the address names (#panel/kiosk.quiet), opening its shade. */
 export function reveal(target) {
   if (!target) return;
   let node = document.querySelector(`[data-setting="${CSS.escape(target)}"]`);

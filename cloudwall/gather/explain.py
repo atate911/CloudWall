@@ -1,5 +1,3 @@
-"""A METAR or TAF explained group by group, for the Weather tab's Reports view and anyone who pastes
-one in: each group as written and what it means, in plain words."""
 import calendar
 import datetime
 import re
@@ -24,7 +22,7 @@ CHANGE = re.compile(r"^(FM\d{6}|TEMPO|BECMG|PROB\d{2}|NOSIG)$")
 
 
 def _stamp(dd, hh, mm, now):
-    """Seconds for day-of-month dd at hh:mm UTC: the month that puts it nearest now."""
+    """dd hh:mm UTC -> epoch s, in the month nearest now."""
     t = time.gmtime(now)
     best, extra = None, 0
     if hh == 24:                         # "3024": the end of the 30th
@@ -44,13 +42,12 @@ def _stamp(dd, hh, mm, now):
 
 
 def _when(s, tz):
-    """'Sun 11:53 AM', in the airport's time zone (the server's when it has none)."""
     try:
         zone = zoneinfo.ZoneInfo(tz) if tz else None
     except (zoneinfo.ZoneInfoNotFoundError, ValueError):
         zone = None
     d = datetime.datetime.fromtimestamp(s, zone) if zone else datetime.datetime.fromtimestamp(s)
-    return f"{d.strftime('%a')} {clock(s, tz).replace('midnight', '12 AM')}"              # ("Mon midnight" could be either end of Monday)
+    return f"{d.strftime('%a')} {clock(s, tz).replace('midnight', '12 AM')}"  # "Mon midnight" is ambiguous
 
 
 def _ord(n):
@@ -77,7 +74,6 @@ def _miles(v):
 
 
 def body(tok, tz, now):
-    """What one group of a report or forecast's body means, or None when it isn't one this knows."""
     if tok in ("METAR", "SPECI"):
         return "A routine report, sent every hour" if tok == "METAR" else "A special report, sent because something changed"
     if tok == "AUTO":
@@ -154,7 +150,6 @@ def body(tok, tz, now):
 
 
 def remark(tok, tz, now):
-    """What one group of a report's remarks means, or None."""
     simple = {"AO1": "The station can't tell rain from snow", "AO2": "The station can tell rain from snow",
               "SLPNO": "Sea-level pressure not available", "PRESRR": "The pressure is rising fast", "PRESFR": "The pressure is falling fast",
               "TSNO": "Thunderstorm sensor out", "PWINO": "Weather sensor out", "PNO": "Rain gauge out", "FZRANO": "Freezing rain sensor out",
@@ -190,9 +185,6 @@ def remark(tok, tz, now):
 
 
 def explain(text, tz=None, now=None):
-    """{kind: "metar" or "taf", station, name, groups: [{text, meaning, part}]}: part is "body",
-    "remarks" or "change" (a forecast's change, which the page shows as a heading); meaning is None
-    for a group this doesn't know. None when the text is neither."""
     now = now or time.time()
     toks = re.sub(r"[=\s]+", " ", (text or "").upper()).strip().split(" ")
     toks = [t for t in toks if t]
@@ -209,7 +201,7 @@ def explain(text, tz=None, now=None):
     kind = "taf" if toks[0] == "TAF" else "metar"
     station = next((t for t in toks[:3] if re.fullmatch(r"[A-Z][A-Z0-9]{3}", t) and t not in ("TAF", "AUTO", "SPECI", "METAR")), None)
     rec = airports.lookup(station) if station else None
-    tz = (rec or {}).get("tz") or tz                 # another airport's times in its own zone
+    tz = (rec or {}).get("tz") or tz
     groups, part, i, valid_seen = [], "body", 0, False
 
     def add(t, meaning, p=None):

@@ -1,7 +1,3 @@
-// Stations: the machines with antennas (a Pi with the ADS-B stick, another with the VHF sticks, or one
-// with both), each joined to this wall and reporting every 20 s. For each, how its machine is,
-// what each of its sticks is for (a choice the station takes at its next report), its name; and
-// how to bring another one on.
 import { el, esc, call, toast, ago, when, plural, ownFeed, title, redrawer, ask } from "../core.js";
 import { icon } from "../icons.js";
 import { head, pageTroubles, trouble } from "../parts.js";
@@ -51,7 +47,6 @@ function stationGroup(st, now, page, wallCode) {
   if (silent) rows.push(line("Reporting", `<span class="line-val"><span class="dot fail"></span> ${st.seen ? `Silent for ${Math.round((now - st.seen) / 60)} min` : "Hasn't reported yet"}</span>
     <span class="dim small">On it: <code>systemctl status cloudwall-station</code>, and <code>cloudwall station --check</code>.</span>`));
   rows.push(sticks(st, page));
-  // a stick on ADS-B, but no positions from it here yet: the second half of adding a receiver
   if (Object.values(st.desired?.jobs || {}).includes("adsb") && !ownFeed()) {
     rows.push(line("Positions", `<span class="line-val"><span class="dot warn"></span> Not reaching the wall yet</span>
       <span class="dim small">This station says how the receiver is; its aircraft come through a tunnel of their own.</span>`,
@@ -65,7 +60,6 @@ function stationGroup(st, now, page, wallCode) {
     try { toast((await call(`stations/${st.id}`, {}, "DELETE")).said); page.redraw(); }
     catch (err) { if (err.message !== "signed out") toast(err.message, true); }
   };
-  // what the machine says of itself, folded: its problems are above, and the line says the rest
   if (f) rows.push(shade("Its machine", () => [f.board || f.host, f.temp_c != null ? `${Math.round(f.temp_c)} °C` : "", f.disk?.total ? `SD card ${Math.round(100 * (1 - f.disk.free / f.disk.total))}% used` : "",
     f.decoder ? `${plural(f.decoder.aircraft, "aircraft")} decoded` : "", f.adsbim?.update ? "an adsb.im update is out" : ""].filter(Boolean).join("; "), machineRows(f, wallCode)));
   rows.push(shade("Commands, its name, removing it", () => `joined ${when(st.joined)}`, [
@@ -111,7 +105,6 @@ export default {
     }
     for (const st of got.stations) page.append(stationGroup(st, got.now, page, got.code));
     page.append(addGroup());
-    // the reports keep coming: the page keeps up while it's open
     const timer = setInterval(() => { if (!page.isConnected) return clearInterval(timer); if (!document.hidden && !page.querySelector(":focus")) page.redraw(); }, 60000);
   },
 };

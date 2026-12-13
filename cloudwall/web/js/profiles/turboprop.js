@@ -1,9 +1,7 @@
-// Twin turboprops. Format: see ../profiles.js.
 const F = {};
 
-// A dorsal fin blending into the fin's leading edge: from the crown at s0 (from the tail end,
-// metres, negative) up to the leading-edge point (s1, z1). Filled without a stroke first, then
-// stroked along the outside only, so it merges with the fin and fuselage behind it.
+// from the crown at s0 (m, < 0: from the tail end) up to the fin LE point (s1, z1); filled unstroked,
+// then stroked outside only, so it merges with the fin
 const dorsal = (s0, s1, z1, bulge = 0.5) => ({ sk, at, top, f, L }) => {
   const a = at(s0), b = at(s1), za = top(a), m = (t, u) => [lerp(a, b, t), za + (z1 - za) * u];
   const te = L - f.fin.le + f.fin.cr - 0.25;
@@ -12,8 +10,7 @@ const dorsal = (s0, s1, z1, bulge = 0.5) => ({ sk, at, top, f, L }) => {
   sk.smooth("fin", curve, false, ' style="fill:none"');
 };
 const lerp = (x, y, t) => x + (y - x) * t;
-// Nacelle drawn from a side outline: spinner tip at the local leading edge minus fwd, axis drop
-// below the local chord; outline points [u (m aft of the spinner tip), dz (m above the axis)].
+// spinner tip at local LE - fwd, axis drop below the local chord; outline [m aft of the spinner tip, m above axis]
 const nacelle = (o) => ({ sk, sec, prop }) => {
   for (const e of o.at) {
     const q = sec(e), s0 = q.le - o.fwd, zc = q.z - o.drop;
@@ -24,12 +21,11 @@ const nacelle = (o) => ({ sk, sec, prop }) => {
   }
 };
 
-// A door drawn to its real height (the renderer's door kinds assume airliner proportions).
 const door = (s, w, z0, h, r = 0.12) => ({ sk, at }) => {
   const a = at(s) - w / 2, b = at(s) + w / 2;
   sk.smooth("door", [[a + r, z0, "l"], [b - r, z0], [b, z0 + r, "l"], [b, z0 + h - r], [b - r, z0 + h, "l"], [a + r, z0 + h], [a, z0 + h - r, "l"], [a, z0 + r]]);
 };
-// PT6A exhaust stack: a short stub out of the nacelle side, turned aft, behind the propeller.
+// PT6A exhaust stubs; s, z from the spinner tip and axis
 const stacks = (s, z, l = 0.42, h = 0.2) => ({ sk, sec, f }) => {
   for (const eta of f.eng.at) {
     const q = sec(eta), s0 = q.le - f.eng.fwd + s, zc = q.z - f.eng.drop + z;
@@ -38,8 +34,7 @@ const stacks = (s, z, l = 0.42, h = 0.2) => ({ sk, sec, f }) => {
   }
 };
 
-// Parts traced off a type's drawing: [class, points]. Classes: strut (a filled outline: antennas),
-// door (an outline), glassdoor (a pane), hl (a panel line), dot ([s, z, rx, ry]: a small dark port).
+// [class, points]: strut (filled), door (outline), glassdoor (pane), hl (panel line), dot ([s, z, rx, ry])
 const marks = (parts) => ({ sk }) => {
   for (const [cls, p] of parts) {
     if (cls === "dot") sk.ellipse("inlet", ...p);
@@ -50,8 +45,6 @@ const marks = (parts) => ({ sk }) => {
   }
 };
 
-// ---------- De Havilland Canada Dash 8-400 (Q400) ----------
-// Published dimensions (Wikipedia): length 32.81 m, span 28.42 m, height 8.34 m, fuselage 2.69 m, propellers 4.11 m
 F.dh8d = {
   kind: "turboprop", L0: 32.5, over: 0.31, D: 2.69, W: 2.69, fwd: 0.5, fair: 0, floor: 0.2,
   nose: {
@@ -80,7 +73,6 @@ F.dh8d = {
       [7.2, -0.92], [5.6, -1.15], [3.6, -1.2], [2.0, -1.15], [1.1, -0.95], [0.7, -0.7], [0.55, -0.45], [0.5, -0.38, "c"], [0.25, -0.25]],
   })],
 };
-// Dash 8-300: shorter (25.68 m), smaller nacelles, four-blade 3.96 m propellers, span 27.43 m.
 F.dh8c = {
   ...F.dh8d, L0: 25.35, over: 0.33,
   doors: [[4.9, 0.76, "D", undefined, 1.65], [-7.0, 0.76, "D", undefined, 1.65]],
@@ -95,8 +87,6 @@ F.dh8c = {
   })],
 };
 
-// ---------- Beechcraft King Air 200 / 350 ----------
-// Reference: Wikimedia Commons "Beechcraft B200 King Air 3-view line drawing.gif"
 F.be20 = {
   kind: "turboprop", L0: 11.86, over: 1.48, D: 1.8, W: 1.55, fwd: 0.6, fair: 0,
   nose: {
@@ -130,8 +120,6 @@ F.b350 = {
   eng: { ...F.be20.eng, blades: 4, prop: 2.67 },
 };
 
-// ---------- Beechcraft King Air 90 / F90 / 100 ----------
-// Reference: Wikimedia Commons "Beechcraft U-21A Ute 3-view line drawing.png", length 10.82 m
 const KA90_TAIL = {
   top: [[2.4, 1], [2.1, 0.97], [1.0, 0.84], [0, 0.73]],
   bot: [[3.1, 0], [2.57, 0.08], [2.0, 0.17], [1.37, 0.28], [0.7, 0.37], [0.14, 0.42], [0, 0.44]],
@@ -164,12 +152,9 @@ F.be10 = {
   extras: [door(-4.46, 0.72, 0.25, 1.38)],
 };
 
-// ---------- ATR 72 ----------
-// Reference: Wikimedia Commons "ATR family v1.0.png"
 const atrSponson = ({ sk }) => {
   sk.smooth("hull", [[9.8, 0.35, "c"], [10.3, 0.85], [12.0, 1.0], [14.0, 0.75], [15.25, 0.2, "c"], [13.5, -0.18], [11.5, -0.2], [10.2, -0.08]]);
 };
-// Traced off the same Commons drawing's side view (47 mm a pixel): the radome joint and its latches, the two nose ports
 const ATR_TRACED = [
 ["hl", [[0.54,1.236], [0.573,0.973], [0.573,0.385]]],
 ["hl", [[0.573,0.761], [0.729,0.761]]],
@@ -214,13 +199,11 @@ F.at72 = {
 };
 F.at76 = { ...F.at72, eng: { ...F.at72.eng, blades: 6 } };
 
-// ---------- Beechcraft 1900D ----------
-// Published dimensions only (Wikipedia / Beechcraft data): length 17.63 m, span 17.67 m, height 4.72 m, cabin 1.80 m high
 const b190Tail = ({ sk, L, D, f, tan }) => {
   const t = f.stab, z = D + f.fin.h - (t.drop ?? 0.1), s0 = L - t.le + (t.span / 2 - t.root) * tan(t.sweep);
-  // tailets: small fins hanging under the stabiliser tips
+  // tailets under the stabiliser tips
   sk.smooth("fin", [[s0 + 0.2, z + 0.03, "c"], [s0 + 0.5, z - 0.5, "c"], [s0 + 0.78, z - 0.5, "c"], [s0 + 0.8, z + 0.03, "c"]]);
-  // stabilons ahead of the fin and a ventral strake under the tail cone
+  // stabilons, ventral strake
   sk.smooth("stab", [[L - 4.0, 0.64 * D, "c"], [L - 3.2, 0.69 * D], [L - 2.6, 0.78 * D, "c"], [L - 2.9, 0.65 * D], [L - 3.4, 0.62 * D]]);
   sk.smooth("fin", [[L - 3.0, 0.3 * D, "c"], [L - 1.8, 0.24 * D, "c"], [L - 1.4, 0.36 * D, "c"], [L - 1.8, 0.4 * D, "c"]]);
 };
@@ -251,8 +234,6 @@ F.b190 = {
   overlays: [stacks(1.5, 0.2), b190Tail],
 };
 
-// ---------- Fairchild Swearingen Metro III / 23 ----------
-// Published dimensions only (Wikipedia): length 18.09 m, span 17.37 m, height 5.08 m, cabin 1.45 m high
 F.sw4 = {
   kind: "turboprop", L0: 17.4, over: 0.69, D: 1.72, W: 1.65, fwd: 0.5, fair: 0,
   nose: {
@@ -276,8 +257,7 @@ F.sw4 = {
   extras: [dorsal(-6.2, -2.95, 2.25, 0.4), door(4.3, 0.64, 0.25, 1.35), door(-5.0, 1.3, 0.3, 1.25)],
 };
 
-// Square-cornered cabin windows (the renderer's window rows are round-ended): centres s (metres),
-// width w, height h, centre height z above the keel, corner radius r.
+// square-cornered windows; s: centres; z: centre height
 const panes = (list, w, h, z, r = 0.07) => ({ sk }) => {
   for (const s of list) {
     const a = s - w / 2, b = s + w / 2, z0 = z - h / 2, z1 = z + h / 2;
@@ -285,8 +265,6 @@ const panes = (list, w, h, z, r = 0.07) => ({ sk }) => {
   }
 };
 
-// ---------- Beechcraft 99 Airliner ----------
-// Published dimensions (Wikipedia, Model 99A): length 44 ft 6.75 in (13.58 m), span 45 ft 10.5 in (13.98 m)
 F.be99 = {
   kind: "turboprop", L0: 13.0, over: 0.58, D: 1.78, W: 1.6, fwd: 0.4, fair: 0,
   nose: {
@@ -308,21 +286,19 @@ F.be99 = {
   stab: { le: 1.74, z: 0.74, span: 5.4, root: 0.3, cr: 1.6, ct: 1.0, sweep: 15, dih: 7 },
   extras: [
     panes([4.34, 5.44, 5.94, 6.44, 6.94, 7.44, 7.94], 0.4, 0.4, 1.32),
-    // the forward exit round its window, the airstair-and-cargo door, the round window behind it
+    // forward exit, airstair-cargo door, round window
     door(4.34, 0.62, 0.78, 0.92), door(8.85, 1.1, 0.25, 1.32),
     ({ sk }) => sk.ellipse("glass", 9.8, 1.32, 0.14, 0.12),
   ],
   overlays: [stacks(1.45, 0.2)],
 };
 
-// ---------- Piaggio P.180 Avanti ----------
-// Reference: Wikimedia Commons "P180 Avanti.jpg", scaled by the published length 14.41 m (Piaggio; Wikipedia 47.3 ft)
 const P180_PARTS = ({ sk, prop, surface }) => {
-  // the near delta fin under the tail cone
+  // delta fin under the tail cone
   sk.smooth("fin", [[9.7, 0.81, "c"], [12.41, 1.06, "c"], [12.36, 0.66], [12.05, 0.61, "c"], [11.24, 0.68]]);
-  // the canard: slight anhedral, flapped trailing edge
+  // canard
   surface(sk, "stab", { le: 0.54, root: 0.45, span: 3.48, cr: 0.72, ct: 0.5, sweep: 8, dih: -5, z: 0.42, t: [0.12, 0.1] });
-  // the nacelle, its intake scoop and exhaust, then the spinner and the pusher propeller behind it
+  // nacelle, intake scoop, exhaust, spinner, pusher propeller
   sk.smooth("nac", [[6.5, 1.32, "c"], [6.6, 1.52], [7.08, 1.68], [8.0, 1.78], [8.89, 1.8], [9.79, 1.76], [10.47, 1.68, "c"],
     [10.47, 1.14, "c"], [9.79, 1.0], [8.89, 0.93], [8.0, 0.91], [7.08, 0.97], [6.6, 1.1]]);
   sk.smooth("hl", [[7.75, 1.24, "c"], [8.4, 1.37], [9.05, 1.29, "c"], [8.7, 1.18], [8.0, 1.16]]);
@@ -359,7 +335,6 @@ export const families = F;
 export const types = {
   DH8D: "dh8d", DH8C: "dh8c", BE20: "be20", B350: "b350", AT72: "at72", AT76: "at76", B190: "b190", SW4: "sw4",
   BE9L: "be9l", BE9T: "be9t", BE10: "be10",
-  // the 300 is the 200's airframe with the 350's PT6A-60As and four-blade propellers
   BE30: ["be20", { eng: { ...F.be20.eng, blades: 4, prop: 2.67 } }],
   BE99: "be99", P180: "p180",
 };

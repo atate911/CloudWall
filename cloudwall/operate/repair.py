@@ -1,8 +1,5 @@
-"""The repairs CloudWall knows, by name (troubles.CATALOGUE names them), for `cloudwall doctor --fix`.
-
-A repair only puts things back as CloudWall would have set them up. Nothing is deleted that can't
-be downloaded again; anything that would change what someone else relies on is left to the owner.
-"""
+"""A repair only puts things back as CloudWall would have set them up: nothing is deleted that can't
+be downloaded again; what someone else relies on is left to the owner."""
 import os
 from pathlib import Path
 
@@ -81,7 +78,7 @@ def tunnel_keepalive(system, machine):
 
 
 def caddy_link(system, machine):
-    """Spare the private link from Caddy's password: CloudWall judges the key under /k/ itself."""
+    """CloudWall judges the key under /k/ itself."""
     port = (wall_server(machine) or config.DEFAULTS["server"])["port"]
     changed = []
     for p in (inst.CADDYFILE, inst.CADDY_SITE):
@@ -114,10 +111,10 @@ def caddy_link(system, machine):
 
 
 def reopen_store(system, machine):
-    return None                     # the running CloudWall's own repair (app/watch.py)
+    return None                     # the running CloudWall's own (app/watch.py)
 
 
-# name -> (what it does, needs root, function(system, machine) -> what was done or None)
+# name -> (what it does, needs root, fn(system, machine) -> what was done or None)
 REPAIRS = {
     "chmod-config": ("make the settings unreadable by other accounts", False, chmod_config),
     "fix-ownership": ("give CloudWall's files back to its service's user", True, fix_ownership),
@@ -131,7 +128,6 @@ REPAIRS = {
 
 
 def fix(findings, system, machine, say=print):
-    """Make the repairs the findings call for, once each. Returns [(name, what was done or why not)]."""
     out, seen = [], set()
     for f in findings:
         name = f.repair

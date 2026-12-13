@@ -1,22 +1,18 @@
-// Twin turboprop business aircraft: the Cheyennes, Conquests, MU-2 and Turbo Commanders.
-// Format: see ../profiles.js.
 const F = {};
 const lerp = (x, y, t) => x + (y - x) * t;
 
-// A door drawn to its real height (the renderer's door kinds assume airliner proportions).
 const door = (s, w, z0, h, r = 0.12) => ({ sk, at }) => {
   const a = at(s) - w / 2, b = at(s) + w / 2;
   sk.smooth("door", [[a + r, z0, "l"], [b - r, z0], [b, z0 + r, "l"], [b, z0 + h - r], [b - r, z0 + h, "l"], [a + r, z0 + h], [a, z0 + h - r, "l"], [a, z0 + r]]);
 };
-// The engines drawn as an overlay, with the near tip tank drawn after them, in front: the family's
-// eng spec at the span fractions nac (eng.at is left empty so the renderer doesn't draw them too).
+// at span fractions f.nac, as an overlay so the tip tank drawn after sits in front (eng.at stays empty)
 const engines = ({ sk, sec, f, propNacelle }) => {
   for (const eta of f.nac) {
     const q = sec(eta);
     propNacelle(sk, q.le - f.eng.fwd, q.z - f.eng.drop, f.eng, q);
   }
 };
-// PT6A exhaust stack: a short stub out of the nacelle side, turned aft, behind the propeller.
+// PT6A exhaust stubs; s, z from the spinner tip and axis
 const stacks = (s, z, l = 0.42, h = 0.2) => ({ sk, sec, f }) => {
   for (const eta of f.nac || f.eng.at) {
     const q = sec(eta), s0 = q.le - f.eng.fwd + s, zc = q.z - f.eng.drop + z;
@@ -24,22 +20,21 @@ const stacks = (s, z, l = 0.42, h = 0.2) => ({ sk, sec, f }) => {
     sk.ellipse("inlet", s0 + l * 0.93, zc - h * 0.05, 0.04, h * 0.42);
   }
 };
-// TPE331 exhaust: a round pipe out of the back of the nacelle (or its side, ahead of the wing).
+// TPE331 exhaust pipe; s, z from the spinner tip and axis
 const pipe = (s, z, r = 0.09) => ({ sk, sec, f }) => {
   for (const eta of f.nac || f.eng.at) {
     const q = sec(eta), s0 = q.le - f.eng.fwd + s, zc = q.z - f.eng.drop + z;
     sk.ellipse("inlet", s0, zc, r * 0.55, r);
   }
 };
-// Wingtip tank: a spindle at the wing tip, nose fwd ahead of the tip leading edge.
+// fwd: nose ahead of the tip LE
 const tipTank = (len, dia, fwd, dz = 0) => ({ sk, sec }) => {
   const q = sec(1), s0 = q.le - fwd, zc = q.z + dz, r = dia / 2, S = (u) => s0 + u * len;
   sk.smooth("nac", [[S(0), zc, "c"], [S(0.06), zc + r * 0.72], [S(0.3), zc + r], [S(0.68), zc + r * 0.86], [S(1), zc + r * 0.12, "c"],
     [S(1), zc - r * 0.12, "c"], [S(0.68), zc - r * 0.86], [S(0.3), zc - r], [S(0.06), zc - r * 0.72]]);
 };
-// A dorsal fin blending into the fin's leading edge: from the crown at s0 (from the tail end,
-// metres, negative) up to the point on the leading edge at height z1. Filled without a stroke first,
-// then stroked along the outside only, so it merges with the fin and fuselage behind it.
+// from the crown at s0 (m, < 0: from the tail end) up to the fin LE at height z1; filled unstroked,
+// then stroked outside only, so it merges with the fin
 const dorsal = (s0, z1, bulge = 0.5) => ({ sk, at, top, f, L, tan }) => {
   const r = L - f.fin.le, b = r + (z1 - top(r)) * tan(f.fin.sweep);
   const a = at(s0), za = top(a), m = (t, u) => [lerp(a, b, t), za + (z1 - za) * u];
@@ -49,8 +44,6 @@ const dorsal = (s0, z1, bulge = 0.5) => ({ sk, at, top, f, L, tan }) => {
   sk.smooth("fin", curve, false, ' style="fill:none"');
 };
 
-// ---------- Piper PA-31T Cheyenne I and II ----------
-// Published dimensions (Wikipedia, from Jane's 1976-77): length 10.57 m (34 ft 8 in), span 13.01 m over the tip tanks
 F.pa31t = {
   kind: "turboprop", L0: 10.06, over: 0.51, D: 1.55, W: 1.35, fwd: 0.6, fair: 0,
   nose: {
@@ -75,8 +68,6 @@ F.pa31t = {
   overlays: [engines, stacks(1.0, 0.18), tipTank(2.5, 0.42, 0.45)],
 };
 
-// ---------- Piper PA-42 Cheyenne III, IIIA and 400 ----------
-// Published dimensions (Wikipedia): length 13.23 m (43 ft 5 in), span 14.53 m (47 ft 8 in), height 4.50 m
 F.pa42 = {
   kind: "turboprop", L0: 12.57, over: 0.66, D: 1.7, W: 1.4, fwd: 0.6, fair: 0,
   nose: {
@@ -100,7 +91,6 @@ F.pa42 = {
   extras: [dorsal(-4.4, 2.2, 0.5), door(9.55, 0.64, 0.24, 1.25)],
   overlays: [engines, stacks(1.05, 0.2), tipTank(3.0, 0.45, 0.6)],
 };
-// The 400: TPE331-14s with rear exhausts and four-blade propellers, and the taller tail.
 F.pa42k = {
   ...F.pa42,
   eng: { ...F.pa42.eng, prop: 2.69, blades: 4 },
@@ -109,8 +99,6 @@ F.pa42k = {
   overlays: [engines, pipe(4.3, 0.0, 0.12), tipTank(3.0, 0.45, 0.6)],
 };
 
-// ---------- Cessna 425 Corsair / Conquest I ----------
-// Published dimensions (Wikipedia, from Jane's 1982-83): length 10.93 m (35 ft 10.25 in), span 13.45 m (44 ft 1.5 in)
 F.c425 = {
   kind: "turboprop", L0: 10.56, over: 0.37, D: 1.55, W: 1.4, fwd: 0.6, fair: 0,
   nose: {
@@ -135,8 +123,6 @@ F.c425 = {
   overlays: [engines, stacks(0.55, 0.12, 0.36, 0.18)],
 };
 
-// ---------- Cessna 441 Conquest II ----------
-// Published dimensions (Wikipedia, from Jane's 1982-83): length 11.89 m (39 ft 0 in), span 15.04 m (49 ft 4 in)
 F.c441 = {
   kind: "turboprop", L0: 10.82, over: 1.07, D: 1.6, W: 1.45, fwd: 0.6, fair: 0,
   nose: {
@@ -161,8 +147,6 @@ F.c441 = {
   overlays: [engines, pipe(2.85, 0.05, 0.11)],
 };
 
-// ---------- Mitsubishi MU-2 (long fuselage: MU-2G, J, L, N and Marquise) ----------
-// Published dimensions: length 12.01 m, span 11.94 m over the tip tanks, height 4.17 m
 const mu2Sponson = ({ shaded, D }) => {
   shaded([[3.5, 0.32 * D, "c"], [3.9, -0.12], [4.6, -0.24], [6.4, -0.26], [7.5, -0.2], [8.05, 0.0], [8.0, 0.25 * D, "c"]]);
 };
@@ -190,8 +174,7 @@ F.mu2 = {
   overlays: [engines, pipe(3.1, 0.05, 0.09), tipTank(2.1, 0.5, 0.55, 0.02)],
 };
 
-// ---------- Rockwell / Gulfstream Turbo Commander 690 and Jetprop 840-1000 (695) ----------
-// Published dimensions: length 13.52 m (44 ft 4 in) for the 690 series; 13.10 m (42.98 ft)
+// Turbo Commander 690 / 695
 F.ac90 = {
   kind: "turboprop", L0: 13.25, over: 0.27, D: 1.55, W: 1.4, fwd: 0.5, fair: 0,
   nose: {

@@ -1,5 +1,3 @@
-// Run by the tests workflow: an undefined name (a forgotten import) or an unused one fails it.
-// Not needed to run or work on CloudWall.
 const browser = `document window location fetch navigator performance requestAnimationFrame cancelAnimationFrame
   setTimeout clearTimeout setInterval clearInterval console URL URLSearchParams localStorage sessionStorage Image
   HTMLImageElement HTMLElement Element Event EventTarget CustomEvent IntersectionObserver ResizeObserver MutationObserver

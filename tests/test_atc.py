@@ -1,9 +1,8 @@
-"""What a flight is doing in the air traffic system (picture/atc.py)."""
 import unittest
 
 from cloudwall.picture import atc
 
-# one east-west runway, 10L at the west end and 28R at the east, inside a square of Class C
+# 10L at the west end, 28R at the east
 AIRPORT = {"iata": "PDX", "icao": "KPDX", "city": "Portland", "lat": 45.59, "lon": -122.595, "elevation_ft": 30,
            "runways": [{"name": "10L/28R", "ends": [[45.59, -122.62], [45.59, -122.57]], "length_ft": 11000}],
            "airspace": [{"id": "PDX", "class": "C", "floor": 0, "ceiling": 4000,
@@ -17,7 +16,7 @@ def plane(**k):
 
 
 def final(nm, above=0, **k):
-    """An arrival nm out on 28R's final, `above` feet over the 3° path."""
+    """`above`: ft over the 3° path."""
     return plane(lat=45.59, lon=-122.57 + nm / NM_LON, alt=30 + nm * 318 + above, vrate=-750, activity="arr", rwy="28R", seq=1, **k)
 
 
@@ -59,7 +58,6 @@ class ATCWordsTest(unittest.TestCase):
         self.assertTrue(d["talking"].startswith("Probably nobody"))
         self.assertTrue(d["squawk"].startswith("1200, the code for flying visually"))
         self.assertTrue(atc.describe(dict(out, alt=400), AIRPORT)["airspace"].startswith("Probably Class G"))
-        # inside the Class C it must talk to someone: the approach controllers
         inside = atc.describe(plane(alt=2500, squawk="1200", activity="loc", lat=45.66, lon=-122.7), AIRPORT)
         self.assertTrue(inside["talking"].startswith("Probably Portland Approach"))
 

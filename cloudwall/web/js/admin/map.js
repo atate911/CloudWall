@@ -1,8 +1,5 @@
-// The house on a map with draggable rings (tracking radius, overhead circle), the airport and live
-// aircraft. Tiles are CloudWall's own (/tiles/..., cached by the server, only around watched places);
-// without them, a plain chart.
+// Tiles are the server's cache, only around watched places; without them, a plain chart.
 import { el, esc, num } from "./core.js";
-import { distBrg } from "./draw.js";
 
 const TILE = 256;
 const world = (lat, lon, z) => {
@@ -15,11 +12,8 @@ const unworld = (x, y, z) => {
   return [180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))), lon];
 };
 
-/**
- * opt: { lat, lon, layer, rings: [{ id, nm, cls, label, min, max, step, onDrag(nm), onDrop(nm) }],
- *        airport: {lat, lon, icao}, fit (nm to fit across the narrower side), onPick(lat, lon) }
- * Returns the element; .update(opt) redraws with new values; .aircraft(list) draws traffic.
- */
+// opt: { lat, lon, layer, rings: [{id, nm, cls, label, min, max, step, onDrag(nm), onDrop(nm)}],
+//        airport: {lat, lon, icao}, fit (nm across the narrower side), onPick(lat, lon) }
 export function houseMap(opt) {
   const box = el(`<div class="hmap" role="application" aria-label="The house on a map">
     <div class="hmap-tiles"></div><svg class="hmap-over"></svg><div class="hmap-credit"></div></div>`);
@@ -30,7 +24,7 @@ export function houseMap(opt) {
     const w = box.clientWidth, h = box.clientHeight;
     if (!w || !h) return null;
     const fitNm = o.fit || Math.max(...o.rings.map((r) => r.nm)) * 2.5;
-    const mpp = fitNm * 1852 / Math.min(w, h);                       // metres per pixel wanted
+    const mpp = fitNm * 1852 / Math.min(w, h);                       // m/px
     const zf = Math.log2(156543.034 * Math.cos(o.lat * Math.PI / 180) / mpp);
     const z = Math.max(6, Math.min(16, Math.floor(zf))), scale = 2 ** (Math.min(17, zf) - z);
     const [cx, cy] = world(o.lat, o.lon, z);
@@ -66,7 +60,6 @@ export function houseMap(opt) {
     over.setAttribute("viewBox", `0 0 ${w} ${h}`);
     const rings = o.rings.map((r) => {
       const rp = r.nm * ppn, ang = (r.handleAt ?? 125) * Math.PI / 180, hxp = hx + Math.sin(ang) * rp, hyp = hy - Math.cos(ang) * rp;
-      // the label on the handle's outer side, unless that runs off the map
       const right = Math.sin(ang) >= 0 ? hxp + 130 < w : hxp - 130 < 0;
       return `<g class="ring ${r.cls}" data-ring="${r.id}">
         <circle class="ring-line" cx="${hx}" cy="${hy}" r="${rp}"/>
@@ -93,7 +86,6 @@ export function houseMap(opt) {
     box.querySelector(".hmap-credit").textContent = o.credit || "";
   }
 
-  // dragging a ring's handle (or its line) sets its distance, snapped to its step
   over.addEventListener("pointerdown", (e) => {
     if (picking) return;
     const g = e.target.closest("[data-ring]");
@@ -116,7 +108,6 @@ export function houseMap(opt) {
   const drop = () => { if (!dragging) return; const r = dragging; dragging = null; box.classList.remove("dragging"); r.onDrop(r.nm); };
   over.addEventListener("pointerup", drop);
   over.addEventListener("pointercancel", drop);
-  // arrow keys move a focused handle by its step
   over.addEventListener("keydown", (e) => {
     const g = e.target.closest("[data-ring]");
     if (!g) return;
@@ -128,7 +119,6 @@ export function houseMap(opt) {
     over.querySelector(`[data-ring="${ring.id}"] .ring-handle`)?.focus();
     clearTimeout(ring.kbTimer); ring.kbTimer = setTimeout(() => ring.onDrop(ring.nm), 700);
   });
-  // a click picks a new place for the house
   box.addEventListener("click", (e) => {
     if (!picking) return;
     const r = box.getBoundingClientRect();
@@ -139,16 +129,13 @@ export function houseMap(opt) {
   });
 
   new ResizeObserver(() => draw()).observe(box);
-  box.update = (next) => { o = { ...o, ...next, rings: next.rings || o.rings }; draw(); };
   box.ring = (id) => o.rings.find((r) => r.id === id);
   box.setRing = (id, nm) => { const r = box.ring(id); if (r && !dragging) { r.nm = nm; if (view) drawOver(); } };
   box.aircraft = (list) => { traffic = list || []; if (view) drawOver(); };
   box.pick = (on = true) => { picking = on; box.classList.toggle("picking", on); };
-  box.distanceTo = (lat, lon) => distBrg({ lat: o.lat, lon: o.lon }, { lat, lon })[0];
   return box;
 }
 
-/** The tile URL around a place, for a style's picture. */
 export function tileAt(layer, lat, lon, z) {
   const [x, y] = world(lat, lon, z);
   return `tiles/${layer}/${z}/${Math.floor(x / TILE)}/${Math.floor(y / TILE)}`;

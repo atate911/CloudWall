@@ -1,5 +1,3 @@
-// Wall panel page: the kiosk screen at /kiosk. A live preview that follows its settings as they
-// change, its layout as pictures, quiet hours as a dial.
 import { el, S, setting, value, num, title } from "../core.js";
 import { icon } from "../icons.js";
 import { head, pageTroubles } from "../parts.js";
@@ -30,7 +28,7 @@ function preview() {
   return box;
 }
 
-/** Quiet hours as a draggable arc, snapped to quarter hours. Stored as "23:00-06:30", or empty for none. */
+// value: "23:00-06:30", or "" for none
 function quietDial() {
   const R = 74, C = 100, toMin = (s) => { const [h, m] = s.split(":").map(Number); return h * 60 + m; };
   const fmt = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;

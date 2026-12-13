@@ -1,25 +1,22 @@
-"""What every aircraft is doing (arriving, departing, local, passing), the arrivals' landing
-order with runway and time, and what is notable (military, rare, medical: medical.py).
-"""
 import math
+from itertools import islice
 
 from ..core import geo
 from . import medical
 from ..reference import aircraft
 
-# kinds that, with no route, are flying locally (a turboprop with no route is more likely passing through)
+# with no route, flying locally (a turboprop is more likely passing through)
 LOCAL_KINDS = {"heli", "tandem", "glider", "balloon", "light", "gyro", "ultralight", "twin",
                "seaplane", "airship", "drone"}
 UNUSUAL_KINDS = {"balloon", "airship", "glider", "tandem", "tiltrotor", "gyro"}
-TAIL_S = 240                # seconds of every aircraft's recent track a screen gets (the radar draws the newest half)
-TAIL_POINTS = 24            # at most this many points of it
-FINAL_LATERAL_NM = 2.5      # this close to the extended centreline, and pointing down it, is on final
-FINAL_JOIN_NM = 6           # an arrival not yet on final is reckoned to join it this far out
+TAIL_S = 240
+TAIL_POINTS = 24
+FINAL_LATERAL_NM = 2.5      # this close to the extended centreline, pointing down it, is on final
+FINAL_JOIN_NM = 6           # an arrival not on final is reckoned to join it this far out
 
 
 def activity(a, iata, field_ft=0):
-    """"arr", "dep", "loc" or "pass": from a believable route, else how it flies near the airport
-    (details.infer_local), else its kind. Traffic of the small fields nearby is "loc"."""
+    """"arr", "dep", "loc" or "pass"."""
     r = a.get("route") if (a.get("route") or {}).get("plausible") else None
     v, alt = a.get("vrate") or 0, (a.get("alt") or 0) - field_ft        # height above the airport
     if a.get("local_field"):
@@ -34,7 +31,6 @@ def activity(a, iata, field_ft=0):
 
 
 def notable(a):
-    """Why this aircraft is worth a look, or None."""
     if a.get("emergency"):
         return "emergency"
     if a.get("medical"):
@@ -49,8 +45,7 @@ def notable(a):
 
 
 def landing_ways(airport, flow):
-    """[(name, threshold lat, lon, landing direction in degrees)]: the runways in use when the
-    flow is known, else every runway end."""
+    """[(name, threshold lat, lon, landing direction deg)]: those in use if the flow is known, else all."""
     ways = []
     for w in airport.get("runways") or []:
         (lat1, lon1), (lat2, lon2) = w["ends"]
@@ -64,13 +59,12 @@ def landing_ways(airport, flow):
 
 
 def _xy(lat0, lon0, lat, lon):
-    """A point from another, as (nm east, nm north)."""
+    """(nm east, nm north)"""
     return (lon - lon0) * 60 * math.cos(math.radians(lat0)), (lat - lat0) * 60
 
 
 def _to_runway(a, ways):
-    """(runway an arrival is lining up for, nm to fly to touchdown): on final, the distance along
-    it; otherwise via a point FINAL_JOIN_NM out on the best-suited runway's final."""
+    """(runway, nm to touchdown): along final if on it, else via its point FINAL_JOIN_NM out."""
     off = lambda x, y: abs((x - y + 180) % 360 - 180)
     best = None
     for name, lat, lon, hdg in ways:
@@ -92,8 +86,7 @@ def _to_runway(a, ways):
 
 
 def sequence(arrivals, airport, flow):
-    """Sort the arrivals into landing order, setting "rwy", "lands_s" (seconds to touchdown),
-    "seq" (from 1) and "gap_s" (seconds behind the one ahead; None for the first)."""
+    """Sorts into landing order; sets rwy, lands_s (s to touchdown), seq (from 1), gap_s (None first)."""
     ways = landing_ways(airport, flow)
     if not ways:
         return
@@ -107,17 +100,15 @@ def sequence(arrivals, airport, flow):
 
 
 def tail(points, trail_s):
-    """The last TAIL_S seconds of positions as [lat, lon, alt] points, oldest first, thinned to TAIL_POINTS."""
+    """[lat, lon, alt] points, oldest first."""
     n = max(2, math.ceil(TAIL_S / max(trail_s or 5, 1)))
-    pts = list(points)[-n:]
-    step = max(1, math.ceil(len(pts) / TAIL_POINTS))
-    out = pts[::-1][::step][::-1]                  # keep the newest point, thin the older ones
-    return [list(p) for p in out]
+    newest = list(islice(reversed(points), n))
+    step = max(1, math.ceil(len(newest) / TAIL_POINTS))
+    return [list(p) for p in newest[::step][::-1]]      # keeps the newest point
 
 
 def describe(aircraft_list, airport, flow, said=None):
-    """Set every airborne aircraft's activity and notable, and the arrivals' landing order,
-    clearing what an earlier update said. said: the tracker's hospital claims (medical.mark)."""
+    """Clears what an earlier update said. said: the tracker's hospital claims (medical.mark)."""
     iata = airport.get("iata")
     arrivals = []
     for a in aircraft_list:

@@ -1,12 +1,8 @@
-// Side elevations of aircraft, drawn to scale from each family's real dimensions.
-// Profiles (profiles.js) are in metres: stations s run aft from the nose tip and heights z
-// run up from the keel. Fuselage outlines are given in fuselage heights (D) so that a
-// family's stretches share one nose and tail. The drawing faces right.
 import { profileFor, variesByName } from "./profiles.js";
 
 const tan = (deg) => Math.tan((deg * Math.PI) / 180);
 const lerp = (a, b, t) => a + (b - a) * t;
-// half-thickness of a section at chord fraction x, per unit thickness ratio (NACA 4-digit)
+// NACA 4-digit half-thickness at chord fraction x, per unit thickness ratio
 const half = (x) => 5 * (0.2969 * Math.sqrt(x) - 0.126 * x - 0.3516 * x * x + 0.2843 * x ** 3 - 0.1036 * x ** 4);
 
 let uid = 0;
@@ -25,8 +21,7 @@ class Sketch {
     if (y > b[3]) b[3] = y;
     return [x, y];
   }
-  // A smooth path through [s, z, flags] points. Flag "l": a straight line to the next point;
-  // "c": a corner. Curves leave a straight neighbour along it.
+  // flags: "l" straight to the next point, "c" corner; a curve leaves a straight neighbour along its line
   curve(pts, closed = true) {
     const n = pts.length, P = pts.map(([s, z]) => this.xy(s, z));
     const at = (i) => (closed ? (i + n) % n : Math.max(0, Math.min(n - 1, i)));
@@ -64,9 +59,6 @@ class Sketch {
   }
 }
 
-// ---------- fuselage ----------
-
-// The outline as one closed loop: nose tip, crown, tail, keel (with the fairing), back to the nose.
 function hull(f, fair) {
   const D = f.D, L = f.L, pts = [];
   if (f.body) return f.body.map(([s, z, fl]) => [s * D, z * D, fl]);
@@ -89,7 +81,7 @@ function hull(f, fair) {
   return pts;
 }
 
-// Height of the outline's upper (or lower) edge at station s, by straight interpolation.
+// s -> z of the outline's upper or lower edge
 function edge(pts, upper) {
   const tipI = pts.reduce((m, p, i) => (p[0] < pts[m][0] ? i : m), 0);
   const tailI = pts.reduce((m, p, i) => (p[0] > pts[m][0] ? i : m), 0);
@@ -107,9 +99,7 @@ function edge(pts, upper) {
   };
 }
 
-// ---------- lifting surfaces ----------
-
-// Returns e -> the section at fraction e of the exposed span, placed by sweep and dihedral.
+// returns e (exposed-span fraction) -> section
 function planform(w) {
   const y0 = w.root, y1 = w.span / 2, sw = tan(w.sweep), dh = tan(w.dih || 0);
   const [ek, ck] = w.kink || [0, w.cr];
@@ -118,13 +108,13 @@ function planform(w) {
     let le = w.le + (y - y0) * sw;
     let c = ek && e < ek ? lerp(w.cr, ck, e / ek) : lerp(ck, w.ct, ek ? (e - ek) / (1 - ek) : e);
     if (w.rake && e > w.rake[0]) {
-      // raked tip: the leading edge sweeps harder while the trailing edge carries on
+      // rake [from e, LE sweep, chord growth per m]: the LE sweeps harder, the TE carries on
       const te = le + c, yr = lerp(y0, y1, w.rake[0]);
       le += (y - yr) * (tan(w.rake[1]) - sw);
       c = Math.max(w.ct * 0.35, te - le + (y - yr) * (w.rake[2] || 0));
     }
     let z = w.z + (y - y0) * dh;
-    if (w.bend) z += w.bend * e * e;   // in-flight flex: the tips ride up
+    if (w.bend) z += w.bend * e * e;   // in-flight flex
     return { y, le, c, z, e, t: lerp(w.t ? w.t[0] : 0.14, w.t ? w.t[1] : 0.1, e), inc: lerp(w.inc || 0, 0, e) };
   };
 }
@@ -132,14 +122,14 @@ function planform(w) {
 const upper = (q, x) => q.z + (0.25 - x) * q.c * q.inc * 0.01745 + q.c * (0.06 * x * (1 - x) * (q.t > 0.11 ? 1 : 0.5) + q.t * half(x));
 const lower = (q, x) => q.z + (0.25 - x) * q.c * q.inc * 0.01745 + q.c * (0.03 * x * (1 - x) - 0.8 * q.t * half(x));
 
-// The surface seen from the side is the union of all its sections.
+// side view: the union of all sections
 function envelope(sec, n = 70, m = 150) {
   const S = [];
   for (let i = 0; i <= n; i++) S.push(sec(i / n));
   const s0 = Math.min(...S.map((q) => q.le)), s1 = Math.max(...S.map((q) => q.le + q.c));
   const up = [], lo = [];
   for (let j = 0; j <= m; j++) {
-    // denser near the ends so leading and trailing edges stay round
+    // denser near the ends keeps the leading and trailing edges round
     const t = 0.5 - 0.5 * Math.cos((Math.PI * j) / m), s = lerp(s0, s1, t);
     let u = -Infinity, l = Infinity;
     for (const q of S) {
@@ -159,21 +149,19 @@ function surface(sk, cls, w) {
   return sec;
 }
 
-// Wingtip devices at the tip section q. Metres; leading-edge sweep in degrees.
 function winglet(sk, q, t) {
   const le = q.le, c = q.c, z = upper(q, 0.3), sw = tan(t.sweep ?? 40);
   if (t.type === "fence") {
-    // Airbus wingtip fence
     sk.poly("wl", [[le - c * 0.15, z - 0.02], [le + c * 0.62, z + t.h], [le + c * 1.02, z + t.h - 0.04], [le + c * 0.98, z],
       [le + c * 0.98, z - t.lo], [le + c * 0.6, z - t.lo + 0.04], [le - c * 0.15, z - 0.12]]);
     return;
   }
-  const base = t.base ?? 0.92;          // share of the tip chord the device's root covers
-  const tc = t.top ?? c * 0.3;           // chord at the top
+  const base = t.base ?? 0.92;          // share of the tip chord under the root
+  const tc = t.top ?? c * 0.3;           // top chord, m
   const r0 = le + c * (1 - base), r1 = le + c * 0.995;
-  const tl = r0 + t.h * sw, blend = t.blend ?? 0;   // blend: radius of the curved root, metres
+  const tl = r0 + t.h * sw, blend = t.blend ?? 0;   // radius of the curved root, m
   if (t.lo) {
-    // lower blade (737 MAX split scimitar, MD-11)
+    // lo: lower blade length, m
     const lz = lower(q, 0.55), lsw = tan(t.loSweep ?? 30);
     sk.smooth("wl", [[le + c * 0.3, lz + 0.05, "c"], [le + c * 0.3 + t.lo * lsw, lz - t.lo, "c"], [le + c * 0.3 + t.lo * lsw + (t.loTip ?? 0.3), lz - t.lo, "c"], [r1, lz + 0.02, "c"]]);
   }
@@ -184,24 +172,20 @@ function winglet(sk, q, t) {
   sk.smooth("wl", pts);
 }
 
-// ---------- engines ----------
-
-// A turbofan nacelle, inlet face at station s0, centreline at height zc.
+// s0: inlet face; zc: centreline height
 function fan(sk, s0, zc, n) {
   const Ln = n.len, R = n.dia / 2, long = n.style === "long", S = (u) => s0 + u * Ln;
   const fx = n.fx ?? (long ? 0.86 : 0.6), ex = long ? 0.62 : 0.86, lo = n.style === "flat" ? 0.86 : 1, cx = n.cx ?? 0.82;
   if (!long) {
-    // core cowl and plug behind the fan nozzle
     sk.poly("core", [[S(fx - 0.08), zc + 0.6 * R], [S(cx), zc + 0.44 * R], [S(cx), zc + 0.33 * R], [S(1), zc + 0.03 * R],
       [S(1), zc - 0.03 * R], [S(cx), zc - 0.33 * R], [S(cx), zc - 0.44 * R], [S(fx - 0.08), zc - 0.6 * R * lo]]);
     sk.poly("plug", [[S(cx), zc + 0.33 * R], [S(1), zc + 0.03 * R], [S(1), zc - 0.03 * R], [S(cx), zc - 0.33 * R]]);
   } else {
-    const pr = n.plug ?? 0.45;   // radius of the exhaust cone at the nozzle, share of R
+    const pr = n.plug ?? 0.45;   // exhaust cone radius at the nozzle, share of R
     sk.poly("plug", [[S(fx), zc + pr * R], [S(1), zc + 0.05 * R], [S(1), zc - 0.05 * R], [S(fx), zc - pr * R]]);
   }
   const exit = [];
   if (n.chev) {
-    // chevrons: a saw-tooth fan nozzle
     const k = 7;
     for (let i = 0; i <= 2 * k; i++) exit.push([S(fx) - (i % 2 ? 0.045 * Ln : 0), zc + ex * R * lerp(1, -lo, i / (2 * k)), "c"]);
   } else exit.push([S(fx), zc + ex * R, "c"], [S(fx), zc - ex * R * lo, "c"]);
@@ -226,7 +210,6 @@ function pylon(sk, q, s0, zc, n) {
     [q.le + (n.pyTe ?? 0.75) * q.c, top(n.pyTe ?? 0.75)], [s0 + aft * Ln, zc + R * (n.style === "long" ? 0.55 : 0.4)], [s0 + 0.5 * Ln, zc + R * 0.8]]);
 }
 
-// A propeller seen edge-on: a faint disc with two blades.
 function prop(sk, s, z, d, n = 4) {
   sk.ellipse("disc", s, z, Math.min(0.22, d * 0.05), d / 2);
   const w = Math.min(0.16, d * 0.04);
@@ -236,7 +219,7 @@ function prop(sk, s, z, d, n = 4) {
   if (n > 2) sk.poly("blade", [[s - w * 0.6, z - 0.04 * d], [s + w * 0.6, z - 0.04 * d], [s + w * 0.6, z + 0.04 * d], [s - w * 0.6, z + 0.04 * d]]);
 }
 
-// A wing-mounted turboprop nacelle; spinner tip at s0, centreline at zc.
+// s0: spinner tip; zc: centreline height
 function propNacelle(sk, s0, zc, n, q) {
   const Ln = n.len, R = n.dia / 2, S = (u) => s0 + u * Ln, sp = n.spinner ?? 0.1;
   const topZ = n.over ? Math.max(zc + R, upper(q, 0.2) + n.over) : zc + R;
@@ -251,7 +234,7 @@ function propNacelle(sk, s0, zc, n, q) {
   prop(sk, S(sp * 0.75), zc, n.prop, n.blades);
 }
 
-// Shrink a convex pane by a frame width, keeping its flags.
+// convex panes only
 function inset(pts, d) {
   const n = pts.length;
   let area = 0;
@@ -271,13 +254,8 @@ function inset(pts, d) {
   });
 }
 
-// Antennas and probes. Stations s from the nose tip (s < 0: from the tail-cone end), metres.
-// On the spine (dir 1) or the belly (dir -1):
-//   ["blade", s0, s1, h, dir]  a swept blade on a base from s0 to s1, its tip raked aft
-//   ["dome", s0, s1, h, dir]   a low radome;  ["flat", s0, s1, h, dir] a flush plate antenna
-//   ["stub", s0, s1, h, dir]   a short mast with a cap (the ATC transponder antennas)
-// On the side: ["port", s, z, r] a probe or sensor seen face-on (pitot, static, AOA, TAT), and
-// ["panel", [[s, z]...]] a flush dielectric panel's outline (HF in the fin, VOR in the fin tip).
+// list: [kind, s0, s1, h, dir] with kind blade | dome | flat | stub, dir 1 spine, -1 belly (s < 0: from the
+// tail-cone end); ["port", s, z, r] a probe seen face-on; ["panel", [[s, z]...]] a flush panel outline.
 function aerials(k, list) {
   const { sk, at, top, bottom } = k;
   for (const [kind, ...a] of list) {
@@ -295,16 +273,13 @@ function aerials(k, list) {
   }
 }
 
-// ---------- the drawing ----------
-// The kit handed to a profile's extras/overlays functions:
-//   sk          the sketch: sk.smooth(cls, [[s, z, flags]...]), sk.poly(cls, pts, closed), sk.ellipse(cls, s, z, rx, ry)
-//   f, D, L     the resolved profile, fuselage height, fuselage length (nose to tail-cone end)
-//   top(s), bottom(s)  height of the fuselage's upper / lower edge at station s;  at(s): s < 0 counts from the tail end
-//   sec(e)      the wing section at span fraction e {le, c, z, y} (null before the wing is drawn)
-//   fan(sk, s0, zc, spec), prop(sk, s, z, d, blades), propNacelle(sk, s0, zc, spec, q), pylon(sk, q, s0, zc, spec)
-//   surface(sk, cls, wingSpec) draws a lifting surface and returns its sec(); upper/lower(q, x) section heights
-//   aerials(list) draws antennas and probes (see aerials() above)
-//   shaded(pts, cls) draws a smooth closed shape in the fuselage colour with its shading; gradient: the shading's id
+// kit, passed to a profile's extras/overlays:
+//   sk          sk.smooth(cls, [[s, z, flags]...], closed), sk.poly(cls, pts, closed), sk.ellipse(cls, s, z, rx, ry)
+//   f, D, L     resolved profile, fuselage height, fuselage length (nose to tail-cone end)
+//   top(s), bottom(s)  fuselage upper / lower edge height at s;  at(s): s < 0 from the tail end
+//   sec(e)      wing section at span fraction e {le, c, z, y}; null until the wing is drawn
+//   fan, prop, propNacelle, pylon, surface (returns its sec), upper/lower(q, x) section heights, tan, lerp
+//   aerials(list)  see aerials();  shaded(pts, cls) a closed shape with the fuselage shading (id: gradient)
 // Classes: hull fin stab wing wl nac pyl core plug inlet glass win door hl ftf disc blade rotor strut skid tire hub pant fen
 
 function draw(f) {
@@ -316,11 +291,10 @@ function draw(f) {
   const H = hull(f, fair), top = edge(H, true), bottom = edge(H, false);
   const at = (s) => (s < 0 ? L + s : s);
 
-  // fin and the centre engine sit behind the near side of the fuselage
+  // fin and centre engine before the fuselage: they sit behind it
   let finTop = null, finAt = null;
   if (f.fin) {
     const t = f.fin, s0 = L - t.le, sw = tan(t.sweep);
-    // the fin root sits on the tail cone, or on the centre engine of a trijet
     const zr = t.base != null ? D + t.base : top(s0), zt = D + t.h, root = (s) => (t.base != null ? zr : top(s));
     const tipLE = s0 + (zt - zr) * sw, tipTE = tipLE + t.ct;
     const [fl, fh, straightFillet] = t.fillet || [0, 0];
@@ -328,7 +302,6 @@ function draw(f) {
     if (fl) pts.push([a, root(a) - 0.02, straightFillet ? "cl" : ""], [s0 + fh * sw, zr + fh, straightFillet ? "cl" : "l"]);
     else pts.push([s0, zr - 0.02, "l"]);
     if (t.round) {
-      // a rounded leading corner: leave the leading edge early and curve onto the tip
       const r = t.round;
       pts.push([tipLE - r * sw, zt - r, ""], [tipLE + r * 0.9, zt, ""]);
     } else pts.push([tipLE, zt, "c"]);
@@ -345,7 +318,6 @@ function draw(f) {
     fan(sk, s0, zc, e);
   }
 
-  // fuselage
   const hd = sk.smooth("hull", H);
   sk.path("shade", hd, ` fill="url(#${id})"`);
   const shaded = (pts, cls = "hull") => { const d = sk.smooth(cls, pts); sk.path("shade", d, ` fill="url(#${id})"`); return d; };
@@ -366,9 +338,9 @@ function draw(f) {
     const deck = doors.filter((dd) => dd.kind !== "C" && (dd.kind === "U") === !!r.upper);
     const spots = [];
     for (let s = from; s <= to + 1e-6; s += p) if (!deck.some((dd) => Math.abs(s - dd.s) < dd.w / 2 + ww / 2 + 0.06)) spots.push(s);
-    // overwing exits carry a window of their own
+    // overwing exits carry their own window
     for (const dd of deck) if (dd.kind === "E" && dd.s > from - p && dd.s < to + p) spots.push(dd.s);
-    // each window is a stroked segment with round caps: a tall or a wide stadium
+    // each window: a round-capped stroke
     const tall = wh >= ww, run = Math.abs(wh - ww);
     let d = "";
     for (const s of spots) {
@@ -380,7 +352,6 @@ function draw(f) {
   for (const pane of f.glass || []) sk.smooth("glass", inset(pane.map(([s, z, fl]) => [s * D, z * D, fl ?? "c"]), f.frame ?? 0.06));
   if (f.mask) sk.smooth("glass mask", f.mask.map(([s, z, fl]) => [s * D, z * D, fl]));
 
-  // tailplane
   if (f.stab) {
     const t = f.stab, z = t.z === "T" ? finTop - (t.drop ?? 0.1) : t.fz != null ? lerp(finAt.zr, finTop, t.fz) : t.z * D;
     if (f.stabSide) for (const [cls, pts, closed = true] of f.stabSide) sk.smooth(cls, pts, closed);
@@ -391,16 +362,15 @@ function draw(f) {
     }
   }
 
-  // wing, its tips, the flap track fairings, then the engines in front of it
+  // engines after the wing: in front of it
   let sec = null;
   if (w) {
-    // a traced wingSide is drawn instead of the computed one (the planform still places struts, engines and tips)
+    // the planform still places struts, engines and tips
     if (f.wingSide) {
       sec = kit.sec = planform(w);
       for (const [cls, pts, closed = true] of f.wingSide) sk.smooth(cls, pts, closed);
     } else sec = kit.sec = surface(sk, "wing", w);
     for (const spec of f.ftf || []) {
-      // a span fraction, or [span fraction, start, end, depth] in shares of the local chord
       const [e, x0, x1, dp] = Array.isArray(spec) ? spec : [spec, 0.62, 1.12, f.ftfDepth ?? 0.045];
       const q = sec(e), s = q.le, c = q.c;
       sk.smooth("ftf", [[s + c * x0, lower(q, x0) + 0.02, "c"], [s + c * lerp(x0, 1, 0.68), lower(q, lerp(x0, 1, 0.68)) - dp * c], [s + c * x1, lower(q, 1) - 0.01 * c, "c"], [s + c * 0.99, lower(q, 0.99) + 0.02, "c"]]);
@@ -458,7 +428,7 @@ function rotor(sk, r, at) {
   sk.smooth("rotor", [[s + R, z - R * 0.025, "c"], [s, z + 0.06], [s - R, z - R * 0.025, "c"], [s, z - 0.02]]);
   if (r.tail) {
     const t = r.tail;
-    if (t.fen) sk.ellipse("fen", at(t.s), t.z, t.d / 2, t.d / 2);   // the duct faces the viewer: a circle
+    if (t.fen) sk.ellipse("fen", at(t.s), t.z, t.d / 2, t.d / 2);
     else {
       sk.ellipse("disc", at(t.s), t.z, t.d / 2, t.d / 2);
       sk.poly("blade", [[at(t.s) - 0.05, t.z + t.d / 2], [at(t.s) + 0.05, t.z + t.d / 2], [at(t.s) + 0.05, t.z - t.d / 2], [at(t.s) - 0.05, t.z - t.d / 2]]);
@@ -473,10 +443,9 @@ function rotor(sk, r, at) {
 
 const cache = new Map();
 let copies = 0;
-// Returns { svg, w, h }: the markup and its drawn size in metres (margins included).
+// w, h: metres, margins included
 export function drawing(type, shape, length, name = "") {
-  // the model names are in the key only where they choose the drawing: every registry's spelling
-  // of "737-8H4" would otherwise keep a copy of the same picture
+  // names in the key only where they choose the drawing: else each registry's spelling caches a copy
   const key = `${type}|${shape}|${length}|${variesByName(type) ? name : ""}`;
   if (!cache.has(key)) {
     const f = profileFor(type, shape, length, name);
@@ -486,10 +455,10 @@ export function drawing(type, shape, length, name = "") {
       cache.set(key, { svg: svg(d), w: x1 - x0 + 2 * m, h: y1 - y0 + 2 * m });
     }
   }
-  // each copy gets its own gradient id: a copy must not lean on one in a hidden view
+  // own gradient id per copy: a shared one may sit in a hidden view, which does not render it
   const c = cache.get(key), n = ++copies;
   return { ...c, svg: c.svg.replace(/(id="|url\(#)(sil\d+)/g, `$1$2-${n}`) };
 }
 export const silhouette = (type, shape, length, name = "") => drawing(type, shape, length, name).svg;
-// Share of the available width an aircraft fills: size-compressed, so a Cessna isn't lost beside a 777.
+// share of the available width: size-compressed so a Cessna isn't lost beside a 777
 export const silhouetteScale = (lengthM) => 0.58 + 0.42 * Math.sqrt(Math.min(1, Math.max(0, (lengthM - 6) / 70)));

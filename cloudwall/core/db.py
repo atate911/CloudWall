@@ -1,7 +1,5 @@
-"""SQLite files: a `cache` table of JSON by kind and key, plus a subclass's tables, changed only
-through numbered MIGRATIONS tracked in `user_version`. A file SQLite can't read is moved aside
-and a new one started, so the board always starts.
-"""
+"""Schema changes only through numbered MIGRATIONS (user_version). An unreadable file is moved
+aside so the board always starts."""
 import json
 import logging
 import os
@@ -13,11 +11,10 @@ from pathlib import Path
 from .geo import haversine_nm
 
 log = logging.getLogger("cloudwall.db")
-SAME_PLACE_NM = 2      # a place set up again this close to where a logbook was kept is the same place
+SAME_PLACE_NM = 2
 
 
 def logbook_home(path):
-    """Where the logbook in a database file was kept: {"lat", "lon"}, or None if it doesn't say."""
     try:
         db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
         try:
@@ -31,8 +28,7 @@ def logbook_home(path):
 
 
 def another_places(path, home):
-    """Is the logbook in this file another place's? (A removed place leaves its file, and a new
-    place can get the same id.) A file that doesn't say where it was kept isn't refused."""
+    """A removed place leaves its file and a new place can get the same id."""
     if not Path(path).exists():
         return False
     was = logbook_home(path)
@@ -43,7 +39,7 @@ def _connect(path):
     db = sqlite3.connect(path, check_same_thread=False, timeout=5)
     db.row_factory = sqlite3.Row
     if path != ":memory:":
-        # WAL: readers never block the writer, and a crash mid-write can't damage what was written
+        # WAL: readers never block the writer; crash-safe
         try:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("PRAGMA synchronous=NORMAL")
@@ -54,8 +50,6 @@ def _connect(path):
 
 
 def open_or_set_aside(path):
-    """Connect; a file SQLite can't read is renamed <name>.damaged-<time> and a fresh one started.
-    A file only busy or out of reach is left alone and the error raised."""
     db = None
     try:
         db = _connect(path)
@@ -67,7 +61,7 @@ def open_or_set_aside(path):
     except sqlite3.DatabaseError as e:
         if db is not None:
             db.close()
-        if isinstance(e, sqlite3.OperationalError):    # locked, no room, no such folder: the file itself may be sound
+        if isinstance(e, sqlite3.OperationalError):    # locked, disk full, no folder: the file may be sound
             raise
         stamp = time.strftime("%Y%m%d-%H%M%S")
         for suffix in ("", "-wal", "-shm"):
@@ -79,19 +73,18 @@ def open_or_set_aside(path):
 
 
 class Database:
-    MIGRATIONS = []         # [(version, function(db))], each run once, in order, in one transaction
+    MIGRATIONS = []         # [(version, fn(db))], each once, in order, in a transaction
 
     def __init__(self, path):
         self.path = str(path)
         self.db = open_or_set_aside(self.path)
         self.lock = threading.Lock()
-        self.ages = {}      # kind -> the longest a cached value of that kind has been asked for (prune)
+        self.ages = {}      # kind -> longest max_age asked for (prune)
         with self.lock, self.db:
             self.db.execute("CREATE TABLE IF NOT EXISTS cache(kind TEXT, key TEXT, json TEXT, ts REAL, PRIMARY KEY(kind, key))")
         self._migrate()
 
     def reopen(self):
-        """Close and open again: the health watcher's repair when writes keep failing."""
         with self.lock:
             try:
                 self.db.close()
@@ -131,8 +124,6 @@ class Database:
                             (kind, key, json.dumps(value), time.time()))
 
     def prune(self):
-        """Delete cached values older than the longest max_age asked for of their kind; kinds not
-        read since the start are left alone. Returns the row count."""
         now, gone = time.time(), 0
         with self.lock, self.db:
             for kind, age in list(self.ages.items()):
@@ -141,12 +132,10 @@ class Database:
         return gone
 
     def forget(self, kinds):
-        """Clear every cached value of these kinds."""
         with self.lock, self.db:
             self.db.execute(f"DELETE FROM cache WHERE kind IN ({','.join('?' * len(kinds))})", tuple(kinds))
 
     def claim(self, home):
-        """Note the place this logbook is kept at, so its file isn't later taken for another's."""
         self.cache_put("place", "home", {"lat": home["lat"], "lon": home["lon"]})
 
     def close(self):

@@ -1,5 +1,3 @@
-"""Start-up (`cloudwall`): reads the settings, builds the stores, shared services, places and the
-HTTP server, and joins them together."""
 import argparse
 import logging
 import os
@@ -31,11 +29,10 @@ log = logging.getLogger("cloudwall")
 
 
 def load_settings(path):
-    """(cfg, from_good): the file's settings, or, when it can't be used, the last copy that started
-    (<file>.good), said loudly. Without such a copy, exits naming the mistake."""
+    """(cfg, from_good): falls back to <file>.good, the last copy that started."""
     try:
         cfg = config.load(path)
-        placing.places(cfg)                    # a place it can't work out is a mistake in the file too
+        placing.places(cfg)                    # an unworkable place is a mistake in the file too
         return cfg, False
     except (ValueError, OSError) as e:         # TOML's own errors are ValueErrors too
         file = config.find(path)
@@ -50,7 +47,6 @@ def load_settings(path):
 
 
 def keep_good(path):
-    """A copy of a settings file that started, beside it, as <file>.good."""
     if not path:
         return
     try:
@@ -65,11 +61,11 @@ def keep_good(path):
 
 
 def main():
-    if sys.argv[1:2] == ["station"]:          # cloudwall station: a receiver's own state, for the wall
+    if sys.argv[1:2] == ["station"]:
         from .station import main as station_main
         station_main(sys.argv[2:])
         return
-    if cli.is_command(sys.argv[1:]):          # cloudwall install | doctor | backup | ...
+    if cli.is_command(sys.argv[1:]):
         cli.main(sys.argv[1:])
         return
     ap = argparse.ArgumentParser(prog="cloudwall", description="Flight board for the sky over your house",
@@ -94,7 +90,7 @@ def main():
     ap.add_argument("--version", action="version", version=f"cloudwall {__version__}")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    logs.attach()                          # for the control board's System page
+    logs.attach()
 
     if args.new_key:
         key = keys.new_key()
@@ -112,7 +108,7 @@ def main():
         return
 
     cfg, from_good = load_settings(args.config)
-    # the command line wins over the file; _cli tells the control board it isn't a saved setting awaiting restart
+    # _cli: the control board mustn't take these for saved settings awaiting restart
     if args.host:
         cfg["server"]["host"] = args.host
         cfg.setdefault("_cli", []).append("server.host")
@@ -127,14 +123,13 @@ def main():
     if db != ":memory:":
         Path(db).expanduser().parent.mkdir(parents=True, exist_ok=True)
         db = str(Path(db).expanduser())
-    if args.db and db != ":memory:":           # so the control board's storage and backups are of these logbooks
+    if args.db and db != ":memory:":           # so the control board's storage and backups use these logbooks
         cfg["storage"]["db_path"] = db
         cfg.setdefault("_cli", []).append("storage.db_path")
 
     first_id = place_cfgs[0]["place"]["id"]
 
     def db_for(pid):
-        """The first place keeps the logbook it always had; each other place gets its own beside it."""
         if db == ":memory:" or pid == first_id:
             return db
         p = Path(db)
@@ -145,13 +140,12 @@ def main():
     charts = Charts(cfg, tiles_dir)
     keep_tidy(tiles_dir, cfg["map"]["cache_mb"])
     logos = Logos(cfg, tiles_dir.parent / "logos")
-    # shared by every place, kept in the first place's file: one paid provider and budget, one lookup cache
+    # shared, in the first place's file: one paid provider and budget, one lookup cache
     providers = [Flightradar24(cfg, store0), FlightAware(cfg, store0)]
     fa = next((p for p in providers if p.enabled), None)    # first one with a key wins
     shared = Shared(Enricher(store0, demo=demo.Demo() if args.demo else None, live=fa))
     named = len(place_cfgs) > 1 or not args.demo   # place names in the log
 
-    # the networks your receiver's station asks for this wall (gather/feeds.Relay), and the keys set for any
     src = cfg["source"]
     relay = feeds.Relay(src.get("via_station") or "auto")
     feed_keys = {a.host: {a.key_header: src[a.key_setting]} for a in aggregators.CATALOGUE
@@ -162,18 +156,16 @@ def main():
         store = store0 if pid == first_id else Store(db_for(pid))
         store.claim(pc["home"])
         if store is not store0:
-            store.forget(KINDS)            # lookups from when each place kept its own
+            store.forget(KINDS)            # stale lookups: they live in store0
         if args.demo:
             source = demo.Demo()
         elif src.get("merge") and len(src["urls"]) > 1:
-            # your receiver every receiver_seconds; the public feeds no oftener than poll_seconds
             source = feeds.Merged(src["urls"], every=cfg["tracking"]["receiver_seconds"],
                                   public_every=cfg["tracking"]["poll_seconds"], relay=relay, keys=feed_keys)
         else:
             source = feeds.Feeds(src["urls"], relay=relay, keys=feed_keys, pace_s=cfg["tracking"]["poll_seconds"])
         return Place(pc, store, source, shared, demo=args.demo, named=named)
 
-    # screen-added places are saved beside the logbook; a new one never gets an id whose leftover logbook is another place's
     places = Places(cfg, make_place, None if db == ":memory:" else Path(db).with_name("places.json"),
                     elsewhere=lambda pid, home: db != ":memory:" and another_places(db_for(pid), home))
     for pc in place_cfgs:
@@ -209,23 +201,20 @@ def main():
              charts.atc.style if charts.atc else "off", tiles_dir)
     log.info("config: %s", cfg["_path"] or "built-in defaults")
     if cfg["server"]["key"]:
-        # the key itself is not logged: logs are read by more people and kept longer than the config
+        # never log the key: logs are read by more people and kept longer
         log.info("private link: answering %s (cloudwall --private-link show prints the links)",
                  "only under /k/<key>/" if cfg["server"]["link_only"] else
                  "under /k/<key>/ and at every other address too (keep a password in front of those)")
     incidents = Incidents(":memory:" if db == ":memory:" else str(Path(db).with_name("health.db")))
     incidents.close_all(time.time())
-    # the stations joined to this wall (memory/stations.py): the machines with antennas, reporting in
     from ..memory.stations import Stations
     stations = Stations(None if db == ":memory:" else Path(db).with_name("stations.json"))
     watch = Watch(cfg, places, fa, demo=args.demo, code_changed=server.code_changed, incidents=incidents,
                   data_dir=None if db == ":memory:" else Path(db).parent, cache_dir=tiles_dir.parent, stations=stations)
     server.watch = watch
-    # the radio's calls, as the stations send them (memory/calls.py)
     from ..memory.calls import Calls
     calls = Calls(":memory:" if db == ":memory:" else str(Path(db).with_name("calls.db")))
     watch.calls = calls
-    # the frequencies of the airports nearby, for choosing the radio's channels (gather/frequencies.py)
     from ..gather.frequencies import Frequencies
     frequencies = Frequencies(tiles_dir.parent / "frequencies")
     server.admin = Admin(cfg, places, watch, store0, incidents, fa, demo=args.demo, stations=stations, calls=calls,

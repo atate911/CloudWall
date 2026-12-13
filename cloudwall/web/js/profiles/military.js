@@ -1,8 +1,5 @@
-// Military types without a civil family. Format: see ../profiles.js.
 const F = {};
 
-// ---------- Boeing C-17A Globemaster III ----------
-// Reference: Boeing "BC-17/C-17A Airport Compatibility" brochure (2005, rev. 2011), General Arrangement p. 3: side elevation
 F.c17 = {
   kind: "quad", L0: 48.49, over: 4.55, D: 6.37, W: 6.5, fwd: 0.5, fair: 0,
   nose: {
@@ -32,14 +29,14 @@ F.c17 = {
   fin: { le: 11.15, cr: 7.9, ct: 8.0, h: 9.0, sweep: 41, fillet: [1.0, 0.4], rudder: 0.65 },
   stab: { le: 3.1, z: "T", drop: 0.37, span: 19.81, root: 0.4, cr: 7.5, ct: 1.8, sweep: 34, dih: -3 },
   extras: [
-    // dorsal wing-root fairing and the main-gear sponson on the lower fuselage side
+    // wing-root fairing, main-gear sponson
     ({ sk }) => {
       sk.smooth("hull", [[11.5, 6.2, "c"], [13.5, 6.55], [16, 6.62], [22, 6.5], [28, 6.38], [31, 6.2, "c"]], false);
       sk.smooth("hull", [[13.6, 0.4], [13.9, 1.7], [15.5, 2.5], [19, 2.75], [23, 2.65], [26.5, 1.9], [31, 0.4, "c"], [25, -0.15], [18, -0.2], [14.6, -0.05]]);
     },
   ],
   overlays: [
-    // cargo ramp edge, radome joint, aft-body strakes and the fin-top fairing over the T-tail
+    // cargo ramp edge, radome joint, aft-body strakes, fin-top fairing
     ({ sk }) => {
       sk.poly("hl", [[26.5, 0.75], [32, 2.0], [37.2, 3.4], [41.5, 4.6]], false);
       sk.poly("hl", [[0.95, 4.65], [0.8, 3.6], [1.05, 1.6]], false);
@@ -49,8 +46,6 @@ F.c17 = {
   ],
 };
 
-// ---------- Boeing C-135 / 707 airframes: KC-135R, E-3 Sentry, E-6 Mercury ----------
-// Reference: Boeing 707 Airplane Characteristics D6-58322 (scanned), fig. 2.3 ground clearances
 const C135_NOSE = {
   tip: 0.44,
   top: [[0.05, 0.54], [0.1, 0.571], [0.2, 0.616], [0.3, 0.669], [0.4, 0.735], [0.5, 0.788], [0.6, 0.832], [0.7, 0.872],
@@ -58,17 +53,16 @@ const C135_NOSE = {
   bot: [[0.05, 0.344], [0.1, 0.313], [0.2, 0.256], [0.3, 0.212], [0.4, 0.172], [0.5, 0.136], [0.6, 0.101], [0.7, 0.075],
     [0.8, 0.061], [0.9, 0.044], [1.0, 0.03], [1.2, 0.01], [1.4, 0]],
 };
-// the flying boom, stowed under the tail, with the boom operator's pod ahead of its hinge
+// stowed under the tail, the operator's pod ahead of its hinge
 const boom = ({ sk, L, D }) => {
   sk.smooth("hull", [[L - 8.2, 0.42 * D, "c"], [L - 7.2, 0.3 * D], [L - 5.6, 0.29 * D], [L - 4.6, 0.43 * D, "c"]]);
   sk.ellipse("glass", L - 7.0, 0.33 * D, 0.32, 0.12);
   const h = [L - 5.4, 0.42 * D], a = (-9 * Math.PI) / 180, len = 9.6, end = [h[0] + len * Math.cos(a), h[1] + len * Math.sin(a)];
   sk.poly("pyl", [[h[0], h[1] + 0.22], [end[0], end[1] + 0.12], [end[0] + 0.5, end[1] + 0.04], [end[0] + 0.5, end[1] - 0.04], [end[0], end[1] - 0.12], [h[0], h[1] - 0.22]]);
-  // ruddevators: a V seen from the side
+  // ruddevators
   const r = [h[0] + 6.8 * Math.cos(a), h[1] + 6.8 * Math.sin(a)];
   sk.poly("stab", [[r[0] - 0.4, r[1] + 0.05], [r[0] + 0.9, r[1] + 0.95], [r[0] + 1.5, r[1] + 0.9], [r[0] + 0.9, r[1] - 0.05]]);
 };
-// HF antenna probe pointing forward from the fin tip
 const hfProbe = ({ sk, f, D, L, top, tan }) => {
   const t = f.fin, s0 = L - t.le, zt = D + t.h, tipLE = s0 + (zt - top(s0)) * tan(t.sweep);
   sk.poly("fin", [[tipLE + 0.4, zt - 0.02], [tipLE - 2.5, zt - 0.1], [tipLE - 2.5, zt - 0.16], [tipLE + 0.5, zt - 0.3]]);
@@ -94,8 +88,6 @@ F.k35r = {
   stab: { le: 4.5, z: 0.78, span: 12.1, root: 0.6, cr: 4.4, ct: 1.8, sweep: 38, dih: 7 },
   overlays: [boom, hfProbe],
 };
-// E-3 Sentry: 707-320B airframe, TF33 fan-duct nacelles, rotodome (9.1 m across, 1.8 m thick)
-// on two struts over the rear fuselage, centred 30 m aft of the nose (Wikipedia; AWACS line drawing).
 const C135_320 = {
   D: 4.33, W: 3.76, L0: 44.69, over: 1.92,
   wing: { le: 14.9, root: 1.88, span: 44.42, cr: 9.6, kink: [0.28, 6.0], ct: 2.5, sweep: 39, dih: 6, z: 0.2, t: [0.13, 0.09] },
@@ -115,7 +107,6 @@ F.e3 = {
   eng: { kind: "fan", at: [0.315, 0.63], fwd: 4.0, drop: 1.25, len: 5.6, dia: 1.55, fx: 0.42, cx: 0.9, pyFront: 0.3, pyTe: 0.55, pyAft: 0.8 },
   overlays: [rotodome, hfProbe],
 };
-// E-6B Mercury: 707-320B airframe with CFM56 nacelles and wingtip ESM/HF pods (45.16 m over the pods)
 const tipPods = ({ sk, sec }) => {
   const q = sec(1), s = q.le, z = q.z + 0.1;
   sk.smooth("nac", [[s - 1.6, z, "c"], [s - 0.6, z + 0.36], [s + 1.2, z + 0.4], [s + 2.6, z + 0.3], [s + 3.1, z, "c"], [s + 2.6, z - 0.3], [s + 1.2, z - 0.4], [s - 0.6, z - 0.36]]);
@@ -129,8 +120,6 @@ F.e6 = {
   overlays: [tipPods, hfProbe],
 };
 
-// ---------- Boeing B-52H Stratofortress ----------
-// Reference: Wikimedia Commons "Boeing B-52H Stratofortress 3-view line drawing.png"
 const tailTurret = ({ sk, L, D }) => {
   sk.smooth("hull", [[L - 0.1, 0.98 * D, "c"], [L + 0.45, 0.95 * D], [L + 0.75, 0.82 * D], [L + 0.8, 0.66 * D], [L + 0.55, 0.52 * D], [L - 0.1, 0.48 * D, "c"]]);
   sk.poly("strut", [[L + 0.7, 0.575 * D], [L + 1.3, 0.575 * D], [L + 1.3, 0.545 * D], [L + 0.7, 0.545 * D]]);
@@ -160,15 +149,12 @@ F.b52 = {
   overlays: [tailTurret],
 };
 
-// ---------- Shared helpers ----------
-// A main-gear sponson (fairing) on the lower fuselage side: from s0 to s1 (metres from the nose,
-// negative from the tail end), top height h (m), bottom at the keel.
+// from s0 to s1 (< 0: from the tail end), top height h (m), bottom at the keel
 const sponson = (s0, s1, h, drop = 0.15) => ({ sk, at }) => {
   const a = at(s0), b = at(s1), l = b - a;
   sk.smooth("hull", [[a, 0.2, "c"], [a + 0.06 * l, h * 0.75], [a + 0.25 * l, h], [a + 0.7 * l, h * 0.92], [b, 0.25, "c"], [a + 0.7 * l, -drop], [a + 0.2 * l, -drop], [a + 0.03 * l, -drop * 0.3]]);
 };
-// A wing-mounted turboprop nacelle drawn from a side outline (u m aft of the spinner tip, dz m
-// above the propeller axis), placed like the renderer's: spinner at the local LE minus fwd.
+// outline [m aft of the spinner tip, m above the axis]; spinner at local LE - fwd
 const tpNacelle = (o) => ({ sk, sec, prop }) => {
   for (const e of o.at) {
     const q = sec(e), s0 = q.le - o.fwd, zc = q.z - o.drop;
@@ -179,18 +165,14 @@ const tpNacelle = (o) => ({ sk, sec, prop }) => {
   }
 };
 
-// Panel joints, frames, seams and hatch outlines traced off a family's drawing, as [s, z] polylines in
-// metres, drawn as thin lines over the fuselage and fin (the wing and nacelles are drawn over them).
+// [s, z] polylines, m; drawn over the fuselage and fin, under the wing and nacelles
 const panels = (lines) => ({ sk }) => { for (const l of lines) sk.poly("hl", l, false); };
 
-// ---------- Lockheed C-130H / C-130J Hercules ----------
-// Reference: Wikimedia Commons "Lockheed C-130J Hercules 3-view drawing.svg"
 const T56 = {
   at: [0.168, 0.44], fwd: 3.0, drop: 0.53, sp: 0.5, sr: 0.3, prop: 4.11, blades: 4, inlet: [0.8, -0.62, 0.06, 0.12],
   outline: [[0, 0, "c"], [0.25, 0.2], [0.5, 0.3, "c"], [0.6, 0.38], [1.5, 0.38], [3.0, 0.38], [5.0, 0.33], [7.0, 0.22], [8.4, 0.06], [9.25, -0.1, "c"],
     [8.4, -0.22], [7.0, -0.3], [5.2, -0.42], [3.65, -0.75], [2.15, -0.82], [0.95, -0.76], [0.62, -0.5], [0.5, -0.3, "c"], [0.25, -0.2]],
 };
-// The side view's panel joints, frames and seams, vectorised from the same drawing: fuselage frames and stringer lines
 const C130_PANELS = [
   [[1.58,0.54],[1.57,0.55],[1.58,1.63]],
   [[1.67,0.42],[2.04,0.31],[2.27,0.26],[2.3,0.24],[2.37,0.24],[2.4,0.22],[2.56,0.19],[2.6,0.17],[3.01,0.09]],
@@ -257,8 +239,6 @@ F.c130 = {
     [[0.55, 0.48], [0.49, 0.48], [0.49, 0.36], [0.55, 0.35]],
   ],
   doors: [[4.7, 0.9, "D", undefined, 1.75], [17.1, 0.85, "D", undefined, 1.8]],
-  // round cabin windows as the drawing places them: three ahead of the wing at 1.33 m above the keel,
-  // two over the ramp at 2.15 m
   win: [{ z: 0.355, from: 5.91, to: 7.99, pitch: 1.04, w: 0.32, h: 0.32 }, { z: 0.573, from: 14.95, to: 15.84, pitch: 0.89, w: 0.32, h: 0.32 }],
   wing: { le: 11.2, root: 2.17, span: 40.41, cr: 4.9, kink: [0.2, 4.8], ct: 2.25, sweep: 1.7, dih: 2.5, z: 0.92, t: [0.17, 0.12] },
   fin: { le: 6.47, cr: 6.42, ct: 1.9, h: 6.75, sweep: 27.9, fillet: [4.78, 1.05, "l"], rudder: 0.76, round: 0.5 },
@@ -266,7 +246,6 @@ F.c130 = {
   extras: [sponson(9.6, 16.9, 1.55), panels(C130_PANELS)],
   overlays: [tpNacelle(T56)],
 };
-// C-130J-30: 2.54 m plug ahead of the wing and 2.03 m behind it (4.57 m in all, types.csv length); the wing
 F.c30j = {
   ...F.c130, fwd: 2.54 / 4.57,
   doors: [[4.7, 0.9, "D", undefined, 1.75], [17.1 + 4.57, 0.85, "D", undefined, 1.8]],
@@ -275,8 +254,6 @@ F.c30j = {
   overlays: [tpNacelle({ ...T56, blades: 6 })],
 };
 
-// ---------- Lockheed C-5M Super Galaxy ----------
-// Reference: Wikimedia Commons "Lockheed C-5 Galaxy 3-view line drawing.jpg"
 const c5Visor = ({ sk, D }) => {
   sk.smooth("hl", [[4.3, 0.8 * D], [5.4, 0.55 * D], [6.7, 0.3 * D], [7.9, 0.04 * D]], false);
 };
@@ -304,8 +281,6 @@ F.c5m = {
   overlays: [c5Visor],
 };
 
-// ---------- Antonov An-124 Ruslan ----------
-// Reference: Wikimedia Commons "Antonov An-124 3-view.svg"
 F.a124 = {
   kind: "quad", L0: 68.96, over: 0, D: 7.1, W: 7.3, fwd: 0.5, fair: 0, floor: 0.12, upper: 0.78,
   nose: {
@@ -330,8 +305,6 @@ F.a124 = {
   overlays: [({ sk, D }) => sk.smooth("hl", [[2.2, 0.78 * D], [2.6, 0.5 * D], [3.2, 0.25 * D], [3.9, 0.03 * D]], false)],
 };
 
-// ---------- Ilyushin Il-76MD ----------
-// Reference: Wikimedia Commons "Ilyushin Il-76.svg"
 const IL76_PANELS = [
   [[0.99,2.5],[0.57,2.46],[0.32,2.39]],
   [[1.85,2.11],[1.57,2.11],[1.52,2.16],[1.47,2.16],[1.38,2.11],[1.13,2.11],[1.08,2.16],[1.03,2.16]],
@@ -418,7 +391,7 @@ F.il76 = {
   glass: [
     [[0.47, 0.79], [0.56, 0.87], [0.66, 0.89], [0.66, 0.77], [0.52, 0.765]],
     [[0.68, 0.895], [0.84, 0.905], [0.84, 0.77], [0.68, 0.77]],
-    // navigator's glazed nose
+    // navigator's nose glazing
     [[0.13, 0.43], [0.52, 0.42], [0.52, 0.2], [0.35, 0.16], [0.2, 0.25]],
   ],
   doors: [[8.1, 1.0, "D", undefined, 1.9]],
@@ -429,7 +402,7 @@ F.il76 = {
   extras: [
     ({ sk }) => sk.smooth("hull", [[8.5, 4.84, "c"], [11, 5.28], [13, 5.54], [16, 5.69], [19, 5.56], [21, 5.33], [23, 4.92], [25, 4.72, "c"]], false),
     ({ sk, L, top, f }) => {
-      // dorsal fin running forward from the fin
+      // dorsal fin
       const a = L - 15.0, b = L - 8.0, za = top(a), z1 = 7.0, te = L - f.fin.le + f.fin.cr - 0.3;
       const c = [[a, za - 0.01, "c"], [a + 2.2, za + 0.15], [a + 4.6, za + 0.75], [a + 6.2, za + 1.6], [b, z1, "c"]];
       sk.smooth("fin", [...c, [b + 0.8, z1 - 0.3, "c"], [te, top(te) + 0.1, "c"], [te, top(te) - 0.4, "c"], [a, za - 0.4, "c"]], true, ' style="stroke:none"');
@@ -439,7 +412,7 @@ F.il76 = {
     panels(IL76_PANELS),
   ],
   overlays: [
-    // tail turret glazing and the radome joint
+    // tail turret glazing, radome joint
     ({ sk, L, D }) => {
       sk.smooth("glass", [[L - 0.9, 1.2 * D, "c"], [L - 0.1, 1.24 * D], [L + 0.15, 1.05 * D], [L - 0.2, 0.9 * D, "c"], [L - 0.9, 0.95 * D, "c"]]);
       sk.poly("strut", [[L + 0.1, 1.0 * D], [L + 1.0, 1.0 * D], [L + 1.0, 0.985 * D], [L + 0.1, 0.985 * D]]);

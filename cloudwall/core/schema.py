@@ -1,7 +1,4 @@
-"""Every setting's words for people (label, help, unit, example, cost), for the control board's
-forms; config.py keeps the defaults and checks. `secret` settings are written from the board but
-never shown back. A test fails if a setting in config.DEFAULTS has no entry here.
-"""
+"""`secret` settings are written from the board but never shown back."""
 from dataclasses import asdict, dataclass
 
 import re
@@ -19,8 +16,8 @@ class Setting:
     secret: bool = False
     advanced: bool = False
     costs: str = ""         # what changing it brings with it, beyond a restart
-    page: str = ""          # the board's page it is set on, where that isn't its section's
-    by: str = ""            # what chooses it, where that isn't the board ("scanner": the wall's Scanner tab)
+    page: str = ""          # where that isn't its section's
+    by: str = ""            # what sets it if not the board ("scanner": the wall's Scanner tab)
 
 
 @dataclass(frozen=True)
@@ -166,13 +163,11 @@ SECTIONS = (
 class Page:
     id: str
     title: str
-    group: str              # the menu's group it is listed under (GROUPS)
+    group: str              # GROUPS id
     icon: str
-    parts: tuple = ()       # the checks' parts whose problems it shows
+    parts: tuple = ()       # check parts whose problems it shows
 
 
-# The control board's map: its menu's groups and pages, in order. The board draws its menu, titles
-# and search from this, and keeps no list of its own.
 GROUPS = (("", ""), ("receivers", "Receivers"), ("watching", "Watching"), ("screens", "Screens"), ("upkeep", "Upkeep"))
 P = Page
 PAGES = (
@@ -191,12 +186,12 @@ PAGES = (
     P("system", "System", "upkeep", "server", ("service", "install", "server", "system", "settings", "files", "clock")),
     P("settings", "All settings", "upkeep", "list"),
 )
-# a problem shown somewhere other than its part's pages: where its fix is
+# problems whose fix is on another page than their part's
 PROBLEM_PAGES = {"settings.placeholder": ("location",), "display.demo": ("feeds",), "receiver.same-serial": ("stations", "radio")}
 
 
 def pages_of(code, part):
-    """The pages a problem is shown on (besides Overview and Health, which show them all)."""
+    """Overview and Health show every problem too."""
     if code in PROBLEM_PAGES:
         return list(PROBLEM_PAGES[code])
     part = (part or "").removeprefix("running: ")
@@ -204,7 +199,6 @@ def pages_of(code, part):
 
 
 def board():
-    """The map as the board is sent it."""
     return {"groups": [{"id": g, "label": label, "pages": [{"id": p.id, "title": p.title, "icon": p.icon} for p in PAGES if p.group == g]}
                        for g, label in GROUPS],
             "parts": {part: [p.id for p in PAGES if part in p.parts] for p in PAGES for part in p.parts},
@@ -212,7 +206,7 @@ def board():
 
 
 def describe(cfg):
-    """The schema with this config's values, for the control board: secrets as {"set": bool} only."""
+    """Secrets as {"set": bool} only."""
     out = []
     for sec in SECTIONS:
         items = []
@@ -241,9 +235,6 @@ def find(section, key):
 
 
 def starter():
-    """The settings file a new CloudWall starts with: every setting at its default with what it
-    does beside it, made from SECTIONS and config.DEFAULTS so it can't fall out of step with them.
-    Settings with no default (and secrets) are written commented out, with an example."""
     out = ["# CloudWall settings. Every setting is optional: what is written here is the default.",
            "# The control board (/admin) changes these and explains each; restart CloudWall after editing by hand.", ""]
     for sec in SECTIONS:
@@ -263,7 +254,6 @@ def starter():
     return "\n".join(out)
 
 
-# what a section may hold beyond its settings, said where a reader of the file would look
 NOTES = {
     "airport": ["# Only for an airport CloudWall's tables don't have: iata, city, lat, lon. Smaller fields",
                 "# nearby come from the tables too; to name your own, one [[airport.others]] each, with",

@@ -1,4 +1,3 @@
-"""Background sampler: polls readsb every few seconds, filters, buffers, batch-writes to SQLite."""
 from __future__ import annotations
 
 import logging
@@ -20,19 +19,18 @@ class Sampler(threading.Thread):
         self.lock = threading.Lock()
         rec = self._safe(feeds[0].receiver) if feeds else None
         self.station = build_station(cfg, rec)
-        # with position_source "receiver", sample nothing until the receiver has given its position:
-        # distances from the config's stand-in position would be kept for good
+        # wait for the receiver's position: distances from the config's stand-in would be stored for good
         self.placed = not feeds or cfg.station.get("position_source", "receiver") != "receiver" or self._has_position(rec)
         if not self.placed:
             log.warning("receiver.json isn't there yet: sampling waits until the receiver gives the station's position")
         self.filters = [self._new_filter(f) for f in feeds]
         self.last_now = [None] * len(feeds)
-        self.up = [None] * len(feeds)                  # None = unknown, True/False = last state
+        self.up = [None] * len(feeds)                  # None = unknown
         self.buffer = []
-        self.live = []                                 # for /api/live
+        self.live = []
         self.live_by_feed = [[] for _ in feeds]
         self.live_time = 0.0
-        self.counters = Counter()                      # for /api/stats
+        self.counters = Counter()
         self.last_flush = time.time()
         self.last_hourly = time.time()
 
@@ -53,7 +51,6 @@ class Sampler(threading.Thread):
             return None
 
     def poll_once(self):
-        """One poll of every feed. Public so tests can drive it."""
         if not self.placed:
             self.refresh_station()
             if not self.placed:
@@ -73,7 +70,7 @@ class Sampler(threading.Thread):
             self.up[i] = True
             now = snap.get("now")
             if now is None or now == self.last_now[i]:
-                continue                                # same snapshot as last poll
+                continue
             self.last_now[i] = now
             flt = self.filters[i]
             new, live, fresh = [], [], True
@@ -92,7 +89,6 @@ class Sampler(threading.Thread):
             self.live_by_feed[i] = live
             if len(flt.last) > 5000 or int(now) % 300 == 0:
                 flt.prune(now)
-        # live_time moves only when a poll found a new snapshot
         live = [entry for per_feed in self.live_by_feed for entry in per_feed]
         with self.lock:
             self.live = live
@@ -126,7 +122,7 @@ class Sampler(threading.Thread):
     def reject_stats(self) -> dict:
         tot = Counter()
         for f in self.filters:
-            for _ in range(3):             # the sampler thread mutates these: retry if it did meanwhile
+            for _ in range(3):             # the sampler thread may mutate them meanwhile
                 try:
                     tot.update(dict(f.stats))
                     break
@@ -146,7 +142,7 @@ class Sampler(threading.Thread):
         rec = self._safe(self.feeds[0].receiver) if self.feeds else None
         if self.cfg.station.get("position_source", "receiver") == "receiver" and self.feeds:
             if not self._has_position(rec):
-                return                     # not answering: the station stays where it was
+                return
             if not self.placed:
                 log.info("the receiver has given the station's position: sampling starts")
             self.placed = True

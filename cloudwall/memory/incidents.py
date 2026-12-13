@@ -1,5 +1,3 @@
-"""The incident log: each problem the health watcher saw, with its start and end, in its own
-file (health.db beside the logbooks). Only the last KEEP_DAYS are kept."""
 import json
 
 from ..core.db import Database
@@ -33,7 +31,7 @@ class Incidents(Database):
             self.db.execute("DELETE FROM incidents WHERE started < ?", (now - KEEP_DAYS * 86400,))
 
     def close_all(self, now):
-        """At start: whatever was open when CloudWall last stopped is ended."""
+        """At start: ends whatever was open when CloudWall last stopped."""
         with self.lock, self.db:
             self.db.execute("UPDATE incidents SET ended=? WHERE ended IS NULL", (now,))
 

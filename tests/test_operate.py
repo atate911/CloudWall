@@ -1,5 +1,3 @@
-"""Setting CloudWall up and looking after it (cloudwall/operate/): each command run against a folder
-standing in for a machine, so nothing here touches this one."""
 import os
 import shutil
 import socket
@@ -38,7 +36,7 @@ class InstallTest(MachineTest):
         self.assertTrue(self.at("/opt/cloudwall/current/cloudwall/__init__.py").exists())
         self.assertTrue(os.readlink(self.at("/opt/cloudwall/current")).startswith("releases/"))
         self.assertEqual(self.at(inst.CONFIG).read_text(), schema.starter())
-        self.assertEqual(mode(self.at(inst.CONFIG)), 0o640)                  # it will hold keys
+        self.assertEqual(mode(self.at(inst.CONFIG)), 0o640)                  # holds keys
         self.assertEqual(mode(self.at(inst.VAR)), 0o750)
         unit = self.at(inst.UNIT).read_text()
         for line in ("User=cloudwall", "ExecStart=/usr/bin/python3 -m cloudwall", "Restart=always",
@@ -77,7 +75,7 @@ class InstallTest(MachineTest):
         src = self.root / "src" / "cloudwall"
         shutil.copytree(paths.PACKAGE, src, ignore=shutil.ignore_patterns("__pycache__"))
         inst.install(inst.Options("wall", source=src), self.system())
-        self.at(inst.CONFIG).write_text('[tracking]\nradius_nm = "far"\n')     # broken since it last started
+        self.at(inst.CONFIG).write_text('[tracking]\nradius_nm = "far"\n')
         (src / "edition.py").write_text("N = 2\n")
         system = self.system()
         with self.assertRaises(SystemExit) as e:
@@ -97,15 +95,15 @@ class InstallTest(MachineTest):
         self.at(inst.CADDYFILE).write_text("other.example.com {\n\trespond hello\n}\n")
         inst.install(inst.Options("wall", public="sky.example.com"), self.system())
         caddyfile = self.at(inst.CADDYFILE).read_text()
-        self.assertIn("other.example.com", caddyfile)                       # the owner's own sites are kept
+        self.assertIn("other.example.com", caddyfile)
         self.assertEqual(caddyfile.count(f"import {inst.CADDY_SITE}"), 1)
         self.assertIn("reverse_proxy 127.0.0.1:5050", self.at(inst.CADDY_SITE).read_text())
         self.assertTrue(self.at(inst.CADDYFILE + ".before-cloudwall").exists())
         cfg = config.load(self.at(inst.CONFIG))
         self.assertEqual((cfg["server"]["host"], cfg["server"]["address"]), ("127.0.0.1", "sky.example.com"))
-        self.assertTrue(cfg["server"]["key"])                               # private, until there is a sign-in
+        self.assertTrue(cfg["server"]["key"])
         inst.install(inst.Options("wall", public="sky.example.com"), self.system())
-        self.assertEqual(self.at(inst.CADDYFILE).read_text().count("import"), 1)     # not imported twice
+        self.assertEqual(self.at(inst.CADDYFILE).read_text().count("import"), 1)
         inst.uninstall("wall", system=self.system())
         self.assertNotIn("import", self.at(inst.CADDYFILE).read_text())
         self.assertFalse(self.at(inst.CADDY_SITE).exists())
@@ -122,7 +120,7 @@ class InstallTest(MachineTest):
         inst.install(inst.Options("panel", wall_url="http://wall.local:5050/k/tafo-kemi-luza-nobe/",
                                   desktop_user="pi"), self.system())
         self.assertIn("CLOUDWALL_URL='http://wall.local:5050/k/tafo-kemi-luza-nobe'", self.at(inst.PANEL_CONF).read_text())
-        self.assertEqual(mode(self.at(inst.PANEL_CONF)), 0o640)              # the key isn't everyone's
+        self.assertEqual(mode(self.at(inst.PANEL_CONF)), 0o640)              # holds the key
         autostart = self.at("/home/pi/.config/labwc/autostart")
         self.assertIn(inst.KIOSK_BIN, autostart.read_text())
         inst.install(inst.Options("panel", wall_url="http://wall.local:5050/k/tafo-kemi-luza-nobe/",
@@ -158,7 +156,7 @@ class BackupTest(unittest.TestCase):
         self.assertEqual(names, {"config/config.toml", "data/cloudwall.db", "data/places.json"})
         self.db.unlink()
         self.cfg.write_text(self.cfg.read_text() + "# changed\n")
-        self.assertEqual(backup.restore(out, self.cfg, yes=False, say=lambda *a: None), [])    # only says, without --yes
+        self.assertEqual(backup.restore(out, self.cfg, yes=False, say=lambda *a: None), [])
         self.assertFalse(self.db.exists())
         backup.restore(out, self.cfg, yes=True, say=lambda *a: None)
         self.assertNotIn("# changed", self.cfg.read_text())
@@ -197,7 +195,7 @@ class BackupTest(unittest.TestCase):
         config.write_setting(self.cfg, "storage", "backup_days", 3)
         self.assertEqual(w.notify_url, "https://ntfy.example/cw")
         self.assertEqual(w.saved("storage")["backup_days"], 3)
-        self.assertNotIn("settings.changed", [f.code for f in w.settings()])     # no restart asked for
+        self.assertNotIn("settings.changed", [f.code for f in w.settings()])
 
     def test_the_watcher_makes_the_daily_backup_and_says_when_it_cant(self):
         import time
@@ -211,11 +209,11 @@ class BackupTest(unittest.TestCase):
             time.sleep(0.05)
         folder = backup.default_folder(cfg)
         self.assertEqual(len(list(folder.glob("cloudwall-*.tar.gz"))), 1)
-        self.assertEqual(list(w.backups()), [])                              # made: nothing to say, nothing more made
+        self.assertEqual(list(w.backups()), [])
         self.assertEqual(len(list(folder.glob("cloudwall-*.tar.gz"))), 1)
         w.backup_error = "No space left on device"
         self.assertEqual([f.code for f in w.backups()], ["backup.none"])
-        cfg["storage"]["backup_days"] = 0                                    # by hand only: said once it is a month old
+        cfg["storage"]["backup_days"] = 0                                    # by hand only: said once a month old
         w.backup_error = None
         old = time.time() - 40 * 86400
         for p in folder.glob("*.tar.gz"):
@@ -231,14 +229,14 @@ class FindTest(unittest.TestCase):
             installed.write_text("[tracking]\nradius_nm = 20\n")
             old = Path(d, "checkout")
             old.mkdir()
-            (old / "config.toml").write_text("[tracking]\nradius_nm = 9\n")      # left behind by a migration
+            (old / "config.toml").write_text("[tracking]\nradius_nm = 9\n")
             cwd = os.getcwd()
             os.chdir(old)
             try:
                 with mock.patch.object(config, "INSTALLED", installed), mock.patch.object(config, "INSTALLED_UNIT", unit):
-                    self.assertEqual(config.find(), Path("config.toml"))    # not installed: the checkout's
+                    self.assertEqual(config.find(), Path("config.toml"))
                     unit.write_text("[Service]\n")
-                    self.assertEqual(config.find(), installed)              # installed: the system's
+                    self.assertEqual(config.find(), installed)
             finally:
                 os.chdir(cwd)
 
@@ -252,12 +250,10 @@ class DoctorTest(unittest.TestCase):
         self.assertEqual(worst, health.FAIL)
         [bad] = [f for f in found if f.part == "settings"]
         self.assertIn("radius_nm", bad.summary)
-        self.assertTrue(bad.detail and bad.fix)                             # says what it means and what to do
+        self.assertTrue(bad.detail and bad.fix)
         self.assertTrue(any(f.part == "storage" for f in found))
 
     def test_a_cloudwall_woken_by_the_asking_isnt_called_offline(self):
-        """A CloudWall paused with no screen open (or just started) has no positions at the moment
-        doctor first asks; the asking wakes it. doctor waits for it, rather than say it is offline."""
         import json
         import threading
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -312,12 +308,7 @@ class ReportTest(unittest.TestCase):
         self.assertIn("lat = 45.63", text)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class SurveyTest(MachineTest):
-    """Machines as they might really be: set up one way or another, or several, half-working."""
 
     def write(self, p, text, mode=0o644):
         path = self.at(p)
@@ -326,8 +317,7 @@ class SurveyTest(MachineTest):
         os.chmod(path, mode)
 
     def a_server(self):
-        """A server with something wrong in each corner: settings holding the key and readable by
-        all, and the tunnel's server end with no keepalive."""
+        """Settings holding the key readable by all; the tunnel's sshd with no keepalive."""
         inst.install(inst.Options("wall"), self.system())
         self.write(inst.CONFIG, '[server]\nkey = "tafo-kemi-luza-nobe"\n')
         self.write("/etc/passwd", "root:x:0:0::/root:/bin/bash\n"
@@ -353,7 +343,7 @@ class SurveyTest(MachineTest):
         found, codes = self.survey(self.journal)
         for code in ("settings.readable", "tunnel.no-keepalive", "access.key-in-log"):
             self.assertIn(code, codes)
-        self.assertNotIn("tunnel.unrestricted", codes)                   # its key kept its restrictions
+        self.assertNotIn("tunnel.unrestricted", codes)
 
     def test_doctor_fix_repairs_what_is_safe(self):
         from cloudwall.operate import repair
@@ -380,7 +370,6 @@ class SurveyTest(MachineTest):
     CADDY = "sky.example.com {\n\tbasic_auth {\n\t\tme $2a$14$hash\n\t}\n\treverse_proxy 127.0.0.1:5050\n}\n"
 
     def test_caddys_password_and_the_private_link(self):
-        """At the link and behind a password: Caddy's password must spare /k/, and the repair makes it so."""
         from cloudwall.operate import repair
         from cloudwall.operate.survey import Machine
         inst.install(inst.Options("wall"), self.system())
@@ -396,11 +385,11 @@ class SurveyTest(MachineTest):
         self.assertEqual(self.at(inst.CADDYFILE + ".before-link").read_text(), self.CADDY)
         _, codes = self.survey()
         self.assertFalse({"caddy.link-asks-password", "caddy.open"} & codes)
-        # no password at all, and the link isn't the only way in: open to anyone
+        # no password, and not link-only: open to anyone
         self.write(inst.CADDYFILE, "sky.example.com {\n\treverse_proxy 127.0.0.1:5050\n}\n")
         _, codes = self.survey()
         self.assertIn("caddy.open", codes)
-        self.write(inst.CONFIG, '[server]\nhost = "127.0.0.1"\nkey = "tafo-kemi-luza-nobe"\n', 0o640)     # only at the link
+        self.write(inst.CONFIG, '[server]\nhost = "127.0.0.1"\nkey = "tafo-kemi-luza-nobe"\n', 0o640)     # link-only
         _, codes = self.survey()
         self.assertNotIn("caddy.open", codes)
 
@@ -425,12 +414,12 @@ class CaddyTest(unittest.TestCase):
         self.assertTrue(caddy.password_covers_link(text, 5050))
         new = caddy.let_link_past(text, 5050)
         self.assertIn("\t@not_private_link not path /k/*\n\tbasicauth @not_private_link bcrypt Wall {\n", new)
-        self.assertIn("files.example.com {\n\tbasic_auth {\n", new)          # another site's password is its own
+        self.assertIn("files.example.com {\n\tbasic_auth {\n", new)
         self.assertEqual(new.count("@not_private_link"), 2)
         self.assertFalse(caddy.password_covers_link(new, 5050))
-        self.assertEqual(caddy.let_link_past(new, 5050), new)               # once is enough
+        self.assertEqual(caddy.let_link_past(new, 5050), new)
         self.assertTrue(caddy.guarded(new, 5050))
-        self.assertIsNone(caddy.guarded(text, 5051))                        # no site for that port
+        self.assertIsNone(caddy.guarded(text, 5051))
         # laid out by hand: said, not changed
         for hand in ("sky.example.com {\n\thandle {\n\t\tbasic_auth {\n\t\t\tme hash\n\t\t}\n\t\treverse_proxy :5050\n\t}\n}\n",
                      "sky.example.com {\n\tbasic_auth /k/* {\n\t\tme hash\n\t}\n\treverse_proxy :5050\n}\n"):
@@ -445,7 +434,6 @@ class CaddyTest(unittest.TestCase):
 
 
 class UpgradeTest(unittest.TestCase):
-    """A CloudWall that ran must go on running after an update, whatever its settings say."""
 
     def test_settings_the_old_version_took_still_start(self):
         with tempfile.TemporaryDirectory() as d:
@@ -454,7 +442,7 @@ class UpgradeTest(unittest.TestCase):
             with self.assertLogs("cloudwall", "WARNING"):
                 cfg = config.load(p)
         self.assertEqual((cfg["flightradar24"]["mode"], cfg["map"]["style"], cfg["kiosk"]["view"]), ("always", "dark", "card"))
-        self.assertEqual(len(cfg["_problems"]), 1)                       # the one it couldn't use is said
+        self.assertEqual(len(cfg["_problems"]), 1)
 
     def test_a_broken_file_falls_back_to_the_last_that_started(self):
         from cloudwall.app import main as M
@@ -462,19 +450,18 @@ class UpgradeTest(unittest.TestCase):
             p = Path(d, "config.toml")
             p.write_text("[tracking]\nradius_nm = 20\n")
             M.keep_good(str(p))
-            p.write_text('[tracking]\nradius_nm = "far"\n')                 # an edit gone wrong
+            p.write_text('[tracking]\nradius_nm = "far"\n')
             with self.assertLogs("cloudwall", "ERROR"):
                 cfg, fallback = M.load_settings(str(p))
             self.assertTrue(fallback)
             self.assertEqual(cfg["tracking"]["radius_nm"], 20)
             self.assertIn("can't be used", cfg["_problems"][0])
             Path(f"{p}.good").unlink()
-            with self.assertRaises(SystemExit):                          # nothing to fall back on: stops, naming it
+            with self.assertRaises(SystemExit):
                 M.load_settings(str(p))
 
 
 class GuideTest(unittest.TestCase):
-    """`cloudwall doctor --fix` with the owner: explain, offer, ask, walk through, check again."""
 
     class Script:
         def __init__(self, *replies):
@@ -504,9 +491,9 @@ class GuideTest(unittest.TestCase):
     def test_the_house_is_asked_for_checked_and_written(self):
         io = self.Script("somewhere", "97702")
         out = self.walk([health.trouble("settings.placeholder")], io)
-        self.assertTrue(any("isn't a US ZIP code" in s for s in io.said))   # a wrong answer is said, and asked again
+        self.assertTrue(any("isn't a US ZIP code" in s for s in io.said))
         cfg = config.load(self.cfg)
-        self.assertAlmostEqual(cfg["home"]["lat"], 44.0, delta=0.3)          # Bend, Oregon
+        self.assertAlmostEqual(cfg["home"]["lat"], 44.0, delta=0.3)
         self.assertIn("[home] set to", out[0][1])
 
     def test_a_problem_only_the_owner_can_fix_is_walked_through_and_checked(self):
@@ -573,4 +560,8 @@ class UpgradeInPlaceTest(MachineTest):
         self.assertNotEqual(first, second)
         self.assertEqual(inst.rollback(self.system()), first)
         self.assertEqual(os.readlink(self.at("/opt/cloudwall/current")), first)
-        self.assertEqual(inst.rollback(self.system()), second)                      # and forward again
+        self.assertEqual(inst.rollback(self.system()), second)
+
+
+if __name__ == "__main__":
+    unittest.main()

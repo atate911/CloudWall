@@ -1,5 +1,3 @@
-"""Route and airframe lookups (adsbdb.com) and airframe photos (planespotters.net),
-cached and fetched off the poll thread."""
 import logging
 import queue
 import threading
@@ -12,11 +10,11 @@ from .live import NotYet
 
 log = logging.getLogger("cloudwall.enrich")
 DAY = 86400
-LIVE_ROUTE_TTL = 45 * 60   # a callsign flies several legs a day; don't reuse a live route for long
-LIVE_RETRY = 5 * 60        # a paid lookup that failed or was refused: leave that flight alone this long
-PHOTO_TTL = DAY            # photos are added and taken down
-MEM_MAX = 5000             # lookups kept in memory
-KINDS = ("route", "aircraft", "photo", "live_route")     # its kinds in the store's cache
+LIVE_ROUTE_TTL = 45 * 60   # a callsign flies several legs a day
+LIVE_RETRY = 5 * 60
+PHOTO_TTL = DAY
+MEM_MAX = 5000
+KINDS = ("route", "aircraft", "photo", "live_route")
 PRUNE_EVERY = 6 * 3600
 
 
@@ -53,8 +51,7 @@ def fetch_aircraft(hexid):
 
 
 def fetch_photo(hexid, reg=None, icao_type=None):
-    """A planespotters.net photo (filed by airframe) as {src, link, by}, or None; shown only with
-    its credit and link."""
+    """Shown only with its credit and link."""
     q = urllib.parse.urlencode({k: v for k, v in (("reg", reg), ("icaoType", icao_type)) if v})
     data = get_json(f"https://api.planespotters.net/pub/photos/hex/{urllib.parse.quote(hexid.upper())}"
                     + (f"?{q}" if q else ""))
@@ -67,22 +64,20 @@ def fetch_photo(hexid, reg=None, icao_type=None):
 
 
 class Enricher:
-    """Non-blocking lookups: returns what is cached now, fetches the rest in the background.
-    One for the whole process (shared.py), so each lookup is paid for and cached once."""
 
     def __init__(self, store, demo=None, live=None):
         self.store, self.demo, self.live = store, demo, live
         self.mem, self.pending = {}, set()
-        # photos have their own queue, so a slow photo site never holds up a route
+        # a slow photo site mustn't hold up routes
         self.q, self.photo_q = queue.Queue(), queue.Queue()
         self.lock = threading.Lock()
-        self.pruned = time.time() - PRUNE_EVERY + 600      # first prune ten minutes in
+        self.pruned = time.time() - PRUNE_EVERY + 600
         if not demo:
             for q in (self.q, self.photo_q):
                 threading.Thread(target=self._worker, args=(q,), daemon=True).start()
 
     def _keep(self, k, value, at=None):
-        """Remember a lookup in memory (lock held); past MEM_MAX the older half is dropped."""
+        """Caller holds the lock."""
         self.mem[k] = (value, time.time() if at is None else at)
         if len(self.mem) > MEM_MAX:
             for old in sorted(self.mem, key=lambda x: self.mem[x][1])[:MEM_MAX // 2]:
@@ -101,16 +96,14 @@ class Enricher:
         return self._get("aircraft", hexid, 30 * DAY)
 
     def photo(self, hexid, reg=None, icao_type=None):
-        """{src, link, by}, or None."""
         if self.demo or not hexid:
             return None
-        # reg and type help planespotters pick the airframe flying now
+        # reg and type help planespotters pick the airframe
         return self._get("photo", "|".join((hexid, reg or "", icao_type or "")), PHOTO_TTL)
 
     def live_route(self, callsign, fetch):
-        """The paid provider's route, as (state, route): "done" (route may be None), "pending",
-        "skipped" (not worth it yet, or over the cap) or "n/a". Billed: `fetch` is the tracker
-        saying this aircraft is worth a lookup."""
+        """-> (state, route); "skipped": not worth it yet or over the cap. Billed: `fetch` is the tracker
+        saying this aircraft is worth it."""
         p = self.live
         if self.demo or not p or not p.enabled or not callsign:
             return "n/a", None
@@ -156,8 +149,8 @@ class Enricher:
         return fetch_aircraft(key)
 
     def _later(self, k):
-        """A paid lookup got no answer: remembered as None in memory only and asked again after
-        LIVE_RETRY, since retrying every update would spend the budget on a provider that is down."""
+        """None in memory only, retried after LIVE_RETRY: retrying every update would spend the budget on a
+        provider that is down."""
         with self.lock:
             self._keep(k, None, time.time() - LIVE_ROUTE_TTL + LIVE_RETRY)
 
@@ -167,15 +160,15 @@ class Enricher:
             try:
                 value = self._fetch(kind, key)
                 if kind == "live_route" and value is None and not self.live.available():
-                    # not asked, or turned away: that isn't "no route" to keep for 45 minutes
+                    # not asked, or turned away: not "no route"
                     self._later(k)
                     continue
-                self.store.cache_put(kind, key, value)   # None is cached too (unknown)
+                self.store.cache_put(kind, key, value)   # None (unknown) is cached too
                 with self.lock:
                     self._keep(k, value)
             except NotYet:
                 self._later(k)
-            except Exception as e:  # network trouble: retry on a later sighting
+            except Exception as e:  # retried on a later sighting
                 log.warning("lookup %s %s failed: %s", kind, key, e)
                 if kind == "live_route":
                     self._later(k)

@@ -1,5 +1,3 @@
-"""Shared plumbing for paid live-route providers: API key, budget (in the provider's billing
-units: Flightradar24 credits or FlightAware queries), back-off."""
 import calendar
 import datetime as dt
 import logging
@@ -12,11 +10,11 @@ from ..core.http import get_json
 
 log = logging.getLogger("cloudwall.live")
 YEAR = 365 * 86400
-USAGE_KEEP = 70 * 86400      # per-day usage counts: long enough to cover a billing period
+USAGE_KEEP = 70 * 86400      # covers a billing period
 
 
 def billing_period(today, billing_day):
-    """(first day, first day of the next period) for a plan that renews on `billing_day`."""
+    """-> (first day, first day of the next period)"""
     def on(year, month):
         return dt.date(year, month, min(billing_day, calendar.monthrange(year, month)[1]))
     start = on(today.year, today.month)
@@ -28,17 +26,16 @@ def billing_period(today, billing_day):
 
 
 class NotYet(Exception):
-    """The provider answered (and billed) but only knows the leg before: ask again in a few
-    minutes, don't cache as "no route"."""
+    """Answered (and billed) but only knows the leg before: ask again soon, don't cache as "no route"."""
 
 
 class LiveProvider:
     name = ""            # config section and cache prefix
-    label = ""           # shown in the UI
+    label = ""
     env_key = ""
-    unit = "queries"     # what the budget counts
-    default_daily = 30   # daily cap when no monthly budget is set
-    max_cost = 1         # the most a single route lookup can cost
+    unit = "queries"
+    default_daily = 30
+    max_cost = 1         # the most one route lookup can cost
 
     def __init__(self, cfg, store):
         c = cfg.get(self.name, {})
@@ -54,11 +51,11 @@ class LiveProvider:
         self.enabled = bool(self.key)
         self.blocked_until = 0
         self.problem = None
-        self.reported = None          # the provider's own usage figures, where it offers them
-        self.activity = None          # place.AnyActivity, given to start
+        self.reported = None
+        self.activity = None          # place.AnyActivity
 
     def start(self, activity=None):
-        """Begin background work (a subclass's); building a provider starts nothing and makes no requests."""
+        """Constructing makes no requests; this starts a subclass's background work."""
         self.activity = activity
 
     def headers(self):
@@ -80,9 +77,6 @@ class LiveProvider:
         return self._used(self._today())
 
     def budget(self):
-        """Today's allowance, the billing period's totals and each day's use this period (the last
-        fortnight without a monthly figure). The monthly allowance less the margin is spread
-        evenly over the days left."""
         today = self._today()
         start, end = billing_period(today, self.billing_day) if self.monthly_limit else (today - dt.timedelta(days=13), None)
         days = [[self._day(start + dt.timedelta(days=i)), self._used(start + dt.timedelta(days=i))]
@@ -102,7 +96,6 @@ class LiveProvider:
         return out
 
     def available(self, cost=None):
-        """Is there room for a request costing up to `cost` (default: a route lookup)?"""
         cost = self.max_cost if cost is None else cost
         if not self.enabled or time.time() < self.blocked_until:
             return False
@@ -122,9 +115,8 @@ class LiveProvider:
         self.store.cache_put(f"{self.name}_usage", self._day(), max(0, self.used_today() + n))
 
     def _call(self, url, cost=None, actual_cost=None):
-        """One billed request. `cost` (the most it can cost) is set aside first; `actual_cost(data)`
-        gives the real cost and the difference is given back. None, uncalled, when over budget or
-        backing off."""
+        """`cost` (the most it can cost) is counted first; actual_cost(data) settles the difference.
+        None, uncalled, when over budget or backing off."""
         cost = self.max_cost if cost is None else cost
         with self.lock:
             if not self.available(cost):
@@ -139,7 +131,7 @@ class LiveProvider:
             return data
         except urllib.error.HTTPError as e:
             if e.code in (401, 402, 403, 429):
-                # rejected before any work was done: not billed
+                # rejected before any work: not billed
                 with self.lock:
                     self._count(-cost)
                 wait = 60 if e.code == 429 else 3600

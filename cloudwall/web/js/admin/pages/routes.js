@@ -1,5 +1,3 @@
-// Routes page: where each flight is going and coming from. With a paid provider, its allowance as
-// a fuel gauge and each day's use; without one, the choice of provider.
 import { el, esc, S, setting, value, num, plural, title, redrawer } from "../core.js";
 import { icon } from "../icons.js";
 import { fuel, burn } from "../draw.js";
@@ -40,7 +38,6 @@ function gaugeHero(pr) {
   </section>`);
 }
 
-/** Shown without a paid provider: where routes come from now, and the two to choose from. */
 function chooseHero(page) {
   const hero = el(`<section class="glass choose-hero">
     <div class="choose-now">${icon("routes", "big-ico")}<div><b>Routes come from the free database</b><p>A database of flight numbers: usually right for airlines, sometimes a day or a season stale, and nothing for flights it doesn't know. A paid provider gives the exact route, live, for the airliners heading over the house; CloudWall spends it only while a screen is open.</p></div></div>

@@ -1,4 +1,3 @@
-"""Optional live routes from FlightAware AeroAPI (v4). Needs an API key; each lookup is billed."""
 import logging
 import time
 from datetime import datetime
@@ -19,9 +18,8 @@ def _ts(value):
 
 
 def pick_flight(flights, now):
-    """Of AeroAPI's several days of legs, the one in the air (actual_off set, actual_on not);
-    else, since a fresh takeoff may not be marked yet, the unlanded leg departing closest to now
-    (within three hours)."""
+    """AeroAPI gives several days of legs. A fresh takeoff may not be marked yet, so failing an airborne
+    one, the unlanded leg departing nearest now (within 3 h)."""
     live = [f for f in flights if not f.get("cancelled") and not f.get("actual_on")]
     airborne = [f for f in live if f.get("actual_off")]
     if airborne:
@@ -43,7 +41,7 @@ class FlightAware(LiveProvider):
         return {"x-apikey": self.key}
 
     def _airport(self, a):
-        """Flight results carry no coordinates: from the bundled table, else looked up (billed) and cached."""
+        """Flight results carry no coordinates: the bundled table, else a billed lookup, cached."""
         local = airports.lookup(a.get("code_icao")) or airports.lookup(a.get("code_iata"))
         if local:
             return airports.describe(icao=local["icao"])
@@ -67,7 +65,6 @@ class FlightAware(LiveProvider):
         return out
 
     def route(self, callsign):
-        """Live route for a callsign, or None if FlightAware has no current flight for it."""
         data = self._call(f"{BASE}/flights/{quote(callsign)}?max_pages=1")
         if data is None:
             return None

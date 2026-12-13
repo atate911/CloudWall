@@ -1,24 +1,9 @@
-"""Which channels each receiver hears at once, and which are left to scan.
-
-A receiver digitises one slice of spectrum at a time, as wide as its sample rate less the edges,
-where its filters roll off. Every channel inside the slice can be heard at once (RTLSDR-Airband's
-"multichannel" mode); a channel outside it can only be visited, by hopping to it and listening for
-a carrier ("scan" mode), which misses the start of a call and anything said on another channel
-meanwhile.
-
-The airband is 19 MHz wide. An RTL-SDR dongle hears about 2 MHz of it; two dongles two slices;
-an Airspy Mini about 5 MHz, an Airspy R2 about 8.5 MHz. With several receivers the slices are
-chosen one at a time, each where it adds the most channel worth not already covered (a greedy
-cover, which is all a handful of slices and a few dozen channels needs). What no slice reaches is
-the scan list, given to whichever receiver is told to scan.
-
-The centre of a slice is kept off any channel: a receiver's own DC spike sits there.
-"""
+"""A receiver hears one slice at once (its sample rate less the filter edges); a channel outside
+can only be scanned, which misses call starts. Slices are chosen greedily, each adding the most
+uncovered worth. A slice's centre is kept off any channel: the receiver's DC spike sits there."""
 from dataclasses import dataclass, field
 
-# Receivers RTLSDR-Airband can drive, with the sample rate it is usually run at and the share of
-# it that is clean enough to listen in. These are starting values, to be checked on the real
-# hardware: the waterfall shows where the edges fall off.
+# usable: the clean share of the sample rate; starting values, to check on a waterfall
 DEVICES = {
     "rtlsdr": {"sample_rate": 2_400_000, "usable": 0.85, "airband": {"type": "rtlsdr"}},
     "airspy-mini": {"sample_rate": 6_000_000, "usable": 0.85,
@@ -27,20 +12,19 @@ DEVICES = {
                   "airband": {"type": "soapysdr", "device_string": "driver=airspy"}},
 }
 
-# Channels that are never quiet (ATIS and the automated weather stations broadcast round the clock):
-# heard if a slice takes them in, but never scanned, or the scanner would stop on them for good.
+# never quiet: heard if a slice takes them in, never scanned, or the scanner would stop on them for good
 CONTINUOUS = {"atis", "weather"}
 
-HALF_RASTER = 12_500          # a centre this far from the 25 kHz raster is between channels
+HALF_RASTER = 12_500          # a centre this far off the 25 kHz raster is between channels
 DC_CLEAR = 10_000             # and no channel may be closer to it than this
 
 
 @dataclass(frozen=True)
 class Receiver:
-    kind: str = "rtlsdr"      # a key of DEVICES
-    index: int = 0            # which one of that kind, in the order USB finds them
+    kind: str = "rtlsdr"      # DEVICES key
+    index: int = 0            # of that kind, in USB order
     sample_rate: int = 0      # 0: the kind's
-    serial: str = ""          # an RTL-SDR's serial number: names it whatever order USB finds it in
+    serial: str = ""          # RTL-SDR: names it whatever the USB order
 
     @property
     def rate(self):
@@ -71,10 +55,10 @@ class Slice:
 
 @dataclass
 class Plan:
-    slices: list              # one for each receiver given a slice, best first
-    scan: list                # the channels no slice covers, most worth first
-    scanner: Receiver = None  # the receiver told to scan them, if any
-    unscanned: list = field(default_factory=list)   # continuous broadcasts no slice covers
+    slices: list              # best first
+    scan: list                # channels no slice covers, most worth first
+    scanner: Receiver = None
+    unscanned: list = field(default_factory=list)   # CONTINUOUS ones no slice covers
 
     @property
     def heard(self):
@@ -82,16 +66,13 @@ class Plan:
 
 
 def _snap(center):
-    """The nearest point between two 25 kHz channels."""
+    """Nearest point between two 25 kHz channels."""
     return round((center - HALF_RASTER) / 25_000) * 25_000 + HALF_RASTER
 
 
 def best_slice(channels, receiver):
-    """The slice for `receiver` holding the most channel worth, or None for no channels.
-
-    Candidates are the slices with a channel at their low edge (any better slice can be slid down
-    until one is), each centre then snapped between channels and nudged by 25 kHz if that still
-    leaves a channel on its DC spike."""
+    """Candidates have a channel at their low edge (any better slice slides down until one is),
+    centre snapped between channels and nudged 25 kHz if a channel is still on the DC spike."""
     best, best_score = None, 0
     for c in channels:
         for nudge in (0, 25_000, -25_000):
@@ -106,11 +87,7 @@ def best_slice(channels, receiver):
 
 
 def make_plan(channels, receivers, scanner=None):
-    """Give each receiver in `receivers` the slice that adds most; the rest of `channels` to scan.
-
-    `scanner` is a receiver kept out of `receivers` to hop through what is left (one dongle can
-    instead be given both jobs only in turn, so with a single receiver the choice is parked or
-    scanning, made by the caller)."""
+    """scanner: kept out of `receivers`; with one dongle the caller picks parked or scanning."""
     left = sorted(channels, key=lambda c: c.freq)
     slices = []
     for r in receivers:
@@ -122,13 +99,12 @@ def make_plan(channels, receivers, scanner=None):
         left = [c for c in left if c.freq not in taken]
     scan = sorted((c for c in left if c.kind not in CONTINUOUS), key=lambda c: (-c.worth, c.freq))
     if scanner is not None and not scan and left:
-        # nothing it may scan (only broadcasts that never stop, such as ATIS): the scanner parks on them instead
+        # only never-quiet broadcasts left: the scanner parks on them instead
         return make_plan(channels, [*receivers, scanner])
     return Plan(slices, scan, scanner, [c for c in left if c.kind in CONTINUOUS])
 
 
 def describe(plan):
-    """The plan in lines of text, for the command line."""
     out = []
     for s in plan.slices:
         r = s.receiver

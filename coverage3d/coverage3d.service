@@ -13,12 +13,10 @@ Environment=PYTHONUNBUFFERED=1
 ExecStart=/opt/coverage3d/venv/bin/python -m coverage3d --config /etc/coverage3d/config.toml
 Restart=always
 RestartSec=5
-# The app only reads readsb's output; it never talks to docker. It must keep working while
-# ultrafeeder restarts, so there is no hard dependency on docker.service (only start ordering).
+# docker.service only orders the start: it must keep running while ultrafeeder restarts.
 MemoryHigh=300M
 MemoryMax=500M
 Nice=5
-# Hardening: read-only system, writable only in its own state directory
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true

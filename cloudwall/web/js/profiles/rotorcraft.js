@@ -1,26 +1,16 @@
-// Helicopters. Format: see ../profiles.js.
-// Outlines are `body` loops with D = 1, so every point is in metres: s aft from the nose tip,
-// z up from the lowest line of the cabin belly (skids and wheels hang below z = 0). L0 is the
-// fuselage length, nose tip to the aftmost point of the fin or tail rotor; types.csv lengths are
-// rotors-turning lengths, so `over` = that length - L0 (the rotor disc ahead of the nose).
-// The drawing faces right, so we see the starboard side: a tail rotor on the port side of the
-// fin (Robinson, Bell, Sikorsky S-76, Leonardo, MBB/Kawasaki) is on the far side and is drawn
-// before the tail surfaces that hide it; one on the starboard side (AS350, UH-60) in front.
+// body outlines with D = 1 (metres); z up from the cabin belly's lowest line (skids hang below 0).
+// L0: nose tip to the aftmost fin or tail rotor; over: types.csv (rotors-turning) length - L0.
+// A port-side tail rotor (far side here) is drawn before the tail surfaces, a starboard one after.
 const F = {};
 
 const rad = (deg) => (deg * Math.PI) / 180;
 
-// ---------- drawing helpers for the extras/overlays hooks ----------
-
-// Freehand parts: [cls, [[s, z, flag]...], closed?]. Classes used: door (door seams, no fill),
-// hl (panel lines), inlet (dark intake and exhaust openings), fin (airframe-coloured parts drawn
-// over something), stab (tailplane-coloured parts), strut/skid (gear tubes), hub (rotor hubs).
+// [cls, [[s, z, flag]...], closed?]; fin: airframe-coloured parts over something; stab: tailplane-coloured
 const paint = (parts) => ({ sk }) => {
   for (const [cls, pts, closed = true] of parts) sk.smooth(cls, pts, closed);
 };
 
-// A conventional tail rotor seen from the side: its disc, the blades frozen at angle `ang`
-// (degrees from the horizontal), and the hub. d = diameter, n = blade count.
+// ang: blade angle from horizontal, deg; d: diameter; n: blades
 function tailRotor(sk, s, z, d, n, ang = 70, squash = 1) {
   const R = d / 2, w = Math.min(0.1, Math.max(0.05, d * 0.055));
   sk.ellipse("disc", s, z, R, R * squash);
@@ -33,8 +23,7 @@ function tailRotor(sk, s, z, d, n, ang = 70, squash = 1) {
 }
 const tail = (s, z, d, n, ang, squash) => ({ sk }) => tailRotor(sk, s, z, d, n, ang, squash);
 
-// A fenestron (ducted tail rotor in the fin), seen face-on as the side view shows it: the duct,
-// the stator spokes and the hub. r = duct radius, rh = hub radius.
+// seen face-on; r: duct radius; rh: hub radius
 const fenestron = (s, z, r, rh, spokes = 8) => ({ sk }) => {
   sk.ellipse("fen", s, z, r, r);
   for (let i = 0; i < spokes; i++) {
@@ -45,10 +34,8 @@ const fenestron = (s, z, r, rh, spokes = 8) => ({ sk }) => {
   sk.ellipse("hub", s, z, rh, rh);
 };
 
-// Skid landing gear (the near-side skid; the far one hides behind it). z: bottom of the tube,
-// t: tube depth, aft/fwd: ends of the straight run, toe: [s, z] tip of the upturned toe,
-// legs: [s at the belly, z at the belly, s at the skid, width]. The renderer's own skid draws a
-// backward hook at the toe, so skids are drawn here instead.
+// near-side skid. z: tube bottom, t: tube depth, aft/fwd: straight-run ends, toe: [s, z] toe tip,
+// legs: [s, z at the belly, s at the skid, width]. The renderer's skid hooks backward at the toe.
 const skids = (g) => ({ sk }) => {
   const { z, t = 0.09, aft, fwd, toe } = g;
   for (const [s0, z0, s1 = s0, w = 0.1] of g.legs) {
@@ -59,36 +46,26 @@ const skids = (g) => ({ sk }) => {
     [fwd + 0.02, z + t, "l"], [aft - 0.06, z + t], [aft, z + t, "c"]]);
 };
 
-// A polygon [[s, z]...] with its corners rounded off by radius r (for window panes): each corner
-// becomes a curve tangent to both edges.
 const round = (pts, r) => pts.flatMap((p, i) => {
   const a = pts[(i - 1 + pts.length) % pts.length], b = pts[(i + 1) % pts.length];
   const towards = (q) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]), k = Math.min(r, d / 2.2) / d; return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]; };
   return [[...towards(a), ""], [...towards(b), "l"]];
 });
 
-// A rotor mast of width w from z0 up to the hub at z1 (the renderer's mast is 0.18 m wide; give
-// the rotor mast: 0 and draw a slimmer one here).
+// the renderer's mast is 0.18 m wide: give the rotor mast: 0 and draw a slimmer one here
 const mast = (s, z0, z1, w) => ({ sk }) => sk.poly("strut", [[s - w / 2, z0], [s + w / 2, z0], [s + w * 0.4, z1], [s - w * 0.4, z1]]);
 
-// A tailplane seen from the side: a thin cambered section from le to te at height z.
 const aerofoil = (le, te, z, th = 0.07, camber = 0) => [[le, z, "c"], [le + (te - le) * 0.25, z + th * 0.6 + camber],
   [te, z + camber * 0.5, "c"], [le + (te - le) * 0.3, z - th * 0.4 + camber * 0.3]];
 
-// A rotor hub like the renderer's own, for a second rotor (the renderer gives the aft rotor
-// of a tandem only its mast and disc).
+// the renderer gives a tandem's aft rotor only its mast and disc
 const hub = (s, z) => ({ sk }) => sk.smooth("hub", [[s - 0.35, z - 0.05], [s - 0.1, z + 0.12], [s + 0.12, z + 0.12], [s + 0.35, z - 0.05, "c"], [s, z - 0.18]]);
 
-// Scale a point list (or a list of them) by sx along and sz up, for a family drawn after a
-// measured relative.
 const sc = (pts, sx, sz) => pts.map(([s, z, fl]) => (fl === undefined ? [s * sx, z * sz] : [s * sx, z * sz, fl]));
 
-// A tailplane section seen edge-on from (le, zle) to (te, zte), thickness th.
 const aero = (le, zle, te, zte, th) => [[le, zle, "c"], [le + (te - le) * 0.25, zle + (zte - zle) * 0.25 + th * 0.6],
   [te, zte, "c"], [le + (te - le) * 0.3, zle + (zte - zle) * 0.3 - th * 0.4]];
 
-// ---------- Airbus Helicopters H135 / EC135 (EC35) ----------
-// Reference: Wikimedia Commons "Eurcopter EC135 orthographical image.svg"
 const EC135_BODY = [[0, 0.78], [0.1, 1.03], [0.3, 1.23], [0.6, 1.43], [1.0, 1.64], [1.4, 1.79], [1.8, 1.97], [2.2, 2.08],
     [2.63, 2.15, "c"], [2.75, 2.3], [2.95, 2.46], [3.3, 2.51], [3.75, 2.51], [3.98, 2.46], [4.07, 2.36], [4.13, 2.16, "c"],
     [4.4, 2.14], [4.8, 2.06], [5.1, 2.0], [5.3, 1.9], [5.5, 1.82], [5.75, 1.79], [7.7, 1.73], [8.02, 1.75],
@@ -113,7 +90,7 @@ const EC135_SEAMS = [
     ["hl", [[5.75, 1.62], [7.75, 1.6]], false],
     ["inlet", [[5.45, 1.9], [5.3, 2.02], [4.95, 2.05], [4.83, 1.95], [4.85, 1.72], [5.05, 1.62], [5.45, 1.78]]],
   ];
-// More of the 3-view's side view (EC135 only; the H145 drawn from it is not known to share them)
+// EC135 only, not the H145 built from it
 const box = (s0, s1, z0, z1) => [[s0, z0, "c"], [s1, z0, "c"], [s1, z1, "c"], [s0, z1, "c"]];
 const EC135_DETAIL = [
   ["hl", box(3.33, 3.552, 1.818, 1.906)], ["hl", box(3.944, 4.28, 1.489, 1.619)],
@@ -122,7 +99,7 @@ const EC135_DETAIL = [
   ["hl", [[8.058, 1.253], [8.45, 1.074], [8.776, 0.96], [9.005, 0.862], [9.364, 0.894], [9.625, 1.009], [9.847, 1.218]], false],
   ["strut", box(10.122, 10.167, 1.492, 1.616)], ["strut", box(10.167, 10.206, 1.518, 1.58)],
 ];
-// From the side view in Airbus's ACH135 Technical Description 2023: the louvred oval vent on top of the cowling
+// cowling-top louvred vent and panels
 const EC135_ACH = [
   ["inlet", [[3.687, 2.235, "c"], [3.755, 2.315], [3.892, 2.346], [4.049, 2.329], [4.109, 2.251, "c"], [4.041, 2.162], [3.895, 2.13], [3.747, 2.158]]],
   ["hl", box(4.104, 4.389, 1.406, 1.998)], ["hl", [[4.101, 1.612], [4.395, 1.616]], false],
@@ -142,23 +119,20 @@ F.ec35 = {
     ({ sk }) => { sk.ellipse("hl", 3.598, 1.82, 0.098, 0.078); sk.ellipse("hl", 3.871, 1.217, 0.088, 0.059); }],
   overlays: [
     skids({ z: -0.42, t: 0.09, aft: 3.85, fwd: 1.2, toe: [0.95, -0.2], legs: [[1.53, 0.06, 1.53, 0.12], [3.53, 0.02, 3.53, 0.12]] }),
-    // the long boarding step across the skid legs, and the dome over the rotor hub (3-view)
+    // boarding step across the skid legs, rotor-hub dome
     paint([["skid", [[1.143, -0.102, "c"], [3.683, -0.102, "c"], [3.703, -0.079], [3.683, -0.056, "c"], [1.143, -0.056, "c"], [1.123, -0.079]]],
       ["hub", [[2.716, 2.667, "c"], [2.801, 2.746], [2.899, 2.804], [3.063, 2.873], [3.18, 2.886], [3.324, 2.857], [3.487, 2.785], [3.605, 2.706, "c"],
         [3.454, 2.71, "l"], [2.801, 2.697, "l"]]]]),
     fenestron(9.11, 1.63, 0.56, 0.2),
-    // the horizontal stabiliser's starboard endplate, with its position light (3-view)
+    // stabiliser endplate, position light
     paint([["stab", EC135_ENDPLATE]]),
     ({ sk }) => sk.ellipse("hl", 7.784, 1.407, 0.069, 0.025),
-    // ACH135 Technical Description side view: the whip antenna on the boom, the two round fittings on
-    // the boom's side, and the lights at the fin cap's front and aft corners
+    // boom whip antenna, two boom fittings, fin-cap lights
     paint([["strut", box(6.53, 6.55, 1.481, 1.882)], ["strut", box(9.339, 9.573, 3.29, 3.357)], ["strut", box(10.026, 10.09, 3.256, 3.32)]]),
     ({ sk }) => { sk.ellipse("hl", 6.369, 1.331, 0.039, 0.039); sk.ellipse("hl", 6.712, 1.336, 0.039, 0.039); },
   ],
 };
 
-// ---------- Bell 206 JetRanger (B06) ----------
-// Reference: Wikimedia Commons "Bell 206A orthographical image.svg"
 F.b06 = {
   kind: "heli", L0: 9.46, over: 2.44, D: 1, W: 1.3,
   body: [[0.0, 0.34], [0.05, 0.42], [0.3, 0.58], [0.5, 0.67], [0.6, 0.76], [0.8, 0.98], [1.0, 1.15], [1.2, 1.26],
@@ -184,12 +158,12 @@ F.b06 = {
     mast(2.69, 1.88, 2.55, 0.09),
     tail(8.63, 1.5, 1.65, 2, 60),
     paint([
-      // far-side tail rotor: the gearbox fairing and the fins hide its hub
+      // far-side tail rotor: the gearbox fairing and fins hide its hub
       ["fin", [[8.36, 1.6, "c"], [8.8, 2.5], [8.88, 2.58, "c"], [9.19, 2.58, "c"], [8.86, 1.6, "c"]]],
       ["fin", [[8.34, 1.25, "c"], [8.71, 0.59, "c"], [9.04, 0.59, "c"], [8.84, 1.32, "c"]]],
       ["fin", [[8.42, 1.62], [8.75, 1.67], [9.05, 1.6], [9.12, 1.5], [9.02, 1.4], [8.7, 1.36], [8.42, 1.38]]],
       ["strut", [[8.95, 0.61, "c"], [9.1, 0.49], [9.28, 0.45, "c"], [9.28, 0.41, "c"], [9.08, 0.44], [8.92, 0.59, "c"]]],
-      // exhaust stack, door seams, cowling seam, engine air inlet louvres
+      // exhaust stack, door seams, cowling seam, inlet louvres
       ["fin", [[3.52, 1.84, "c"], [3.5, 1.98], [3.6, 2.07], [3.72, 2.05, "c"], [3.78, 1.92, "c"], [3.66, 1.97], [3.62, 1.84, "c"]]],
       ["door", [[2.26, 1.26, "c"], [1.62, 1.26, "c"], [1.11, 0.19, "c"], [1.97, 0.11, "c"]]],
       ["door", [[3.15, 1.22, "c"], [2.3, 1.22, "c"], [2.02, 0.12, "c"], [3.0, 0.12, "c"], [3.12, 0.3, "c"]]],
@@ -197,11 +171,10 @@ F.b06 = {
       ["hl", [[3.07, 1.84], [3.05, 1.32]], false],
       ...[4.42, 4.49, 4.56].map((s) => ["inlet", [[s, 1.57, "c"], [s + 0.035, 1.58, "c"], [s + 0.035, 1.38, "c"], [s, 1.38, "c"]]]),
       ["stab", aerofoil(6.54, 6.96, 1.27, 0.06, 0.02)],
-      // from the 3-view: the engine cowling's front seam, the boom joint, the swashplate and its pitch link
+      // cowling front seam, boom joint, swashplate, pitch link
       ["hl", [[4.199, 1.783], [4.199, 1.302]], false],
       ["hl", [[5.185, 1.446], [5.185, 0.941]], false],
       ["strut", box(2.602, 2.814, 1.87, 1.947)], ["strut", box(2.718, 2.785, 1.947, 2.014)],
-      // traced from the US Army OH-58A (military 206A) technical-manual side view
       ["strut", [[-0.316, 0.283, "c"], [-0.047, 0.29, "c"], [-0.046, 0.266, "c"], [-0.315, 0.259, "c"]]],
       ["door", [[1.675, 0.491, "c"], [1.778, 0.493, "c"], [1.78, 0.424, "c"], [1.677, 0.422, "c"]]],
       ["door", [[2.572, 0.536, "c"], [2.662, 0.539, "c"], [2.664, 0.449, "c"], [2.574, 0.447, "c"]]],
@@ -217,18 +190,16 @@ F.b06 = {
   overlays: [
     skids({ z: -0.43, t: 0.1, aft: 3.5, fwd: 1.5, toe: [1.27, -0.3], legs: [[1.94, 0.0, 1.94, 0.15], [3.28, 0.04, 3.28, 0.15]] }),
     paint([
-      // 3-view: the collar where the forward cross tube meets the belly, the saddle over the aft one
+      // cross-tube collar and saddle on the belly
       ["skid", [[1.857, -0.002], [1.929, 0.032], [2.006, 0.032], [2.073, -0.002, "c"], [2.03, -0.103], [1.948, -0.088], [1.871, -0.103, "c"]]],
       ["skid", [[3.16, 0.07, "c"], [3.16, 0.08], [3.179, 0.148], [3.256, 0.181], [3.353, 0.176], [3.439, 0.138], [3.482, 0.09], [3.482, 0.07, "c"]]],
-      // the teetering rotor head as the 3-view draws it: the hub block between the two blade grips
+      // teetering rotor head: hub block between blade grips
       ["hub", box(2.15, 2.564, 2.447, 2.601)], ["hub", box(2.843, 3.256, 2.447, 2.601)], ["hub", box(2.593, 2.795, 2.437, 2.639)],
       ["hl", box(2.419, 2.554, 2.456, 2.581)], ["hl", box(2.862, 2.977, 2.456, 2.581)],
     ]),
   ],
 };
 
-// ---------- Bell 407 (B407) ----------
-// Reference: Wikimedia Commons "Bell 407 orthographical image.svg"
 F.b407 = {
   kind: "heli", L0: 10.15, over: 2.55, D: 1, W: 1.5,
   body: [[0.0, 0.35], [0.05, 0.43], [0.3, 0.59], [0.5, 0.67], [0.6, 0.76], [0.8, 0.97], [1.0, 1.15], [1.2, 1.26],
@@ -239,7 +210,7 @@ F.b407 = {
     [4.6, 0.17], [4.3, 0.11], [4.0, 0.05], [3.85, 0.0], [1.0, 0.0], [0.8, 0.01], [0.6, 0.05], [0.4, 0.1], [0.2, 0.17],
     [0.06, 0.25]],
   glass: [
-    // windscreen, roof eyebrow, chin window, front door, the two rear doors
+    // windscreen, roof eyebrow, chin window, front door, two rear doors
     [[0.54, 0.68], [0.8, 0.97, ""], [1.1, 1.2, ""], [1.4, 1.31, ""], [1.6, 1.34], [1.45, 1.0, ""], [1.1, 0.52]],
     [[1.63, 1.37], [2.2, 1.36], [2.2, 1.27], [1.63, 1.26]],
     [[0.06, 0.34], [0.8, 0.35], [0.86, 0.03], [0.5, 0.06, ""], [0.2, 0.16, ""]],
@@ -253,7 +224,7 @@ F.b407 = {
     mast(2.72, 1.84, 2.5, 0.14),
     tail(9.32, 1.57, 1.65, 2, 60),
     paint([
-      // far-side tail rotor: the gearbox fairing and the fins hide its hub
+      // far-side tail rotor: the gearbox fairing and fins hide its hub
       ["fin", [[9.1, 1.7, "c"], [9.5, 2.6], [9.6, 2.68, "c"], [9.89, 2.68, "c"], [9.58, 1.68, "c"]]],
       ["fin", [[9.08, 1.34, "c"], [9.44, 0.66, "c"], [9.78, 0.66, "c"], [9.52, 1.37, "c"]]],
       ["fin", [[9.05, 1.62], [9.4, 1.77], [9.7, 1.74], [9.83, 1.62], [9.72, 1.48], [9.4, 1.43], [9.05, 1.4]]],
@@ -265,13 +236,12 @@ F.b407 = {
       ["door", [[3.73, 1.24, "c"], [2.9, 1.24, "c"], [2.87, 0.1, "c"], [3.45, 0.1], [3.65, 0.25, "c"]]],
       ["hl", [[2.2, 1.34], [5.3, 1.34]], false],
       ["hl", [[3.2, 1.84], [3.2, 1.34]], false],
-      // the five engine-air inlet grilles (3-view: five louvres each), the boom joint, the drive-shaft
-      // cover along the boom, and the door handles under the windows
+      // five inlet grilles, boom joint, drive-shaft cover, door handles
       ...[3.846, 4.046, 4.224, 4.398, 4.572].flatMap((s0) => [1.653, 1.611, 1.568, 1.526, 1.484].map((z) => ["hl", [[s0, z], [s0 + 0.128, z]], false])),
       ["hl", [[5.423, 1.428], [5.432, 0.945]], false],
       ["hl", [[5.422, 1.376], [9.023, 1.567]], false],
       ...[1.836, 2.519, 3.397].map((s0) => ["door", [[s0, 0.49, "c"], [s0 + 0.108, 0.49, "c"], [s0 + 0.108, 0.522, "c"], [s0, 0.522, "c"]]]),
-      // from the side view in Bell's 407GXi Product Specifications: the baggage door just behind the rear cabin door
+      // baggage door
       ["door", [[3.731, 0.767, "c"], [4.562, 0.909, "c"], [4.588, 0.398, "c"], [3.75, 0.244, "c"]]],
       ["hl", [[3.792, 1.34], [3.778, 1.71]], false], ["hl", [[4.835, 1.34], [4.827, 1.62]], false],
       ...[3.83, 4.3, 4.77].map((s) => ["strut", box(s - 0.012, s + 0.012, 1.35, 1.38)]),
@@ -279,12 +249,12 @@ F.b407 = {
     ]),
   ],
   overlays: [
-    // the domed cap over the rotor hub (3-view)
+    // rotor-hub dome
     paint([["hub", [[2.177, 2.555, "c"], [2.377, 2.66], [2.64, 2.696], [2.903, 2.685], [3.113, 2.632], [3.27, 2.553, "cl"]]]]),
     skids({ z: -0.38, t: 0.1, aft: 4.14, fwd: 1.5, toe: [1.31, -0.18], legs: [[1.95, 0.0, 1.86, 0.13], [3.92, 0.06, 3.72, 0.13]] }),
-    // the stabiliser's starboard endplate fin
+    // stabiliser endplate
     paint([["stab", [[7.54, 1.81, "c"], [7.32, 1.81, "c"], [7.0, 1.42, "c"], [7.32, 0.94, "c"], [7.65, 0.94, "c"], [7.41, 1.42, "c"]]]]),
-    // from Bell's 407GXi specification side view: the saddles where the cross tubes meet the belly
+    // cross-tube saddles on the belly
     paint([["skid", [[1.825, 0.0, "c"], [2.075, 0.0, "c"], [2.04, -0.075, "c"], [1.865, -0.075, "c"]]],
       ["skid", [[3.81, 0.06, "c"], [4.03, 0.06, "c"], [3.99, -0.01, "c"], [3.85, -0.01, "c"]]],
       ...[2.92, 3.33].map((s) => ["strut", box(s - 0.012, s + 0.012, -0.285, -0.235)])]),
@@ -292,8 +262,6 @@ F.b407 = {
   ],
 };
 
-// ---------- Airbus Helicopters H125 / AS350 Ecureuil (AS50) ----------
-// Reference: Wikimedia Commons AS355 profile silhouette (same airframe outline), scaled to the 10.93 m fuselage length
 F.as50 = {
   kind: "heli", L0: 10.93, over: 1.97, D: 1, W: 1.8,
   body: [[0, 0.52], [0.05, 0.64], [0.2, 0.83], [0.4, 1.0], [0.6, 1.16], [0.8, 1.32], [1.0, 1.47], [1.15, 1.59], [1.3, 1.65],
@@ -304,7 +272,7 @@ F.as50 = {
     [6.0, 0.6], [5.5, 0.54], [5.0, 0.47], [4.6, 0.34], [4.3, 0.24], [4.0, 0.14], [3.5, 0.06], [3.0, 0.02], [2.0, 0.0],
     [1.5, 0.01], [1.0, 0.05], [0.7, 0.09], [0.4, 0.18], [0.2, 0.25], [0.08, 0.35]],
   glass: [
-    // windscreen, roof window, front door, lower front (chin) window, lower door window, rear door
+    // windscreen, roof window, front door, chin window, lower door window, rear door
     [[1.25, 1.6], [0.98, 0.81], [0.3, 0.88], [0.7, 1.28, ""]],
     round([[1.7, 1.71], [1.3, 1.67], [1.33, 1.57], [1.68, 1.6]], 0.04),
     round([[1.77, 1.5], [1.33, 1.52], [1.18, 0.82], [1.6, 0.8]], 0.09),
@@ -323,7 +291,6 @@ F.as50 = {
       ["hl", [[2.42, 1.98], [2.4, 1.74], [3.4, 1.57], [3.95, 1.27], [4.96, 0.99], [5.73, 1.1], [5.75, 1.47]], false],
       ["inlet", [[4.96, 1.62], [5.15, 1.7], [5.33, 1.62], [5.15, 1.52]]],
       ["strut", [[9.9, 0.4, "c"], [10.2, 0.31], [10.6, 0.25, "c"], [10.6, 0.21, "c"], [10.2, 0.27], [9.88, 0.36, "c"]]],
-      // traced from the H125 side view in Airbus's "H125 Technical Description 2025"
       ["hl", [[3.692, 2.108], [3.7, 1.614]], false],
       ["hl", [[2.542, 1.832], [3.054, 1.729], [3.424, 1.649], [3.582, 1.604], [3.844, 1.435], [4.003, 1.288], [4.122, 1.235, "l"],
         [4.616, 1.235, "c"], [4.838, 1.647]], false],
@@ -342,7 +309,7 @@ F.as50 = {
     ]),
   ],
   overlays: [
-    // the Starflex rotor head as the AS355 silhouette draws it: the star's legs
+    // Starflex rotor head
     paint([
       ["strut", box(3.188, 3.426, 2.189, 2.235)], ["strut", box(3.097, 3.516, 2.234, 2.306)], ["strut", box(3.239, 3.354, 2.235, 2.531)],
       ["strut", [[3.064, 2.531, "c"], [3.122, 2.531, "c"], [3.162, 2.305, "c"], [3.104, 2.305, "c"]]],
@@ -354,14 +321,12 @@ F.as50 = {
       ["strut", [[10.692, 2.686, "c"], [10.698, 2.737], [10.724, 2.744], [10.737, 2.686, "c"]]],
     ]),
     skids({ z: -0.55, t: 0.09, aft: 4.57, fwd: 1.95, toe: [1.64, -0.3], legs: [[2.57, 0.0, 2.57, 0.11], [4.04, 0.13, 4.04, 0.11]] }),
-    // starboard tail rotor, then the stabiliser with its tip fin in front of it
+    // starboard tail rotor, then the stabiliser and tip fin in front of it
     tail(9.58, 1.37, 1.86, 2, 85),
     paint([["stab", [...aerofoil(9.75, 10.55, 1.2, 0.08), ]], ["stab", [[10.42, 1.12, "c"], [10.6, 1.14], [10.62, 1.3], [10.45, 1.33, "c"]]]]),
   ],
 };
 
-// ---------- Sikorsky UH-60 Black Hawk (H60) ----------
-// References: Wikimedia Commons "Sikorsky UH-60 Black Hawk orthographical image.svg", scaled to the 8.84 m wheelbase
 F.h60 = {
   kind: "heli", L0: 16.3, over: 3.5, D: 1, W: 2.36,
   body: [[0, 0.5], [0.05, 0.62], [0.2, 0.84], [0.4, 0.95], [0.6, 1.05], [0.8, 1.15], [1.0, 1.27], [1.2, 1.47], [1.4, 1.65],
@@ -386,24 +351,24 @@ F.h60 = {
   rotor: { s: 4.55, z: 3.06, mast: 0, d: 16.36 },
   gear: [{ s: 3.62, z: 0.45, ws: 3.57, wz: -0.2, r: 0.3 }, { s: 12.12, z: 0.3, ws: 12.39, wz: -0.28, r: 0.2 }],
   extras: [
-    // rotor standpipe and swashplate, between the engine nacelles
+    // rotor standpipe and swashplate
     paint([["strut", [[4.25, 2.5, "c"], [4.85, 2.5, "c"], [4.72, 2.95, "c"], [4.38, 2.95, "c"]]]]),
     paint([
-      // starboard engine nacelle with its inlet and the exhaust suppressor
+      // starboard engine nacelle, inlet, exhaust suppressor
       ["nac", [[3.85, 2.42, "c"], [6.3, 2.5], [7.52, 2.43, "c"], [7.62, 2.22], [7.5, 1.76, "c"], [6.2, 1.78], [3.85, 1.98, "c"]]],
       ["inlet", [[3.92, 2.36, "c"], [4.12, 2.33], [4.2, 2.17], [4.12, 2.03], [3.92, 2.02, "c"]]],
       ["inlet", [[7.28, 2.2], [7.38, 2.24], [7.48, 1.98], [7.4, 1.76], [7.3, 1.8], [7.24, 1.98]]],
-      // doors, the cabin door rail, boom joints
+      // doors, cabin door rail, boom joints
       ["door", [[2.3, 1.72, "c"], [1.83, 1.72, "c"], [1.27, 1.0, "c"], [1.27, 0.5, "c"], [2.3, 0.5, "c"]]],
       ["door", [[3.52, 1.76, "c"], [2.74, 1.76, "c"], [2.74, 0.82, "c"], [3.52, 0.82, "c"]]],
       ["door", [[5.56, 1.76, "c"], [3.84, 1.76, "c"], [3.84, 0.15, "c"], [5.56, 0.15, "c"]]],
       ["hl", [[3.84, 1.8], [7.5, 1.8]], false],
       ["hl", [[8.18, 1.84], [8.18, 0.09]], false],
       ["hl", [[12.5, 1.22], [12.4, 0.28]], false],
-      // main gear drag beam and its step fairing
+      // main gear drag beam, step fairing
       ["strut", [[3.57, -0.17, "c"], [2.2, 0.17, "c"], [2.2, 0.08, "c"], [3.57, -0.25, "c"]]],
       ["fin", [[1.91, 0.22], [2.2, 0.36], [2.55, 0.33], [2.66, 0.2], [2.4, 0.07], [2.0, 0.1]]],
-      // more of the orthographic drawing: the wire-strike cutter ahead of the rotor pylon, the cabin door's lower track fairing
+      // wire-strike cutter, cabin door lower track fairing
       ["strut", [[3.544, 2.65, "c"], [3.878, 2.409, "c"], [3.89, 2.425, "c"], [3.556, 2.666, "c"]]],
       ["hl", [[5.512, 0.153, "c"], [6.335, 0.18], [6.576, 0.278], [6.915, 0.243, "c"], [6.625, 0.193], [6.262, 0.132], [5.513, 0.117, "c"]]],
       ["hl", [[8.192, 1.614], [12.113, 1.023]], false],
@@ -412,16 +377,14 @@ F.h60 = {
     ]),
   ],
   overlays: [
-    // the elastomeric blade cuffs either side of the rotor hub (orthographic drawing)
+    // blade cuffs
     ({ sk }) => { sk.ellipse("hub", 3.688, 2.965, 0.15, 0.13); sk.ellipse("hub", 5.164, 3.018, 0.15, 0.13); },
-    // canted (20 degree) four-blade tail rotor on the starboard side of the pylon
+    // tail rotor canted 20° (squash 0.94), starboard side
     tail(14.62, 3.09, 3.35, 4, 45, 0.94),
     paint([["stab", aero(13.2, 1.2, 14.95, 0.98, 0.12)]]),
   ],
 };
 
-// ---------- Boeing CH-47 Chinook (H47) ----------
-// Reference: Wikimedia Commons "Boeing CH-47 Chinook 3-view line drawing.svg"
 F.h47 = {
   kind: "heli", L0: 15.6, over: 14.4, D: 1, W: 3.78,
   body: [[0.01, 0.95], [0.05, 1.08], [0.13, 1.2], [0.25, 1.3], [0.43, 1.4], [0.65, 1.5], [0.88, 1.6, "l"], [1.25, 2.4],
@@ -453,7 +416,7 @@ F.h47 = {
     ["hl", [[12.0, 4.25], [12.0, 3.0]], false],
     ["hl", [[14.9, 4.3], [14.9, 2.2], [15.53, 2.2]], false],
     ["hl", [[3.9, 2.52], [1.3, 2.62]], false],
-    // more of the 3-view (placed through its round windows): the forward pylon's panel seam, the panel line across the aft pylon
+    // forward pylon panel seam, aft pylon panel line
     ["hl", [[1.952, 3.08], [1.953, 2.46]], false],
     ["hl", [[11.921, 3.245], [14.725, 3.323]], false],
     ["hl", [[12.948, 2.196], [15.483, 1.813]], false],
@@ -462,21 +425,20 @@ F.h47 = {
   overlays: [
     hub(13.7, 4.75),
     paint([
-      // starboard T55 nacelle on its pylon, with the intake screen and the exhaust
+      // starboard T55 nacelle, pylon, intake screen, exhaust
       ["pyl", [[12.1, 2.25, "c"], [13.25, 2.25, "c"], [13.0, 1.78, "c"], [12.2, 1.78, "c"]]],
       ["nac", [[11.3, 2.47, "c"], [11.45, 2.9], [12.03, 2.97, "c"], [12.12, 2.8, "c"], [13.25, 2.76, "c"], [13.3, 2.72, "c"],
         [13.85, 2.7, "c"], [13.85, 2.22, "c"], [13.3, 2.2, "c"], [13.25, 2.18, "c"], [12.12, 2.15, "c"], [12.03, 1.98, "c"], [11.45, 2.04]]],
       ["core", [[11.33, 2.47, "c"], [11.5, 2.86], [11.95, 2.92, "c"], [11.95, 2.02, "c"], [11.5, 2.08]]],
       ["inlet", [[13.82, 2.68, "c"], [13.9, 2.6], [13.9, 2.32], [13.82, 2.24, "c"]]],
-      // the two small boxes under the nacelle (3-view)
+      // two boxes under the nacelle
       ["hl", [[12.061, 1.961, "c"], [12.477, 1.961, "c"], [12.477, 2.144, "c"], [12.061, 2.144, "c"]]],
       ["hl", [[12.472, 1.98, "c"], [12.851, 1.98, "c"], [12.851, 2.164, "c"], [12.472, 2.164, "c"]]],
     ]),
   ],
 };
 
-// ---------- Airbus Helicopters H145 (EC45) ----------
-// Drawn as the H145 D-2/D-3, not the EC145 C-2 with its conventional tail rotor
+// H145 D-2/D-3 (fenestron), not the EC145 C-2
 const SX45 = 1.141, SZ45 = 1.1;
 F.ec45 = {
   kind: "heli", L0: 11.55, over: 1.45, D: 1, W: 1.73,
@@ -492,8 +454,6 @@ F.ec45 = {
   ],
 };
 
-// ---------- Robinson R66 Turbine (R66) ----------
-// Reference: Robinson's R66 Pilot's Operating Handbook, Section 1, "R66 External Dimensions", side view traced at 400 dpi
 F.r66 = {
   kind: "heli", L0: 8.997, over: 2.703, D: 1, W: 1.47,
   body: [[0.0,0.451,"c"], [0.013,0.572], [0.067,0.694], [0.236,0.889], [0.404,1.057], [0.62,1.185], [0.869,1.293], [1.091,1.354], [1.279,1.387], [1.549,1.414], [1.751,1.428], [1.886,1.441], [1.966,1.475], [2.034,1.562,"cl"], [2.202,2.66,"c"], [2.579,2.68,"cl"], [2.774,1.609,"c"], [2.842,1.569], [2.943,1.495], [3.064,1.461], [3.636,1.488,"l"], [8.013,1.818,"c"], [8.175,1.778], [8.175,1.683], [8.013,1.636,"c"], [7.239,1.529], [6.869,1.481,"l"], [4.242,1.044,"c"], [4.229,0.956], [4.175,0.795], [4.088,0.566], [4.034,0.418], [3.973,0.256,"c"], [3.838,0.215], [3.697,0.182], [3.522,0.135], [3.313,0.101], [3.111,0.054], [2.855,0.04], [2.532,0.027], [1.892,0.007], [1.704,0.0], [0.613,0.0], [0.458,0.02], [0.37,0.047], [0.229,0.108], [0.121,0.195], [0.034,0.283]],
@@ -502,7 +462,7 @@ F.r66 = {
   rotor: { s: 2.357, z: 2.936, mast: 0, d: 10.06 },
   extras: [
     mast(2.357, 2.68, 2.906, 0.12),
-    // tail rotor on the port side: behind the fins in this view
+    // port-side tail rotor: behind the fins
     tail(8.162, 1.731, 1.52, 2, 140),
     paint([
       ["fin", [[8.047,1.818,"c"], [8.35,2.761,"c"], [8.559,2.754,"c"], [8.458,1.63,"c"]]],
@@ -542,8 +502,6 @@ F.r66 = {
   ],
 };
 
-// ---------- Robinson R44 Raven (R44) ----------
-// Reference: Robinson's R44 Pilot's Operating Handbook, Section 1, "R44 External Dimensions", side view traced at 400 dpi
 F.r44 = {
   kind: "heli", L0: 8.965, over: 2.735, D: 1, W: 1.28,
   body: [[0.0,0.493,"c"], [0.018,0.628], [0.074,0.763], [0.154,0.88], [0.277,0.985], [0.413,1.096], [0.573,1.207], [0.64,1.231], [0.88,1.33], [1.09,1.379], [1.274,1.416], [1.533,1.428], [1.921,1.435], [2.056,1.422,"cl"], [2.235,2.512,"c"], [2.617,2.524,"cl"], [2.801,1.336,"cl"], [8.078,1.669,"c"], [8.121,1.589], [8.047,1.508,"cl"], [4.144,1.004,"cl"], [3.762,0.277,"c"], [3.602,0.234], [3.374,0.185], [3.152,0.129], [2.986,0.099], [2.506,0.074], [2.05,0.055], [1.755,0.037], [1.582,0.025], [1.348,0.018], [1.09,0.006], [0.757,0.0], [0.548,0.025], [0.4,0.055], [0.289,0.099], [0.179,0.166], [0.086,0.259], [0.025,0.369]],
@@ -552,7 +510,7 @@ F.r44 = {
   rotor: { s: 2.327, z: 2.771, mast: 0, d: 10.06 },
   extras: [
     mast(2.327, 2.524, 2.741, 0.11),
-    // tail rotor on the port side: behind the fins in this view
+    // port-side tail rotor: behind the fins
     tail(8.22, 1.613, 1.49, 2, 144),
     paint([
       ["fin", [[8.14,1.699,"c"], [8.404,2.654,"c"], [8.614,2.648,"c"], [8.534,1.552,"c"]]],
@@ -593,8 +551,6 @@ F.r44 = {
   ],
 };
 
-// ---------- Robinson R22 Beta (R22) ----------
-// Reference: Robinson's R22 Pilot's Operating Handbook, Section 1, "R22 External Dimensions"
 F.r22 = {
   kind: "heli", L0: 6.52, over: 2.18, D: 1, W: 1.12,
   body: [[0.0,0.303,"c"], [0.015,0.425], [0.049,0.547], [0.107,0.669], [0.19,0.791], [0.293,0.903], [0.41,1.01], [0.556,1.113], [0.717,1.196], [0.888,1.254], [1.083,1.279], [1.279,1.288], [1.376,1.293,"cl"], [1.415,1.923,"c"], [1.732,1.923,"cl"], [1.854,1.22,"cl"], [2.352,1.122,"l"], [5.841,1.435,"c"], [5.944,1.396], [5.89,1.293,"cl"], [2.46,0.8,"cl"], [2.133,0.791,"cl"], [2.045,0.049,"cl"], [1.401,0.034], [1.083,0.02], [0.791,0.0], [0.644,0.0], [0.449,0.01], [0.254,0.034], [0.107,0.083], [0.034,0.156]],
@@ -603,7 +559,7 @@ F.r22 = {
   rotor: { s: 1.532, z: 2.157, mast: 0, d: 7.67 },
   extras: [
     mast(1.532, 1.923, 2.127, 0.09),
-    // tail rotor on the port side: behind the fins in this view
+    // port-side tail rotor: behind the fins
     tail(5.973, 1.386, 1.07, 2, 156),
     paint([
       ["fin", [[5.89,1.444,"c"], [6.022,1.84,"c"], [6.173,1.84,"c"], [6.1,1.366,"c"]]],
@@ -657,8 +613,6 @@ F.r22 = {
   ],
 };
 
-// ---------- Sikorsky S-76 (S76) ----------
-// Reference: Commons photo of S-76B N76FL, a side view in flight, scaled to the 13.22 m fuselage (nose to fin)
 F.s76 = {
   kind: "heli", L0: 14.0, over: 2.0, D: 1, W: 2.13,
   body: [[0, 0.71], [0.15, 0.83], [0.5, 0.93], [1.0, 1.02], [1.3, 1.13], [1.6, 1.36], [1.9, 1.6], [2.2, 1.8], [2.6, 1.93],
@@ -691,8 +645,6 @@ F.s76 = {
   overlays: [paint([["stab", aero(11.5, 1.12, 12.32, 1.02, 0.1)]])],
 };
 
-// ---------- Leonardo AW139 (A139) ----------
-// Reference: Commons "AW-139.jpg"
 F.a139 = {
   kind: "heli", L0: 14.25, over: 2.35, D: 1, W: 2.26,
   body: [[0, 0.38], [0.24, 0.59], [0.52, 0.73], [0.91, 0.87, "l"], [1.22, 1.12], [1.5, 1.36], [1.78, 1.61], [1.99, 1.71],
@@ -726,13 +678,12 @@ F.a139 = {
       ["door", [[6.3, 2.48, "c"], [5.95, 2.48, "c"], [5.95, 1.9, "c"], [6.3, 1.9, "c"]]],
       ["inlet", [[7.3, 2.05], [7.6, 2.28], [7.95, 2.1], [7.65, 1.85]]],
       ["fin", [[4.95, 0.02], [4.97, 0.22], [5.15, 0.3], [6.2, 0.3], [6.36, 0.15], [6.3, 0.0]]],
-      // more from the same side view: the radome joint, the outline over the windscreen's top
-      // edge, the engine cowling's lower edge from the roof step back to the boom
+      // radome joint, outline over the windscreen top, engine cowling lower edge
       ["hl", [[0.918, 0.86], [0.917, 0.359]], false],
       ["door", [[1.777, 1.656, "c"], [1.839, 1.687], [2.071, 1.763], [2.226, 1.813, "l"], [2.473, 1.813, "c"], [2.488, 1.647, "c"], [2.071, 1.617], [1.854, 1.628]]],
       ["hl", [[3.479, 2.302], [3.773, 2.363], [4.546, 2.439], [5.319, 2.472], [5.937, 2.482], [6.555, 2.45], [7.019, 2.388]], false],
     ]),
-    // the exhaust outlet's lip, at the front of the exhaust as the side view draws it
+    // exhaust outlet lip
     ({ sk }) => sk.ellipse("core", 7.34, 2.062, 0.116, 0.216),
   ],
   overlays: [paint([["stab", aero(11.45, 1.52, 12.25, 1.45, 0.2)]])],

@@ -1,5 +1,3 @@
-"""The `cloudwall <command>` commands that set CloudWall up and look after it (plain `cloudwall`
-runs it: app/main.py)."""
 import argparse
 import json
 import os
@@ -86,7 +84,7 @@ NUMBER = re.compile(r"(?im)^(\s*(?:lat|lon)\s*=\s*)(-?\d+\.\d{2})\d*")
 
 
 def mask(text):
-    """A settings file fit to share: keys and URLs (which may carry keys) hidden, positions to ~1 km."""
+    """URLs may carry keys; positions to ~1 km."""
     text = LISTED.sub(lambda m: m.group(1) + '["…"]', text)
     text = SECRET.sub(lambda m: m.group(1) + ('"…"' if len(m.group(2)) > 2 else m.group(2)), text)
     return NUMBER.sub(lambda m: m.group(1) + m.group(2), text)
@@ -121,11 +119,11 @@ def main(argv=None):
             from .survey import Machine
             system, machine = System(), Machine()
             ctx = doc.Context(args.config, args.offline, System().ask)
-            if sys.stdin.isatty() and not args.yes:          # interactive: explain, ask, walk through
+            if sys.stdin.isatty() and not args.yes:
                 guide.walk(found, guide.Terminal(), ctx, system, machine,
                            recheck=lambda: doc.doctor(args.config, args.offline, ask=System().ask)[0])
                 return
-            done = repair.fix(found, system, machine)        # unattended: only the repairs
+            done = repair.fix(found, system, machine)
             if done:
                 print()
                 found, worst = doc.doctor(args.config, args.offline, ask=System().ask)

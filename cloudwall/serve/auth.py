@@ -1,10 +1,5 @@
-"""The owner: the one person who may change CloudWall; everyone else watches.
-
-The password (`sudo cloudwall owner`) is a scrypt hash in `owner` beside the settings file. A
-session cookie lasts 30 days from last use and survives restarts (hashed, in the shared store) but
-not a change of password. Until an owner exists, only requests from this machine itself count as
-the owner's. The control board refuses hosts CloudWall doesn't answer to (DNS rebinding).
-"""
+"""The owner's password is a scrypt hash in `owner` beside the settings file. Sessions last 30 days
+from last use, survive restarts (hashed, in the store) but not a password change."""
 import hashlib
 import ipaddress
 import secrets
@@ -36,21 +31,20 @@ class Owner:
         except OSError:
             return None
 
-    # -- sessions --
     def _hash(self, token):
-        # the password's hash is mixed in, so a session dies when the password is changed or removed
+        # with the password's hash, so a session dies when it changes
         return hashlib.sha256(f"{token}\0{(self._stored() or '').strip()}".encode()).hexdigest()
 
     def carry_over(self, token):
-        """After the signed-in owner changes the password: keep their session under the new one."""
+        """After the owner changes the password: keep their session."""
         if token:
             self._keep(self._hash(token), self.clock())
 
     def sign_in(self, password, address):
-        """A session token, or raises ValueError with what to say."""
+        """Raises ValueError with what to say."""
         now = self.clock()
         stored = self._stored()
-        with self.trying:        # counted before judged, so simultaneous tries can't slip past the limit
+        with self.trying:        # counted before judged, so simultaneous tries can't slip past
             recent = [t for t in self.failures.get(address, []) if now - t < TRIES_S]
             if len(recent) >= TRIES:
                 raise ValueError(f"Too many wrong passwords: try again in {int(TRIES_S - (now - recent[0])) // 60 + 1} min")
@@ -92,19 +86,15 @@ class Owner:
             if self.store is not None:
                 self.store.cache_put("owner-session", h, 0)
 
-    # -- who is asking --
     def role(self, cookies, address, proxied=False):
-        """"owner" or "viewer". With no owner password set, a request from this machine itself is
-        the owner's; one through a proxy (Caddy, also on this machine) never counts as local."""
+        """With no owner password, a local request is the owner's; a proxied one (Caddy, also local) never."""
         if self.exists():
             return "owner" if self.valid(cookies.get(COOKIE)) else "viewer"
         return "owner" if is_local(address) and not proxied else "viewer"
 
     def host_ok(self, host, proxied=False):
-        """Is this a name CloudWall answers to? Guards the control board against DNS rebinding: a
-        page elsewhere calling CloudWall under the attacker's name sends no cookie, but a local
-        request counts as the owner's while there is no owner. Proxied requests never count as
-        local and need the cookie, which the browser keeps for the real name only: any name will do."""
+        """DNS rebinding guard: a local request is the owner's while there is no owner. Proxied ones need
+        the cookie, which the browser keeps for the real name only, so any name will do."""
         if proxied:
             return True
         name = (host or "").rsplit(":", 1)[0].strip("[]").lower()

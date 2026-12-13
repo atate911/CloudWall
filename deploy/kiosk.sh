@@ -1,9 +1,6 @@
 #!/bin/sh
-# Kept so a panel set up the old way keeps working: a desktop autostart that runs this script
-# from a checkout (~/.config/labwc/autostart) still opens the board after an update.
-# The way to set a panel up now is `sudo cloudwall install --role panel` (README.md, "A wall panel"),
-# which writes /usr/local/bin/cloudwall-kiosk and its own autostart line; this script defers to it
-# when it is there.
+# Kept for panels whose autostart (~/.config/labwc/autostart) runs this from a checkout;
+# defers to the installed cloudwall-kiosk when there is one.
 [ -x /usr/local/bin/cloudwall-kiosk ] && [ -r /etc/cloudwall/panel.conf ] && exec /usr/local/bin/cloudwall-kiosk
 DIR=$(cd "$(dirname "$0")/.." && pwd)
 if [ -z "$CLOUDWALL_URL" ] && [ -x "$DIR/.venv/bin/cloudwall" ]; then

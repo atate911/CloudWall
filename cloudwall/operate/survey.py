@@ -1,6 +1,4 @@
-"""The checks `cloudwall doctor` runs on the machine itself (service, files, tunnel, Caddy,
-Coverage3D). Everything goes through a Machine, so tests build a pretend machine in a folder.
-"""
+"""Everything goes through a Machine, so tests build a pretend machine in a folder."""
 import re
 import subprocess
 import time
@@ -27,7 +25,7 @@ class Machine:
             return None
 
     def ask(self, cmd):
-        """A read-only command's result, or None (not the real machine, or no such command)."""
+        """Read-only commands only. None: not the real machine, or no such command."""
         if self._ask is not None:
             return self._ask(cmd)
         if not self.real:
@@ -57,8 +55,7 @@ def installs(m):
 
 
 def wall_server(m):
-    """The installed wall's [server] settings, its defaults filled in; None when there is no install
-    or its settings can't be read (doctor without sudo)."""
+    """None when there is no install or its settings can't be read (doctor without sudo)."""
     for i in installs(m):
         text = m.read(i["config"])
         try:
@@ -71,7 +68,7 @@ def wall_server(m):
 def check_installs(m):
     found = installs(m)
     if not found:
-        if m.read("/etc/systemd/system/cloudwall-station.service") is None:    # a receiver's station says itself
+        if m.read("/etc/systemd/system/cloudwall-station.service") is None:    # a station reports itself
             yield health.off("install", "CloudWall isn't set up as a service on this machine")
         return
     for i in found:
@@ -107,7 +104,7 @@ def check_files(m):
 
 
 def check_key_in_log(m):
-    """Older CloudWall wrote the private link's key at every start: is it still in the journal?"""
+    """Old versions logged the private link's key at every start."""
     for i in installs(m):
         got = m.ask(["journalctl", "-u", "cloudwall", "--no-pager", "-o", "cat", "-n", "20000"])
         if got is not None and re.search(r"answering only under /k/[a-z0-9-]{12,}/", got.stdout or ""):
@@ -115,7 +112,7 @@ def check_key_in_log(m):
 
 
 def check_tunnel(m):
-    """Either end of the reverse tunnel (deploy/feed-tunnel)."""
+    """Either end (deploy/feed-tunnel)."""
     keys = m.read("/var/lib/adsbtunnel/.ssh/authorized_keys")
     if keys is not None:
         lines = [l for l in keys.splitlines() if l.strip() and not l.startswith("#")]
@@ -164,8 +161,6 @@ def check_caddy(m):
 
 
 def check_receiver_side(m):
-    """Around a receiver: Coverage3D on its own, the CloudWall station, and on a receiver itself its
-    own state (sense/station.py)."""
     if m.read("/etc/systemd/system/cloudwall-station.service") is not None:
         active = m.ask(["systemctl", "is-active", "cloudwall-station"])
         state = active.stdout.strip() if active else None

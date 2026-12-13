@@ -1,26 +1,23 @@
-"""What a flight is doing in the air traffic system, in words for the panel about its type: the
-procedure it is flying, who it is probably talking to, the airspace it is in and what its squawk
-code means. Worked out from where it is and how high, by US rules; not heard on the radio."""
+"""Guessed from position and height by US rules, not heard on the radio."""
 import math
 import re
 
 from ..core import geo
 from .situation import landing_ways, _xy
 
-GLIDE_FT_PER_NM = 318            # a 3° glide path: tan 3° in feet per nautical mile
-GLIDE_SLACK_FT = 150             # within this of it (or a tenth of the height, if more) is on it
-FINAL_NM, FINAL_DEG = 1.0, 25    # this close to the extended centreline, and pointing down it, is on final
+GLIDE_FT_PER_NM = 318            # tan 3° in ft per nm
+GLIDE_SLACK_FT = 150             # or a tenth of the height, if more
+FINAL_NM, FINAL_DEG = 1.0, 25    # off the extended centreline, and pointing down it
 CLASS_A_FT = 18000
-TOWER_NM, TOWER_FT = 6, 2500     # an arrival or departure this close and low is probably with the tower
+TOWER_NM, TOWER_FT = 6, 2500
 APPROACH_NM, APPROACH_FT = 40, 15000
-CLASS_G_FT = 700                 # below this above the ground, outside an airport's airspace, is probably uncontrolled
+CLASS_G_FT = 700                 # AGL
 
 WHY = {"B": "where every aircraft needs a controller's clearance to enter",
        "C": "where every aircraft must be talking to a controller",
        "D": "round a towered airport, where every aircraft must be talking to the tower"}
 
-# The FAA's en-route centers, by where each one sits. The nearest is probably the one working the
-# airspace overhead: a rough rule near a boundary, and said as a guess.
+# the nearest is a guess at the one working the airspace overhead
 CENTERS = [("Albuquerque", 35.17, -106.57), ("Anchorage", 61.23, -149.78), ("Atlanta", 33.38, -84.30),
            ("Boston", 42.74, -71.48), ("Chicago", 41.78, -88.33), ("Cleveland", 41.30, -82.21),
            ("Denver", 40.19, -105.13), ("Fort Worth", 32.83, -97.07), ("Honolulu", 21.32, -157.92),
@@ -56,7 +53,6 @@ def _inside(lat, lon, ring):
 
 
 def airspace(a, airport):
-    """(class letter, words) for where it is now."""
     alt = a["alt"]
     if alt >= CLASS_A_FT:
         return "A", "Class A: above 18,000 ft every flight is on an instrument flight plan, with a controller"
@@ -75,7 +71,6 @@ def _center(lat, lon):
 
 
 def talking(a, airport, cls):
-    """Who it is probably talking to: a guess from its height, where it is and its squawk."""
     sq, alt = a.get("squawk"), a["alt"]
     city = airport.get("city") or airport.get("iata") or "the airport's"
     if sq == "7600":
@@ -93,7 +88,7 @@ def talking(a, airport, cls):
 
 
 def _final(a, airport):
-    """(runway, nm out, feet above the 3° path) for an arrival on its final; else None."""
+    """(runway, nm out, ft above the 3° path) on final, else None."""
     way = next((w for w in landing_ways(airport, None) if w[0] == a.get("rwy")), None)
     if not way or a.get("track") is None:
         return None
@@ -107,7 +102,6 @@ def _final(a, airport):
 
 
 def procedure(a, airport):
-    """What it is doing, as a controller would see it."""
     alt, v, act = a["alt"], a.get("vrate") or 0, a.get("activity")
     here = airport.get("iata") or airport.get("icao")
     if act == "arr":
@@ -144,7 +138,6 @@ def squawk(code):
 
 
 def describe(a, airport):
-    """{doing, talking, airspace, squawk} in words for an aircraft in the air, else None."""
     if not a or a.get("on_ground") or a.get("lat") is None or a.get("alt") is None:
         return None
     cls, where = airspace(a, airport)

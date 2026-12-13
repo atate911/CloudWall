@@ -18,8 +18,8 @@ set -euo pipefail
 TUSER="${TUSER:-adsbtunnel}"
 THOME="${THOME:-/var/lib/$TUSER}"
 RPORT=18080
-COVER=""          # --coverage: the Pi may also open RPORT + 10 (18090), for Coverage3D
-STATION=""        # --station: and RPORT + 15 (18095), for the receiver's CloudWall station
+COVER=""
+STATION=""
 
 say()  { printf '%s\n' "$*"; }
 ok()   { printf '  [OK]   %s\n' "$*"; }
@@ -41,8 +41,7 @@ parse_opts() {
   done
 }
 
-# The VPS's address as the Pi should use it: the public IPv4 address this machine sends from
-# (worked out locally, no outside lookup), or its full hostname if that address is a private one.
+# worked out locally, no outside lookup; empty when private or CGNAT
 public_address() {
   local ip; ip=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -nE 's/.* src ([0-9.]+).*/\1/p')
   case "$ip" in
@@ -65,7 +64,6 @@ cmd_setup() {
   local tmp; tmp=$(mktemp); printf '%s\n' "$key" > "$tmp"
   ssh-keygen -lf "$tmp" >/dev/null 2>&1 || { rm -f "$tmp"; die "that isn't a valid public key line (copy the whole line from 'pi-tunnel.sh keygen' on the Pi)"; }
   rm -f "$tmp"
-  # a key made on this very machine means pi-tunnel.sh keygen ran here instead of on the Pi
   local made_on; made_on=$(awk '{print $3}' <<<"$key" | sed -n 's/^adsb-tunnel@//p')
   if [ -n "$made_on" ] && [ "$made_on" = "$(hostname)" ]; then
     warn "This key was made on THIS machine ('$made_on'), so 'pi-tunnel.sh keygen' ran on the VPS, not the Pi."
@@ -77,8 +75,7 @@ cmd_setup() {
     warn "pi-tunnel.sh's files are on this VPS (/etc/adsb-tunnel): keygen ran here by mistake at some point."
     warn "They do no harm, but remove them with: sudo bash pi-tunnel.sh uninstall --purge"
   fi
-  # a key named for another machine (adsb-tunnel@<the Pi>) already says this isn't the Pi: something here
-  # answering on 8080 is no sign of it then
+  # a key named for another machine already says this isn't the Pi
   if [ -z "$made_on" ] && { curl -fsm 3 http://127.0.0.1:8080/data/aircraft.json -o /dev/null 2>/dev/null || [ -d /opt/adsb ]; }; then
     warn "This machine ($(hostname)) looks like the ADS-B receiver (it has aircraft data or adsb.im)."
     warn "vps-tunnel.sh belongs on the VPS where CloudWall runs; on the Pi, use pi-tunnel.sh."

@@ -1,13 +1,11 @@
-"""Contrail forecast from upper-air GFS data (Open-Meteo): forms by the Schmidt-Appleman
-criterion, persists only when the air is saturated with respect to ice.
-"""
+"""Forms by the Schmidt-Appleman criterion; persists only when saturated over ice."""
 import calendar
 import math
 import time
 
 from ..core.http import get_json
 
-LEVELS = (450, 400, 350, 300, 250, 200, 150)      # hPa, roughly 20,000 to 45,000 ft
+LEVELS = (450, 400, 350, 300, 250, 200, 150)      # hPa, ~20,000 to 45,000 ft
 URL = ("https://api.open-meteo.com/v1/gfs?latitude={lat:.3f}&longitude={lon:.3f}&forecast_days=2&timezone=UTC"
        "&hourly=" + ",".join(f"{v}_{p}hPa" for p in LEVELS
                              for v in ("temperature", "relative_humidity", "geopotential_height")))
@@ -26,10 +24,10 @@ def e_ice(t):
 
 
 def level(p_hpa, temp_c, rh, height_m):
-    """Contrail outlook at one pressure level. GFS reports humidity over ice below -20°C (NCEP's convention)."""
+    """GFS reports humidity over ice below -20°C (NCEP's convention)."""
     g = EI_H2O * CP * p_hpa * 100 / (EPS * Q * (1 - ETA)) / 100          # mixing-line slope, hPa/K
     x = math.log(g * 100 - 0.053)
-    t_max = -46.46 + 9.43 * x + 0.72 * x * x                               # coldest-needed, bone-dry air
+    t_max = -46.46 + 9.43 * x + 0.72 * x * x                               # threshold for bone-dry air
     rhi = rh if temp_c <= -20 else rh * e_water(temp_c) / e_ice(temp_c)
     e_amb = rhi / 100 * e_ice(temp_c)
     forms = temp_c < t_max and e_amb >= e_water(t_max) - g * (t_max - temp_c)
@@ -39,7 +37,6 @@ def level(p_hpa, temp_c, rh, height_m):
 
 
 def outlook(levels):
-    """One sentence and the bands of altitude for each kind of contrail."""
     def band(kind):
         hs = [l["ft"] for l in levels if l["state"] == kind]
         return [min(hs), max(hs)] if hs else None
@@ -60,7 +57,6 @@ def fetch(lat, lon, now=None):
     data = get_json(URL.format(lat=lat, lon=lon), timeout=20)
     h = data["hourly"]
     now = now or time.time()
-    # the hours are UTC (timezone=UTC in the request)
     stamps = [calendar.timegm(time.strptime(t, "%Y-%m-%dT%H:%M")) for t in h["time"]]
     i = min(range(len(stamps)), key=lambda k: abs(stamps[k] - now))
     levels = []
@@ -72,7 +68,6 @@ def fetch(lat, lon, now=None):
 
 
 def for_altitude(c, alt_ft):
-    """'persistent', 'short' or None for an aircraft at this altitude."""
     if not c or alt_ft is None or alt_ft < 20000:
         return None
     lv = min(c["levels"], key=lambda l: abs(l["ft"] - alt_ft), default=None)

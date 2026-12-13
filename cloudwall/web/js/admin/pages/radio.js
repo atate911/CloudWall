@@ -1,7 +1,3 @@
-// Radio, in views (Heard, Channels, Listening): the VHF airband radio. Its channels, how its sticks listen,
-// and the plan of which channels each stick hears at once; every station with a stick given to the radio runs rtl_airband from them and
-// sends each call it hears, listed here to play. The picture is the whole airband with the channels
-// on it and the slice each stick hears.
 import { el, esc, call, save, saveSaid, value, plural, ago, title, redrawer } from "../core.js";
 import { icon } from "../icons.js";
 import { head, pageTroubles, views } from "../parts.js";
@@ -9,7 +5,6 @@ import { toggle, cards, stepper, group, line } from "../controls.js";
 
 const LO = 118.0, HI = 137.0;
 
-/** The airband as a strip: each channel a tick, each stick's slice a band over it. */
 function band(plan) {
   const W = 1000, H = 120, x = (mhz) => 8 + (mhz - LO) / (HI - LO) * (W - 16);
   const grid = [118, 120, 122, 124, 126, 128, 130, 132, 134, 136].map((m) => `<path class="rb-grid" d="M${x(m)} 22V${H - 22}"/><text class="rb-lab" x="${x(m)}" y="${H - 6}" text-anchor="${m === 118 ? "start" : "middle"}">${m}</text>`).join("");
@@ -21,7 +16,6 @@ function band(plan) {
     <rect class="rb-air" x="8" y="22" width="${W - 16}" height="${H - 44}" rx="8"/>${grid}${slices}${ticks}</svg>`;
 }
 
-/** The airports near home with their frequencies, found by the server: a box to tick for each. */
 let found = null, reach = 30;
 function nearby(page) {
   const box = el(`<div class="near"></div>`);
@@ -64,7 +58,6 @@ function nearby(page) {
   return box;
 }
 
-/** The channels, one a line, to add to and take from. */
 function channelEditor(page) {
   const box = el(`<div class="chan-edit" data-setting="radio.channels"></div>`);
   const paint = () => {
@@ -93,7 +86,6 @@ function channelEditor(page) {
 
 const clock = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
-/** One call a line, newest first, each with its play button. Plays one at a time. */
 function callLog() {
   const box = el(`<div class="call-log"><p class="dim">Loading…</p></div>`);
   let last = 0, player = null, playing = null;
@@ -141,7 +133,6 @@ function callLog() {
   return box;
 }
 
-/** How the radio is on each station with a stick given to it. */
 function stationRows(list) {
   if (!list.length) return [line("Stations", `<span class="dim">No station has said how its radio is yet: it says so within a minute of a stick being given to the radio.</span>`)];
   return list.map((r) => {
@@ -153,11 +144,10 @@ function stationRows(list) {
   });
 }
 
-/** What rtl_airband says of each channel: its noise floor, the strongest signal now, and how often the squelch opened. */
 function levels(r) {
   const rows = Object.entries(r.levels || {}).sort(([a], [b]) => a.localeCompare(b));
   if (!rows.length) return "";
-  // dBFS: 0 is the loudest the stick can take; the bar runs from -60 (quiet) to 0
+  // dBFS
   const at = (v) => Math.max(0, Math.min(100, (v + 60) / 60 * 100));
   return `<ul class="chan-levels" aria-label="Each channel's levels">${rows.map(([mhz, c]) => `<li><b>${esc(mhz)}</b>
     <span class="lv" title="Noise floor ${c.noise ?? "?"} dBFS; signal ${c.signal ?? "?"} dBFS"><i class="lv-noise" style="width:${at(c.noise ?? -60)}%"></i><i class="lv-sig" style="left:${at(c.signal ?? -60)}%"></i></span>
@@ -166,7 +156,6 @@ function levels(r) {
     a squelch that opens often with few calls heard is set too low.${r.levels_age > 60 ? ` Said ${r.levels_age} s ago.` : ""}</p>`;
 }
 
-/** Each channel's last hour, as a bar of how much of it was talk. */
 function activity(hour) {
   if (!hour.length) return "";
   const most = Math.max(...hour.map((h) => h.seconds), 1);
@@ -174,7 +163,7 @@ function activity(hour) {
 }
 
 export default {
-  id: "radio", views: [["heard", "Heard"], ["channels", "Channels"], ["listening", "Listening"]],      // for search; drawn below
+  id: "radio", views: [["heard", "Heard"], ["channels", "Channels"], ["listening", "Listening"]],      // for search
   async draw(page) {
     page.leave = () => log.stop();
     page.redraw = redrawer(page, this);
@@ -244,7 +233,7 @@ export default {
         const got = await log.load();
         busy.innerHTML = activity(got.hour);
         states.replaceChildren(...stationRows(got.stations));
-      } catch { /* the next try */ }
+      } catch { }
     }, 4000);
   },
 };

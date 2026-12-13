@@ -1,4 +1,4 @@
-"""Small-angle and great-circle helpers. Distances are nautical miles."""
+"""Distances in nm."""
 import math
 
 R_NM = 3440.065
@@ -15,7 +15,7 @@ def haversine_nm(lat1, lon1, lat2, lon2):
 
 
 def bearing_deg(lat1, lon1, lat2, lon2):
-    """Initial bearing from point 1 to point 2, degrees true."""
+    """Initial bearing, degrees true."""
     p1, p2 = math.radians(lat1), math.radians(lat2)
     dl = math.radians(lon2 - lon1)
     y = math.sin(dl) * math.cos(p2)
@@ -28,13 +28,11 @@ def compass(deg):
 
 
 def elevation_deg(dist_nm, alt_ft, home_elev_ft=0):
-    """Angle above the horizon at which to look for the aircraft."""
     return math.degrees(math.atan2(alt_ft - home_elev_ft, max(dist_nm, 0.01) * FT_PER_NM))
 
 
 def cpa(home_lat, home_lon, lat, lon, track, gs):
-    """Closest point of approach on the current track and speed: (seconds_until, distance_nm);
-    seconds is 0 if already receding."""
+    """(seconds_until, distance_nm); seconds 0 if receding."""
     x = (lon - home_lon) * 60 * math.cos(math.radians(home_lat))
     y = (lat - home_lat) * 60
     if not gs or gs < 1 or track is None:
@@ -48,7 +46,7 @@ def cpa(home_lat, home_lon, lat, lon, track, gs):
 
 
 def route_plausible(o_lat, o_lon, d_lat, d_lon, lat, lon):
-    """Is the aircraft roughly between origin and destination? (Callsign->route databases go stale.)"""
+    """Callsign->route databases go stale: is it roughly between the two?"""
     direct = haversine_nm(o_lat, o_lon, d_lat, d_lon)
     via = haversine_nm(o_lat, o_lon, lat, lon) + haversine_nm(lat, lon, d_lat, d_lon)
     return via <= direct * 1.25 + 120

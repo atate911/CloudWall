@@ -1,15 +1,11 @@
-// Regional jets: CRJ, ERJ, E-Jets. Format: see ../profiles.js.
 const F = {};
 
-// ---------- helpers drawn through the extras hook (see silhouette.js) ----------
-// d: metres forward of the tail-cone end; z: metres above the keel.
-// A rectangular door outline the renderer's own door kinds can't place (under-floor cargo doors).
+// d: m forward of the tail-cone end; z: m above the keel
 const hatch = (s, w, z0, h, cargo = true) => (k) => {
   const [x, y] = k.sk.xy(k.at(s) + w / 2, z0 + h);
   k.sk.out.push(`<rect class="door${cargo ? " cargo" : ""}" x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w}" height="${h.toFixed(2)}" rx="${Math.min(0.15, w / 4)}"/>`);
 };
-// A dorsal fin ahead of the fin's leading edge: [d, z, flag] points from the fuselage top up to
-// the leading edge. Filled without an outline so it merges with the fin, then outlined on top.
+// [d, z, flag] from the fuselage top up to the fin LE; filled unstroked to merge with the fin, then outlined
 const dorsal = (pts) => (k) => {
   const { sk, top } = k;
   const P = pts.map(([d, z, fl]) => [k.L - d, z, fl]);
@@ -19,14 +15,11 @@ const dorsal = (pts) => (k) => {
   sk.smooth("fin", [[a, top(a) + 0.03, "cl"], ...P.slice(1, -1), [b, zb, "cl"], [b + 0.3, zb - 0.3 / sw, "l"], ...back], true, ` style="stroke:none"`);
   sk.smooth("fin", [[a, top(a), "c"], ...P.slice(1)], false, ` style="fill:none"`);
 };
-// A T-tail's fin-top fairing (bullet), drawn behind the tailplane: [d, z, flag] closed outline.
+// T-tail fin-top bullet: closed [d, z, flag] outline
 const cap = (pts) => (k) => k.sk.smooth("fin", pts.map(([d, z, fl]) => [k.L - d, z, fl]));
-// A panel line [s, z, flag] (s < 0 from the tail end), e.g. a wing-root fairing.
 const seam = (pts, closed = true) => (k) => k.sk.smooth("hl", pts.map(([s, z, fl]) => [k.at(s), z, fl]), closed);
-// The exhaust of a rear-mounted fan whose core cowl is fatter than the renderer's stock one:
-// a tapered cowl from the fan nozzle (fraction fx, half-height r0 of the nacelle radius) to the
-// core nozzle (cx, r1 >= 0.44), then the plug to the tip, its lower edge drooping by dz metres.
-// Drawn as an overlay, it covers the stock core and plug.
+// a fatter core cowl drawn over the stock one: fan nozzle (e.fx, r0) to core nozzle (e.cx, r1 >= 0.44), radii
+// in R; the plug's lower edge droops dz m
 const exhaust = (r0, r1, dz = 0) => (k) => {
   const e = k.f.eng, s0 = k.L - e.aft.s, zc = e.aft.z * k.D, R = e.dia / 2, S = (u) => s0 + u * e.len;
   const pz = Math.max(0.34, r1 * 0.62);
@@ -34,8 +27,6 @@ const exhaust = (r0, r1, dz = 0) => (k) => {
   k.sk.poly("plug", [[S(e.cx), zc + pz * R], [S(1), zc + 0.03 * R], [S(1), zc - dz - 0.03 * R], [S(e.cx), zc - pz * R]]);
 };
 
-// ---------- Bombardier CRJ ----------
-// CRJ900 (CL-600-2D24): Bombardier Airport Planning Manual CSP C-020, fig. 00-02-02 Figure 5 sheet 1, levelled by 1.97 deg
 const CRJ_NOSE = {
   tip: 0.268,
   top: [[0.037, 0.31], [0.1, 0.346], [0.2, 0.413], [0.3, 0.476], [0.4, 0.528], [0.5, 0.584], [0.6, 0.639], [0.7, 0.699],
@@ -48,17 +39,13 @@ const CRJ_TAIL = {
   bot: [[3.07, 0], [2.81, 0.004], [2.44, 0.026], [2.07, 0.061], [1.7, 0.123], [1.33, 0.208], [0.955, 0.286], [0.584, 0.372],
     [0.398, 0.422], [0.212, 0.48], [0.119, 0.513], [0.063, 0.541], [0, 0.558]],
 };
-// the wing-root fairing seam is placed from the wing root leading edge so that it follows the
-// wing when the fuselage is stretched
+// [s from the wing-root LE, z, flag]: follows the wing on a stretch
 const wingSeam = (pts) => (k) => {
   const le = k.f.wing.le + (k.L - k.f.L0) * (k.f.fwd ?? 0.5);
   k.sk.smooth("hl", pts.map(([s, z, fl]) => [le + s, z, fl]), false);
 };
-// Parts traced off a planning manual's side view: [anchor, class, points]. The anchor keeps a part
-// with its piece of airframe when a variant is shorter or longer: n stays put from the nose, w moves
-// with the wing root (the plug ahead of the wing), t moves with the tail-cone end. Classes: strut (a
-// filled outline: antennas, probes, domes), door (an outline), hl (a panel line), dot ([s, z, rx, ry]:
-// a small dark lens or light).
+// [anchor, class, points]: anchor n fixed from the nose, w moves with the wing root, t with the tail-cone end
+// on a stretch. class strut (filled), door (outline), hl (panel line), dot ([s, z, rx, ry] lens or light).
 const traced = (parts) => (k) => {
   const { sk, f, L } = k, dt = L - f.L0, dw = dt * (f.fwd ?? 0.5);
   for (const [a, cls, p] of parts) {
@@ -70,7 +57,6 @@ const traced = (parts) => (k) => {
     else sk.poly("hl", pts, false);
   }
 };
-// Traced off CSP C-020 fig. 00-02-02 Figure 5 sheet 1: the radome joint and the avionics door under the windscreen
 const CRJ_TRACED = [
 ["n", "hl", [[0.659,1.126], [0.638,0.091]]],
 ["n", "door", [[0.745,1.148,"c"], [1.265,1.399,"c"], [1.252,0.242,"c"], [0.745,0.38,"c"]]],
@@ -83,7 +69,7 @@ const CRJ9_EXTRAS = [hatch(10.12, 1.07, 0.03, 0.47), hatch(12.96, 1.06, 0.03, 0.
   dorsal([[4.75, 0], [4.75, 2.86, "c"], [4.5, 2.97], [3.77, 3.03], [3.32, 3.2], [2.97, 3.47]]),
   cap([[1.27, 5.05, "c"], [0.75, 5.5], [0.3, 5.65], [-1.0, 5.52], [-1.75, 5.3], [-1.98, 5.08, "c"], [-1.0, 4.79], [0.3, 4.8]]),
   wingSeam([[-1.79, 0.15], [-1.24, 0.55], [0.06, 0.78], [1.86, 0.8], [5.86, 0.79], [7.36, 0.68], [8.16, 0.34], [8.48, 0.12]]),
-  // ventral strakes under the tail cone (CRJ900 only)
+  // ventral strakes
   seam([[-6.0, 0.33, "c"], [-4.6, 0.52], [-3.1, 0.79, "c"], [-3.6, 0.6], [-4.6, 0.42]])];
 F.crj9 = {
   kind: "regional", L0: 33.55, over: 2.69, D: 2.69, W: 2.69, fwd: 0.59, fair: 0.167, fairAft: 1.69,
@@ -107,7 +93,6 @@ F.crj9 = {
   stab: { le: 1.12, z: "T", drop: 0.02, span: 8.54, root: 0.3, cr: 2.5, ct: 0.9, sweep: 35.5, dih: -3.5 },
 };
 
-// CRJ200 (CL-600-2B19): Bombardier Airport Planning Manual CSP A-020, 00-02-01 Figure 2: fuselage 24.38 m, overall 26.77 m
 F.crj2 = {
   kind: "regional", L0: 24.3, over: 2.47, D: 2.64, W: 2.69, fair: 0.08, fairAft: 1.68,
   nose: {
@@ -144,7 +129,6 @@ F.crj2 = {
   stab: { le: 0.2, z: "T", drop: -0.1, span: 6.2, root: 0.3, cr: 1.9, ct: 0.85, sweep: 33, dih: 0 },
 };
 
-// CRJ700 (CL-600-2C10): no planning manual found online
 F.crj7 = {
   ...F.crj9,
   doors: [[4.74, 0.93], [1.6, 0.51, "E", "w"]],
@@ -152,15 +136,12 @@ F.crj7 = {
   wing: { ...F.crj9.wing, span: 21.4, kink: [0.39, 3.07], ct: 1.6 },
 };
 
-// ---------- Embraer ERJ ----------
-// ERJ-145 (EMB-145 EP/ER/EU/LR/LU/MP/MK): Embraer Airport Planning Manual APM-145/1100, Figure 2.2.1: overall length 29.87 m
 const ERJ_TAIL = {
   top: [[1.803, 1], [1.496, 0.971], [1.276, 0.954], [1.057, 0.932], [0.838, 0.906], [0.618, 0.871], [0.399, 0.836],
     [0.18, 0.796], [0.048, 0.768], [0, 0.763]],
   bot: [[2.241, 0], [2.154, 0.009], [1.934, 0.033], [1.715, 0.068], [1.496, 0.11], [1.276, 0.164], [1.057, 0.23],
     [0.838, 0.296], [0.618, 0.379], [0.399, 0.463], [0.18, 0.564], [0.048, 0.629], [0, 0.645]],
 };
-// Traced off APM-145/1100 Figure 2.2.1 (Rev. 16, 2024): the blade and T antennas and domes along the crown
 const E145_TRACED = [
 ["t", "strut", [[20.073,2.281,"c"], [20.073,2.317], [20.091,2.335], [20.109,2.344], [20.127,2.371], [20.145,2.407], [20.163,2.444], [20.182,2.471], [20.2,2.507], [20.218,2.543], [20.236,2.57], [20.254,2.606], [20.272,2.615], [20.29,2.597], [20.29,2.281,"c"]]],
 ["w", "strut", [[11.213,2.281,"c"], [11.213,2.326], [11.231,2.353], [11.249,2.38], [11.267,2.407], [11.285,2.444], [11.303,2.471], [11.322,2.498], [11.34,2.552], [11.358,2.552], [11.376,2.552], [11.394,2.552], [11.412,2.552], [11.43,2.552], [11.448,2.552], [11.466,2.552], [11.484,2.552], [11.503,2.552], [11.521,2.552], [11.539,2.552], [11.557,2.552], [11.575,2.552], [11.593,2.543], [11.602,2.534], [11.602,2.281,"c"]]],
@@ -219,8 +200,6 @@ F.e145 = {
   stab: { le: 0.73, z: "T", drop: -0.23, span: 7.55, root: 0.3, cr: 1.84, ct: 0.95, sweep: 22.5, dih: 0 },
 };
 
-// ---------- Embraer E-Jets ----------
-// Shared double-bubble fuselage (3.35 m high, 3.01 m wide), nose, flight deck, doors and tail cone
 const EJ_NOSE = {
   tip: 0.239,
   top: [[0.012, 0.28], [0.045, 0.312], [0.075, 0.342], [0.119, 0.378], [0.179, 0.424], [0.239, 0.476], [0.299, 0.518],
@@ -230,7 +209,6 @@ const EJ_NOSE = {
     [0.388, 0.066], [0.478, 0.051], [0.597, 0.034], [0.716, 0.031], [0.836, 0.024], [0.955, 0.016], [1.075, 0.013],
     [1.194, 0.01], [1.343, 0.004], [1.493, 0]],
 };
-// high, nearly straight upper line and a strongly upswept underside to the APU exhaust
 const EJ_TAIL = {
   top: [[2.776, 1], [2.627, 0.993], [2.478, 0.988], [2.328, 0.979], [2.179, 0.973], [1.881, 0.96], [1.582, 0.946],
     [1.284, 0.928], [0.985, 0.915], [0.388, 0.888], [0.239, 0.876], [0.149, 0.872], [0.09, 0.85], [0.03, 0.836], [0, 0.83]],
@@ -238,7 +216,7 @@ const EJ_TAIL = {
     [2.478, 0.13], [2.179, 0.185], [1.881, 0.246], [1.582, 0.309], [1.284, 0.378], [0.985, 0.439], [0.687, 0.507],
     [0.388, 0.579], [0.239, 0.621], [0.149, 0.648], [0.09, 0.672], [0.03, 0.699], [0, 0.705]],
 };
-// the large flight-deck side windows: windscreen side pane and the sliding window
+// windscreen side pane, sliding window
 const EJ_GLASS = [
   [[0.731, 0.619], [0.8, 0.787], [0.961, 0.784], [0.961, 0.613]],
   [[0.731, 0.619], [0.8, 0.787], [0.714, 0.786], [0.484, 0.62]],
@@ -246,8 +224,6 @@ const EJ_GLASS = [
 const EJ_FIN = { le: 6.5, cr: 4.56, ct: 1.49, h: 5.1, sweep: 40.4, fillet: [0.63, 0.56], rudder: 0.66, round: 0.25 };
 const EJ_WIN = (to) => [{ z: 0.673, from: 6.25, to: 6.25, w: 0.33, h: 0.38 }, { z: 0.673, from: 7.42, to, pitch: 0.80, w: 0.33, h: 0.38 }];
 
-// The E-Jets' nose as APM-1901 Figure 2.1 (Rev. 24, 2024) draws it (heights rescaled as above): the
-// radome joint, the two probe ports and the port low on the nose, and the antenna under it.
 const EJ_NOSE_TRACED = [
 ["n", "hl", [[0.599,1.466], [0.599,0.404]]],
 ["n", "door", [[1.296,1.318,"l"], [1.369,1.318], [1.43,1.251,"l"], [1.43,1.184], [1.369,1.117,"l"], [1.296,1.117], [1.235,1.184,"l"], [1.235,1.251]]],
@@ -258,7 +234,6 @@ const EJ_NOSE_TRACED = [
 ["n", "hl", [[2.872,0.417], [2.946,0.35], [2.946,0.283], [2.872,0.215]]],
 ["n", "hl", [[1.1,0.283], [1.406,0.269]]]
 ];
-// E190 (ERJ 190-100): APM-1901 Figure 2.1: overall 36.24 m, span over winglets 28.72 m
 F.e190 = {
   kind: "narrow", L0: 36.24, over: 0, D: 3.35, W: 3.01, fwd: 0.56, fair: 0.149, fairAft: 1.566,
   nose: EJ_NOSE, tail: EJ_TAIL, glass: EJ_GLASS, frame: 0.04,
@@ -274,7 +249,6 @@ F.e190 = {
   fin: EJ_FIN,
   stab: { le: 4.7, z: 0.737, span: 12.08, root: 0.9, cr: 3.03, ct: 0.85, sweep: 34.6, dih: 6 },
 };
-// E170/E175 (ERJ 170-100/-200): no planning manual found online (the E175 APM link is dead)
 F.e175 = {
   ...F.e190,
   wing: { ...F.e190.wing, le: 14.1, span: 24.4, cr: 4.75, kink: [0.308, 3.12], ct: 1.35 },
@@ -283,21 +257,17 @@ F.e175 = {
   fin: { ...EJ_FIN, h: 4.55, cr: 4.2, ct: 1.4 },
   stab: { ...F.e190.stab, span: 10.0, cr: 2.8, ct: 0.95 },
 };
-// E175 "long wing" (E75L, the US scope-clause E175s): span 28.65 m with the larger, more canted
-// winglets of 2014-on aircraft (Wikipedia); E75S keeps the original 26.0 m wing.
 F.e175l = {
   ...F.e175,
   wing: { ...F.e175.wing, span: 25.6, ct: 1.25 },
   tip: { h: 1.75, sweep: 50, top: 0.3, base: 0.55, blend: 0.35 },
 };
-// E190-E2: APM-5824 Figure 2.1 (side, plan and front views): overall 36.33 m, span 33.72 m
 F.e290 = {
   ...F.e190, L0: 36.3, over: 0.03, fair: 0.185, fairAft: 1.64,
   doors: [[5.25, 0.9], [-8.25, 0.78], [1.77, 0.55, "E", "w"]],
   win: [{ z: 0.673, from: 6.25, to: 6.25, w: 0.33, h: 0.38 }, { z: 0.673, from: 7.44, to: -9.89, pitch: 0.797, w: 0.33, h: 0.38 }],
   extras: [wingSeam([[-2.9, 0.05], [-2.7, 0.55], [-1.5, 0.95], [1.0, 1.07], [5.0, 1.06], [8.0, 0.95], [9.2, 0.72], [9.5, 0.45],
     [8.8, 0.08]]),
-    // the same nose ports and radome joint, as APM-5824 Figure 2.1 also draws them
     traced(EJ_NOSE_TRACED)],
   wing: { le: 12.39, root: 1.505, span: 33.72, cr: 5.85, kink: [0.247, 3.76], ct: 1.14, sweep: 28.9, dih: 4.6, z: 0.209,
     t: [0.13, 0.1], rake: [0.898, 52, 0.29] },
@@ -310,8 +280,6 @@ F.e290 = {
 export const families = F;
 export const types = {
   CRJ2: "crj2", CRJ7: "crj7", CRJ9: "crj9",
-  // ERJ-135: the ERJ-145 with 2.01 m taken out ahead of the wing and 1.53 m behind it (checked by
-  // overlay on APM-145/1238 Figure 2.2.1); its window rows re-phased to the drawing
   E135: ["e145", { win: [{ z: 0.636, from: 6.04, to: 12.1, pitch: 0.746, w: 0.3, h: 0.34 }, { z: 0.636, from: 13.7, to: -8.21, pitch: 0.8, w: 0.3, h: 0.34 }] }],
   E145: "e145",
   E170: "e175", E75S: "e175", E75L: "e175l",

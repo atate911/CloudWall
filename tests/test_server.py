@@ -10,12 +10,11 @@ from cloudwall.reference import placing
 import support
 from support import StubEnricher, plane
 
-setUpModule, tearDownModule = support.setUpModule, support.tearDownModule       # the guard that keeps tests off the network
+setUpModule, tearDownModule = support.setUpModule, support.tearDownModule
 
 
 class ServerTest(unittest.TestCase):
     def serve(self, cfg, saved=None, charts=None):
-        """A server over every place in cfg, with no threads started and no network lookups."""
         import threading
         from cloudwall.app.place import Place, Places
         from cloudwall.serve.server import make_server
@@ -56,8 +55,6 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(self.get(base + path), home)
 
     def test_a_private_link(self):
-        """With [server] key set, only /k/<key>/ answers; without the key a request is told nothing.
-        The key is the same typed without its hyphens or in capitals."""
         import urllib.error
         import urllib.request
         cfg = config.load()
@@ -69,7 +66,7 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(self.get(f"{base}/k/{key}/"), home)
             self.assertEqual(self.get(f"{base}/k/{key}/kiosk"), home)
             self.assertIn("aircraft", json.loads(self.get(f"{base}/k/{key}/api/state?range=15")))
-        self.assertEqual(self.get(f"{base}/k/tafo-kemi-luza-nobe"), home)             # the closing slash is added for it
+        self.assertEqual(self.get(f"{base}/k/tafo-kemi-luza-nobe"), home)             # redirected to add the slash
         for path in ("/", "/kiosk", "/api/state", "/api/logbook", "/js/app.js", "/k/", "/k//", "/k/tafo-kemi-luza-nobx/",
                      "/k/tafo-kemi/", "/k/wrong/api/state", "/x/k/tafo-kemi-luza-nobe/"):
             with self.assertRaises(urllib.error.HTTPError, msg=path) as e:
@@ -81,9 +78,8 @@ class ServerTest(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError) as e:
                 urllib.request.urlopen(req, timeout=5)
             self.assertEqual(e.exception.code, 401, method)
-        self.assertEqual(len(places.summaries()), 1)                                    # nothing was added or removed
-        # a station proves itself with its own key, so an old link (or none) still reaches the wall;
-        # joining still needs the link
+        self.assertEqual(len(places.summaries()), 1)
+        # stations prove themselves with their own key; joining still needs the link
         for path in ("/api/stations/st-0a1b2c3d/report", "/k/old-link-gone/api/stations/st-0a1b2c3d/calls"):
             req = urllib.request.Request(base + path, data=b"{}", method="POST", headers={"Content-Type": "application/json"})
             with self.assertRaises(urllib.error.HTTPError) as e:
@@ -95,9 +91,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(e.exception.code, 401)
 
     def test_a_private_link_beside_a_password(self):
-        """With link_only off, the link is one more way in: every other address answers as before
-        (behind Caddy's password, which spares /k/), and only the key admits anything Caddy would
-        take for an address under /k/, however it is spelled."""
+        """Caddy's password spares /k/, so anything Caddy would take for /k/, however spelled, needs the key."""
         import urllib.error
         import urllib.request
         cfg = config.load()
@@ -136,9 +130,9 @@ class ServerTest(unittest.TestCase):
         made = {keys.new_key() for _ in range(50)}
         self.assertEqual(len(made), 50)
         for key in made:
-            self.assertRegex(key, r"^([bdfghjkmnprstvz][aeiou]){2}(-([bdfghjkmnprstvz][aeiou]){2}){3}$")      # typed once, said aloud
+            self.assertRegex(key, r"^([bdfghjkmnprstvz][aeiou]){2}(-([bdfghjkmnprstvz][aeiou]){2}){3}$")
             self.assertIsNone(keys.problem(key))
-        self.assertIsNone(keys.problem(""))                                           # none set: open, as on a home network
+        self.assertIsNone(keys.problem(""))
         for bad in ("short-key", "has spaces in the key", "slash/in/the/key/x", 12345678901234):
             self.assertTrue(keys.problem(bad), bad)
         for bad in ("letmein", "a key with spaces"):
@@ -147,7 +141,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(access.admit("/k/Tafo-Kemi-Luza-Nobe/api/state?range=15", keys.tidy("tafo-kemi-luza-nobe")), ("in", "/api/state?range=15"))
 
     def test_it_names_itself_with_a_way_to_reach_it(self):
-        # planespotters.net refuses a User-Agent with no contact URL or email: no photos at all
+        # planespotters.net refuses a User-Agent with no contact URL or email
         from cloudwall.core.http import UA
         self.assertRegex(UA, r"^CloudWall/[\d.]+ \(\+https://\S+\)$")
 
@@ -157,28 +151,26 @@ class ServerTest(unittest.TestCase):
         from cloudwall.operate import privatelink
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "config.toml"
-            # a [server] section with no key: added after its settings, ahead of the comment below them
             p.write_text('[home]\nlat = 45.6\n\n[server]\nport = 5051\n# a note\n\n[storage]\ndb_path = ""\n')
             privatelink.write_key(p, "tafo-kemi-luza-nobe")
             text = p.read_text()
             self.assertIn('port = 5051\nkey = "tafo-kemi-luza-nobe"\n# a note', text)
             self.assertEqual(config.load(str(p))["server"]["key"], "tafo-kemi-luza-nobe")
-            privatelink.write_key(p, "bado-fegi-huja-kalo")                   # a new one replaces it, in place
+            privatelink.write_key(p, "bado-fegi-huja-kalo")
             self.assertEqual(p.read_text(), text.replace("tafo-kemi-luza-nobe", "bado-fegi-huja-kalo"))
-            privatelink.write_key(p, "")                                      # off: open again
+            privatelink.write_key(p, "")
             self.assertEqual(config.load(str(p))["server"]["key"], "")
-            q = Path(d) / "other.toml"                                   # no [server] at all: one is added
+            q = Path(d) / "other.toml"
             q.write_text('[home]\nlat = 45.6\n')
             privatelink.write_key(q, "tafo-kemi-luza-nobe")
             self.assertEqual(q.read_text(), '[home]\nlat = 45.6\n\n[server]\nkey = "tafo-kemi-luza-nobe"\n')
-            # the starter config, with its commented-out key, takes one too
+            # the starter has a commented-out key
             e = Path(d) / "example.toml"
             e.write_text(schema.starter())
             privatelink.write_key(e, "tafo-kemi-luza-nobe")
             self.assertEqual(config.load(str(e))["server"]["key"], "tafo-kemi-luza-nobe")
         links = dict(privatelink.links("tafo-kemi-luza-nobe", "192.168.1.20", 5050))
         self.assertEqual(links["The wall panel"], "http://192.168.1.20:5050/k/tafo-kemi-luza-nobe/kiosk")
-        # behind Caddy: at its name, and not at an address only Caddy can reach
         links = dict(privatelink.links("tafo-kemi-luza-nobe", "127.0.0.1", 5050, "sky.example.com"))
         self.assertEqual(links, {"Anywhere (a phone, a car's browser)": "https://sky.example.com/k/tafo-kemi-luza-nobe/",
                                  "A wall panel": "https://sky.example.com/k/tafo-kemi-luza-nobe/kiosk"})
@@ -205,7 +197,7 @@ class ServerTest(unittest.TestCase):
             self.assertIn("spared", out.getvalue())
             key = s["key"]
             with contextlib.redirect_stdout(io.StringIO()):
-                privatelink.private_link(str(p), "only")                    # the same key, the only way in now
+                privatelink.private_link(str(p), "only")
             s = config.load(str(p))["server"]
             self.assertEqual((s["key"], s["link_only"]), (key, True))
             self.assertEqual(spare.call_count, 1)
@@ -213,9 +205,9 @@ class ServerTest(unittest.TestCase):
     def test_a_screen_asks_for_its_radar_range(self):
         base, places = self.serve(config.load())
         t = places["home"].tracker
-        for q in ("?range=99", "?range=x", ""):                     # not offered, not a number, none
+        for q in ("?range=99", "?range=x", ""):
             s = json.loads(self.get(base + "/api/state" + q))
-            self.assertEqual(t.fetch_radius(), 30)                  # the heatmap's twice the tracking radius, asked or not
+            self.assertEqual(t.fetch_radius(), 30)                  # the heatmap's: twice the tracking radius
         self.assertEqual(s["ranges"], [15, 20, 30])
         self.assertEqual(s["kiosk"], {"place": "", "view": "card", "radar": "chart", "tracks": True, "range_nm": 0,
                                       "density": "simple", "quiet": ""})
@@ -225,7 +217,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(t.fetch_radius(), 42.4)
         self.get(base + "/api/state?range=30&reach=1.8")            # the Map view on a tall panel
         self.assertEqual(t.fetch_radius(), 54)
-        for bad in ("x", "nan", "inf"):                              # not a number, or not one to take
+        for bad in ("x", "nan", "inf"):
             self.get(base + f"/api/state?range=15&reach={bad}")
 
     def test_chart_layers_are_served_by_name(self):
@@ -240,9 +232,9 @@ class ServerTest(unittest.TestCase):
             base, _ = self.serve(cfg, charts=charts)
             self.assertEqual(self.get(base + "/tiles/ifr-low/11/326/731"), b"ifr-low")
             self.assertEqual(self.get(base + "/tiles/sectional/11/326/731"), b"sectional")
-            self.assertEqual(self.get(base + "/tiles/11/326/731"), b"map")     # the radar's map, as before
+            self.assertEqual(self.get(base + "/tiles/11/326/731"), b"map")
             for bad in ("/tiles/ifr-low/12/652/1462", "/tiles/nope/11/326/731", "/tiles/ifr-low/11/326/x",
-                        "/tiles/ifr-low/11/100/100"):            # past its zooms, no layer, not a tile, far away
+                        "/tiles/ifr-low/11/100/100"):
                 with self.assertRaises(urllib.error.HTTPError) as e:
                     self.get(base + bad)
                 self.assertEqual(e.exception.code, 404)
@@ -254,11 +246,11 @@ class ServerTest(unittest.TestCase):
         base, _ = self.serve(config.load())
         self.assertFalse(json.loads(self.get(base + "/api/state"))["restart"])
         watch = S.CodeWatch()
-        self.assertFalse(watch())                                   # just started
+        self.assertFalse(watch())
         real = S.code_stamp
-        S.code_stamp = lambda: "pulled"                              # an update lands on disk
+        S.code_stamp = lambda: "pulled"
         try:
-            self.assertFalse(watch())                               # not looked at again within the minute
+            self.assertFalse(watch())
             watch.checked -= S.CODE_CHECK_S
             self.assertTrue(watch())
             S.code_stamp = real                                     # it stays said until a restart
@@ -274,23 +266,22 @@ class ServerTest(unittest.TestCase):
         cfg["kiosk"]["place"] = "Cabin"
         base, places = self.serve(cfg)
         home, cabin = places["home"], places["cabin"]
-        s = json.loads(self.get(base + "/api/state"))               # no place: the first
+        s = json.loads(self.get(base + "/api/state"))
         self.assertEqual((s["place"], s["airport"]["icao"]), ("home", "KPDX"))
         self.assertEqual([p["id"] for p in s["places"]], ["home", "cabin"])
-        self.assertTrue(home.activity.idle() is False and cabin.activity.idle())   # only the one asked for wakes
-        s = json.loads(self.get(base + "/api/state?kiosk=1"))       # the kiosk's configured place
+        self.assertTrue(home.activity.idle() is False and cabin.activity.idle())
+        s = json.loads(self.get(base + "/api/state?kiosk=1"))
         self.assertEqual((s["place"], s["airport"]["icao"], s["home"]["lat"]), ("cabin", "KRDM", 44.06))
         self.assertFalse(cabin.activity.idle())
-        s = json.loads(self.get(base + "/api/state?place=nowhere"))  # not a place: the first
+        s = json.loads(self.get(base + "/api/state?place=nowhere"))
         self.assertEqual(s["place"], "home")
-        # the cabin sits at Redmond's elevation (3,070 ft) unless told otherwise: fly well above it
         self.assertEqual(cabin.cfg["home"]["elevation_ft"], 3070)
         cabin.tracker.update([plane("c1", "ASA9", 0.5, alt=8000, home=cabin.cfg["home"])], "test")
-        s = json.loads(self.get(base + "/api/state?place=cabin&pin=c1"))   # a screen at the cabin taps c1
+        s = json.loads(self.get(base + "/api/state?place=cabin&pin=c1"))
         self.assertEqual((s["pinned"], s["hero"]["hex"]), ("c1", "c1"))
         self.assertEqual(set(cabin.tracker.pins), {"c1"})
-        self.assertEqual(home.tracker.pins, {})                      # wanted at the cabin only
-        self.assertEqual(json.loads(self.get(base + "/api/logbook?place=cabin"))["today"], 1)   # logged there
+        self.assertEqual(home.tracker.pins, {})
+        self.assertEqual(json.loads(self.get(base + "/api/logbook?place=cabin"))["today"], 1)
         self.assertEqual(json.loads(self.get(base + "/api/logbook"))["today"], 0)
 
 
@@ -306,10 +297,10 @@ class ServerTest(unittest.TestCase):
         import tempfile
         saved = Path(tempfile.mkdtemp()) / "places.json"
         base, places = self.serve(config.load(), saved)
-        loc = json.loads(self.get(base + "/api/locate?q=98660"))        # west Vancouver
+        loc = json.loads(self.get(base + "/api/locate?q=98660"))
         self.assertEqual((loc["zip"], loc["auto"], loc["airports"][0]["icao"]), ("98660", "KPDX", "KPDX"))
         self.assertAlmostEqual(loc["lat"], 45.6612, places=3)
-        code, r = self.send(base + "/api/places", "POST", {"q": "97702", "name": "Cabin"})      # Bend: Redmond's airport
+        code, r = self.send(base + "/api/places", "POST", {"q": "97702", "name": "Cabin"})      # Bend
         self.assertEqual((code, r["place"]["id"], r["place"]["icao"], r["place"]["added"]), (200, "cabin", "KRDM", True))
         code, r = self.send(base + "/api/places", "POST", {"q": "45.64, -122.66", "airport": "khio"})
         self.assertEqual((r["place"]["name"], r["place"]["icao"]), ("45.640, -122.660", "KHIO"))
@@ -319,26 +310,26 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(self.send(base + "/api/places", "POST", bad)[0], 400)
         self.assertEqual(self.send(base + "/api/places?id=home", "DELETE")[0], 400)    # the config's stays
         self.assertEqual(json.loads(saved.read_text())[0]["zip"], "97702")
-        _, places2 = self.serve(config.load(), saved)                   # after a restart: back again
+        _, places2 = self.serve(config.load(), saved)
         self.assertEqual([p.id for p in places2], ["home", "cabin", "45-640-122-660"])
         cabin = places["cabin"]
         code, r = self.send(base + "/api/places?id=cabin", "DELETE")
         self.assertEqual((code, [p["id"] for p in r["places"]]), (200, ["home", "45-640-122-660"]))
-        self.assertTrue(cabin.stopped.is_set())                         # its threads wind down
+        self.assertTrue(cabin.stopped.is_set())
         self.assertEqual([e["name"] for e in json.loads(saved.read_text())], ["45.640, -122.660"])
 
     def test_a_saved_place_keeps_its_id_and_so_its_logbook(self):
         import tempfile
         saved = Path(tempfile.mkdtemp()) / "places.json"
         base, places = self.serve(config.load(), saved)
-        for q in ("97702", "47.60, -122.30"):                           # two cabins: near Bend, then near Seattle
+        for q in ("97702", "47.60, -122.30"):
             self.assertEqual(self.send(base + "/api/places", "POST", {"q": q, "name": "Cabin"})[0], 200)
         self.assertEqual([(p.id, p.cfg["airport"]["icao"]) for p in places][1:], [("cabin", "KRDM"), ("cabin-2", "KSEA")])
         self.send(base + "/api/places?id=cabin", "DELETE")
-        _, again = self.serve(config.load(), saved)                     # after a restart
-        # Seattle's is still cabin-2: as "cabin" it would carry on in Bend's logbook (cloudwall-cabin.db)
+        _, again = self.serve(config.load(), saved)
+        # as "cabin" it would carry on in Bend's logbook
         self.assertEqual([(p.id, p.cfg["airport"]["icao"]) for p in again][1:], [("cabin-2", "KSEA")])
-        # a file from before ids were kept: numbered as it always was, and the ids written down
+        # a file without ids: numbered, and the ids written down
         saved.write_text(json.dumps([{"name": "Cabin", "lat": 47.6, "lon": -122.3, "zip": None, "airport": "auto"}, "junk"]))
         _, old = self.serve(config.load(), saved)
         self.assertEqual([p.id for p in old], ["home", "cabin"])
@@ -355,12 +346,12 @@ class ServerTest(unittest.TestCase):
                 return urllib.request.urlopen(req, timeout=5).status
             except urllib.error.HTTPError as e:
                 return e.code
-        # another site's page, open in a browser on the home network, can't set places up
+        # another site's page in a browser on the home network
         self.assertEqual(ask("POST", "/api/places", {"Origin": "http://elsewhere.example"}), 403)
         self.assertEqual(ask("POST", "/api/places", {"Sec-Fetch-Site": "cross-site"}), 403)
         self.assertEqual(len(places), 1)
-        self.assertEqual(ask("POST", "/api/places", {"Origin": base}), 200)              # CloudWall's own page can
-        self.assertEqual(ask("POST", "/api/places", {}, b'{"q": "' + b"9" * 20000 + b'"}'), 400)   # nor is a huge body read
+        self.assertEqual(ask("POST", "/api/places", {"Origin": base}), 200)
+        self.assertEqual(ask("POST", "/api/places", {}, b'{"q": "' + b"9" * 20000 + b'"}'), 400)
         self.assertEqual(ask("DELETE", "/api/places?id=cabin", {"Origin": "http://elsewhere.example"}), 403)
         self.assertEqual([p.id for p in places], ["home", "cabin"])
         self.assertEqual(ask("DELETE", "/api/places?id=cabin", {"Origin": base}), 200)
@@ -382,11 +373,11 @@ class ServerTest(unittest.TestCase):
         places = Places(config.load(), make, None, elsewhere=lambda pid, home: another_places(db_for(pid), home))
         for pc in placing.places(config.load()):
             places.add_config(pc)
-        self.assertEqual(places.add({"name": "Cabin", "zip": "97702"}).id, "cabin")              # near Bend
-        places.remove("cabin")                                          # its logbook stays: cloudwall-cabin.db
-        self.assertEqual(places.add({"name": "Cabin", "lat": 47.6, "lon": -122.3}).id, "cabin-2")   # another cabin: its own
+        self.assertEqual(places.add({"name": "Cabin", "zip": "97702"}).id, "cabin")
+        places.remove("cabin")                                          # its logbook stays
+        self.assertEqual(places.add({"name": "Cabin", "lat": 47.6, "lon": -122.3}).id, "cabin-2")
         places.remove("cabin-2")
-        self.assertEqual(places.add({"name": "Cabin", "zip": "97702"}).id, "cabin")              # Bend's again: carries on
+        self.assertEqual(places.add({"name": "Cabin", "zip": "97702"}).id, "cabin")
 
 
 class PackagingTest(unittest.TestCase):

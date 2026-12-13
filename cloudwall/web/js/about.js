@@ -1,14 +1,12 @@
-// About a type: the panel a tap on an aircraft's drawing or on a Logbook type opens (data from /api/type).
 import { $, esc, num, seatWords, api } from "./util.js";
 import { plate, kindPlate, drawn, typeInfo } from "./plate.js";
 
-// The FAA's wake categories (JO 7110.126), as a controller would say them
+// FAA wake categories
 const WAKE = { A: "super", B: "upper heavy", C: "lower heavy", D: "non-pairwise heavy", E: "the 757's own",
   F: "upper large", G: "lower large", H: "upper small", I: "lower small" };
 const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const count = (n) => (n <= 10 ? WORDS[n] : num(n));
 const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th"}`;
-// "3 March", or "March 2025" for another year
 function day(ts) {
   const d = new Date(ts * 1000);
   return d.getFullYear() === new Date().getFullYear()
@@ -18,7 +16,7 @@ function day(ts) {
 
 const times = (n) => (n === 1 ? "once" : n === 2 ? "twice" : `${count(n)} times`);
 
-// A year outside the production run by more than one (the feed's year is sometimes wrong) says only the year.
+// the feed's year is sometimes wrong: more than one outside the production run says only the year
 export function builtLine(year, production) {
   if (!year) return "";
   const who = `It was built in ${year}`;
@@ -30,7 +28,7 @@ export function builtLine(year, production) {
   return `${who}, ${count(into)} year${into === 1 ? "" : "s"} into the type's production run, which ${last ? `ended in ${last}` : "is still going"}.`;
 }
 
-// the pass it is on now may not be logged yet
+// the current pass may not be logged yet
 const firstTime = (af, now) => !af.n || (af.n === 1 && now - af.first < 3600);
 export function airframeLine(af, now = Date.now() / 1000) {
   if (!af) return "";
@@ -55,7 +53,6 @@ export function typeLines(seen) {
 export function hereGroups(d, ctx = {}, now = Date.now() / 1000) {
   const af = d.airframe, seen = d.seen || {};
   const one = `This aircraft${ctx.reg ? `, ${ctx.reg}` : ""}`, built = builtLine(ctx.year, d.production);
-  // the first of its type, on its first visit: one line says both
   if (af && firstTime(af, now) && (seen.n || 0) <= 1) {
     return [{ head: one, lines: [built, "This is its first time over the house, and it is the first of its type logged here."].filter(Boolean) }];
   }
@@ -79,7 +76,6 @@ function drawingHtml(d, ctx) {
   return d.icon ? kindPlate(d.icon) : "";
 }
 
-// What the flight is doing in the air traffic system, while it is in the air here (the server's words)
 const NOW = [["doing", "Doing"], ["talking", "Talking to"], ["airspace", "Airspace"], ["squawk", "Squawk"]];
 function nowHtml(now) {
   const rows = now ? NOW.filter(([k]) => now[k]).map(([k, label]) => `<dt>${label}</dt><dd>${esc(now[k])}</dd>`).join("") : "";
@@ -103,7 +99,6 @@ function body(d, ctx) {
 }
 
 let asked = 0;
-// ctx: what the opener knows of the aircraft tapped (hex, reg, year, seats, airline, name, model; all optional).
 export async function openAbout(type, ctx = {}) {
   const dlg = $("about"), n = ++asked;
   if (!dlg || !type) return;
@@ -115,7 +110,7 @@ export async function openAbout(type, ctx = {}) {
   try {
     const r = await api(`api/type?type=${encodeURIComponent(type)}${ctx.hex ? `&hex=${encodeURIComponent(ctx.hex)}` : ""}`);
     if (r.ok) d = await r.json();
-  } catch (e) { /* the server isn't answering: say so below */ }
+  } catch (e) { /* said below */ }
   if (n !== asked || !dlg.open) return;                  // closed, or another type opened meanwhile
   dlg.querySelector(".ab-in").innerHTML = d ? body(d, ctx)
     : `<div class="ab-head"><span class="label"><code class="ab-code">${esc(type)}</code></span><button class="ab-close" id="ab-close" aria-label="Close">×</button></div>
@@ -126,7 +121,7 @@ export async function openAbout(type, ctx = {}) {
 export const aboutContext = (a) => ({ hex: a.hex, reg: a.reg, year: a.year, seats: a.seats, airline: a.airline,
   name: a.type_name, model: a.model });
 
-// Closed by its button, a tap on the dimmed page around it, or Escape (the browser's own)
+// e.target === dlg: a tap on the backdrop; Escape is the browser's own
 const dlg = $("about");
 if (dlg) {
   dlg.addEventListener("click", (e) => {

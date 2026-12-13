@@ -1,10 +1,7 @@
-"""The root helper: how the unprivileged CloudWall (NoNewPrivileges) gets root things done.
-
-The board writes a JSON request into requests/; cloudwall-helper.path sees it and runs
-`cloudwall helper` as root, which does it only if it is in ALLOWED (arguments checked) and writes
-the result in done/. Security: the parent folder is root's, CloudWall can write only in requests/
-and only read done/, and root follows no link in either, so CloudWall can't redirect root's writes.
-"""
+"""The unprivileged CloudWall (NoNewPrivileges) files JSON in requests/; cloudwall-helper.path runs
+`cloudwall helper` as root, which does only what is in ALLOWED and writes the result in done/.
+Security: the parent folder is root's, CloudWall can only write requests/ and read done/, and root
+follows no link in either, so CloudWall can't redirect root's writes."""
 import json
 import os
 import re
@@ -21,7 +18,7 @@ from .system import System
 
 REQUESTS = Path(inst.HELPER_VAR) / "requests"
 DONE = Path(inst.HELPER_VAR) / "done"
-OLD_REQUESTS = Path(inst.VAR) / "requests"        # the old place, inside CloudWall's own folder
+OLD_REQUESTS = Path(inst.VAR) / "requests"        # legacy, inside CloudWall's own folder: removed
 KEEP_DONE_S = 7 * 86400
 
 
@@ -42,7 +39,7 @@ def set_timezone(system, args):
     return f"this machine's time zone is now {zone}"
 
 
-# action -> (what it does, function(system, args) -> what was done)
+# action -> (what it does, fn(system, args) -> what was done)
 ALLOWED = {
     "tunnel-keepalive": ("add a keepalive for the receiver's tunnel to SSH", lambda s, a: repair.tunnel_keepalive(s, Machine())),
     "fix-ownership": ("give CloudWall's files back to its service", lambda s, a: repair.fix_ownership(s, Machine())),
@@ -53,12 +50,10 @@ ALLOWED = {
 
 
 def available():
-    """Is the helper installed here?"""
     return Path("/etc/systemd/system/cloudwall-helper.path").exists() and REQUESTS.is_dir()
 
 
 def ask(action, args=None, folder=REQUESTS):
-    """File a request (from the running CloudWall). Returns its id."""
     if action not in ALLOWED:
         raise ValueError(f"the helper doesn't do {action!r}")
     rid = f"{int(time.time())}-{secrets.token_hex(4)}"
@@ -69,7 +64,7 @@ def ask(action, args=None, folder=REQUESTS):
 
 
 def _done_dir(folder):
-    """Where results go: DONE, or for a test's folder, its done/."""
+    """A test's folder gets its own done/."""
     return DONE if Path(folder) == REQUESTS else Path(folder) / "done"
 
 
@@ -84,7 +79,7 @@ def result(rid, folder=REQUESTS):
 
 
 def run_pending(folder=REQUESTS, system=None, say=print):
-    """As root: do each waiting request that is in ALLOWED; refuse the rest. Returns the results."""
+    """As root."""
     folder = Path(folder)
     done_dir = _done_dir(folder)
     done_dir.mkdir(parents=True, exist_ok=True)
@@ -105,7 +100,7 @@ def run_pending(folder=REQUESTS, system=None, say=print):
         except Exception as e:
             res = {"id": p.stem, "action": None, "ok": False, "said": str(e)}
         res["at"] = time.time()
-        try:                                 # O_EXCL: a new file of root's own; nothing is written over
+        try:                                 # O_EXCL: a new file of root's; nothing written over
             fd = os.open(done_dir / f"{p.stem}.json", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o640)
             with os.fdopen(fd, "w") as f:
                 f.write(json.dumps(res))

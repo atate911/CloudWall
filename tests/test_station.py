@@ -1,6 +1,3 @@
-"""A receiver's CloudWall station (sense/station.py, app/station.py): what it reads from a Pi, what
-the wall makes of it, and how it is installed, updated, checked and watched. The Pi is a stand-in:
-its commands, files and web pages are answered here."""
 import array
 import json
 import shutil
@@ -25,8 +22,8 @@ NOW = 1_800_000_000.0
 
 
 class Pi:
-    """A Raspberry Pi as the station sees it: a weak supply, hot, its clock adrift, its card nearly
-    full, the TV driver loaded, readsb failed with its data two minutes old, FlightAware down."""
+    """Weak supply, hot, clock adrift, card nearly full, DVB driver loaded, readsb failed with
+    2-minute-old data, FlightAware down."""
 
     def __init__(self, **over):
         self.cmds = {
@@ -70,18 +67,18 @@ class FactsTest(unittest.TestCase):
         f = Pi().facts()
         self.assertEqual(f["board"], "Raspberry Pi 4 Model B Rev 1.4")
         self.assertEqual((f["image"], f["throttled"], f["temp_c"], f["clock_synced"]), ("adsb.im", 0x50005, 81.2, False))
-        self.assertEqual([s["id"] for s in f["sdr"]], ["0bda:2832"])                   # the stick, not the hub
+        self.assertEqual([s["id"] for s in f["sdr"]], ["0bda:2832"])
         self.assertTrue(f["dvb_driver"])
-        self.assertEqual(f["units"], {"readsb": "failed", "piaware": "active", "adsb-tunnel": "active"})  # only those there
+        self.assertEqual(f["units"], {"readsb": "failed", "piaware": "active", "adsb-tunnel": "active"})
         self.assertEqual((f["decoder"]["aircraft"], f["decoder"]["with_pos"], f["decoder"]["gain_db"]), (2, 1, 43.9))
         self.assertEqual(f["feeders"], {"flightaware": {"connected": False, "detail": "Not connected to FlightAware"},
                                         "flightradar24": {"connected": True, "detail": "connected KPDX229"}})
-        self.assertIsNone(f["containers"])                                              # docker not to be asked
-        json.dumps(f)                                                                    # it goes over the wire as it is
+        self.assertIsNone(f["containers"])
+        json.dumps(f)                                                                    # sent as JSON as it is
 
     def test_what_it_means(self):
         found = {x.code: x for x in station.findings(Pi().facts(), now=NOW)}
-        self.assertEqual(found["receiver.undervoltage"].state, health.FAIL)             # under-voltage now
+        self.assertEqual(found["receiver.undervoltage"].state, health.FAIL)
         for code in ("receiver.throttled", "receiver.hot", "receiver.clock", "receiver.disk", "receiver.dvb-driver",
                      "receiver.service-failed", "receiver.decoder-stuck", "receiver.feeder-down"):
             self.assertIn(code, found)
@@ -100,7 +97,7 @@ class FactsTest(unittest.TestCase):
         pi.files["/run/piaware/status.json"] = json.dumps({"adept": {"status": "green", "message": "Connected"}})
         pi.pages["http://127.0.0.1:8080/data/aircraft.json"]["now"] = NOW - 1
         bad = [x for x in station.findings(pi.facts(), now=NOW) if x.state != health.OK]
-        self.assertEqual(bad, [])                       # dump1090-fa left installed but stopped: no problem
+        self.assertEqual(bad, [])                       # dump1090-fa installed but stopped: fine
 
     def test_a_failing_sd_card_and_a_clock_off_the_walls(self):
         pi = Pi()
@@ -142,12 +139,12 @@ class FactsTest(unittest.TestCase):
         found = {x.code for x in st.findings({"host": "pi", "decoder": dict(dec, now=NOW)}, now=NOW)}
         self.assertIn("receiver.dropping", found)
         self.assertIsNone(st._decoder("x", ac, {})["dropped_pct"])
-        # an mlat-client's own sync, read through its process (it runs in a container)
+        # mlat-client runs in a container: read through /proc/PID/root
         cmd = "\0".join(["/usr/bin/python3", "/usr/bin/mlat-client", "--server", "feed.adsb.fi:31090", "--stats-json", "/run/mlat/fi.json"])
         files = {"/proc/77/cmdline": cmd, "/proc/77/root/run/mlat/fi.json": json.dumps({"now": NOW, "peer_count": 14, "bad_sync_timeout": 0})}
         got = st.sharing(read=files.get, ls={"/proc": ["77"]}.get, now=lambda: NOW, resolve=lambda h: set())
         self.assertEqual((got[0]["kind"], got[0]["peers"], got[0]["synced"]), ("mlat", 14, True))
-        # adsb.im's version against its newest release, asked once a day
+        # the newest release is asked once a day
         st._latest[:] = [0, None]
         asked = []
         def get(url):
@@ -171,7 +168,7 @@ class FactsTest(unittest.TestCase):
 
     def test_a_machine_that_isnt_a_receiver_says_nothing_of_what_it_hasnt(self):
         f = station.facts(run=lambda c: None, read=lambda p: None, get=lambda u: None, disk=lambda p: Disk(100, 50, 50),
-                          exists=lambda p: False, now=lambda: NOW, ls=lambda p: None, which=lambda n: None)   # (not this machine's own /sys)
+                          exists=lambda p: False, now=lambda: NOW, ls=lambda p: None, which=lambda n: None)
         self.assertFalse(station.is_receiver(f))
         self.assertEqual([x.summary for x in station.findings(f)], ["SD card 50% used"])
 
@@ -179,7 +176,7 @@ class FactsTest(unittest.TestCase):
         cfg = config.load(None)
         cfg["source"].update(urls=["http://127.0.0.1:18080/data/aircraft.json"], merge=True)
         self.assertEqual(station.urls(cfg), ("http://127.0.0.1:18080", "http://127.0.0.1:18090", "http://127.0.0.1:18095"))
-        cfg["receiver"]["url"] = "http://192.168.3.3:8080"                               # at home: its own ports
+        cfg["receiver"]["url"] = "http://192.168.3.3:8080"
         self.assertEqual(station.urls(cfg)[2], "http://192.168.3.3:8095")
         cfg["receiver"]["station_url"] = "http://10.0.0.9:9000/"
         self.assertEqual(station.urls(cfg)[2], "http://10.0.0.9:9000")
@@ -191,7 +188,7 @@ class SharingTest(unittest.TestCase):
             "/proc/101/cmdline": "/usr/local/bin/readsb\0--net\0--net-connector=feed.adsb.fi,30004,beast_reduce_plus_out,uuid=x\0"
                                  "--net-connector=feed1.adsbexchange.com,30004,beast_reduce_plus_out\0"
                                  "--net-connector=127.0.0.1,30005,beast_in\0--net-connector=new.example.net,1234,beast_out\0",
-            # readsb's connections: adsb.fi's (10.0.0.1:30004) up; ADSBexchange's not
+            # adsb.fi's (10.0.0.1:30004) up; ADSBexchange's not
             "/proc/101/net/tcp": "  sl  local_address rem_address   st\n   0: 0100007F:0001 0100000A:7534 01 0\n",
             "/proc/202/cmdline": "python3\0/usr/bin/mlat-client\0--input-type\0beast\0--server\0feed.adsb.fi:31090\0",
             "/proc/303/cmdline": "/usr/sbin/sshd\0",
@@ -200,7 +197,7 @@ class SharingTest(unittest.TestCase):
         got = station.sharing(read=files.get, ls=lambda path: ["101", "202", "303", "self"], resolve=lambda h: addresses.get(h, set()))
         self.assertEqual([(g["kind"], g["name"], g["connected"]) for g in got], [
             ("feed", "adsb.fi", True), ("feed", "ADSBexchange", False), ("feed", "new.example.net", False),
-            ("mlat", "adsb.fi", None)])                    # mlat-client's connections can't be seen here: not guessed
+            ("mlat", "adsb.fi", None)])                    # mlat-client's can't be seen: not guessed
         self.assertIsNone(station.sharing(read=lambda p: None, ls=lambda p: ["1"], resolve=lambda h: set()))
 
 
@@ -216,7 +213,7 @@ class ServerTest(unittest.TestCase):
         for _ in range(2):
             with urllib.request.urlopen(f"{base}/station.json") as r:
                 self.assertEqual(json.loads(r.read()), {"format": 1, "host": "pi"})
-        self.assertEqual(len(asked), 1)                                                  # gathered once, then kept a while
+        self.assertEqual(len(asked), 1)                                                  # cached
         with self.assertRaises(urllib.error.HTTPError) as e:
             urllib.request.urlopen(urllib.request.Request(f"{base}/station.json", data=b"{}", method="POST"))
         self.assertEqual(e.exception.code, 405)
@@ -243,10 +240,10 @@ class InstallTest(MachineTest):
                      "ProtectSystem=strict", "Type=notify", "Restart=always"):
             self.assertIn(line, unit)
         self.assertTrue(self.at("/opt/cloudwall/current/cloudwall/sense/station.py").exists())
-        self.assertFalse(self.at(inst.CONFIG).exists())                                  # no wall's settings
+        self.assertFalse(self.at(inst.CONFIG).exists())
         self.assertFalse(self.at(inst.UNIT).exists())
         self.assertIn("run systemctl restart cloudwall-station", s.done)
-        self.assertEqual(inst.install(inst.Options("station"), self.system()).done, [])  # again: nothing to change
+        self.assertEqual(inst.install(inst.Options("station"), self.system()).done, [])
 
     def test_taking_it_off_leaves_a_wall_on_the_same_machine(self):
         inst.install(inst.Options("wall"), self.system())
@@ -257,7 +254,7 @@ class InstallTest(MachineTest):
         inst.uninstall("wall", system=self.system())
         inst.install(inst.Options("station"), self.system())
         inst.uninstall("station", system=self.system())
-        self.assertFalse(self.at(inst.BIN).exists() or self.at("/opt/cloudwall").exists())   # alone: all of it goes
+        self.assertFalse(self.at(inst.BIN).exists() or self.at("/opt/cloudwall").exists())
 
     def test_upgrade_on_a_receiver_updates_its_station_and_sets_up_no_wall(self):
         from cloudwall.operate.upgrade import upgrade
@@ -265,11 +262,11 @@ class InstallTest(MachineTest):
         upgrade(self.system(), say=self.said.append)
         self.assertIn("Found: this receiver's CloudWall station", self.said)
         self.assertFalse(self.at(inst.UNIT).exists() or self.at(inst.CONFIG).exists())
-        self.assertTrue(any("join it there" in x for x in self.said))                 # not joined yet: says how
+        self.assertTrue(any("join it there" in x for x in self.said))
         self.at(inst.ETC + "/station.toml").write_text('wall = "https://wall.example"\n')
         self.said.clear()
         upgrade(self.system(), say=self.said.append)
-        self.assertFalse(any("join it there" in x for x in self.said))                # joined: not told to join again
+        self.assertFalse(any("join it there" in x for x in self.said))
 
     def test_doctor_on_a_receiver_checks_the_receiver_not_a_walls_settings(self):
         inst.install(inst.Options("station"), self.system())
@@ -279,7 +276,6 @@ class InstallTest(MachineTest):
 
 
 class WallTest(unittest.TestCase):
-    """The wall's side: the board's Receiver page, and the health watcher."""
 
     def cfg(self):
         cfg = config.load(None)
@@ -300,7 +296,7 @@ class WallTest(unittest.TestCase):
         w = Watch(self.cfg(), [], clock=lambda: clock[0])
         with mock.patch("cloudwall.core.http.get_json", lambda url, timeout=8: {"format": 1, "host": "pi", "throttled": 0x10000, "checked": NOW}):
             codes = [f.code for f in w.station()]
-        self.assertEqual(codes, ["receiver.undervoltage"])                               # only what's wrong
+        self.assertEqual(codes, ["receiver.undervoltage"])
         clock[0] += STATION_S
 
         def down(url, timeout=8):
@@ -309,15 +305,10 @@ class WallTest(unittest.TestCase):
             self.assertEqual([f.code for f in w.station()], ["receiver.station-down"])
         fresh = Watch(self.cfg(), [], clock=lambda: clock[0])
         with mock.patch("cloudwall.core.http.get_json", down):
-            self.assertEqual(fresh.station(), [])                                       # never set up: nothing to say
-
-
-if __name__ == "__main__":
-    unittest.main()
+            self.assertEqual(fresh.station(), [])                                       # never reached: nothing to say
 
 
 class RegistryTest(unittest.TestCase):
-    """memory/stations.py: joining with a code, keys, reports, the settings held for each."""
 
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
@@ -337,17 +328,17 @@ class RegistryTest(unittest.TestCase):
         self.assertFalse(r.authorized(sid, key + "x") or r.authorized("st-00000000", key))
         self.assertEqual(r.public(sid)["name"], "Garage Pi b")
         with self.assertRaises(ValueError):
-            r.join(code)                                       # used up
+            r.join(code)
         late, _ = r.code()
         self.now[0] += 31 * 60
         with self.assertRaises(ValueError):
-            r.join(late)                                       # half an hour, and gone
+            r.join(late)
 
     def test_kept_private_and_across_restarts(self):
         r = self.reg()
         sid, key = r.join(r.code()[0], name="Radio Pi")
         self.assertEqual(oct((self.dir / "stations.json").stat().st_mode & 0o777), "0o640")
-        self.assertNotIn(key, (self.dir / "stations.json").read_text())        # only its hash is kept
+        self.assertNotIn(key, (self.dir / "stations.json").read_text())
         self.assertTrue(self.reg().authorized(sid, key))
 
     def test_reports_bring_back_the_settings_and_new_sticks_get_a_job(self):
@@ -355,9 +346,9 @@ class RegistryTest(unittest.TestCase):
         adsb_pi, _ = r.join(r.code()[0])
         radio_pi, _ = r.join(r.code()[0])
         got = r.report(adsb_pi, Pi().facts())
-        self.assertEqual(got["jobs"], {"0bda:2832": "adsb"})                     # (lsusb gives no serial: its id names it)
+        self.assertEqual(got["jobs"], {"0bda:2832": "adsb"})                     # lsusb gives no serial: the id names it
         vhf = {"sdr": [{"id": "0bda:2838", "serial": "VHF1"}, {"id": "0bda:2838", "serial": "VHF2"}], "units": {"rtl_airband": "inactive"}}
-        self.assertEqual(r.report(radio_pi, vhf)["jobs"], {"VHF1": "spare", "VHF2": "spare"})   # no decoder there: spare
+        self.assertEqual(r.report(radio_pi, vhf)["jobs"], {"VHF1": "spare", "VHF2": "spare"})   # no decoder: spare
         r.update(radio_pi, jobs={"VHF1": "vhf", "VHF2": "vhf"}, name="Radio")
         self.assertEqual(r.report(radio_pi, vhf), {"name": "Radio", "jobs": {"VHF1": "vhf", "VHF2": "vhf"}})
         self.assertEqual([s for _, s in r.vhf()], ["VHF1", "VHF2"])
@@ -368,7 +359,6 @@ class RegistryTest(unittest.TestCase):
 
 
 class FakeRequest:
-    """What Admin.stations_api reads of a request, and what it sends back."""
 
     def __init__(self, body, key=None, addr="203.0.113.5"):
         self.body, self.client_address = body, (addr, 1234)
@@ -383,8 +373,6 @@ class FakeRequest:
 
 
 class JoiningTest(unittest.TestCase):
-    """A station joining the wall and reporting to it, end to end: the wall's side (app/admin.py)
-    and the station's (app/station.py)."""
 
     def setUp(self):
         from cloudwall.app.admin import Admin
@@ -405,7 +393,7 @@ class JoiningTest(unittest.TestCase):
         from cloudwall.app import station as app
         code = self.admin.route("POST", "stations/code", {}, {})["code"]
 
-        def post(url, body, timeout=20, headers=None, limit=None):        # the wall, as the station reaches it
+        def post(url, body, timeout=20, headers=None, limit=None):
             path = url.split("http://wall.example")[1]
             code_, got = self.wall(path, body, (headers or {}).get("Authorization", "")[7:] or None)
             if code_ != 200:
@@ -429,11 +417,10 @@ class JoiningTest(unittest.TestCase):
         self.assertIn("freq = 118700000", conf_text)
         self.assertEqual(rep.applied["radio"]["state"], "ready, and off")
         self.assertTrue(json.loads((self.dir / "state" / "desired.json").read_text())["jobs"])
-        rep.report_once()                    # what it applied reaches the wall with its next report
+        rep.report_once()                    # applied state reaches the wall with the next report
         listed = self.admin.stations_list()["stations"][0]
         self.assertEqual((listed["name"], listed["applied"]["jobs"]), ("Radio Pi", {"VHF1": "vhf", "VHF2": "vhf"}))
-        self.assertNotIn("receiver.no-decoder", [f["code"] for f in listed["findings"]])   # a radio Pi needs no decoder
-        # the radio's stick pulled out: said as that, not as "none given to the radio"
+        self.assertNotIn("receiver.no-decoder", [f["code"] for f in listed["findings"]])
         facts["sdr"] = [{"id": "0bda:2838", "serial": "VHF2"}]
         self.admin.route("POST", f"stations/{sid}", {}, {"jobs": {"VHF1": "vhf", "VHF2": "spare"}})
         rep.report_once()
@@ -441,7 +428,6 @@ class JoiningTest(unittest.TestCase):
         rep.report_once()
         found = [f for f in self.admin.stations_list()["stations"][0]["findings"] if f["code"] == "receiver.stick-missing"]
         self.assertIn("VHF1", found[0]["summary"])
-        # desired.json is written when it changes, not with every report
         path = self.dir / "state" / "desired.json"
         stamp = path.stat().st_mtime_ns
         rep.report_once()
@@ -511,7 +497,7 @@ class JoiningTest(unittest.TestCase):
         self.assertEqual(rep.send_calls(), 1)
         self.assertEqual(radio.outbox.pending(), [])
         rep.report_once()
-        rep.report_once()                    # what it applied reaches the wall with its next report
+        rep.report_once()                    # applied state reaches the wall with the next report
         got = self.admin.route("GET", "radio/calls", {}, {})
         self.assertEqual([(c["mhz"], c["channel"], c["station"]) for c in got["calls"]], [("118.700", "PDX Tower", "Radio Pi")])
         self.assertEqual(got["stations"][0]["state"], "listening")
@@ -583,11 +569,11 @@ class JoinedWatchTest(unittest.TestCase):
         reg = Stations(None, clock=lambda: clock[0])
         sid, _ = reg.join(reg.code()[0], name="Garage Pi")
         w = Watch(config.load(None), [], clock=lambda: clock[0], stations=reg)
-        self.assertEqual(w.station(), [])                                    # just joined: not silent yet
+        self.assertEqual(w.station(), [])
         from cloudwall.core import paths
         reg.report(sid, {"format": 1, "host": "pi", "throttled": 0x1, "checked": NOW, "code": paths.code_id()})
         self.assertEqual([f.code for f in w.station()], ["receiver.undervoltage"])
-        reg.report(sid, {"format": 1, "host": "pi", "checked": NOW, "code": "0.1.0-0123456789"})    # not upgraded with the wall
+        reg.report(sid, {"format": 1, "host": "pi", "checked": NOW, "code": "0.1.0-0123456789"})
         self.assertEqual([f.code for f in w.station()], ["receiver.other-code"])
         reg.report(sid, {"format": 1, "host": "pi", "throttled": 0x1, "checked": NOW, "code": paths.code_id()})
         clock[0] += STATION_SILENT_S + 1
@@ -611,12 +597,12 @@ class JoinedWatchTest(unittest.TestCase):
             clock[0] += STATION_SILENT_S + 1
             w.check_once()
             self.assertEqual(len(w.monitor.open), 2)
-            self.assertEqual(sent, [])                                   # not yet: it may come straight back
+            self.assertEqual(sent, [])
             clock[0] += ALERT_HOLD_S
             w.check_once()
             self.assertEqual(sorted(b["event"] for b in sent), ["started", "started"])
             w.check_once()
-            self.assertEqual(len(sent), 2)                               # once each
+            self.assertEqual(len(sent), 2)
             for st in reg.all():
                 reg.report(st["id"], {"format": 1, "host": "pi", "checked": clock[0]})
             w.check_once()
@@ -624,8 +610,6 @@ class JoinedWatchTest(unittest.TestCase):
 
 
 class FeedsThroughTheStationTest(unittest.TestCase):
-    """The wall asking your receiver's station for feeds, and for the feed check, end to end: the wall's
-    side (app/feedboard.py) and the station's (app/station_feeds.py)."""
 
     AIRPLANES = "https://api.airplanes.live/v2/point/{lat}/{lon}/{radius}"
     ADSBFI = "https://opendata.adsb.fi/api/v3/lat/{lat}/lon/{lon}/dist/{radius}"
@@ -650,7 +634,7 @@ class FeedsThroughTheStationTest(unittest.TestCase):
                                  (feedcheck, "ask", self.ask), (feedboard, "get_json", lambda url, timeout=6: self.here)):
             self.addCleanup(setattr, mod, name, getattr(mod, name))
             setattr(mod, name, value)
-        self.at_home = True             # who is asking: the station (your home address) or the wall
+        self.at_home = True             # whether requests come from the home address (station) or the wall's
 
     def ask(self, url, headers=None):
         doc = {"now": time.time() * 1000, "ac": [{"hex": "aaa111", "lat": 45.60, "lon": -122.50, "seen_pos": 1},
@@ -671,7 +655,7 @@ class FeedsThroughTheStationTest(unittest.TestCase):
 
         def post(url, body, timeout=20, headers=None, limit=None):
             h = FakeRequest(body, key)
-            self.at_home = False                # whatever the wall does while answering, it does from its own address
+            self.at_home = False                # the wall answers from its own address
             try:
                 self.admin.stations_api(h, url.split("http://wall.example")[1])
             finally:
@@ -699,20 +683,20 @@ class FeedsThroughTheStationTest(unittest.TestCase):
         status, _, doc = self.relay.get(url)
         self.assertEqual((status, len(doc["ac"])), (200, 2))
         self.assertEqual(sf.fetch_once(), {})                        # airplanes.live allows one every 10 s
-        # a wall can name nothing else to it: not the home network, not another site
+        # nothing else: not the home network, not another site
         sf.take({"fetch": {"urls": ["http://192.168.1.1/cgi-bin/x", "https://evil.example/", url.replace("15", "15&x=1")]}})
         self.assertEqual(sf.urls, [])
 
     def test_the_check_runs_on_the_station_and_the_wall_and_recommends_an_order(self):
         rep, sf = self.station()
         rep.report_once()
-        self.at_home = False                                            # this server's half, from its own address
+        self.at_home = False
         started = self.admin.route("POST", "feeds/check", {}, {})
         self.at_home = True
-        self.assertEqual(started["check"]["state"], "running")         # this server's half is in; the station's to come
-        rep.report_once()                                               # it takes the check, runs it, and...
+        self.assertEqual(started["check"]["state"], "running")
+        rep.report_once()
         self.assertEqual(sf.said()["check"]["round"], 2)
-        rep.report_once()                                               # ...says how it went
+        rep.report_once()
         check = self.admin.feeds.page()["check"]
         self.assertEqual(check["state"], "done")
         j = check["judged"]
@@ -720,7 +704,7 @@ class FeedsThroughTheStationTest(unittest.TestCase):
         self.assertEqual(rows["airplanes.live"]["how"], "station")
         self.assertTrue(rows["airplanes.live"]["fed"])
         self.assertEqual(rows["adsb.fi"]["how"], "here")
-        self.assertEqual(j["order"][0], self.AIRPLANES)                 # it adds the aircraft your receiver didn't have
+        self.assertEqual(j["order"][0], self.AIRPLANES)                 # it adds aircraft the receiver lacked
         self.assertEqual(j["me"]["home"]["adsb.lol"]["beast"], 1)
         self.assertEqual(j["me"]["here"]["adsb.lol"]["beast"], 0)
         page = self.admin.feeds.page()
@@ -740,3 +724,7 @@ class FeedsThroughTheStationTest(unittest.TestCase):
         check = self.admin.feeds.view()
         self.assertEqual(check["state"], "done")
         self.assertIn("older CloudWall", check["home_error"])
+
+
+if __name__ == "__main__":
+    unittest.main()

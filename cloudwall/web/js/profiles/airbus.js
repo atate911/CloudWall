@@ -1,20 +1,15 @@
-// Airbus single-aisle family and A220. Format: see ../profiles.js.
 const F = {};
 
-// ---------- helpers drawn through the extras/overlays hooks (see silhouette.js) ----------
-// The wing-to-body fairing's outline on the fuselage side: [metres aft of the wing-root leading
-// edge, metres above the keel], so it follows the wing when a variant is stretched.
+// pts: [m aft of the wing-root LE, m above keel], so it follows the wing on a stretch
 const seam = (pts) => (k) => {
   const w = k.f.wing, le = w.le + (k.L - (k.f.L0 || k.L)) * (k.f.fwd ?? 0.5);
   k.sk.smooth("hl", pts.map(([ds, z, fl]) => [le + ds, z, fl]));
 };
-// A passenger door of a given height (the renderer's own are 1.85 m tall), sill at floor level.
 const hatch = (s, w, h) => (k) => {
   const z0 = (k.f.floor ?? 0.36) * k.D + 0.05, [x, y] = k.sk.xy(k.at(s) + w / 2, z0 + h);
   k.sk.out.push(`<rect class="door" x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w}" height="${h}" rx="0.2"/>`);
 };
-// Flap-track fairings as the long canoes Airbus uses: [span fraction, depth below the chord line
-// (m), front and aft end as fractions of the local chord].
+// [span fraction, depth below the chord (m), front and aft end in local chords]
 const canoes = (list) => (k) => {
   for (const [e, d, u0, u1] of list) {
     const q = k.sec(e), P = (u) => q.le + u * q.c, m = (u0 + 1) / 2;
@@ -22,20 +17,15 @@ const canoes = (list) => (k) => {
       [P(u1), q.z - d * 0.5, "c"], [P(0.99), k.lower(q, 0.99) + 0.02, "c"], [P(m), k.lower(q, m) + 0.02]]);
   }
 };
-// Airbus wingtip fence: a forward-pointing arrowhead, the upper blade raked back to a point over
-// the trailing edge, the lower one cut off square. Points as [fraction of the tip chord, metres
-// from the tip chord line].
+// P(share of tip chord, m above the tip chord line)
 const fence = (k) => {
   const q = k.sec(1), P = (u, dz, fl) => [q.le + u * q.c, q.z + dz, fl];
   k.sk.smooth("wl", [P(0.2, 0, "c"), P(0.98, 0.51, "c"), P(1.09, 0.51, "c"), P(0.83, 0.1, "c"), P(0.83, -0.5, "c"),
     P(0.75, -0.5, "c"), P(0.52, -0.27), P(0.32, -0.07)]);
 };
 
-// Antennas and probes, as the AC's "Antennas and Probes Location" figure (2-11-0) draws them; the
-// list format is described at aerials() in silhouette.js.
 const aerials = (list) => (k) => k.aerials(list);
 
-// ---------- Airbus A320 family ----------
 const A320_NOSE = {
   tip: 0.324,
   top: [[0.012, 0.362], [0.03, 0.395], [0.06, 0.435], [0.097, 0.471], [0.145, 0.502], [0.193, 0.531], [0.242, 0.558],
@@ -49,26 +39,21 @@ const A320_TAIL = {
   bot: [[3.28, 0], [3.16, 0.003], [3.04, 0.014], [2.8, 0.031], [2.55, 0.065], [2.31, 0.101], [2.07, 0.157], [1.83, 0.205], [1.59, 0.258],
     [1.35, 0.314], [1.1, 0.377], [0.862, 0.442], [0.621, 0.512], [0.379, 0.577], [0.258, 0.616], [0.138, 0.655], [0, 0.705]],
 };
-// flight deck: windscreen, sliding window and fixed aft window over one straight sill line
+// windscreen, sliding window, fixed aft window
 const A320_GLASS = [
   [[0.336, 0.589], [0.449, 0.705], [0.54, 0.705], [0.464, 0.584]],
   [[0.464, 0.584], [0.54, 0.705], [0.65, 0.705], [0.65, 0.577]],
   [[0.65, 0.705], [0.764, 0.705], [0.797, 0.676], [0.797, 0.572], [0.65, 0.577]],
 ];
-// flap-track fairings 4.87, 8.30 and 11.91 m from the centreline (AC plan view)
 const A320_FTF = [[0.199, 0.58, 0.65, 1.27], [0.436, 0.42, 0.3, 1.28], [0.684, 0.44, 0.3, 1.35]];
-// belly fairing outline (A320 fig. 2-2-0-991-004 side view)
 const A320_FAIRING = [[7.5, 0], [8.0, 0.12], [8.5, 0.27], [8.9, 0.56], [8.8, 0.74], [8.5, 0.9], [8.0, 1.1], [7.0, 1.31],
   [4.5, 1.6], [2.0, 1.75], [0, 1.81], [-1.0, 1.75], [-1.5, 1.68], [-2.0, 1.5], [-2.3, 1.12], [-2.37, 0.9], [-2.3, 0.7],
   [-2.0, 0.32], [-1.5, 0.12], [-1.0, 0, "c"]];
-// nacelles, placed against the wing section at the engine (5.75 m from the centreline)
 const CFM56 = { kind: "fan", at: [0.26], fwd: 3.37, drop: 1.72, len: 4.7, dia: 2.18, fx: 0.68, cx: 0.94, pyTe: 0.62 };
 const V2500 = { kind: "fan", at: [0.26], fwd: 3.44, drop: 1.59, len: 5.0, dia: 2.08, style: "long", fx: 0.88, pyTe: 0.62 };
 const PW1100G = { kind: "fan", at: [0.26], fwd: 3.67, drop: 1.69, len: 4.95, dia: 2.5, fx: 0.71, cx: 0.88, pyFront: 0.25, pyTe: 0.62 };
-// sharklet (AC fig. 2-2-0-991-009): 2.43 m tall, blended into the tip, raked tip chord 0.5 m
 const SHARKLET = { h: 2.38, sweep: 32, top: 0.3, base: 0.41, blend: 0.9 };
 const WIN = { z: 0.662, pitch: 0.533, w: 0.23, h: 0.33 };
-// A320 fig. 2-11-0-991-003 (A320-200 and A320neo): a schematic, not to scale, so its stations are placed between door 1
 const A320_FIN_PANELS = [
   ["panel", [[-7.02, 4.03], [-5.76, 5.43], [-5.68, 5.37], [-6.94, 3.97]]],
   ["panel", [[-1.76, 9.64], [-1.76, 9.78], [-1.14, 9.78], [-1.14, 9.64]]],
@@ -84,8 +69,6 @@ const A320_AERIALS = [
   ["port", 8.64, 1.71, 0.06],
   ...A320_FIN_PANELS,
 ];
-// A319 fig. 2-11-0-991-002 (A319-100 and A319neo), placed the same way: the same antennas and probes
-// at the A319's own stations.
 const A319_AERIALS = [
   ["flat", 3.91, 4.15, 0.07, 1], ["flat", 4.33, 4.58, 0.07, 1], ["blade", 5.19, 5.56, 0.28, 1], ["stub", 6.33, 6.58, 0.1, 1],
   ["stub", 6.61, 6.79, 0.1, 1], ["dome", 8.39, 8.89, 0.16, 1], ["dome", 15.2, 15.52, 0.12, 1], ["blade", 19.69, 20.08, 0.36, 1],
@@ -99,7 +82,6 @@ const A319_AERIALS = [
 ];
 const row = (from, to, pitch = WIN.pitch) => ({ ...WIN, from, to, pitch });
 
-// References: Airbus "A320 Aircraft Characteristics - Airport and Maintenance Planning" (AC, Jul 2026): fig. 2-2-0-991-004
 F.a320 = {
   kind: "narrow", L0: 37.57, over: 0, D: 4.14, W: 3.95, fwd: 0.5, fair: 0.025, fairAft: 1.33,
   nose: A320_NOSE, tail: A320_TAIL, glass: A320_GLASS, frame: 0.06,
@@ -113,16 +95,12 @@ F.a320 = {
   extras: [seam(A320_FAIRING), aerials(A320_AERIALS)],
   overlays: [canoes(A320_FTF), fence],
 };
-// A320neo: PW1100G (Spirit's fleet outnumbers Frontier's partly LEAP-1A one) and sharklets
 F.a20n = { ...F.a320, eng: PW1100G, tip: SHARKLET, overlays: [canoes(A320_FTF)] };
 
-// A319: 1.60 m shorter ahead of the wing and 2.13 m behind; one pair of overwing exits (the aft
-// one; the forward pair is optional). CFM56-5B, as on most US A319s (American, Delta, Allegiant).
 const A319 = {
   fwd: 0.43, eng: CFM56, extras: [seam(A320_FAIRING), aerials(A319_AERIALS)],
   doors: [[5.04, 0.81], [8.16, 1.82, "C"], [2.28, 0.51, "E", "w"], [-13.28, 1.82, "C"], [-8.03, 0.81]],
 };
-// A318 fig. 2-11-0 (A318-100), placed the same way; the VOR antenna sits in its taller fin tip
 const A318_AERIALS = [
   ["flat", 4.39, 4.56, 0.07, 1], ["flat", 4.65, 4.81, 0.07, 1], ["blade", 5.48, 5.84, 0.26, 1], ["stub", 6.46, 6.77, 0.1, 1],
   ["stub", 6.48, 6.61, 0.1, 1], ["dome", 7.54, 8.04, 0.18, 1], ["dome", 14.64, 15.3, 0.12, 1], ["blade", 19.59, 19.92, 0.38, 1],
@@ -134,21 +112,18 @@ const A318_AERIALS = [
   ["port", 7.73, 2.08, 0.06],
   A320_FIN_PANELS[0], ["panel", [[-2.13, 10.15], [-2.13, 10.25], [-1.59, 10.25], [-1.59, 10.15]]],
 ];
-// A318: a further 0.79 m shorter ahead of the wing, 1.6 m behind it; fin 0.75 m taller (an
-// extension above the rudder). CFM56-5B.
 const A318 = {
   fwd: 0.39, eng: CFM56, fairAft: 1.2,
   doors: [[5.04, 0.81], [7.89, 1.82, "C"], [2.27, 0.51, "E", "w"], [-12.47, 1.82, "C"], [-8.03, 0.81]],
   fin: { ...F.a320.fin, h: 6.57, ct: 1.5, rudder: 0 },
   extras: [seam(A320_FAIRING), aerials(A318_AERIALS), (k) => {
-    // rudder hinge line, stopping where the fin-tip extension starts, then across to the trailing edge
+    // rudder hinge line, up to the fin-tip extension
     const t = k.f.fin, s0 = k.L - t.le, sw = k.tan(t.sweep), zt = k.D + t.h, zx = zt - 0.78;
     const tipLE = s0 + (zt - k.top(s0)) * sw, a = s0 + t.cr * 0.7, za = k.top(a), te = s0 + t.cr, zte = k.top(te) - 0.4;
     const at = (s1, z1, s2, z2) => s1 + (s2 - s1) * (zx - z1) / (z2 - z1);
     k.sk.poly("hl", [[a, za], [at(a, za, tipLE + t.ct * 0.7, zt), zx], [at(te, zte, tipLE + t.ct, zt), zx]], false);
   }],
 };
-// A321 fig. 2-11-0-991-004 (A321-100, A321-200 and A321neo)
 const A321_AERIALS = [
   ["flat", 4.05, 4.4, 0.07, 1], ["flat", 4.46, 4.71, 0.07, 1], ["blade", 5.18, 5.9, 0.4, 1], ["stub", 6.53, 6.94, 0.12, 1],
   ["dome", 8.47, 9.07, 0.11, 1], ["dome", 21.51, 22.23, 0.13, 1], ["blade", 28.6, 29.11, 0.44, 1], ["blade", 34.93, 35.31, 0.21, 1],
@@ -159,15 +134,12 @@ const A321_AERIALS = [
   ["port", 7.73, 1.84, 0.06],
   ...A320_FIN_PANELS,
 ];
-// A321: 4.27 m plug ahead of the wing, 2.67 m behind; four door pairs, doors 2 and 3 the smaller 0.76 x 1.52 m type
 const A321 = {
   fwd: 0.614, eng: V2500, tip: SHARKLET, overlays: [canoes(A320_FTF)],
   doors: [[5.02, 0.81], [8.16, 1.82, "C"], [-14.89, 1.82, "C"], [-7.93, 0.81]],
   win: [row(6.23, 12.7), row(14.74, 17.95), row(18.73, 19.53, 0.79), row(20.18, 23.4), row(26.07, -9.96)],
   extras: [seam(A320_FAIRING), hatch(13.84, 0.76, 1.52), hatch(-19.72, 0.76, 1.52), aerials(A321_AERIALS)],
 };
-// A321neo ACF (Airbus Cabin Flex, nearly all US A321neos): door 1, two pairs of overwing exits,
-// a 0.76 x 1.52 m door 3 behind the wing, door 4. PW1100G (Delta, United, JetBlue, Spirit).
 const A21N = {
   fwd: 0.614, eng: PW1100G, tip: SHARKLET, overlays: [canoes(A320_FTF)],
   doors: [[5.04, 0.81], [8.56, 1.82, "C"], [1.43, 0.51, "E", "w"], [2.28, 0.51, "E", "w"], [-14.49, 1.82, "C"], [-8.04, 0.81]],
@@ -175,8 +147,6 @@ const A21N = {
   extras: [seam(A320_FAIRING), hatch(-17.69, 0.76, 1.52), aerials(A321_AERIALS)],
 };
 
-// ---------- Airbus A220 (Bombardier CSeries) ----------
-// References: Airbus "A220-100 / A220-300 Aircraft Characteristics" BD500-3AB48-13800-00
 const A220_NOSE = {
   tip: 0.285,
   top: [[0.015, 0.325], [0.06, 0.379], [0.108, 0.427], [0.163, 0.467], [0.217, 0.505], [0.271, 0.546], [0.325, 0.579],
@@ -200,7 +170,7 @@ F.a220 = {
       [2.295, 0.13], [2.16, 0.16], [2.024, 0.187], [1.889, 0.214], [1.618, 0.274], [1.347, 0.336], [1.076, 0.396],
       [0.805, 0.461], [0.534, 0.526], [0.263, 0.596], [0.127, 0.637], [0, 0.659]],
   },
-  // windscreen along the nose line, then the large side window with its rounded aft edge
+  // windscreen, side window
   glass: [
     [[0.333, 0.575], [0.55, 0.732], [0.653, 0.74], [0.542, 0.623], [0.493, 0.604]],
     [[0.58, 0.618], [0.696, 0.737], [0.797, 0.737, ""], [0.84, 0.675, ""], [0.827, 0.593, ""], [0.71, 0.58, ""]],
@@ -221,6 +191,5 @@ export const families = F;
 export const types = {
   A318: ["a320", A318], A319: ["a320", A319], A320: "a320", A321: ["a320", A321],
   A19N: ["a20n", { ...A319, eng: PW1100G }], A20N: "a20n", A21N: ["a20n", A21N],
-  // A220-300: 2.21 m plug ahead of the wing, 1.51 m behind (wheelbase 13.1 -> 15.3 m)
   BCS1: "a220", BCS3: "a220",
 };

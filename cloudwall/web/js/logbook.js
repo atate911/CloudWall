@@ -1,5 +1,3 @@
-// The Logbook tab: the totals, the day by hour, today's fleet to one scale, the type collection, records and recent flyovers,
-// and what the paid route provider has been used for.
 import { $, esc, num, timeOf, dateOf, api } from "./util.js";
 import { badges, recordsHtml, shortType } from "./parts.js";
 import { plate, drawn, typeInfo, renderLineup, todaysFleet } from "./plate.js";
@@ -53,7 +51,6 @@ export async function loadLog(state) {
   drawFlyovers();
 }
 
-// The flyovers: the newest from the logbook's answer, then those asked for with "Show earlier", by day.
 const RECENT = 40, PAGE = 50;
 let recent = [], earlier = [], more = false, asking = false;
 function dayWords(ts) {
@@ -82,12 +79,11 @@ async function showEarlier() {
     const got = await (await api(`api/logbook/flyovers?before=${last.ts}&limit=${PAGE}`)).json();
     earlier.push(...got.flyovers);
     more = got.more;
-  } catch { /* the button stays, to try again */ }
+  } catch { /* the button stays, to retry */ }
   asking = false; drawFlyovers();
 }
 
-// Today's fleet side by side at one scale: drawn again only when the types or the room for them change.
-// The tab can be built while hidden, so it is drawn once it has a size.
+// the tab may be built while hidden: drawn once it has a size
 let fleet = { key: null, el: null, types: [], w: 0 };
 const fleetSized = new ResizeObserver(() => drawFleet());
 function drawFleet() {
@@ -107,7 +103,6 @@ function fleetLine(types) {
   return el;
 }
 
-// The type collection: its drawings are kept between refreshes and rebuilt only when the list changes.
 let coll = { key: null, el: null };
 function collection(types) {
   const key = types.map((t) => `${t.type}:${t.n}:${t.model || ""}`).join(",");

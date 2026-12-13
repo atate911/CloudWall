@@ -1,5 +1,3 @@
-// The Board: everything airborne in range as a departure board, grouped by what each aircraft is
-// doing; a two-line version for a phone; and the grouped traffic list beside the radar.
 import { $, esc, num, mmss, ident, altText, phone, since, hasLogo, store } from "./util.js";
 import { boardFlight, shortType, heardGroups } from "./parts.js";
 import { picture, stripHtml, listHtml, catIcon, kind, where, dir8, until, flightName, overheadSoon, keepFocus, medIcon, hospitalShort, arrivalsNote } from "./situation.js";
@@ -18,7 +16,7 @@ function nextHtml(a, state, arr) {
   }
   const h = a.hospital;
   if (h && h.state === "left") return `<span class="bs"><span class="bs1">Just lifted off from ${esc(h.short)}</span><small>${esc(h.name)}${h.city ? `, ${esc(h.city)}` : ""}</small></span>`;
-  if (h && h.eta_s != null) {          // a medical helicopter: when it gets to the hospital, counting down
+  if (h && h.eta_s != null) {
     return `<span class="bs"><span class="bs1">${h.state === "landing" ? "Landing at" : "At"} ${esc(h.short)} in <b data-until="${h.eta_s}">${until(h.eta_s - t)}</b></span>` +
       `<small>${esc(h.name)}${soon ? `; over the house in ${mmss(Math.max(0, a.cpa_s - t))}` : ""}</small></span>`;
   }
@@ -26,8 +24,7 @@ function nextHtml(a, state, arr) {
   if (soon) return `<span class="bs"><span class="bs1">Over the house in ${overIn}</span><small>${a.cpa_nm.toFixed(1)} nm from it at the closest</small></span>`;
   return `<span class="bs"><span class="bs1">Heading ${esc(dir8(a.track))}</span><small>${a.dist.toFixed(1)} nm ${esc(dir8(a.brg))} of home</small></span>`;
 }
-// A local flight's route: its kind, or how it is flying when its kind is only its type, which the
-// aircraft's own column names already
+// its kind, or how it flies when the kind is only its type (which the type column says)
 function localWhat(a) {
   const k = kind(a);
   return k === shortType(a.type_name) ? (a.squawk === "1200" ? "Flying visually" : "Flying locally") : k[0].toUpperCase() + k.slice(1);
@@ -55,7 +52,6 @@ export function boardHtml(state) {
       <td class="num">${num(a.gs)} <small class="u">kt</small></td>
       <td class="b-st">${nextHtml(a, state, g.arr)}</td></tr>`;
   const sec = (k, title, note) => (g[k].length ? `<tbody class="g-${k}"><tr class="gsec"><th colspan="8"><span class="gl">${catIcon(k, null, 18)}${title}<b>${g[k].length}</b></span><span class="gn">${esc(note)}</span></th></tr>${g[k].map(row).join("")}</tbody>` : "");
-  // military aircraft heard with no position
   const hd = state.heard || [], groups = heardGroups(hd);
   const heard = hd.length ? `<tbody class="heard"><tr class="gsec heard"><th colspan="8"><span class="gl">Heard, no position<b>${hd.length}</b></span>` +
     `<span class="gn">${esc(groups.map((h) => h.name).join(", "))}; ${hd.length > 1 ? "their transponders send" : "its transponder sends"} altitude only</span></th></tr>` +
@@ -71,9 +67,6 @@ export function boardHtml(state) {
 `;
 }
 
-// On a phone each flight is two lines:
-//   (3) AS 512   SFO to PDX              1:58      (landing in, overhead in, or how far away)
-//   [Alaska logo] B739      12,300 ft ▼ 280 kt
 function phoneBoardHtml(state) {
   const p = picture(state), heroHex = state.hero && state.hero.hex, t = since(state), R = state.tracking;
   const row = (a) => {
@@ -102,7 +95,6 @@ function phoneBoardHtml(state) {
 `;
 }
 
-// Beside the radar, in Detailed: the grouped list, with the side view under it (not on a phone).
 let lastState = null;
 export function renderMiniBoard(state) {
   const box = $("mini-board");
@@ -118,7 +110,6 @@ export function renderMiniBoard(state) {
   list.scrollTop = top;
   if (!list._more) { list._more = () => list.classList.toggle("more", list.scrollTop + list.clientHeight < list.scrollHeight - 4); list.addEventListener("scroll", list._more, { passive: true }); }
   list._more();
-  // seen from a compass point this screen chose, else side-on to the runways in use
   lastState = state;
   const pick = store("sideFrom"), from = VIEWS.includes(pick) ? pick : defaultView(state);
   const note = `<span class="pf-from-l">From</span><span class="seg mini pf-from" role="group" aria-label="Seen from">${

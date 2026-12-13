@@ -1,17 +1,6 @@
-"""A receiver's own state, as the machine it runs on knows it: the Raspberry Pi's power supply and
-temperature, its clock, its SD card, the USB sticks, the decoder, the feeders and the tunnel, gathered
-so a CloudWall station on the receiver can report them (app/station.py: to the wall it joined, or
-served on 127.0.0.1:8095 for the tunnel), and the wall can show and judge them (the control board's
-Stations page, its health watcher, alerts), and `cloudwall station --check` and `cloudwall doctor` say them on the
-receiver itself.
-
-Two halves, so the wall judges with its own rules whatever version the receiver runs:
-  facts(...)     what the machine says, plainly (a dict, the same on any version: FORMAT);
-  findings(f)    what those facts mean, as health findings named from core/troubles.py.
-
-Everything is read; nothing is changed. Each source may be missing (not a Pi, no vcgencmd, no
-docker access): its fact is None and nothing is said about it.
-"""
+"""facts(): what the machine says, plainly (the same on any version: FORMAT). findings(f): what that
+means, judged on the wall by its own rules whatever version the receiver runs. Read-only; a missing
+source gives None and nothing is said of it."""
 import json
 import os
 import re
@@ -26,12 +15,11 @@ from ..core import health, paths
 from ..reference import aggregators
 
 FORMAT = 1
-PORT = 8095                 # the station's port on the receiver
-TUNNEL_OFFSET = 15          # through the tunnel: the receiver's port (18080) + 15 = 18095
+PORT = 8095
+TUNNEL_OFFSET = 15          # tunnel: the receiver's 18080 + 15
 
-# the RTL2832U sticks (the FlightAware Pro Stick and most others), by their USB ids
+# RTL2832U sticks' USB ids
 SDR_IDS = {"0bda:2832", "0bda:2838"}
-# services a receiver may run, and what each is
 UNITS = {"readsb": "decoder", "dump1090-fa": "decoder", "dump1090-mutability": "decoder", "dump1090": "decoder",
          "piaware": "FlightAware feeder", "fr24feed": "Flightradar24 feeder", "adsbexchange-feed": "ADSBexchange feeder",
          "tar1090": "map", "lighttpd": "web server", "docker": "containers (adsb.im)", "adsb-tunnel": "CloudWall tunnel",
@@ -42,7 +30,7 @@ DECODER_URLS = ("http://127.0.0.1:8080/data", "http://127.0.0.1/tar1090/data", "
 DECODER_FILES = ("/run/readsb", "/run/dump1090-fa", "/run/dump1090-mutability", "/run/adsb-feeder-ultrafeeder/readsb")
 
 
-# the commands run here aren't the service: systemd's notification socket isn't theirs to use
+# the commands run here mustn't use the service's systemd notify socket
 _ENV = {k: v for k, v in os.environ.items() if k != "NOTIFY_SOCKET"}
 
 
@@ -71,10 +59,8 @@ def _get(url, timeout=4):
 
 
 def urls(cfg):
-    """(the receiver's web server, Coverage3D's, the station's), as reached from this machine, or
-    None each: from [receiver] where set, else worked out from the first feed when combining is on
-    (through the tunnel the receiver is 127.0.0.1:18080, Coverage3D 18090 and the station 18095; at
-    home, the receiver's address on their own ports, 8090 and 8095)."""
+    """(receiver, Coverage3D, station) URLs as reached from here, None each: [receiver] where set, else
+    from the first feed when merging (tunnel: 127.0.0.1:18080, 18090, 18095; at home: 8090, 8095)."""
     r = cfg.get("receiver") or {}
     url = (r.get("url") or "").rstrip("/")
     src = cfg.get("source") or {}
@@ -92,8 +78,6 @@ def urls(cfg):
     return url or None, cov or None, station or None
 
 
-# -- what the machine says ---------------------------------------------------------------------------
-
 def _ls(path):
     try:
         return sorted(os.listdir(path))
@@ -102,8 +86,7 @@ def _ls(path):
 
 
 def sticks(read=_read, ls=_ls):
-    """The RTL2832U sticks the kernel sees, with their serial numbers (which name a stick whatever
-    USB port or order it comes up in): [{"id", "name", "serial"}], or None if USB can't be read here."""
+    """[{"id", "name", "serial"}], or None if USB can't be read. A serial names a stick whatever its port."""
     names = ls("/sys/bus/usb/devices")
     if names is None:
         return None
@@ -117,7 +100,6 @@ def sticks(read=_read, ls=_ls):
     return out
 
 
-# The services a decoder sends its data to, by the host it connects to: the names they go by.
 SHARED = aggregators.SHARED
 _resolved = {}                  # host -> (when, {addresses})
 
@@ -135,7 +117,7 @@ def _addresses(host, now):
 
 
 def _connections(text):
-    """The remote (address, port) of each established connection in /proc/<pid>/net/tcp or tcp6."""
+    """{(remote address, port)} of established connections in /proc/<pid>/net/tcp or tcp6."""
     import ipaddress
     out = set()
     for line in (text or "").splitlines()[1:]:
@@ -157,8 +139,7 @@ def _connections(text):
 
 
 def lan_address():
-    """This machine's address on the home network ("192.168.1.23"), or None. Nothing is sent: a UDP
-    socket "connected" to an outside address only says which of its addresses it would use."""
+    """Nothing is sent: a "connected" UDP socket only picks its source address."""
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.connect(("192.0.2.1", 9))
@@ -169,10 +150,9 @@ def lan_address():
 
 
 def sharing(read=_read, ls=_ls, now=time.time, resolve=None):
-    """Every service the decoder sends its data to, and each MLAT server: [{"name", "host", "kind" ("feed"
-    or "mlat"), "connected" (True, False, or None where its connections can't be seen)}], from the
-    processes' own command lines (readsb's --net-connector, mlat-client's --server). None when no
-    decoder is found. FlightAware and Flightradar24, which run their own clients, are the feeders'."""
+    """[{"name", "host", "kind" ("feed" | "mlat"), "connected" (None: can't be seen)}] from the processes'
+    command lines (readsb's --net-connector, mlat-client's --server); None with no decoder.
+    FlightAware and Flightradar24 run their own clients: those are the feeders'."""
     resolve = resolve or (lambda h: _addresses(h, now()))
     conns, sync = {}, {}
     for pid in ls("/proc") or []:
@@ -219,9 +199,7 @@ ENV_FILES = ("/opt/adsb/config/.env", "/opt/adsb/.env")
 
 
 def gain_control(read=_read, ls=_ls):
-    """Whether the ADS-B gain is set by the decoder itself: {"auto": True, False or None (can't be seen),
-    "how": its words, "set": the setting as given}. From readsb's own command line (--gain auto, or its
-    adaptive options), adsb.im's settings file (READSB_GAIN=autogain), or ultrafeeder's autogain state."""
+    """{"auto": True, False or None (can't be seen), "how": words, "set": the setting as given}."""
     for pid in ls("/proc") or []:
         if not pid.isdigit():
             continue
@@ -246,8 +224,7 @@ def gain_control(read=_read, ls=_ls):
 
 
 def _mlat_sync(cmd, pid, read, now):
-    """How an mlat-client is synced, from the file it writes with --stats-json (read through its process,
-    where it runs in a container): {"peers": n, "synced": bool}, or None where it can't be read."""
+    """{"peers", "synced"} from its --stats-json file (via /proc/<pid>/root in a container), or None."""
     path = next((cmd[i + 1] if a == "--stats-json" and i + 1 < len(cmd) else a[13:] for i, a in enumerate(cmd)
                  if a == "--stats-json" or a.startswith("--stats-json=")), None)
     if not path:
@@ -266,7 +243,7 @@ def _mlat_sync(cmd, pid, read, now):
 
 ADSBIM_VERSION = ("/opt/adsb/adsb.im.version", "/opt/adsb/feeder-image.version")
 ADSBIM_RELEASES = "https://api.github.com/repos/dirkhh/adsb-feeder-image/releases/latest"
-_latest = [0, None]         # [when asked, adsb.im's newest release]: asked once a day
+_latest = [0, None]         # [when asked, newest release]: once a day
 
 
 def _version(v):
@@ -275,7 +252,7 @@ def _version(v):
 
 
 def adsbim(read=_read, get=_get, now=time.time):
-    """adsb.im's version here and its newest release: {"version", "latest", "update"}, or None if it isn't adsb.im."""
+    """{"version", "latest", "update"}, or None if it isn't adsb.im."""
     version = next((v.strip() for v in (read(p) for p in ADSBIM_VERSION) if v and v.strip()), None)
     if not version:
         return None
@@ -290,7 +267,6 @@ def adsbim(read=_read, get=_get, now=time.time):
 
 def facts(run=_run, read=_read, get=_get, disk=shutil.disk_usage, exists=os.path.exists, now=time.time, ls=_ls,
           which=shutil.which):
-    """Everything the receiver's machine says about itself, read-only, in plain values."""
     f = {"format": FORMAT, "cloudwall": __version__, "code": paths.code_id(), "host": socket.gethostname(), "checked": now(),
          "lan": lan_address()}
     model = (read("/proc/device-tree/model") or "").replace("\0", "").strip()
@@ -314,9 +290,8 @@ def facts(run=_run, read=_read, get=_get, disk=shutil.disk_usage, exists=os.path
         f["disk"] = {"total": u.total, "free": u.free}
     except OSError:
         f["disk"] = None
-    # an SD card wearing out: the kernel's count of filesystem errors, and / turned read-only to save it
-    # the system's own mounts (PID 1's): the station's service sees / read-only in its own sandbox
-    # (ProtectSystem=strict), so its /proc/mounts would always say so; unreadable, it isn't judged
+    # an SD card wearing out: filesystem errors, and / turned read-only. PID 1's mounts: the service's
+    # own sandbox (ProtectSystem=strict) always sees / read-only
     roots = [line.split() for line in (read("/proc/1/mounts") or "").splitlines() if line.split()[1:2] == ["/"]]
     root = roots[-1] if roots else None         # the last mounted on / is the one in use
     f["root_readonly"] = "ro" in root[3].split(",") if root and len(root) > 3 else None
@@ -324,7 +299,6 @@ def facts(run=_run, read=_read, get=_get, disk=shutil.disk_usage, exists=os.path
     counted = [int(e) for e in errors if e and e.strip().isdigit()]
     f["fs_errors"] = sum(counted) if counted else None
 
-    # power and heat: vcgencmd where it answers, else the firmware's and the kernel's own files
     thr = run(["vcgencmd", "get_throttled"]) or read("/sys/devices/platform/soc/soc:firmware/get_throttled")
     m = re.search(r"(?:throttled=)?((?:0x)?[0-9a-fA-F]+)\s*$", (thr or "").strip())
     f["throttled"] = int(m.group(1), 16) if m else None          # always hexadecimal, with 0x or without
@@ -340,12 +314,11 @@ def facts(run=_run, read=_read, get=_get, disk=shutil.disk_usage, exists=os.path
     f["clock_synced"] = None if sync is None else sync.strip() == "yes"
 
     f["sdr"] = sticks(read, ls)
-    if not f["sdr"]:                        # no sysfs to read (or nothing in it): lsusb, without serials
+    if not f["sdr"]:                        # lsusb: no serials
         usb = run(["lsusb"])
         if usb is not None:
             f["sdr"] = [{"id": m.group(1).lower(), "name": m.group(2).strip(), "serial": None}
                         for m in re.finditer(r"ID ([0-9a-fA-F]{4}:[0-9a-fA-F]{4})\s*(.*)", usb) if m.group(1).lower() in SDR_IDS]
-    # the VHF radio's programs, where installed (the station runs rtl_airband itself while the radio listens)
     f["radio"] = {name: bool(which(name)) for name in ("rtl_airband", "acarsdec", "dumpvdl2")}
     mods = read("/proc/modules")
     f["dvb_driver"] = None if mods is None else bool(re.search(r"^dvb_usb_rtl28xxu\b", mods, re.M))
@@ -362,7 +335,6 @@ def facts(run=_run, read=_read, get=_get, disk=shutil.disk_usage, exists=os.path
     ps = run(["docker", "ps", "-a", "--format", "{{.Names}}\t{{.Status}}"])
     f["containers"] = None if ps is None else dict(l.split("\t", 1) for l in ps.splitlines() if "\t" in l)
 
-    # the decoder's own data: is it there, and is it moving on?
     f["decoder"] = None
     for base in DECODER_URLS:
         ac = get(f"{base}/aircraft.json")
@@ -382,7 +354,6 @@ def facts(run=_run, read=_read, get=_get, disk=shutil.disk_usage, exists=os.path
                 except ValueError:
                     continue
 
-    # the feeders: FlightAware's piaware, and Flightradar24's fr24feed (a package or adsb.im's container)
     feeders = {}
     pa = read("/run/piaware/status.json")
     if pa:
@@ -410,36 +381,28 @@ def _decoder(where, ac, st):
     craft = ac.get("aircraft") or []
     return {"where": where, "now": ac.get("now"), "aircraft": len(craft),
             "with_pos": sum(1 for a in craft if "lat" in a),
-            # placed by MLAT (timing at several receivers): the sign MLAT works, whichever service it is with
+            # placed by MLAT: the sign MLAT works
             "mlat": sum(1 for a in craft if "lat" in a and (a.get("type") == "mlat" or "lat" in (a.get("mlat") or []))),
             "messages": ac.get("messages"), "messages_min": last.get("messages"),
             "gain_db": st.get("gain_db"),
-            # samples the machine couldn't keep up with (USB or CPU), the last 15 minutes
+            # samples USB or CPU couldn't keep up with
             "dropped_pct": round(100 * dropped / (done + dropped), 2) if done + dropped else None}
 
 
-# -- what it means ---------------------------------------------------------------------------------------
-
 def is_receiver(f):
-    """Does this machine look like a receiver: a stick, a decoder, a feeder, or a receiver's image?"""
     return bool(f and (f.get("sdr") or f.get("decoder") or f.get("feeders") or f.get("image")
                        or any(UNITS.get(n) in ("decoder", "FlightAware feeder", "Flightradar24 feeder") for n in f.get("units") or {})))
 
 
 def adsb(f, jobs=None):
-    """Is this machine meant to decode ADS-B: a stick given to it, a decoder installed, or an ADS-B
-    receiver's image? (A Pi with only the VHF radio isn't.)"""
+    """A Pi with only the VHF radio isn't."""
     return bool("adsb" in (jobs or {}).values() or f.get("image")
                 or any(UNITS.get(n) == "decoder" for n in f.get("units") or {}))
 
 
 def findings(f, now=None, jobs=None, radio=None, wall_code=None, skew=None):
-    """Health findings from a receiver's facts (part "receiver"): a problem for each thing wrong,
-    named from the catalogue, and a line for each thing checked and found well. `jobs`: what each
-    of its sticks is for, where the wall says (a machine for the radio alone needs no decoder);
-    `radio`: what the station said of its radio (app/station.py's apply); `wall_code`: the code the
-    wall runs (core/paths.code_id), which a station's should match; `skew`: seconds its clock is ahead
-    of the wall's (behind: negative)."""
+    """jobs: each stick's job, per the wall. radio: app/station.py apply's radio. wall_code: core/paths.code_id
+    of the wall. skew: s its clock is ahead of the wall's."""
     if not f:
         return []
     now = now or f.get("checked") or time.time()
@@ -496,8 +459,7 @@ def findings(f, now=None, jobs=None, radio=None, wall_code=None, skew=None):
         out.append(health.trouble("receiver.dvb-driver"))
     units = f.get("units") or {}
     dec = f.get("decoder")
-    # a unit that failed; or, with no decoder answering, a decoder's unit that isn't running (one left
-    # installed but stopped, when another answers, is no problem)
+    # a stopped decoder unit is no problem while another decoder answers
     failed = [n for n, s in units.items() if s == "failed" or (dec is None and s != "active" and UNITS.get(n) == "decoder")]
     if failed:
         out.append(health.trouble("receiver.service-failed", f"{host}: " + ", ".join(f"{n} ({UNITS.get(n, '')}) is {units[n]}" for n in failed)))
@@ -524,14 +486,14 @@ def findings(f, now=None, jobs=None, radio=None, wall_code=None, skew=None):
     return out
 
 
-DROPPED_PCT = 1      # of the stick's samples not kept up with: reception is patchy before it looks it
-SKEW_S = 90           # a station's clock this far off the wall's stamps its calls at the wrong time
-STALLED_S = 180      # rtl_airband writes its levels every few seconds: this long without, it has hung
+DROPPED_PCT = 1      # reception is patchy before it looks it
+SKEW_S = 90           # off the wall's clock: its calls are stamped wrong
+STALLED_S = 180      # rtl_airband writes its levels every few seconds
 BUSY = ("usb_claim_interface", "resource busy", "failed to open rtlsdr", "device or resource busy", "unable to open")
 
 
 def radio_findings(r, host="the station"):
-    """What a station said of its radio, as findings: only while it is set to listen."""
+    """Only while it is set to listen."""
     if not r or r.get("state") in (None, "off") or "running" not in r:
         return []
     said = " ".join(r.get("log") or []).lower()

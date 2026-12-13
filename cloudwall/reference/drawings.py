@@ -1,6 +1,3 @@
-"""Which aircraft types have a side-view drawing of their own, read from the page's tables
-(web/js/profiles/*.js, each with an `export const types = {...}` keyed by ICAO designator); a type
-without one is drawn as a stand-in for its broad shape."""
 import re
 import threading
 
@@ -13,7 +10,7 @@ OPEN, CLOSE = "{[(", "}])"
 
 
 def keys_of(js):
-    """The keys at the top level of a file's `types` object (deeper ones are a variant's overrides)."""
+    """Top-level keys of `export const types = {...}`; deeper ones are a variant's overrides."""
     start = js.find("export const types = {")
     if start < 0:
         return []
@@ -23,7 +20,7 @@ def keys_of(js):
         if js.startswith("//", i) or js.startswith("/*", i):
             j = js.find("\n" if js[i + 1] == "/" else "*/", i)
             i = n if j < 0 else j + 1
-        elif c in "\"'`":                        # a string, or a quoted key
+        elif c in "\"'`":
             end = i + 1
             while end < n and js[end] != c:
                 end += 2 if js[end] == "\\" else 1
@@ -34,7 +31,7 @@ def keys_of(js):
             depth, i = depth + 1, i + 1
         elif c in CLOSE:
             if depth == 0:
-                break                           # the end of the types object
+                break
             depth, i = depth - 1, i + 1
         elif (m := NAME.match(js, i)):
             if depth == 0 and COLON.match(js, m.end()):
@@ -46,7 +43,6 @@ def keys_of(js):
 
 
 def drawn():
-    """The set of ICAO type designators with a drawing of their own."""
     global _types
     with _lock:
         if _types is None:

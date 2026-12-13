@@ -1,6 +1,4 @@
-"""--demo: synthetic traffic around the station, with a plausible coverage pattern and an antenna
-that "moved outside" after day 3 so before/after comparison has something to show.
-"""
+"""The antenna "moves outside" mid-way so before/after comparison has something to show."""
 from __future__ import annotations
 
 import math
@@ -12,10 +10,10 @@ from .filters import PointFilter
 
 
 def range_model(brg, alt_ft, ant_ft, outside: bool):
-    """Maximum distance (nm) this fake antenna hears at a bearing and altitude."""
+    """nm"""
     horizon = geo.radio_horizon_nm(ant_ft, alt_ft)
-    f = 0.62 + 0.38 * math.cos(math.radians(brg - 340)) ** 2          # best towards NNW
-    east = math.exp(-((((brg - 95 + 180) % 360) - 180) / 28) ** 2)     # Cascades block the east
+    f = 0.62 + 0.38 * math.cos(math.radians(brg - 340)) ** 2
+    east = math.exp(-((((brg - 95 + 180) % 360) - 180) / 28) ** 2)
     south = math.exp(-((((brg - 190 + 180) % 360) - 180) / 18) ** 2)
     block = 1.0 - (0.62 if not outside else 0.30) * east - 0.25 * south
     gain = 0.72 if not outside else 0.95
@@ -33,19 +31,18 @@ def synthetic_snapshot_points(station, cfg, now, rng, days=7, n_flights=2600):
         outside = t_start > moved_t
         kind = rng.random()
         brg0 = rng.uniform(0, 360)
-        if kind < 0.35:                      # local traffic: low and close
+        if kind < 0.35:
             alt0 = rng.uniform(800, 6000); r0 = rng.uniform(5, 45); cruise = alt0
-        else:                                 # airliners crossing the region
-            cruise = rng.choice(range(7000, 43000, 1000))      # every level, so each band fills
+        else:
+            cruise = rng.choice(range(7000, 43000, 1000))      # so each band fills
             alt0 = cruise; r0 = rng.uniform(180, 260)
-        # straight line from the start point through a point near the station
         x0 = r0 * math.sin(math.radians(brg0)); y0 = r0 * math.cos(math.radians(brg0))
         aim = rng.uniform(0, 40)
         ax = aim * math.sin(math.radians(rng.uniform(0, 360))); ay = aim * math.cos(math.radians(rng.uniform(0, 360)))
         vx, vy = ax - x0, ay - y0
         norm = math.hypot(vx, vy) or 1
         speed = rng.uniform(110, 160) if kind < 0.35 else rng.uniform(420, 500)    # kt
-        vx, vy = vx / norm * speed / 3600, vy / norm * speed / 3600                 # nm per s
+        vx, vy = vx / norm * speed / 3600, vy / norm * speed / 3600
         steps = int(2 * r0 / (speed / 3600) / 8)
         x, y, t = x0, y0, t_start
         for _ in range(steps):
@@ -75,7 +72,7 @@ def fill_database(cfg, store, station, days=7, seed=7):
 
 
 class DemoFeed:
-    """Looks like a ReadsbFeed but invents ~25 moving aircraft."""
+    """Stands in for ReadsbFeed."""
     name, band = "demo", "1090"
 
     def __init__(self, station, seed=3):

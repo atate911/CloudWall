@@ -7,7 +7,7 @@ from cloudwall.reference import placing
 
 import support
 
-setUpModule, tearDownModule = support.setUpModule, support.tearDownModule       # the guard that keeps tests off the network
+setUpModule, tearDownModule = support.setUpModule, support.tearDownModule
 
 
 class ConfigMistakesTest(unittest.TestCase):
@@ -25,12 +25,12 @@ class ConfigMistakesTest(unittest.TestCase):
                 ("map", "style", "sattelite", '"sattelite"', "[map] style must be"),
                 ("map", "opacity", 4, "4", "[map] opacity must be from 0 to 1")):
             with self.assertLogs("cloudwall", "WARNING"):
-                cfg = self.load(f"[{section}]\n{key} = {toml}")       # it still starts
+                cfg = self.load(f"[{section}]\n{key} = {toml}")
             self.assertIn(words, cfg["_problems"][0])
             self.assertEqual(cfg[section][key], config.DEFAULTS[section][key])
-            with self.assertRaises(ValueError):                         # but isn't written that way (Setup)
+            with self.assertRaises(ValueError):
                 config.check(section, {key: bad})
-        self.assertEqual(self.load('[flightradar24]\nmode = "Always"')["flightradar24"]["mode"], "always")   # case doesn't matter
+        self.assertEqual(self.load('[flightradar24]\nmode = "Always"')["flightradar24"]["mode"], "always")
 
     def test_a_config_file_that_isnt_there_is_said_plainly(self):
         with self.assertRaises(ValueError) as e:
@@ -60,7 +60,7 @@ class ConfigMistakesTest(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(os.stat(p).st_mode), 0o600)
             os.chmod(p, 0o644)
             privatelink.write_key(p, "")
-            self.assertEqual(stat.S_IMODE(os.stat(p).st_mode), 0o640)   # world-readable no longer (the group keeps its read)
+            self.assertEqual(stat.S_IMODE(os.stat(p).st_mode), 0o640)   # the group keeps its read
             path, _ = config.init(Path(d, "new.toml"))
             self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
 
@@ -73,7 +73,7 @@ class DatabaseTest(unittest.TestCase):
             s = Store(path)
             self.assertEqual(s.version, 2)
             s.close()
-            s = Store(path)                                             # opened again: nothing re-run
+            s = Store(path)
             self.assertEqual(s.version, 2)
             s.close()
 
@@ -85,7 +85,7 @@ class DatabaseTest(unittest.TestCase):
             with self.assertLogs("cloudwall.db", "ERROR") as logs:
                 s = Store(str(path))
             self.addCleanup(s.close)
-            self.assertEqual(s.count("1"), 0)                           # a fresh logbook, working
+            self.assertEqual(s.count("1"), 0)
             self.assertEqual(len(list(Path(d).glob("logbook.db.damaged-*"))), 1)
             self.assertIn("moved aside", logs.output[0])
 
@@ -101,7 +101,7 @@ class DatabaseTest(unittest.TestCase):
             other.execute("BEGIN EXCLUSIVE")
             real = db._connect
 
-            def impatient(p):                  # (as _connect, without the five seconds' wait)
+            def impatient(p):                  # _connect without its 5 s busy wait
                 c = sqlite3.connect(p, check_same_thread=False, timeout=0)
                 try:
                     c.execute("PRAGMA journal_mode=WAL")
@@ -127,7 +127,7 @@ class LogbookKeptTest(unittest.TestCase):
         asked = []
         real, s._logbook = s._logbook, lambda day: asked.append(day) or real(day)
         self.assertEqual(s.logbook("2026-11-27")["recent"][0]["callsign"], "ASA1")
-        self.assertEqual(asked, [])                                  # not worked out again
+        self.assertEqual(asked, [])
         s.update_sighting(sid, alt_ft=3000)
         s.add_sighting(ts=2.0, day="2026-11-27", hex="b2", callsign="UAL2", type="A320")
         self.assertEqual((s.logbook("2026-11-27")["today"], s.logbook("2026-11-28")["today"]), (2, 0))
@@ -167,8 +167,6 @@ class SettingsFileTest(unittest.TestCase):
         self.assertEqual(config.load(self.path)["home"]["lon"], -122.474)
 
     def test_settings_asked_for_while_they_are_read_are_never_none(self):
-        """Two requests at once (the Scanner and the page): the second mustn't get the settings before
-        the first has finished reading them."""
         import threading
         import time
         from unittest import mock

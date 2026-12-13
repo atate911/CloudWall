@@ -1,4 +1,3 @@
-"""The radio package: frequencies, plans, config, calls, running rtl_airband on a station, guesses."""
 import array
 import io
 import math
@@ -13,7 +12,7 @@ from cloudwall.radio.channels import parse_mhz
 from cloudwall.radio.listen import listen
 from cloudwall.radio.segment import Segmenter, decode
 
-# Made-up frequencies in OurAirports' layout: not any real airport's.
+# made up, in OurAirports' layout
 TABLE = """\
 "id","airport_ref","airport_ident","type","description","frequency_mhz"
 1,1,"KAAA","TWR","TWR",118.7
@@ -68,9 +67,9 @@ class Plans(unittest.TestCase):
         s, = p.slices
         self.assertLessEqual(s.hi - s.lo, 2_400_000)
         heard = {c.mhz for c in s.channels}
-        self.assertTrue({"118.100", "118.550", "118.700"} <= heard)   # tower, departure, clearance
+        self.assertTrue({"118.100", "118.550", "118.700"} <= heard)
         self.assertEqual(len(p.heard) + len(p.scan) + len(p.unscanned), len(self.chans))
-        self.assertEqual(p.scan[0].kind, "approach")                  # the most worth left, first
+        self.assertEqual(p.scan[0].kind, "approach")
         self.assertFalse([c for c in p.scan if c.kind in plan.CONTINUOUS])   # ATIS would hold a scanner
         self.assertTrue(all(c.kind in plan.CONTINUOUS for c in p.unscanned))
 
@@ -134,12 +133,12 @@ class Calls(unittest.TestCase):
     def test_gaps_split_calls(self):
         seg = Segmenter(gap_s=1.0, min_s=0.3)
         done = []
-        for i in range(10):                                  # one second of audio on "a"
+        for i in range(10):
             done += seg.feed("a", 100 + i * 0.1, tone(800))
-        done += seg.feed("b", 100.5, tone(80))               # a blip on "b"
+        done += seg.feed("b", 100.5, tone(80))
         self.assertEqual(done, [])
         done += seg.flush(102)
-        self.assertEqual([t.channel for t in done], ["a"])   # the blip was too short to be a call
+        self.assertEqual([t.channel for t in done], ["a"])
         self.assertAlmostEqual(done[0].duration, 1.0)
         self.assertAlmostEqual(done[0].level_db, 20 * math.log10(0.5 / math.sqrt(2)), delta=0.5)
 
@@ -193,10 +192,6 @@ class Guesses(unittest.TestCase):
     def test_channels(self):
         got = predict.likely_channels(self.at(4, 1500, local="arriving"), self.airport, self.chans)
         self.assertEqual([c.mhz for c in got[:2]], ["118.700", "124.350"])
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class Config(unittest.TestCase):
@@ -262,19 +257,19 @@ class Receiving(unittest.TestCase):
         self.assertEqual(self.procs[0].cmd, ["/usr/local/bin/rtl_airband", "-F", "-e", "-c", str(conf)])
         self.assertEqual(r.state()["state"], "listening")
         r.tick()
-        self.assertEqual(len(self.procs), 1)                     # running: left alone
+        self.assertEqual(len(self.procs), 1)
         conf.write_text("two")
         r.set(conf)
         r.tick()
         self.assertEqual((len(self.procs), self.procs[0].signals), (2, [15]))
-        self.procs[1].returncode = 1                             # it stops by itself: waits before trying again
+        self.procs[1].returncode = 1
         r.tick()
         self.assertEqual((len(self.procs), r.state()["state"]), (2, "rtl_airband keeps stopping"))
         self.now[0] += 6
         r.tick()
         self.assertEqual(len(self.procs), 3)
         from cloudwall.radio.receive import HEALTHY_S
-        self.now[0] += HEALTHY_S                                 # a good long run: the earlier stop is forgotten
+        self.now[0] += HEALTHY_S
         r.tick()
         self.assertEqual((r.stops, r.state()["state"]), (0, "listening"))
         r.close()
@@ -300,7 +295,7 @@ class Receiving(unittest.TestCase):
         r.on_call(tx)
         r.spool.mkdir(parents=True)
         (r.spool / "scan_20261129_141502_119000000.mp3").write_bytes(b"ID3mp3")
-        (r.spool / "scan_20261129_141503_119000000.mp3.tmp").write_bytes(b"ID3")   # still being written
+        (r.spool / "scan_20261129_141503_119000000.mp3.tmp").write_bytes(b"ID3")
         r.labels = {119_000_000: channels.Channel(119_000_000, "Approach", "approach")}
         r._collect()
         got = r.outbox.pending()
@@ -318,10 +313,10 @@ class Receiving(unittest.TestCase):
         r.labels = {c.freq: c for c in (atis, tower)}
         r.on_call(Transmission(atis, 2000.0, samples=tone(8000)))
         r.on_call(Transmission(tower, 2001.0, samples=tone(8000)))
-        self.assertEqual([m["channel"] for m, _, _ in r.outbox.pending()], ["PDX Tower"])   # ATIS with the tower: left out
+        self.assertEqual([m["channel"] for m, _, _ in r.outbox.pending()], ["PDX Tower"])
         r.labels = {atis.freq: atis}
         r.on_call(Transmission(atis, 2010.0, samples=tone(8000)))
-        self.assertEqual(len(r.outbox.pending()), 2)                                         # ATIS alone: kept
+        self.assertEqual(len(r.outbox.pending()), 2)
 
     def test_the_outbox_keeps_to_its_size(self):
         from cloudwall.radio.receive import Outbox
@@ -352,7 +347,7 @@ class KeptCalls(unittest.TestCase):
         self.assertEqual(calls.activity(now[0] - 3600)[118_700_000][:2], (1, 3.0))
         self.assertEqual(calls.prune(keep_days=7), 1)
         self.assertIsNone(calls.audio(a))
-        self.assertEqual(calls.prune(keep_days=7, max_bytes=5), 1)              # the oldest go first
+        self.assertEqual(calls.prune(keep_days=7, max_bytes=5), 1)
         self.assertEqual([x["id"] for x in calls.recent()], [c])
         with self.assertRaises(ValueError):
             calls.add("Radio Pi", 1, "", "", 0, 0, None, b"", "ogg")
@@ -361,7 +356,7 @@ class KeptCalls(unittest.TestCase):
         self.assertEqual([x["id"] for x in calls.recent(freq=120_625_000)], [atis[1]])
 
 
-# Made-up airports in OurAirports' layout, near (45.0, -122.0): not real ones.
+# made up, in OurAirports' layout
 AIRPORTS = """\
 "id","ident","type","name","latitude_deg","longitude_deg","elevation_ft","continent","iso_country","iso_region","municipality","scheduled_service","gps_code","iata_code","local_code"
 1,"KAAA","large_airport","Alpha International",45.05,-122.0,30,"NA","US","US-OR","Alpha","yes","KAAA","AAA","AAA"
@@ -397,15 +392,15 @@ class Finding(unittest.TestCase):
         self.assertEqual(got[0]["code"], "AAA")
         self.assertIn({"mhz": "118.7", "type": "TWR", "description": "TWR"}, got[0]["frequencies"])
         f.near(45.0, -122.0, 30)
-        self.assertEqual(len(self.asked), 2)                                     # kept: asked once each
+        self.assertEqual(len(self.asked), 2)                                     # one fetch per file
         f2 = Frequencies(self.dir, fetch=self.fetch, clock=lambda: now[0])
         f2.near(45.0, -122.0, 30)
-        self.assertEqual(len(self.asked), 2)                                     # and on disk, across restarts
+        self.assertEqual(len(self.asked), 2)
         import os
         for p in self.dir.iterdir():
             os.utime(p, (now[0] - KEEP_S - 1, now[0] - KEEP_S - 1))
-        self.offline = True                                                      # too old, and none to be had
-        self.assertEqual(len(f2.near(45.0, -122.0, 30)[0]), 2)                  # the old copy stands in
+        self.offline = True
+        self.assertEqual(len(f2.near(45.0, -122.0, 30)[0]), 2)
         with self.assertRaises(OSError):
             Frequencies(self.dir / "empty", fetch=self.fetch).near(45.0, -122.0, 30)
 
@@ -424,7 +419,7 @@ class Finding(unittest.TestCase):
         self.assertNotIn("113.000", [f["mhz"] for f in aaa])                     # a VOR isn't airband voice
         self.assertIn("AAA Approach", [f["name"] for f in aaa])
         bbb = [f["mhz"] for f in got["airports"][1]["frequencies"]]
-        self.assertIn("124.350", bbb)                                            # shared: shown under each field that lists it
+        self.assertIn("124.350", bbb)                                            # shared: listed under each field
         self.assertEqual(next(f["name"] for f in got["airports"][1]["frequencies"] if f["mhz"] == "133.000"), "AAA Approach/Departure")
         self.assertIn("122.800", bbb)
 
@@ -459,7 +454,7 @@ class Outlines(unittest.TestCase):
         first = calls.add("Pi", 118_700_000, "Tower", "tower", 9_700.0, 9_701.0, -10.0, tx.wav())
         got = calls.recent()[0]["peaks"]
         self.assertEqual(len(got), PEAKS)
-        self.assertLess(got[0], 10)                     # quiet first, then the loudest step is 100
+        self.assertLess(got[0], 10)
         self.assertEqual(got[-1], 100)
         mp3 = calls.add("Pi", 121_900_000, "Ground", "ground", 9_900.0, 9_904.0, None, b"ID3", "mp3")
         self.assertIsNone(calls.recent(freq=121_900_000)[0]["peaks"])
@@ -473,8 +468,6 @@ class Outlines(unittest.TestCase):
 
 
 class StatsTest(unittest.TestCase):
-    """rtl_airband's own word on each channel: its levels, and a sign that it has hung."""
-
     def test_its_stats_file_read_and_its_hang_said(self):
         from cloudwall.radio import airband
         from cloudwall.sense.station import STALLED_S, radio_findings
@@ -501,3 +494,7 @@ class StatsTest(unittest.TestCase):
         self.assertIn('stats_filepath = "/run/cloudwall-station/rtl_airband.stats";',
                       airband.config(p, stats="/run/cloudwall-station/rtl_airband.stats"))
         self.assertNotIn("stats_filepath", airband.config(p))
+
+
+if __name__ == "__main__":
+    unittest.main()

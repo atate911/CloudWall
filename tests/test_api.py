@@ -1,5 +1,3 @@
-"""What the server answers, held to API.md's tables of keys, both ways: a key the code sends that
-the tables don't have fails, and so does a key in the tables that nothing here made the code send."""
 import json
 import re
 import threading
@@ -23,7 +21,7 @@ DOC = Path(__file__).resolve().parent.parent / "API.md"
 
 
 def shape(name):
-    """{key: is it always there?} from the table under "<!-- shape: name -->" in API.md."""
+    """{key: always?} from API.md's table under <!-- shape: name -->."""
     text = DOC.read_text(encoding="utf-8")
     rows, started = {}, False
     for line in text[text.index(f"<!-- shape: {name} -->"):].splitlines()[1:]:
@@ -45,7 +43,6 @@ def plane(hexid, callsign, north_nm, east_nm=0.0, **more):
 
 
 def fr24_route():
-    """A route as flightradar24.py makes it from Flightradar24's answer."""
     from cloudwall.gather import flightradar24, live
     row = {"flight": "AS3400", "callsign": "SKW3400", "operating_as": "SKW", "painted_as": "ASA", "orig_icao": "KSFO",
            "dest_icao": "KPDX", "datetime_takeoff": "2026-11-17T02:41:09", "datetime_landed": None, "flight_ended": False}
@@ -53,7 +50,6 @@ def fr24_route():
 
 
 def flightaware_route():
-    """And as flightaware.py makes it from FlightAware's."""
     from cloudwall.gather import flightaware, live
     end = lambda c: {"code": "K" + c, "code_icao": "K" + c, "code_iata": c, "name": c, "city": c}
     now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
@@ -74,7 +70,6 @@ def _provider_route(cls, section, answer, callsign, live):
 
 
 class Lookups:
-    """Stands in for the Enricher, with something to say about every aircraft below."""
     FREE = {"flight": "DL178", "airline": "Delta Air Lines", "airline_iata": "DL",
             "origin": {"iata": "SEA", "city": "Seattle", "name": "Seattle-Tacoma", "country": "United States", "lat": 47.449, "lon": -122.309},
             "dest": {"iata": "PDX", "city": "Portland", "name": "Portland Intl", "country": "United States", "lat": 45.5887, "lon": -122.5975}}
@@ -121,8 +116,6 @@ class ShapeTest(unittest.TestCase):
     maxDiff = None
 
     def held(self, name, records, always=None):
-        """Every record's keys are in API.md's table, each key there marked "always" is in every
-        record (those of `always`, if given), and every key in the table turned up somewhere."""
         doc, seen = shape(name), set()
         self.assertTrue(doc, f"no table for {name} in API.md")
         for r in records:
@@ -132,34 +125,33 @@ class ShapeTest(unittest.TestCase):
             self.assertEqual({k for k, must in doc.items() if must} - set(r), set(), f"{name}: API.md says always, but missing")
         self.assertEqual(set(doc) - seen, set(), f"{name}: in API.md, but nothing sent it")
 
-    # -- an aircraft, and its route
     @classmethod
     def setUpClass(cls):
         cfg = placing.places(config.load())[0]
-        field = cfg["airport"]["others"][0]                     # a small field nearby
+        field = cfg["airport"]["others"][0]
         home = cfg["home"]
         t = cls.tracker = Tracker(cfg, Store(":memory:"), Lookups())
         forecast = contrails.demo()
         at_field = dict(plane("a3", "N733NV", 0, gs=90, vrate=-500, category="A1", alt=field["elevation_ft"] + 800),
                         lat=field["lat"] + 0.005, lon=field["lon"], type="C172")
-        pad = cfg["airport"]["helipads"][0]                     # a hospital's helipad near home
+        pad = cfg["airport"]["helipads"][0]
         to_hospital = dict(plane("a8", "LIFE7", 0, gs=80, vrate=-600, track=180, category="A7", type="EC35",
                                  alt=pad["elevation_ft"] + 600), lat=pad["lat"] + 0.012, lon=pad["lon"])
         traffic = [
-            plane("a1", "SKW3400", 1.0, year=2015, heard_by="receiver"),   # overhead: a regional partner on a paid route, with a photo; your receiver heard it
-            plane("a2", "UAL99", 6.0),                          # its paid route is still being looked up
-            at_field,                                           # a light aircraft landing at the small field
-            plane("a4", "N999EM", 5.0, squawk="7700"),          # squawking an emergency
-            plane("a5", "DAL178", 7.0),                         # a paid route from the other provider; followed, then lost
-            plane("a6", "DAL99", 8.0),                          # the free database's route only
+            plane("a1", "SKW3400", 1.0, year=2015, heard_by="receiver"),   # overhead: paid route, photo, heard by the receiver
+            plane("a2", "UAL99", 6.0),                          # paid route still being looked up
+            at_field,
+            plane("a4", "N999EM", 5.0, squawk="7700"),
+            plane("a5", "DAL178", 7.0),                         # the other paid provider; followed, then lost
+            plane("a6", "DAL99", 8.0),                          # free route only
             plane("a7", "FDX12", 28.0),                         # past the tracking radius
-            to_hospital,                                        # an air ambulance landing at the hospital
+            to_hospital,
         ]
         t.want_range(30)
         t.want_pin("a5")
-        for _ in range(2):                                      # twice: an emergency takes two updates to count
+        for _ in range(2):                                      # an emergency takes two updates to count
             t.update([dict(a) for a in traffic], "test", contrails=forecast)
-        t.status["updated"] -= 5                                # five seconds on, the feed leaves the followed one out
+        t.status["updated"] -= 5                                # 5 s on, the feed drops the followed one
         t.want_pin("a5")
         t.update([dict(a) for a in traffic if a["hex"] != "a5"], "test", contrails=forecast)
         cls.snapshot = t.snapshot("a5")
@@ -177,13 +169,12 @@ class ShapeTest(unittest.TestCase):
         for a in near + far + [hero] + s["emergency"]:
             seen |= set(a)
             self.assertEqual(set(a) - documented, set(), "an aircraft's key that API.md doesn't have")
-            for part in (feed, derived):                        # every aircraft, looked up or not
+            for part in (feed, derived):
                 self.assertEqual({k for k, must in part.items() if must} - set(a), set())
-        for a in near:                                          # those that matter are looked up
+        for a in near:
             self.assertEqual({k for k, must in details.items() if must} - set(a), set())
-        self.assertEqual(set(far[0]) & set(details), set())     # and one past the radius never is
+        self.assertEqual(set(far[0]) & set(details), set())
         self.assertEqual(documented - seen, set(), "in API.md, but no aircraft here had it")
-        # the groups don't overlap, so each key is described once
         self.assertEqual(sum(map(len, (feed, derived, details, other))), len(documented))
 
     def test_a_route(self):
@@ -195,7 +186,7 @@ class ShapeTest(unittest.TestCase):
         heard = feeds.heard_near([{"hex": "ae0001", "t": "F15", "alt_baro": 15000, "rr_lat": self.home["lat"],
                                      "rr_lon": self.home["lon"], "dbFlags": 1}], self.home, 40)
         self.assertEqual(set(heard[0]), set(shape("aircraft.feed")) | {"rough_nm"})
-        self.assertEqual(set(demo.demo_heard()[0]), set(heard[0]))       # the demo's are the same shape
+        self.assertEqual(set(demo.demo_heard()[0]), set(heard[0]))
 
     def test_every_source_gives_the_same_record(self):
         simulated = demo.Demo().fetch(self.home["lat"], self.home["lon"], 15)[0]
@@ -209,21 +200,20 @@ class ShapeTest(unittest.TestCase):
     def test_a_weather_report(self):
         short, full = weather.demo("KPDX", "Portland")
         self.held("metar", [full["now"]] + full["history"])
-        # (`stale` is added as the state is made: how old the report is when it is asked for)
+        # `stale` is added when the state is made
         self.assertEqual(set(short) | {"stale"}, set(re.findall(r"`(\w+)`", self._row("state", "weather"))) - {"weather"})
 
     def _row(self, table, key):
         text = DOC.read_text(encoding="utf-8")
         return re.search(rf"^\| `{key}` \|.*$", text[text.index(f"<!-- shape: {table} -->"):], re.M).group(0)
 
-    # -- over HTTP, as a screen gets them
     def serve(self):
         cfg = config.load()
         cfg["server"]["host"], cfg["server"]["port"] = "127.0.0.1", 0
 
         def make(pc):
             place = Place(pc, Store(":memory:"), demo.Demo(), demo=True)
-            place.tracker = self.tracker                        # the traffic above, logbook and all
+            place.tracker = self.tracker
             place.store = self.tracker.store
             place.weather, place.weather_full = weather.demo("KPDX", "Portland")
             place.tfrs, place.contrails, place.heard = restrictions(pc["home"]), contrails.demo(), demo.demo_heard()
@@ -246,7 +236,6 @@ class ShapeTest(unittest.TestCase):
         state = get("/api/state?pin=a5&range=30")
         self.held("state", [state])
         self.assertEqual((state["api"], API), (1, 1))
-        # what the reference says is inside each part is what is inside it
         for key in ("status", "home", "tracking", "kiosk", "flow", "contrails", "basemap"):
             if state[key] is not None:
                 named = set(re.findall(r"`(\w+)`", self._row("state", key))) - {key, "tracking"}
@@ -262,7 +251,7 @@ class ShapeTest(unittest.TestCase):
         got = get("/api/decode?text=" + urllib.parse.quote("METAR KPDX 291953Z 30006KT 10SM BKN060 07/03 A3002"))
         self.assertEqual((got["kind"], got["groups"][3]["meaning"]), ("metar", "Wind from 300° (WNW) at 6 kt"))
         self.assertEqual(set(got["groups"][0]), {"text", "meaning", "part"})
-        self.assertEqual(get("/api/airport?icao=KPDX")["station"], "KPDX")       # the place's own; one of the airports around likewise
+        self.assertEqual(get("/api/airport?icao=KPDX")["station"], "KPDX")
         for path, code in (("/api/airport?icao=KJFK", 404), ("/api/decode?text=hello", 400)):
             with self.assertRaises(urllib.error.HTTPError) as e:
                 get(path)
@@ -272,9 +261,9 @@ class ShapeTest(unittest.TestCase):
         get = self.serve()
         book = get("/api/logbook")
         self.held("logbook", [book])
-        self.assertGreaterEqual(len(book["recent"]), 1)         # the one that came overhead above
+        self.assertGreaterEqual(len(book["recent"]), 1)
         self.held("flyover", book["recent"])
-        self.assertEqual(book["recent"][0]["track"], 280)       # logged where it was closest, and which way it flew
+        self.assertEqual(book["recent"][0]["track"], 280)
         page = get("/api/logbook/flyovers?limit=1")
         self.held("flyovers", [page])
         self.held("flyover", page["flyovers"])
@@ -285,11 +274,11 @@ class ShapeTest(unittest.TestCase):
 
     def test_a_type(self):
         get = self.serve()
-        logged = get("/api/type?type=b739&hex=a1")              # the one that came overhead above, with a write-up
-        unwritten = get("/api/type?type=ZZZZ")                   # neither written about nor ever logged
+        logged = get("/api/type?type=b739&hex=a1")
+        unwritten = get("/api/type?type=ZZZZ")
         self.held("type", [logged, unwritten])
         self.held("type.seen", [logged["seen"], unwritten["seen"]])
-        self.held("type.now", [logged["now"]])                      # in the air here: what it is doing for the controllers
+        self.held("type.now", [logged["now"]])
         self.assertIsNone(unwritten["now"])
         self.assertTrue(logged["now"]["doing"] and logged["now"]["talking"].startswith("Probably"))
         self.assertEqual((logged["type"], logged["name"], logged["family"], logged["seen"]["rank"], logged["airframe"]["n"]),
@@ -347,26 +336,25 @@ class ShapeTest(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as no:
             ask({"group": "Nothing like it"})
         self.assertEqual(no.exception.code, 400)
-        one = ask({"picked": ["121.900"]})                                      # stay on one channel
+        one = ask({"picked": ["121.900"]})
         self.assertEqual((one["group"], one["picked"]), ("", ["121.900"]))
         self.assertEqual(srv.admin.radio_desired()["channels"], [[121900000, "PDX Ground", "ground"]])
-        two = ask({"picked": ["121.900", "118.7"]})                             # or scan a few chosen by hand
+        two = ask({"picked": ["121.900", "118.7"]})
         self.assertEqual([c["mhz"] for c in two["channels"] if c["listening"]], ["118.700", "121.900"])
-        self.assertEqual(ask({"group": "Towers"})["picked"], [])               # a group takes their place
-        self.assertEqual(ask({"picked": ["121.900"]})["group"], "")             # and they a group's
+        self.assertEqual(ask({"group": "Towers"})["picked"], [])
+        self.assertEqual(ask({"picked": ["121.900"]})["group"], "")
         everything = ask({"group": ""})
         self.assertEqual((everything["group"], everything["picked"]), ("", []))
         self.assertEqual(everything["today"], 1)
         self.assertEqual(len(everything["channels"][0]["spark"]), 12)
-        # the aircraft in range and the channel each is probably on: the place's own, as its tracker has them
         place = places.first
         with place.tracker.lock:
             place.tracker.aircraft = [plane("b1", "ASA512 ", 2.0, alt=1500, activity="arr"),
                                       dict(plane("b2", "N123", 0.5, alt=0, on_ground=True),
                                            lat=place.cfg["airport"]["lat"], lon=place.cfg["airport"]["lon"])]
         seen = {a["callsign"]: a["mhz"] for a in ask()["aircraft"]}
-        self.assertEqual(seen["N123"][0], "121.900")                            # on the ground at the airport: ground
-        self.assertIn(seen["ASA512"][0], ("118.700", "123.775"))                # low and close in: the tower
+        self.assertEqual(seen["N123"][0], "121.900")
+        self.assertIn(seen["ASA512"][0], ("118.700", "123.775"))
         tower = next(c for c in ask()["channels"] if c["mhz"] == seen["ASA512"][0])
         self.assertIn("ASA512", tower["likely"])
         with urllib.request.urlopen(f"{base}/api/radio?before={cid + 1}&freq=118.700", timeout=5) as answer:

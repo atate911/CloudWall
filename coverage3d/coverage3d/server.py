@@ -1,4 +1,3 @@
-"""HTTP server (stdlib only): the JSON API and the static single page."""
 from __future__ import annotations
 
 import datetime as dt
@@ -21,7 +20,6 @@ WEB = Path(__file__).parent / "web"
 
 
 class TTLCache:
-    """Thread-safe cache so repeated page loads don't re-run heavy SQL."""
 
     def __init__(self):
         self.d, self.lock = {}, threading.Lock()
@@ -91,7 +89,6 @@ class App:
             raise ValueError("bands must be 500..15000 ft")
         return sector, band, cv["max_alt_ft"]
 
-    # ---- endpoints ----
     def api_station(self, q):
         d = self.station.to_dict()
         d["horizon_note"] = "radio horizon = 1.23*(sqrt(h_antenna_ft)+sqrt(h_ft)) nm"
@@ -148,7 +145,7 @@ class App:
             raise ValueError("stat must be p95 or max")
         min_pts = int(q.get("min", [self.cfg.coverage["min_points_per_bin"]])[0])
         ttl = self.cfg.coverage["cache_s"]
-        # window rounded to the minute so a sliding "last 1h" query still hits the cache
+        # minutes, so a sliding "last 1h" still hits the cache
         key = ("cov", t0 // 60, t1 // 60, tuple(srcs), sector, band, stat, min_pts)
         return self.cache.get(key, ttl, lambda: self.coverage(t0, t1, srcs, sector, band, stat, min_pts))
 
@@ -173,7 +170,7 @@ class App:
         limit = min(int(q.get("limit", [100000])[0]), 200000)
         key = ("pts", t0 // 60, t1 // 60, tuple(self.sources(q)), limit)
         total, k, rows = self.cache.get(key, 60, lambda: self.store.points(t0, t1, self.sources(q), limit))
-        # columns: lon, lat, alt_ft, rssi, t, hex, dist_nm, ground
+        # lon_e5, lat_e5, alt_ft, rssi_d, t, hex, dist_c, ground
         cols = list(zip(*rows)) if rows else [[]] * 8
         return {"total": total, "stride": k, "n": len(rows),
                 "lon": [v / 1e5 for v in cols[0]], "lat": [v / 1e5 for v in cols[1]], "alt": list(cols[2]),

@@ -1,6 +1,4 @@
-"""Fixing problems with the owner: `cloudwall doctor --fix` at a terminal (walk) and the control
-board's forms. answer() is the one place an answer is checked and used; both go through it.
-"""
+"""answer() is the one place an owner's answer is checked and used: `doctor --fix` and the board."""
 import getpass
 import os
 import re
@@ -14,7 +12,7 @@ from ..reference import airports
 
 
 class Answered(Exception):
-    """An answer that can't be used, in words to show the owner."""
+    """Its message is shown to the owner."""
 
 
 def _config_path(ctx):
@@ -25,8 +23,7 @@ def _config_path(ctx):
 
 
 def answer(code, name, value, ctx, system=None, machine=None, finding=None):
-    """Check one answer to a problem's question (troubles.Ask) and use it. Returns what was done,
-    in words (None: left as it was); raises Answered with what is wrong with it."""
+    """Returns what was done, in words (None: left as it was)."""
     value = (value or "").strip() if isinstance(value, str) else value
     path = _config_path(ctx)
     if code == "settings.placeholder":
@@ -119,7 +116,7 @@ def _typed(value, like):
 
 
 class Terminal:
-    """Asking at a terminal. (Tests use a scripted one with the same two methods.)"""
+    """Tests use a scripted one with the same two methods."""
 
     def say(self, text=""):
         print(text)
@@ -132,8 +129,7 @@ class Terminal:
 
 
 def walk(findings, io, ctx, system, machine, recheck):
-    """Go through the problems, worst first: offer a repair, else ask what only the owner knows,
-    else walk the steps. recheck(): the findings now. Returns [(code or summary, what happened)]."""
+    """recheck(): the findings now. Returns [(code or summary, what happened)]."""
     from .repair import REPAIRS
     todo = sorted([f for f in findings if f.state in (WARN, FAIL)], key=lambda f: (not f.major, ORDER[f.state]))
     if not todo:

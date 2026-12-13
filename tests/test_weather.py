@@ -4,7 +4,7 @@ import unittest
 
 import support
 
-setUpModule, tearDownModule = support.setUpModule, support.tearDownModule       # the guard that keeps tests off the network
+setUpModule, tearDownModule = support.setUpModule, support.tearDownModule
 
 
 class WeatherTest(unittest.TestCase):
@@ -37,26 +37,26 @@ class WeatherTest(unittest.TestCase):
 
     def test_a_passing_group_is_judged_with_what_it_leaves_unsaid(self):
         from cloudwall.gather import weather as W
-        # EGLL's, as the service gives it: the TEMPOs name only what differs
+        # TEMPOs name only what differs
         t = W.decode_taf({"fcsts": [
             {"timeFrom": 0, "timeTo": 100, "wdir": 130, "wspd": 10, "visib": "6+", "clouds": [{"cover": "BKN", "base": 800}]},
-            {"timeFrom": 10, "timeTo": 50, "fcstChange": "TEMPO", "wdir": 170, "wspd": 16},                # only the wind
+            {"timeFrom": 10, "timeTo": 50, "fcstChange": "TEMPO", "wdir": 170, "wspd": 16},
             {"timeFrom": 10, "timeTo": 50, "fcstChange": "TEMPO", "probability": 30, "visib": 2.8, "wxString": "DZ"},
             {"timeFrom": 100, "timeTo": 200, "timeBec": 120, "fcstChange": "BECMG", "wdir": 280, "wspd": 5, "visib": "6+",
              "wxString": "NSW", "clouds": [{"cover": "NSC", "base": None}]},
             {"timeFrom": 150, "timeTo": 200, "fcstChange": "PROB", "probability": 30, "visib": 4.35}]})
         self.assertEqual([p["category"] for p in t["periods"]], ["IFR", "IFR", "IFR", "VFR", "MVFR"])
-        self.assertEqual((t["periods"][1]["ceiling"], t["periods"][1]["visibility"]), (None, None))     # its own stays its own
+        self.assertEqual((t["periods"][1]["ceiling"], t["periods"][1]["visibility"]), (None, None))     # not filled in from the base
         self.assertEqual((t["periods"][3]["becoming_by"], t["periods"][3]["weather"]), (120, ""))
 
     def test_what_cannot_be_said_is_not_said(self):
         from cloudwall.gather import weather as W
         self.assertIsNone(W.category(None, None))                # no visibility: clear skies alone aren't VFR
         self.assertIsNone(W.category(5000, None))
-        self.assertEqual(W.category(400, None), "LIFR")          # but a low ceiling decides by itself
+        self.assertEqual(W.category(400, None), "LIFR")
         d = W.decode_metar({"visib": 0.06, "vertVis": 1, "clouds": [{"cover": "OVX", "base": None}]}, 0)
         self.assertEqual((d["ceiling"], d["category"]), (100, "LIFR"))
-        # Redmond's "VV002" as the service sends it: 200 ft, not 2
+        # "VV002" as the service sends it: 200 ft, not 2
         d = W.decode_metar({"visib": "1/2", "vertVis": 2, "clouds": [{"cover": "OVX", "base": 200}]}, 0)
         self.assertEqual(d["ceiling"], 200)
         self.assertEqual([W.wx_words(w) for w in ("-RADZ", "VCSH", "NSW", "BCFG", "-TSRAGR", "+FC")],
@@ -74,7 +74,6 @@ class WeatherTest(unittest.TestCase):
 
 
 class WeatherWordsTest(unittest.TestCase):
-    """The words the Weather tab shows, worked out on the server."""
     RUNWAYS = [{"name": "10R/28L", "ends": [[45.59515, -122.62151], [45.58051, -122.5839]]},
                {"name": "10L/28R", "ends": [[45.59654, -122.60006], [45.58343, -122.56644]]},
                {"name": "03/21", "ends": [[45.58241, -122.61686], [45.59406, -122.60026]]}]
@@ -102,12 +101,11 @@ class WeatherWordsTest(unittest.TestCase):
         w = WW.runway_winds({"dir": 110, "speed": 9, "gust": 20, "variable": False}, self.RUNWAYS)
         self.assertEqual([e["runway"] for e in w], ["10L/R", "03", "21", "28L/R"])
         self.assertAlmostEqual(w[0]["head"], 8.9, delta=0.2)
-        self.assertAlmostEqual(w[-1]["head"], -8.9, delta=0.2)                # a tailwind on 28
+        self.assertAlmostEqual(w[-1]["head"], -8.9, delta=0.2)
         self.assertTrue(w[0]["gust_head"] > w[0]["head"])
         self.assertEqual({e["head"] for e in WW.runway_winds({"dir": None, "speed": 0}, self.RUNWAYS)}, {0})
 
     def full(self, now, light=False):
-        """Broken cloud at 6,000 ft and a light west wind, then rain and a south-southeast wind from 10 PM."""
         return {"now": self.rep(now - 600, "VFR", 6000, clouds=[{"cover": "SCT", "base": 3500}, {"cover": "BKN", "base": 6000}]),
                 "taf": {"periods": [
                     {"from": now - 3600, "to": now + 8 * 3600, "change": None, "category": "VFR", "ceiling": 6000, "weather": "",
@@ -122,7 +120,7 @@ class WeatherWordsTest(unittest.TestCase):
         h = WW.headline(self.full(now), self.RUNWAYS, {"dir": "west", "runways": "28L / 28R"}, "UTC", "PDX", now=now)
         self.assertEqual(h, "Dry until 10 PM, broken at 6,000 ft. Then MVFR, light rain, broken at 2,500 ft, and the wind from the "
                             "south-southeast will probably turn PDX round to land east. Gusts to 22 kt from 10 PM.")
-        self.assertNotIn("turn", WW.headline(self.full(now), self.RUNWAYS, None, "UTC", "PDX", now=now))     # landing unknown: no guess
+        self.assertNotIn("turn", WW.headline(self.full(now), self.RUNWAYS, None, "UTC", "PDX", now=now))
 
     def test_which_way_they_will_land(self):
         from cloudwall.gather import weather_words as WW
@@ -158,7 +156,6 @@ class WeatherWordsTest(unittest.TestCase):
 
 
 class ExplainTest(unittest.TestCase):
-    """A report or forecast pasted into the Reports view, group by group."""
     NOW = 1795988000                                          # Sunday 29 November 2026, 12:13 PM in Portland
 
     def meanings(self, text, tz="America/Los_Angeles"):
@@ -264,13 +261,10 @@ class TFRTest(unittest.TestCase):
         self.assertEqual(out[0]["dist_nm"], 0.0)                     # home is inside it
         t.near(t.fetch(), home, 30, now=1e9)
         self.assertEqual(len(texts), 1)
-        # the one list serves every place: another, by Washington, takes its own share of it
         self.assertEqual([x["id"] for x in t.near(shapes["features"], {"lat": 38.9, "lon": -77.0}, 30, now=1e9)], ["6/2222"])
         self.assertEqual(len(lists), 2)
 
     def test_the_records_the_faa_issues_now(self):
-        """A paragraph after the regulation, drone restrictions under 49 U.S.C. 44812 with the
-        requesting office's reference before the name, and records named only by their number."""
         from cloudwall.gather.tfr import TFRs, parse_detail
         drones = parse_detail(self.XML.replace("261121 Parade Portland, OR DHS - UAS Only", "2026-44812-CSA-0138 MDW Mag Mile Lights")
                               .replace("99.7", "44812"))
@@ -282,7 +276,7 @@ class TFRTest(unittest.TestCase):
         shapes = {"features": [
             {"properties": {"NOTAM_KEY": "6/1111-1-FDC-F", "TITLE": "Camas, WA, Saturday, November 21, 2026 Local"},
              "geometry": {"type": "Polygon", "coordinates": [ring]}},
-            {"properties": {"NOTAM_KEY": "6/3333-1-FDC-F"}, "geometry": None}]}       # no shape: left out, not an error
+            {"properties": {"NOTAM_KEY": "6/3333-1-FDC-F"}, "geometry": None}]}
         t = TFRs(fetch_json=lambda url, timeout: shapes, fetch_text=lambda url, timeout: fire)
         near = t.near(t.fetch(), {"lat": 45.59, "lon": -122.47}, 30, now=1e9)
         self.assertEqual([(x["id"], x["name"]) for x in near], [("6/1111", "Camas, WA")])

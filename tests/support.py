@@ -1,4 +1,3 @@
-"""What the tests share: the guard that keeps them off the network, stand-ins and builders."""
 import time
 
 from cloudwall.core import config
@@ -12,8 +11,6 @@ SFO = (37.619, -122.375)
 AUS = (30.1975, -97.662)
 
 
-# The tests stay on this machine. A lookup no test stubbed finds nothing, as a 404 would, and any
-# other attempt to reach a service is stopped and fails the run.
 _net = {}
 
 
@@ -33,7 +30,6 @@ def setUpModule():
 
 
 def answering(fake):
-    """A stand-in for feeds.ask made from one for get_json(url): (its document, no allowance)."""
     return lambda url, headers=None: (fake(url), None)
 
 

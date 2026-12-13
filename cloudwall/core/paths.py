@@ -1,16 +1,15 @@
-"""Where CloudWall's bundled files are; modules take paths from here, not from __file__."""
+"""Modules take bundled-file paths from here, not from __file__."""
 from pathlib import Path
 
-PACKAGE = Path(__file__).resolve().parent.parent      # this file is in core/
-DATA = PACKAGE / "data"            # reference tables
-WEB = PACKAGE / "web"              # everything in it is served as it is
+PACKAGE = Path(__file__).resolve().parent.parent
+DATA = PACKAGE / "data"
+WEB = PACKAGE / "web"              # all served as-is
 
 _code = None
 
 
 def code_id():
-    """Which code this is, the same on every machine running it: its release's name under
-    /opt/cloudwall/releases (version and a fingerprint of the files), or that worked out here."""
+    """Same on every machine running this code: version + fingerprint of the files."""
     global _code
     if _code is None:
         if PACKAGE.parent.parent.name == "releases":
