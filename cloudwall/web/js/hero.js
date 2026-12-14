@@ -538,8 +538,9 @@ function quietSlide(el, state, dots, changed) {
     return;
   }
   const airborne = state.aircraft.filter((a) => !a.on_ground).length, around = inRange(state);
-  const html = `<div class="dim">Over the house</div><h1>Quiet skies</h1>
-    <div class="next">${airborne ? `${airborne} aircraft within ${state.tracking.radius_nm} nm, none heading this way yet.` : `No aircraft within ${state.tracking.radius_nm} nm right now.`}</div>
+  const blind = !airborne && !state.status.ok && !!state.status.source;      // nothing came, not an empty sky
+  const html = `<div class="dim">Over the house</div><h1>${blind ? "No flight data" : "Quiet skies"}</h1>
+    <div class="next">${blind ? "Aircraft show here again as soon as positions arrive." : airborne ? `${airborne} aircraft within ${state.tracking.radius_nm} nm, none heading this way yet.` : `No aircraft within ${state.tracking.radius_nm} nm right now.`}</div>
     ${around.length ? `<div class="dim idle-label">In range now, side by side at their true relative size</div><div class="fleet-box idle-fleet" id="quiet-fleet"></div>` : ""}
     <div class="nu-foot">${quietFoot(state)}</div>`;
   const box = el.querySelector(".idle.quiet");
