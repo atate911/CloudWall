@@ -459,7 +459,8 @@ function weatherWords(w) {
   if (deck) parts.push(`${COVER_WORDS[deck.cover] || deck.cover} at ${num(deck.base)} ft`);
   else if (["CLR", "SKC", "CAVOK", "NCD"].includes(w.cover)) parts.push("Clear skies");
   if (w.visibility != null) parts.push(`visibility ${w.visibility} mi`);
-  if (!w.wind_kt) parts.push("calm wind");
+  if (w.wind_kt == null) parts.push(w.wind_words || "wind not reported");
+  else if (!w.wind_kt) parts.push("calm wind");
   else parts.push(`wind ${w.wind_dir === "VRB" ? "variable" : "from the " + POINTS[Math.round(w.wind_dir / 22.5) % 16]} at ${w.wind_kt}${w.gust_kt ? `, gusting ${w.gust_kt}` : ""} kt`);
   if (w.temp_c != null) parts.push(`${Math.round((w.temp_c * 9) / 5 + 32)}°F`);
   return parts.join(", ");
