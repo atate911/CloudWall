@@ -708,6 +708,18 @@ class PresentationDataTest(unittest.TestCase):
         self.assertEqual(got["a1"], ("OO3486", "SkyWest Airlines", None, "OO"))
         self.assertEqual(got["a2"], ("AS2162", "Alaska Airlines", "Horizon Air", "AS"))
 
+    def test_general_aviation_from_how_it_flies_not_its_drawing(self):
+        self.t.update([plane("g1", "N733NV", 1.0, typ="C172", category="A1"),        # under its registration
+                       plane("g2", "GABCD", 1.5, typ="C172", reg="G-ABCD"),         # the same, abroad
+                       plane("g3", None, 2.0, typ="EC35", category="A7"),           # no callsign
+                       plane("g4", "ZZQ501", 2.5, typ="C56X", private_owner=True),  # a private owner
+                       plane("o1", "LIFE3", 3.0, typ="EC35", category="A7"),        # an operator's own callsign
+                       plane("o2", "ASA512", 3.5, typ="PC12"),                      # drawn as a light single, flown by an airline
+                       plane("o3", None, 4.0, typ="C172", military=True)], "test")
+        got = {a["hex"]: a["sector"] for a in self.t.snapshot()["aircraft"]}
+        self.assertEqual(got, {"g1": "General aviation", "g2": "General aviation", "g3": "General aviation",
+                               "g4": "General aviation", "o1": None, "o2": None, "o3": None})
+
     def test_brief_feed_outage_is_not_a_warning(self):
         self.t.update([plane("a1", "ASA1", 1.0)], "test")
         self.t.failed("test", "timeout")

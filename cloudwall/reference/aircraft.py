@@ -16,6 +16,11 @@ BY_CATEGORY = {"A1": ("piston", 8), "A2": ("bizjet", 16), "A3": ("narrow", 38), 
 BY_WAKE = {"A": ("wide", 70), "B": ("wide", 64), "C": ("wide", 55), "D": ("wide", 50), "E": ("narrow", 47),
            "F": ("narrow", 38), "G": ("regional", 28), "H": ("bizjet", 16), "I": ("piston", 9)}
 ANY = ("narrow", 36)
+# m, typical: the length guessed for the table's shape when the category or wake suggests another
+TYPICAL_M = {"piston": 9, "heli": 12, "fighter": 19, "bizjet": 16, "turboprop": 22, "regional": 28, "narrow": 38,
+             "wide": 62, "quad": 70}
+# a stand-in drawing for a table row with an icon but no shape
+SHAPE_OF_ICON = {"twin": "piston", "seaplane": "piston", "heli": "heli", "tandem": "heli", "tiltrotor": "turboprop"}
 
 
 def _rows(name):
@@ -40,12 +45,17 @@ def _category(type_code, category):
 
 
 def shape(type_code, category=None):
+    """The drawing: shape picks a stand-in where the type has no drawing of its own, so it says nothing of
+    propulsion. known: shape and length both from the table; else the length is a guess, never a measurement."""
     category = _category(type_code, category)
-    t = _table().get(str(type_code or "").upper())
-    if t and t["shape"] and t["length_m"]:
-        return {"shape": t["shape"], "length": float(t["length_m"]), "known": True}
-    kind, length = BY_CATEGORY.get(category) or BY_WAKE.get(wake(type_code)) or ANY
-    return {"shape": kind, "length": length, "known": False}
+    t = _table().get(str(type_code or "").upper()) or {}
+    kind = t.get("shape") or SHAPE_OF_ICON.get(t.get("icon"))
+    if kind and t.get("length_m"):
+        return {"shape": kind, "length": float(t["length_m"]), "known": True}
+    guess, length = BY_CATEGORY.get(category) or BY_WAKE.get(wake(type_code)) or ANY
+    if kind and kind != guess:
+        guess, length = kind, TYPICAL_M[kind]
+    return {"shape": guess, "length": length, "known": False}
 
 
 def rare(type_code):

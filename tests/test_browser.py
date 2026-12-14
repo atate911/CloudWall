@@ -213,6 +213,7 @@ class BrowserTest(unittest.TestCase):
         c = self.scenario("cardWords")
         self.assertEqual(c["next"], "Passes 3.3 nm to the east, about 17° up, at 6,000 ft and level")
         self.assertRegex(c["overhead"], r"^at \d{1,2}:\d\d( [AP]M)?, straight overhead, at 2,100 ft$")
+        self.assertEqual(c["line"], "General aviation")
 
     def test_the_cards_head_its_airports_and_its_switch(self):
         c = self.scenario("cardHead")

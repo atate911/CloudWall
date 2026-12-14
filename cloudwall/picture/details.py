@@ -8,6 +8,7 @@ from ..reference.seats import seats as seat_estimate
 
 _FLIGHT_NO = re.compile(r"([A-Z0-9]{2})(\d{1,4}[A-Z]?)")
 _LETTER = re.compile("[A-Z]")
+_N_NUMBER = re.compile(r"N\d[0-9A-Z]{0,4}")
 
 
 def shown_ident(a):
@@ -15,6 +16,19 @@ def shown_ident(a):
     f = a.get("flight_no") or (a.get("callsign") or "").strip() or a.get("reg") or a["hex"].upper()
     m = _FLIGHT_NO.fullmatch(f)
     return f"{m[1]} {m[2]}" if m and _LETTER.search(m[1]) else f
+
+
+def sector(a):
+    """"General aviation": no airline or military, and flying under its registration, with no callsign, or for
+    a private owner; else None. Never from the drawing shape: a PC-12 is drawn as a light single."""
+    if a.get("airline") or (a.get("route") or {}).get("airline") or a.get("military"):
+        return None
+    plain = lambda s: re.sub(r"[^A-Z0-9]", "", (s or "").upper())
+    call = plain(a.get("callsign"))
+    if (not call or call == plain(a.get("reg")) or _N_NUMBER.fullmatch(call) or a.get("private_owner")
+            or a.get("owner") == "Private"):
+        return "General aviation"
+    return None
 
 
 def named(a):
@@ -92,6 +106,7 @@ class Details:
         a["flight_no"] = (r["flight"] if r and r.get("plausible") and r.get("source") else None) \
             or airlines.flight_number(a.get("callsign")) or (r["flight"] if r and r.get("plausible") else None)
         a["ident"] = shown_ident(a)
+        a["sector"] = sector(a)
 
     def _airline_from_route(self, a, route):
         """A regional partner: show the airline you'd book, and the operator."""

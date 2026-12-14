@@ -126,10 +126,11 @@ keys. Lookups never block, so results arrive a few updates later.
 <!-- shape: aircraft.details -->
 | Key | Present | What it is |
 |---|---|---|
-| `shape` | always | Drawing shape: "piston", "heli", "turboprop", "bizjet", "regional", "narrow", "wide", "quad", "fighter". |
+| `shape` | always | Drawing shape, for a stand-in where the type has no drawing; not propulsion ("piston" is a light single): "piston", "heli", "turboprop", "bizjet", "regional", "narrow", "wide", "quad", "fighter". |
 | `length` | always | Type length, m. |
-| `known` | always | False when `shape`/`length` are guessed from the emitter category (or speed), not the type table. |
+| `known` | always | False when `shape`/`length` are guessed (from the type's icon, emitter category, wake category or speed), not both in the type table: `length` is then no measurement. |
 | `airline_iata` | always | Logo code (`/logos/AS`), or null. |
+| `sector` | always | "General aviation" with no airline or military, flying under its registration, with no callsign or for a private owner; else null. |
 | `seats` | always | Estimate `n`, `lo`, `hi`, `basis` ("airline", "type", "cargo"); or null. |
 | `local` | always | "arriving"/"departing" the airport or a small field, "local" (low over a small field), or null. Also set without a lookup, from how it flies. |
 | `local_inferred` | `local` not from route | True if inferred from flight; false if nothing to go on. |

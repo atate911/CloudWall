@@ -671,7 +671,7 @@ const SCENARIOS = {
     return out;
   },
 
-  // the server's words, as they come: where the next one passes, and when
+  // the server's words, as they come: where the next one passes, when, and a private flight's line
   async cardWords(browser, errors) {
     const out = {};
     const next = (state) => {
@@ -681,7 +681,8 @@ const SCENARIOS = {
     };
     const card = (state) => {
       const a = state.hero || state.aircraft.find((x) => !x.on_ground) || state.aircraft[0];
-      state.hero = Object.assign(a, { gs: 300, cpa_s: 100, cpa_nm: 0.2, cpa_at: state.now + 100, passes: "straight overhead, at 2,100 ft" });
+      state.hero = Object.assign(a, { gs: 300, cpa_s: 100, cpa_nm: 0.2, cpa_at: state.now + 100, passes: "straight overhead, at 2,100 ft",
+        airline: null, owner: null, route: null, route_pending: false, shape: "narrow", callsign: "GABCD", sector: "General aviation" });
       state.emergency = [];
     };
     let page = await open(browser, "desktop", "/?density=detailed", errors, next);
@@ -694,6 +695,7 @@ const SCENARIOS = {
       const row = [...document.querySelectorAll("#h-facts > div")].find((r) => r.querySelector("dt").textContent === "Overhead");
       return row ? row.querySelector("dd").textContent : null;
     });
+    out.line = await text(page, "#h-airline");
     await page.close();
     return out;
   },
