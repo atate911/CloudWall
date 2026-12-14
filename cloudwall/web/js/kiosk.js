@@ -9,7 +9,7 @@ import { typeInfo, kindPlate } from "./plate.js";
 import { profileHtml, profileFrom } from "./profile.js";
 
 const SLIDE_SECONDS = 12;
-let cur = { hex: null }, slide = 0, slideAt = Date.now(), shownKey = null, radarSlide = false;
+let cur = { hex: null }, slide = 0, slideAt = Date.now(), shownKey = null, radarSlide = false, offline = false;
 
 function craft(a) {
   const info = typeInfo(a);
@@ -131,10 +131,13 @@ function updateWhen(a, elapsed) {
   $("k-when-l").textContent = left > 5 ? "overhead in" : a.dist < 1.5 ? "look up" : a.dist != null ? `${num(a.dist)} nm ${dir8(a.brg)}` : "heading away";
 }
 
-export function kioskCaption(state) {
+// offline: the positions can't be trusted (the page's note says why)
+export function kioskCaption(state, offline = false) {
   const s = situation(state, { short: true, notes: 0 }), heard = s.phrases.find((x) => x.cat === "heard");
-  return `<b>${esc(s.head)}</b>${heard ? `<span>${heard.n} ${esc(heard.text)}, no position</span>` : ""}`;
+  return `${blind(state, offline) ? "" : `<b>${esc(s.head)}</b>`}${heard ? `<span>${heard.n} ${esc(heard.text)}, no position</span>` : ""}`;
 }
+// nothing to show because nothing came, not because the sky is empty
+const blind = (state, off = offline) => off && !picture(state).air.length;
 
 function nextSlideHtml(n, state) {
   const r = n.route && n.route.plausible ? n.route : null;
@@ -217,11 +220,18 @@ function quietHtml(state) {
   </div>`;
 }
 
+function blindHtml() {
+  return `<div class="k-card k-slide">
+    <div class="k-big quiet">No flight data</div>
+    <div class="k-small">Aircraft show here again as soon as positions arrive</div>
+  </div>`;
+}
+
 function showIdle(el, state) {
   if (cur.hex !== null) { cur = { hex: null }; slide = 0; slideAt = Date.now(); shownKey = null; }
   refresh("api/weather"); refresh("api/logbook");                  // each at most once a minute
   const wx = latest("api/weather"), log = latest("api/logbook");
-  const slides = [state.next ? "next" : "quiet"];
+  const slides = [state.next ? "next" : blind(state) ? "blind" : "quiet"];
   if ((state.heard || []).length) slides.unshift("military");
   if (radarSlide && picture(state).air.length) slides.splice(1, 0, "radar");
   if (sideWorth(state)) slides.splice(radarSlide && picture(state).air.length ? 2 : 1, 0, "side");
@@ -230,7 +240,7 @@ function showIdle(el, state) {
   if (log && log.today > 0) slides.push("today");
   if (Date.now() - slideAt > SLIDE_SECONDS * 1000) { slide++; slideAt = Date.now(); }
   slide %= slides.length;
-  const kind = slides[slide], words = kind === "radar" ? radarSlideHtml(state) : kind === "quiet" ? quietHtml(state) : "";
+  const kind = slides[slide], words = kind === "radar" ? radarSlideHtml(state) : kind === "quiet" ? quietHtml(state) : kind === "blind" ? blindHtml() : "";
   const key = kind + (kind === "next" ? state.next.hex : words);         // the radar's and the quiet sky's words redrawn as they change
   onRadar(kind === "radar");
   if (key === shownKey) {
@@ -242,7 +252,7 @@ function showIdle(el, state) {
   shownKey = key;
   if (kind === "radar") { el.innerHTML = words; if (again) return; }
   else if (kind === "next") el.innerHTML = nextSlideHtml(state.next, state);
-  else if (kind === "quiet") el.innerHTML = words;
+  else if (kind === "quiet" || kind === "blind") el.innerHTML = words;
   else if (kind === "today") el.innerHTML = todaySlideHtml(log, state);
   else if (kind === "military") el.innerHTML = militaryHtml(state);
   else if (kind === "airspace") el.innerHTML = airspaceHtml(state);
@@ -266,9 +276,9 @@ function body(el) {
   }
   return b;
 }
-// radar: whether the radar can be a quiet-sky slide (the card has the screen to itself)
-export function renderKiosk(el, state, { radar = false } = {}) {
-  radarSlide = radar;
+// radar: whether the radar can be a quiet-sky slide (the card has the screen to itself); offline: as kioskCaption
+export function renderKiosk(el, state, { radar = false, offline: off = false } = {}) {
+  radarSlide = radar; offline = off;
   if (state.hero) { onRadar(false); showPlane(body(el), state.hero, state); }
   else { cur.a = null; showIdle(body(el), state); }
 }

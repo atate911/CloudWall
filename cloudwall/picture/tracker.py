@@ -391,8 +391,11 @@ class Tracker:
 
     def snapshot(self, pin=None):
         with self.lock:
-            if (self.aircraft or self.beyond) and time.time() - self.status["updated"] > STALE_SECONDS:
+            status, quiet = self.status, time.time() - self.status["updated"]
+            # a feed gone quiet without failing (a stuck poller) is not an empty sky
+            if self.status["updated"] and quiet > STALE_SECONDS:
                 self.aircraft, self.beyond, self.hero_hex = [], [], None
+                status = dict(status, ok=False, error=status["error"] or f"no positions for {quiet:.0f} s")
             overhead = next((a for a in self.aircraft if a["hex"] == self.hero_hex), None)
             chosen = next((a for a in self.aircraft if a["hex"] == pin), None) if pin else None
             hero = chosen or overhead
@@ -410,7 +413,7 @@ class Tracker:
                 "tracking": self.cfg["tracking"], "hero": hero, "pinned": chosen and chosen["hex"],
                 "overhead": overhead and overhead["hex"],
                 "next": nxt, "aircraft": self.aircraft, "flow": self.flow,
-                "beyond": self.beyond, "ranges": self.ranges(), "kiosk": self.cfg["kiosk"], "status": self.status,
+                "beyond": self.beyond, "ranges": self.ranges(), "kiosk": self.cfg["kiosk"], "status": status,
                 "trail_s": round(self.trail_s or self.cfg["tracking"]["poll_seconds"], 2),
                 "today": today, "seats_today": seats_today,
                 "emergency": self.emergency if self.aircraft else [],

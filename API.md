@@ -25,7 +25,7 @@ One place's board. Asking marks the place as watched.
 |---|---|---|
 | `api` | always | Shape version. |
 | `now` | always | Server clock. |
-| `status` | always | Position feed: `source` (host), `ok`, `updated` (last positions), `error` (last failure or null), `storage` (why the logbook/heatmap save failed last update, or null), `every` (s between updates). |
+| `status` | always | Position feed: `source` (host), `ok` (false too once the last positions are over 60 s old: the board is cleared then), `updated` (last positions), `error` (last failure, "no positions for N s" for a feed gone quiet without one, or null), `storage` (why the logbook/heatmap save failed last update, or null), `every` (s between updates). |
 | `place` | always | This answer's place id. |
 | `places` | always | Every place: `id`, `name`, `icao`, `iata`, `city`, `zip`, `lat` and `lon` (3 decimals), `added` (set up from a screen; removable). |
 | `home` | always | `name`, `lat`, `lon`, `elevation_ft`, `zip` (if set by one). |

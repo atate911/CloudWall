@@ -1066,5 +1066,32 @@ class BadRunwaysTest(unittest.TestCase):
         self.assertEqual((t.status["ok"], t.flow, store.count("1"), t.snapshot()["hero"]["hex"]), (True, None, 1, "a1"))
 
 
+class QuietFeedTest(unittest.TestCase):
+    """Positions that stop coming are not an empty sky: the board is cleared and says why."""
+    def setUp(self):
+        self.t = Tracker(config.load(), Store(":memory:"), StubEnricher())
+
+    def test_a_feed_gone_quiet_without_failing(self):
+        self.t.update([plane("a1", "ASA512", 1.0)], "test")
+        self.t.status["updated"] -= 75                      # the poller stuck, nothing failed
+        s = self.t.snapshot()
+        self.assertEqual((s["aircraft"], s["hero"], s["next"]), ([], None, None))
+        self.assertEqual((s["status"]["ok"], s["status"]["error"], s["status"]["source"]), (False, "no positions for 75 s", "test"))
+        self.assertTrue(self.t.status["ok"])                # what the feed itself last did is kept as it was
+        self.t.update([plane("a1", "ASA512", 1.0)], "test")
+        self.assertEqual((self.t.snapshot()["status"]["ok"], self.t.snapshot()["status"]["error"]), (True, None))
+
+    def test_a_failing_feed_keeps_its_own_error(self):
+        self.t.update([plane("a1", "ASA512", 1.0)], "test")
+        self.t.status["updated"] -= 90
+        self.t.failed("test", "timed out")
+        self.assertEqual((self.t.snapshot()["status"]["ok"], self.t.snapshot()["status"]["error"]), (False, "timed out"))
+
+    def test_fresh_positions_and_none_yet(self):
+        self.assertEqual((self.t.snapshot()["status"]["ok"], self.t.snapshot()["status"]["error"]), (False, None))
+        self.t.update([], "test")                           # an empty sky, answered just now
+        self.assertEqual((self.t.snapshot()["status"]["ok"], self.t.snapshot()["status"]["error"]), (True, None))
+
+
 if __name__ == "__main__":
     unittest.main()

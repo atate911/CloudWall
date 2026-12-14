@@ -17,7 +17,8 @@ function showPlace(id) {
   store("place", id);
   const u = new URL(location.href);
   u.searchParams.delete("place");          // the menu's choice wins over one given in the address
-  location.href = u.toString();
+  // the same address again, with a #tab in it, wouldn't load the page afresh
+  if (u.href === location.href) location.reload(); else location.assign(u);
 }
 function closePlaceMenu() { $("place-menu").hidden = true; $("station").setAttribute("aria-expanded", "false"); }
 function openPlaceMenu() {

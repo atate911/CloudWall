@@ -5,13 +5,17 @@ const BASE = process.argv[2];
 const SIZES = { desktop: { viewport: { width: 1600, height: 950 } }, kiosk: { viewport: { width: 1024, height: 600 } }, panel: { viewport: { width: 1280, height: 400 }, hasTouch: true },
   wide: { viewport: { width: 2000, height: 730 } }, tall: { viewport: { width: 1600, height: 1050 } }, phone: { ...devices["iPhone 13"] } };
 
-async function open(browser, size, path, errors, tamper, before) {
-  const page = await (await browser.newContext(SIZES[size])).newPage();
-  if (before) await before(page);
+function watch(page, errors) {
   page.on("console", (m) => { if (m.type() === "error") errors.push(`console: ${m.text()}`); });
   page.on("pageerror", (e) => errors.push(`page error: ${e.message}`));
   page.on("response", (r) => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url().replace(BASE, "")}`); });
   page.on("request", (r) => { if (!r.url().startsWith(BASE) && !/^(data|blob|about):/.test(r.url())) errors.push(`left the machine: ${r.url()}`); });
+  return page;
+}
+async function open(browser, size, path, errors, tamper, before) {
+  const page = await (await browser.newContext(SIZES[size])).newPage();
+  if (before) await before(page);
+  watch(page, errors);
   if (tamper) {
     await page.route("**/api/state*", async (route) => {
       const answer = await route.fetch(), state = await answer.json();
@@ -841,6 +845,120 @@ const SCENARIOS = {
     await page.close();
     // the failed requests are expected
     errors.push(...mine.filter((e) => !/Failed to load resource|ERR_FAILED/.test(e)));
+    return out;
+  },
+
+  // the wall panel never passes missing data off as an empty sky. Time is moved on by Playwright's clock.
+  async kioskOffline(browser, errors) {
+    const mine = [], clocked = (page) => page.clock.install();
+    const none = (s) => Object.assign(s, { aircraft: [], beyond: [], hero: null, next: null, overhead: null, pinned: null, emergency: [] });
+    const look = (page) => page.evaluate(() => ({ note: document.getElementById("stale-note").hidden ? null : document.getElementById("stale-note").textContent,
+      caption: document.getElementById("k-cap").textContent }));
+    const slides = async (page) => {          // a tap apiece
+      const seen = new Set();
+      for (let i = 0; i < 6; i++) {
+        seen.add(await page.evaluate(() => (document.querySelector("#hero .k-big, #hero .k-kicker") || {}).textContent));
+        await page.click("#hero"); await page.waitForTimeout(300);
+      }
+      return [...seen];
+    };
+    const settled = async (page) => { await page.waitForTimeout(1500); const out = { ...(await look(page)), slides: await slides(page) }; await page.close(); return out; };
+    const [cold, lost, { empty, failed }] = await Promise.all([
+      (async () => {                          // nothing answers from the start
+        const page = watch(await (await browser.newContext(SIZES.kiosk)).newPage(), mine);
+        await clocked(page);
+        await page.route("**/api/**", (route) => route.abort());
+        await page.goto(BASE + "/kiosk");
+        await page.waitForFunction(() => document.getElementById("clock").textContent);     // running
+        const early = (await look(page)).note;
+        await page.clock.fastForward(15000);
+        await page.waitForFunction(() => !document.getElementById("stale-note").hidden, null, { timeout: 8000 });
+        const out = { early, late: (await look(page)).note };
+        await page.close();
+        return out;
+      })(),
+      (async () => {                          // lost after traffic, and a minute on
+        const page = await open(browser, "kiosk", "/kiosk", mine, null, clocked);
+        await page.route("**/api/**", (route) => route.abort());
+        await page.waitForFunction(() => !document.getElementById("stale-note").hidden, null, { timeout: 8000 });
+        const soon = (await look(page)).note;
+        await page.clock.fastForward(61000);
+        await page.waitForFunction(() => !document.querySelector("#hero .k-plane"), null, { timeout: 8000 });
+        return { soon, ...(await settled(page)) };
+      })(),
+      (async () => {                          // a healthy empty sky, then the feed failing
+        let failing = false;
+        const page = await open(browser, "kiosk", "/kiosk", mine, (s) => {
+          none(s); s.status = failing ? { ...s.status, ok: false, source: "adsb.fi", error: "timed out", updated: s.now - 90 } : { ...s.status, ok: true }; });
+        await page.waitForTimeout(1500);
+        const empty = { ...(await look(page)), slides: await slides(page) };
+        failing = true;
+        await page.waitForFunction(() => !document.getElementById("stale-note").hidden, null, { timeout: 8000 });
+        return { empty, failed: await settled(page) };
+      })(),
+    ]);
+    errors.push(...mine.filter((e) => !/Failed to load resource|ERR_FAILED/.test(e)));
+    return { cold, lost, empty, failed };
+  },
+
+  // another place picked on a tab: the page starts afresh there, on the same tab. Then the server answers
+  // for another place (this one removed on another screen): afresh once, the stored choice forgotten.
+  async places(browser, errors) {
+    let gone = false, reloads = 0;
+    const page = await open(browser, "desktop", "/", errors, (s) => { if (gone) s.place = "home"; }), out = {};
+    const station = () => page.evaluate(() => document.getElementById("station").textContent);
+    await tab(page, "log");
+    await page.click("#station");
+    await page.click('#place-menu button[data-place="vancouver"]');
+    await page.waitForFunction(() => document.getElementById("station").textContent.startsWith("Vancouver"), null, { timeout: 8000 });
+    out.picked = { station: await station(), view: await page.evaluate(() => document.querySelector("nav button.active").dataset.view),
+      stored: await page.evaluate(() => localStorage.getItem("cloudwall.place")) };
+    page.on("framenavigated", (f) => { if (f === page.mainFrame()) reloads++; });
+    gone = true;
+    await page.waitForFunction(() => document.getElementById("station").textContent.startsWith("Home"), null, { timeout: 8000 });
+    await page.waitForTimeout(3000);
+    out.gone = { station: await station(), reloads, stored: await page.evaluate(() => localStorage.getItem("cloudwall.place")) };
+    await page.close();
+    return out;
+  },
+
+  // opened at an address: #log in a browser in another zone (the house's times from the first draw), and
+  // one that isn't proper (#%)
+  async addresses(browser, errors) {
+    const out = {}, ts = Math.round(Date.now() / 1000) - 600;
+    let page = watch(await (await browser.newContext({ ...SIZES.desktop, timezoneId: "Asia/Tokyo" })).newPage(), errors);
+    await page.route(/\/api\/logbook(\?|$)/, async (route) => {
+      const answer = await route.fetch(), L = await answer.json();
+      L.recent.unshift({ id: 1e9, ts, flight: "DL178", type: "A339", alt_ft: 3000, min_dist_nm: 0.5, badges: [] });
+      await route.fulfill({ response: answer, body: JSON.stringify(L) });
+    });
+    let late = true;              // the first state answered after the logbook
+    await page.route("**/api/state*", async (route) => { if (late) { late = false; await new Promise((r) => setTimeout(r, 1000)); } await route.continue(); });
+    await page.goto(BASE + "/#log");
+    await page.waitForSelector("#log-flyovers .rec", { timeout: 15000 });
+    out.log = await page.evaluate(async (ts) => {
+      const tz = (await (await fetch("api/state")).json()).airport.tz, at = (zone) => new Date(ts * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", timeZone: zone });
+      return { shown: document.querySelector("#log-flyovers .rec > span.dim").textContent.split(",")[0], house: at(tz), here: at(undefined) };
+    }, ts);
+    await page.close();
+    page = await open(browser, "desktop", "/#%", errors);
+    await page.evaluate(() => { location.hash = "board"; });
+    await page.waitForSelector("#view-board.active", { timeout: 8000 });
+    out.malformed = await page.evaluate(() => document.querySelector("nav button.active").dataset.view);
+    await page.close();
+    return out;
+  },
+
+  // beside the radar, with no logo, an airline's name takes a second line rather than being cut short
+  async kioskName(browser, errors) {
+    const page = await open(browser, "kiosk", "/kiosk?view=radar", errors, (state) => {
+      const a = state.aircraft.find((x) => !x.on_ground);
+      if (a) { Object.assign(a, { airline: "Alaska Airlines", ident: "AS 67", flight_no: "AS67" }); state.hero = { ...a, path: [], trail: [] }; state.emergency = []; }
+    });
+    await page.waitForFunction(() => document.getElementById("k-airline")?.textContent === "Alaska Airlines", null, { timeout: 8000 });
+    const out = await page.evaluate(() => { const e = document.getElementById("k-airline"), h = document.getElementById("hero");
+      return { cut: e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1, fits: h.scrollHeight <= h.clientHeight + 1 }; });
+    await page.close();
     return out;
   },
 };
