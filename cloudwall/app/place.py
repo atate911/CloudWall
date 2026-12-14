@@ -59,7 +59,7 @@ class Place:
         self.tracker.want_pin(pin)
         live = getattr(self.shared.enricher, "live", None)
         w = self.weather and dict(self.weather, stale=weather.is_stale(self.weather.get("time")))
-        return dict(self.tracker.snapshot(pin), place=self.id, weather=w, heard=self.heard, tfrs=self.tfrs,
+        return dict(self.tracker.snapshot(pin), place=self.id, weather=w, heard=self.heard, tfrs=self.restrictions(),
                     contrails={k: v for k, v in self.contrails.items() if k != "levels"} if self.contrails else None,
                     live_routes=live.status() if live else None)
 
@@ -67,19 +67,24 @@ class Place:
         self.activity.touch()
         full = self.weather_full or {}
         stale = weather.is_stale((full.get("now") or {}).get("time")) if full else None
-        out = dict(full, stale=stale, contrails=self.contrails, tfrs=self.tfrs)
+        out = dict(full, stale=stale, contrails=self.contrails, tfrs=self.restrictions())
         if full.get("now"):
             # here: the landing direction is the tracker's, the runways and time zone the place's
             ap, flow = self.cfg["airport"], self.tracker.flow
+            winds = weather_words.runway_winds(full["now"].get("wind"), ap.get("runways"))
             out.update(headline=weather_words.headline(full, ap.get("runways"), flow, ap.get("tz"), ap.get("iata") or ap["icao"]),
-                       notes=weather_words.notes(full), landing=flow,
-                       runway_winds=weather_words.runway_winds(full["now"].get("wind"), ap.get("runways")),
+                       notes=weather_words.notes(full), landing=flow, runway_winds=winds,
+                       runway_words=weather_words.runway_words(full["now"].get("wind"), winds, flow),
                        flow={"seen": weather_words.flow_seen(self.tracker.flow_log), "ahead": weather_words.flow_ahead(full, ap.get("runways"), flow)},
                        pressure=weather_words.pressure(full.get("history")))
         ex = self.cfg["extras"]
         out["airports"] = self.airports if ex["airports"] else None
         out["temps"] = self.temps if ex["forecast_temps"] else None
         return out
+
+    def restrictions(self):
+        """As of now, not as of the last fetch: ended ones gone, each one's state and words worked out again."""
+        return tfr.current(self.tfrs, tz=self.cfg["airport"].get("tz"))
 
     def explain(self, text):
         self.activity.touch()

@@ -3,7 +3,7 @@ import { boardFlight, showLogo, localWords, heardGroups, shortType } from "./par
 import { latest, refresh } from "./fresh.js";
 import { flap } from "./fx.js";
 import { medIcon, hospitalWords, arrival, situation, dir8, where, stripHtml, picture } from "./situation.js";
-import { windRose, runwayHeadings, sunMoonLine, tfrAlt, tfrWhen } from "./weather.js";
+import { windRose, runwayHeadings, sunMoonLine, tfrAlt } from "./weather.js";
 import { drawing } from "./silhouette.js";
 import { typeInfo, kindPlate } from "./plate.js";
 import { profileHtml, profileFrom } from "./profile.js";
@@ -119,11 +119,6 @@ function showPlane(el, a, state) {
   cur.a = a;
 }
 
-function shortWind(w) {
-  if (!w || !w.speed) return "Calm wind";
-  return `Wind ${w.variable ? "variable" : String(w.dir).padStart(3, "0") + "°"} ${w.speed}${w.gust ? "G" + w.gust : ""} kt`;
-}
-
 function updateWhen(a, elapsed) {
   const left = a.cpa_s - elapsed;
   $("k-when").textContent = left > 5 ? mmss(left) : a.dist < 1.5 ? "Now" : "Passed";
@@ -156,7 +151,7 @@ function weatherSlideHtml(W, state) {
       <div class="k-kicker">Weather at ${esc(state.airport.iata)}</div>
       <div class="k-cat"><i class="sw big cat-${esc(n.category)}"></i><b>${esc(n.category || "–")}</b></div>
       <div class="k-mid">${degF(n.temp_c)}</div>
-      <div class="k-small">${esc(n.words ? n.words.sky : "")}<br>${esc(shortWind(n.wind))}</div>
+      <div class="k-small">${esc(n.words ? n.words.sky : "")}<br>${esc(n.words ? n.words.wind : "")}</div>
       <div class="k-small k-dim">${sunMoonLine(state.home, true)}</div>
     </div>
     <div class="k-rose" id="k-rose"></div>
@@ -189,7 +184,7 @@ function airspaceHtml(state) {
   return `<div class="k-card k-slide">
     <div class="k-kicker">Flight restriction ${t.dist_nm < 0.5 ? "over the house" : `${t.dist_nm} nm away`}</div>
     <div class="k-mid">${esc(t.name || "Restricted airspace")}</div>
-    <div class="k-small">${esc(t.kind)}<br>${esc(tfrAlt(t))}<br>${esc(tfrWhen(t))}</div>
+    <div class="k-small">${esc(t.kind)}<br>${esc(tfrAlt(t))}<br>${esc(t.when)}</div>
   </div>`;
 }
 
@@ -260,7 +255,7 @@ function showIdle(el, state) {
   else {
     el.innerHTML = weatherSlideHtml(wx, state);
     // fixed size, scaled to its box, so its lettering grows with it
-    $("k-rose").innerHTML = windRose(250, wx.now.wind, runwayHeadings(state));
+    $("k-rose").innerHTML = windRose(250, wx.now.wind, runwayHeadings(state), wx.now.words ? wx.now.words.wind : "Wind");
   }
   el.firstElementChild.classList.add("k-enter");
 }

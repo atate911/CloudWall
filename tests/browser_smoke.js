@@ -950,6 +950,39 @@ const SCENARIOS = {
     return out;
   },
 
+  // the server's words: a variable wind makes no runway claim, an unreported one isn't calm, unknown times aren't "active"
+  async weatherWords(browser, errors) {
+    const unknown = { id: "6/9999", name: "Somewhere", kind: "Security", dist_nm: 2, shapes: [], active: null, when: "Times not known", title: "Somewhere", modified: "1" };
+    const page = await open(browser, "desktop", "/", errors, (state) => {
+      if (state.weather) Object.assign(state.weather, { wind_dir: null, wind_kt: null, gust_kt: null, wind_words: "wind not reported" });
+      state.tfrs = [unknown];
+    }, (p) => p.route(/\/api\/weather(\?|$)/, async (route) => {
+      const answer = await route.fetch(), W = await answer.json();
+      if (W.now) {
+        Object.assign(W.now, { wind: { dir: null, variable: true, speed: 9, gust: null }, clouds: [], ceiling: null, cover: null });
+        W.now.words = { ...W.now.words, wind: "Variable at 9 kt", sky: "Sky not reported", ceiling: null };
+        W.runway_winds = W.runway_winds.map((r) => ({ ...r, head: null, cross: null, side: null, gust_head: null, gust_cross: null }));
+        W.runway_words = "Variable at 9 kt: no steady crosswind to give.";
+        W.landing = { dir: "west", runways: "28L / 28R" };
+      }
+      W.tfrs = [unknown];
+      await route.fulfill({ response: answer, body: JSON.stringify(W) });
+    }));
+    await tab(page, "wx");
+    await page.waitForSelector("#fig-wind .cap-main");
+    const out = await page.evaluate(() => {
+      const metric = (label) => { const m = [...document.querySelectorAll(".wx-strip .metric")].find((x) => x.querySelector(".label").textContent === label);
+        return m && [m.querySelector(".v").textContent.trim(), m.querySelector(".s").textContent.trim()]; };
+      const item = document.querySelector(".tfr-item");
+      return { caption: document.querySelector("#fig-wind .cap-main").textContent, figure: document.getElementById("fig-wind").textContent,
+        cells: [...document.querySelectorAll("#fig-wind table.rw td.r")].map((c) => c.textContent.trim()), wind: metric("Wind"), ceiling: metric("Ceiling"),
+        header: document.getElementById("wx").textContent, tfr: item && item.textContent, active: document.querySelectorAll(".tfr-item .tag.on").length,
+        chip: document.getElementById("tfr-chip").hidden };
+    });
+    await page.close();
+    return out;
+  },
+
   // beside the radar, with no logo, an airline's name takes a second line rather than being cut short
   async kioskName(browser, errors) {
     const page = await open(browser, "kiosk", "/kiosk?view=radar", errors, (state) => {

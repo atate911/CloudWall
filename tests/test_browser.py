@@ -124,6 +124,18 @@ class BrowserTest(unittest.TestCase):
         self.assertTrue(d["scanner"]["button"])
         self.assertEqual(d["scanner"]["band"], 1)
 
+    def test_the_weather_page_says_what_the_server_says(self):
+        w = self.scenario("weatherWords")
+        self.assertEqual(w["caption"], "Variable at 9 kt: no steady crosswind to give.")
+        self.assertNotIn("Straight down", w["figure"])
+        self.assertTrue(w["cells"] and set(w["cells"]) == {"–"}, w["cells"])          # no steady wind: no head or cross to give
+        self.assertEqual(w["wind"], ["9 kt", "Variable at 9 kt"])
+        self.assertEqual(w["ceiling"], ["–", "Sky not reported"])
+        self.assertIn("wind not reported", w["header"])
+        self.assertNotIn("calm", w["header"])
+        self.assertIn("Times not known", w["tfr"])
+        self.assertEqual((w["active"], w["chip"]), (0, True))
+
     def test_following_a_flight_and_letting_it_go(self):
         f = self.scenario("follow")
         self.assertEqual((f["view"], f["followed"], f["released"]), ("now", f["picked"], True))

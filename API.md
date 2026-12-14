@@ -44,7 +44,7 @@ One place's board. Asking marks the place as watched.
 | `trail_s` | always | s between `trail` points, as the feed answers. |
 | `today` | always | Flyovers logged today. |
 | `seats_today` | always | Estimated seats on them. |
-| `weather` | always | Latest report in short, or null: `station`, `raw`, `time`, `stale` (over 2.5 h old), `category`, `temp_c`, `wind_dir`, `wind_kt`, `gust_kt`, `visibility`, `cover`, `clouds`. |
+| `weather` | always | Latest report in short, or null: `station`, `raw`, `time`, `stale` (over 2.5 h old), `category`, `temp_c`, `wind_dir`, `wind_kt`, `gust_kt`, `wind_words` ("wind 12G22 kt", "calm", "wind not reported"), `visibility`, `cover`, `clouds`. |
 | `tfrs` | always | [Restrictions](#a-flight-restriction) nearby. |
 | `heard` | always | Military heard with no position: [feed keys](#from-the-feed), `lat`/`lon` null, plus `rough_nm` (distance to the receiver that heard it). |
 | `contrails` | always | Short forecast or null: `summary`, `persistent` and `short` (each `[from_ft, to_ft]` or null), `at`, `source`. |
@@ -199,14 +199,16 @@ keys. Lookups never block, so results arrive a few updates later.
 | `kind` | always | In words ("Security"). |
 | `dist_nm` | always | Nearest edge from home; 0 inside. |
 | `shapes` | always | Outlines, each a list of `[lat, lon]`. |
-| `active` | always | In force now (false: later). |
+| `active` | always | In force now, as of the answer: true, false (later) or null (times not known, or only at set hours). Ended ones are left out. |
+| `when` | always | In words: "Active until 5 PM", "Sat 9 PM to Sun 4:59 AM", "At set hours until Thu 12:45 AM", "Times not known". |
 | `title` | always | FAA list title. |
 | `modified` | always | FAA's last change, as the FAA writes it. |
 | `code` | notice read | Regulation ("99.7", "91.137(a)(1)", "44812"). |
 | `drones_only` | notice read | Unmanned aircraft only. |
-| `start` | notice read | Or null. |
-| `end` | notice read | Or null. |
-| `floor` | notice read | `ft` and `text` ("the surface"); or null. |
+| `start` | notice read | Of the area nearest home (the notice's fields, else its text); or null. |
+| `end` | notice read | Likewise; null until further notice. |
+| `set_hours` | notice read | That area is in force only at hours of the day its text gives. |
+| `floor` | notice read | That area's: `ft` and `text` ("the surface"); or null. |
 | `ceiling` | notice read | Likewise. |
 | `text` | notice read | Full notice. |
 
@@ -230,7 +232,8 @@ Full airport weather. Marks the place as watched. Only the "always" keys before 
 | `landing` | after first report | As `flow` in the state, or null. |
 | `flow` | after first report | `seen` (arrivals over the last day) and `ahead` (forecast wind: runways hold until a period gives >4 kt tailwind and another way a headwind); each a list of `from`, `to`, `dir`, `runways`. Unseen gaps omitted. |
 | `pressure` | after first report | Altimeter change over ~3 h, or null: `change` (inHg, negative falling), `hours`, `words`. |
-| `runway_winds` | after first report | Per landing direction, most headwind first: `runway` ("28L/R"), `names`, `heading` (true), `head` (kt, negative tailwind), `cross`, `side` ("left"/"right"/null), `gust_head`, `gust_cross` (or null). |
+| `runway_winds` | after first report | Per landing direction, most headwind first: `runway` ("28L/R"), `names`, `heading` (true), `head` (kt, negative tailwind; 0 calm, null with no steady wind or none reported), `cross` (likewise), `side` ("left"/"right"/null), `gust_head`, `gust_cross` (or null). |
+| `runway_words` | after first report | Caption for them: "Straight down 28L/R.", "Variable at 9 kt: no steady crosswind to give.", "Wind not reported." |
 | `contrails` | always | Full forecast or null: as in the state plus `levels` (`hpa`, `ft`, `temp_c`, `rhi`, `threshold_c`, `state`). |
 | `tfrs` | always | As in the state. |
 | `airports` | always | Airports around, nearest first, or null (off / not fetched): `icao`, `name`, `lat`, `lon`, `nm`, `bearing`, `time`, `category`, `wind`, `visibility`, `visibility_plus`, `ceiling`, `weather`, `temp_c`, `dew_c`, `raw`, `summary`, `forecast` (periods' `from`, `to`, `category`, `change`, `probability`; null without a TAF). |
@@ -249,7 +252,7 @@ Full airport weather. Marks the place as watched. Only the "always" keys before 
 | `visibility` | always | Statute miles. |
 | `visibility_plus` | always | "More than". |
 | `clouds` | always | Layers: `cover` ("FEW".."OVC"), `base` ft, `oktas`. |
-| `ceiling` | always | Lowest BKN/OVC base, or null. |
+| `ceiling` | always | Lowest BKN/OVC base, or vertical visibility; or null. |
 | `cover` | always | Overall sky cover. |
 | `temp_c` | always | Null when the sensor is out. |
 | `dew_c` | always | |
@@ -259,7 +262,7 @@ Full airport weather. Marks the place as watched. Only the "always" keys before 
 | `density_alt` | always | At the field. |
 | `weather` | always | In words ("light rain, mist"); empty if none. |
 | `weather_raw` | always | Coded ("-RA BR"), or null. |
-| `words` | always | `summary`, `wind`, `sky`, `visibility`. |
+| `words` | always | `summary`, `wind`, `sky` ("Sky not reported" with no layers and no clear-sky code), `visibility`, `ceiling` ("2,500 ft"; "None" when the sky was reported without one; else null). |
 
 ## `GET /api/logbook`
 

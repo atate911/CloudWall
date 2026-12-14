@@ -222,18 +222,19 @@ class PlaceStateTest(unittest.TestCase):
         self.assertEqual(place.state()["weather"], None)
         place.start = lambda: None
         place.weather, place.weather_full = {"station": "KPDX"}, {"now": {"category": "VFR"}}
-        place.tfrs, place.heard = [{"id": "6/1"}], [{"hex": "ae01"}]
+        place.tfrs, place.heard = [{"id": "6/1", "dist_nm": 2.0}], [{"hex": "ae01"}]
+        airspace = [{"id": "6/1", "dist_nm": 2.0, "active": None, "when": "Times not known"}]     # its notice not read
         place.contrails = {"summary": "None today", "levels": [{"ft": 34000, "state": "persistent"}]}
         place.tracker.update([plane("a1", "ASA512", 1.0, alt=34000)], "test", contrails=place.contrails)
         s = place.state(pin="a1", range_nm=30)
         self.assertEqual((s["place"], s["hero"]["hex"], s["pinned"], s["weather"], s["tfrs"], s["heard"]),
-                         ("home", "a1", "a1", {"station": "KPDX", "stale": True}, [{"id": "6/1"}], [{"hex": "ae01"}]))
+                         ("home", "a1", "a1", {"station": "KPDX", "stale": True}, airspace, [{"hex": "ae01"}]))
         self.assertEqual(s["contrails"], {"summary": "None today"})      # levels are the Weather tab's
         self.assertEqual(s["hero"]["contrail"], "persistent")
         self.assertEqual(place.tracker.fetch_radius(), 30)
         self.assertIsNone(s["live_routes"])
         w = place.weather_report()
-        self.assertEqual((w["now"], len(w["contrails"]["levels"]), w["tfrs"]), ({"category": "VFR"}, 1, [{"id": "6/1"}]))
+        self.assertEqual((w["now"], len(w["contrails"]["levels"]), w["tfrs"]), ({"category": "VFR"}, 1, airspace))
         self.assertEqual(place.heatmap()["unit"], 100)
         self.assertEqual(place.logbook()["total"], 1)
         self.assertFalse({"weather", "tfrs", "heard", "contrails", "basemap", "charts", "logos"} & set(place.tracker.snapshot()))
