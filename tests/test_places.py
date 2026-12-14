@@ -514,5 +514,34 @@ class FaultToleranceTest(unittest.TestCase):
         self.assertEqual(closed, [True])
 
 
+class RunwaysGivenTest(unittest.TestCase):
+    """Runways written into the settings by hand are checked when the file is read, not by every update."""
+
+    def test_each_runway_needs_a_name_with_two_ends(self):
+        home = {"lat": 45.6, "lon": -122.5}
+        good = {"name": "10L/28R", "ends": [[45.5946, -122.6082], [45.5809, -122.5776]]}
+        for what, ways in (("a plain name", ["10L/28R"]), ("no ends", [{"name": "10L/28R"}]),
+                           ("one end", [{"name": "10L/28R", "ends": [[45.59, -122.6]]}]),
+                           ("no slash", [{"name": "10", "ends": good["ends"]}]), ("not a list", "10L/28R")):
+            with self.assertRaisesRegex(ValueError, r'\[airport\] KPDX: each runway is written \{name = "10L/28R", ends', msg=what):
+                placing.complete_airport({"icao": "KPDX", "runways": ways}, home, 15)
+        self.assertEqual(placing.complete_airport({"icao": "KPDX", "runways": [good]}, home, 15)["runways"], [good])
+        with self.assertRaisesRegex(ValueError, r"\[\[airport.others\]\] W99: each runway"):
+            placing.complete_airport({"icao": "KPDX", "others": [{"code": "W99", "runways": [{"name": "09/27"}]}]}, home, 15)
+
+    def test_a_file_with_one_wrong_starts_on_the_last_that_did(self):
+        import tempfile
+        from cloudwall.app import main as M
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "config.toml"
+            p.write_text('[home]\nlat = 45.6\nlon = -122.5\n[airport]\nicao = "KPDX"\n')
+            M.keep_good(str(p))
+            p.write_text(p.read_text() + 'runways = [{name = "10L/28R", ends = [[45.59, -122.6]]}]\n')
+            with self.assertLogs("cloudwall", "ERROR"):
+                cfg, from_good = M.load_settings(str(p))
+        self.assertTrue(from_good)
+        self.assertEqual(len(placing.places(cfg)[0]["airport"]["runways"]), 3)
+
+
 if __name__ == "__main__":
     unittest.main()

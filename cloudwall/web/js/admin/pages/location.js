@@ -1,4 +1,4 @@
-import { el, esc, S, sky, value, setting, save, call, toast, num, plural, loadOverview, title, ask } from "../core.js";
+import { el, esc, S, sky, value, setting, loadSettings, call, toast, num, plural, loadOverview, title, ask } from "../core.js";
 import { icon } from "../icons.js";
 import { houseMap } from "../map.js";
 import { distBrg } from "../draw.js";
@@ -8,12 +8,13 @@ import { stepper, text, any, group, line, advanced } from "../controls.js";
 const dark = () => matchMedia("(prefers-color-scheme: dark)").matches;
 const coord = (lat, lon) => `${Math.abs(lat).toFixed(4)}° ${lat >= 0 ? "N" : "S"}, ${Math.abs(lon).toFixed(4)}° ${lon >= 0 ? "E" : "W"}`;
 
+// both in one request: the server refuses half a home
 async function moveHouse(lat, lon) {
   const was = [value("home", "lat"), value("home", "lon")];
-  await save("home", "lat", lat);
-  await save("home", "lon", lon);
+  const put = async (a, b) => { await call("settings", { section: "home", key: "lat", value: a ?? null, lon: b ?? null }); await loadSettings(); };
+  await put(lat, lon);
   toast(`The house's new position is saved${setting("home", "lat").live ? "" : ": CloudWall uses it once it restarts"}`, false,
-        { label: "Undo", fn: async () => { await save("home", "lat", was[0]); await save("home", "lon", was[1]); } });
+        { label: "Undo", fn: () => put(was[0], was[1]) });
 }
 
 function placesList() {

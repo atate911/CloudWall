@@ -39,7 +39,10 @@ def load_settings(path):
         good = Path(f"{file}.good") if file else None
         if not good or not good.exists():
             raise SystemExit(f"cloudwall: {file}: {e}")
-        cfg = config.load(good)
+        try:
+            cfg = config.load(good)
+        except (ValueError, OSError):
+            raise SystemExit(f"cloudwall: {file}: {e}") from None
         cfg["_path"] = str(file)               # the file to mend, not the copy
         cfg["_problems"].insert(0, f"{file} can't be used ({e}): running on the last settings that started, {good}")
         log.error("config: %s", cfg["_problems"][0])

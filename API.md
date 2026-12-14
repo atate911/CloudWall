@@ -469,7 +469,7 @@ and `/coverage/...`, proxied from `[receiver] url` and `coverage_url`.
 | `GET whoami` | `role` ("owner"/"viewer"), `owner_set`, `local`, `version`, `demo`. |
 | `POST signin` / `signout` | `{"password"}`: sets/clears the session cookie. Wrong: 403; 5 wrong in 5 min from one address and it waits. Password change ends sessions. |
 | `GET overview` | Health, recent incidents, each place's status and feeds, paid provider, storage, install. |
-| `GET settings`, `POST settings` | Every setting with words, kind, allowed values, value (secrets `{"set"}` only), default, file vs running; `{"section", "key", "value"}` saves one (`null` removes it from the file). |
+| `GET settings`, `POST settings` | Every setting with words, kind, allowed values, value (secrets `{"set"}` only), default, file vs running; `{"section", "key", "value"}` saves one (`null` removes it from the file). `[home]` lat and lon go together: a change leaving only one in the file is refused; `"lon"` (or `"lat"`) beside the value saves both. |
 | `POST tidy` | `{"action": "move" / "remove", ...}`: moves a misplaced setting or removes an unknown one. |
 | `GET receiver`, `POST alert-test` | Receiver health from its files; test message to `[health] notify_url`. |
 | `GET health`, `incidents`, `doctor`, `catalogue`, `log` | Self-check; incident log; doctor (`?fresh=1` reruns); known problems; log tail (`?level=warning`). |

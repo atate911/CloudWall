@@ -889,6 +889,8 @@ class Admin:
             raise ValueError(f"[{section}] {key} isn't a setting")
         path = self._settings_file()
         value = body.get("value")
+        if section == "home" and key in ("lat", "lon"):
+            self._lat_and_lon(path, key, value, body)
         if value is None:                  # back to not set at all
             config.remove_setting(path, section, key)
             return {"ok": True, "said": f"{st.label} is no longer set"} if config.is_live(section, key) else \
@@ -910,6 +912,25 @@ class Admin:
             return {"ok": True, "said": f"{st.label} saved"}
         return {"ok": True, "said": f"{st.label} saved. Restart CloudWall for it to take effect."
                 + (f" Note: {st.costs}." if st.costs else ""), "restart": True}
+
+    def _lat_and_lon(self, path, key, value, body):
+        """Saved or taken out together: half a home won't start (config.load). The Location page's map
+        sends both; the other one is saved here, the one asked for by set_setting."""
+        import tomllib
+        other = "lon" if key == "lat" else "lat"
+        with open(path, "rb") as f:
+            home = tomllib.load(f).get("home") or {}
+        then = body[other] if other in body else home.get(other)
+        if (value is None) != (then is None):
+            raise ValueError("Latitude and longitude are saved together: use Move it on the map to give both, "
+                             "or take both out to place the house by its ZIP code")
+        if other not in body:
+            return
+        if then is not None:
+            config.check("home", {key: value, other: then})
+            config.write_setting(path, "home", other, then)
+        elif other in home:
+            config.remove_setting(path, "home", other)
 
     def run_doctor(self, fresh=False):
         """Cached a minute: it asks the feeds."""

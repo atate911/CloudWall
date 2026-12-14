@@ -188,6 +188,116 @@ class SettingsFileTest(unittest.TestCase):
         self.assertIs(saved.cfg()["radio"]["enabled"], True)
 
 
+class SavedAtOnceTest(unittest.TestCase):
+    """Settings saved at the same moment, by the server's threads or the command line, all land."""
+
+    def setUp(self):
+        import tempfile
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.path = Path(d.name) / "config.toml"
+
+    def test_saves_from_many_threads_all_land(self):
+        import threading
+        import tomllib
+        changes = [("kiosk", "tracks", False), ("map", "opacity", 0.8), ("tracking", "radius_nm", 20),
+                   ("kiosk", "range_nm", 10), ("map", "style", None)]
+        torn = []
+        for _ in range(40):
+            self.path.write_text('[home]\nlat = 45.6\nlon = -122.5\n[kiosk]\ntracks = true\n[map]\nopacity = 0.45\nstyle = "dark"\n')
+            gate = threading.Barrier(len(changes) + 1)
+
+            def save(section, key, value):
+                gate.wait()
+                if value is None:
+                    config.remove_setting(self.path, section, key)
+                else:
+                    config.write_setting(self.path, section, key, value)
+
+            def read():
+                gate.wait()
+                for _ in range(20):
+                    try:
+                        tomllib.loads(self.path.read_text())
+                    except tomllib.TOMLDecodeError as e:
+                        torn.append(e)
+            threads = [threading.Thread(target=save, args=c) for c in changes] + [threading.Thread(target=read)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+            got = config.load(self.path)
+            self.assertEqual((got["kiosk"]["tracks"], got["map"]["opacity"], got["tracking"]["radius_nm"], got["kiosk"]["range_nm"]),
+                             (False, 0.8, 20, 10))
+            self.assertNotIn("style", tomllib.loads(self.path.read_text())["map"])
+        self.assertEqual(torn, [])
+        self.assertEqual(sorted(p.name for p in self.path.parent.iterdir()), ["config.toml", "config.toml.before", "config.toml.lock"])
+
+    def test_saves_from_two_programs_at_once_all_land(self):
+        import subprocess
+        import sys
+        import time
+        root = Path(__file__).resolve().parent.parent
+        self.path.write_text("[home]\nlat = 45.6\nlon = -122.5\n")
+        code = ("import sys, time; sys.path.insert(0, {root!r}); from cloudwall.core import config\n"
+                "time.sleep(max(0, {start} - time.time()))\n"
+                "for i in range(60): config.write_setting({path!r}, {section!r}, {key!r}, {value})")
+        start = time.time() + 1                 # both under way before either writes
+        runs = [subprocess.Popen([sys.executable, "-c", code.format(root=str(root), path=str(self.path), start=start, section=s, key=k, value=v)])
+                for s, k, v in (("map", "opacity", "i / 100"), ("tracking", "radius_nm", "i + 1"))]
+        self.assertEqual([r.wait(60) for r in runs], [0, 0])
+        got = config.load(self.path)
+        self.assertEqual((got["map"]["opacity"], got["tracking"]["radius_nm"]), (0.59, 60))
+
+
+class HalfAHomeTest(unittest.TestCase):
+    """A house given only its latitude, or only its longitude, would sit on the placeholder's other one."""
+
+    def setUp(self):
+        import tempfile
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.path = Path(d.name) / "config.toml"
+
+    def test_the_file_is_refused_and_the_last_that_started_is_used(self):
+        from cloudwall.app import main as M
+        for text in ("[home]\nlat = 30.1\n", "[home]\nlon = -97.7\n", '[home]\nzip = "78701"\nlat = 30.27\n'):
+            self.path.write_text(text)
+            with self.assertRaisesRegex(ValueError, r"\[home\] has (lat but no lon|lon but no lat): give both", msg=text):
+                config.load(self.path)
+        self.path.write_text('[home]\nzip = "78701"\n')
+        M.keep_good(str(self.path))
+        config.write_setting(self.path, "home", "lat", 30.27)
+        with self.assertLogs("cloudwall", "ERROR"):
+            cfg, from_good = M.load_settings(str(self.path))
+        self.assertTrue(from_good)
+        self.assertEqual(placing.places(cfg)[0]["home"]["zip"], "78701")
+        self.assertIn("has lat but no lon", cfg["_problems"][0])
+
+    def test_the_control_board_saves_both_or_neither(self):
+        import tomllib
+        from cloudwall.app.admin import Admin
+        self.path.write_text('[home]\nzip = "78701"\n')
+        admin = Admin(config.load(self.path), [])
+        home = lambda: tomllib.loads(self.path.read_text()).get("home", {})
+        for body in ({"value": 30.27}, {"value": "30.27"}, {"value": 30.27, "lon": None}):
+            with self.assertRaisesRegex(ValueError, "Latitude and longitude are saved together: use Move it on the map"):
+                admin.set_setting({"section": "home", "key": "lat", **body})
+        self.assertEqual(home(), {"zip": "78701"})
+        with self.assertRaisesRegex(ValueError, "lon must be from -180 to 180"):          # neither is written
+            admin.set_setting({"section": "home", "key": "lat", "value": 30.27, "lon": -197.74})
+        self.assertEqual(home(), {"zip": "78701"})
+        admin.set_setting({"section": "home", "key": "lat", "value": 30.27, "lon": -97.74})       # the map's move
+        self.assertEqual(home(), {"zip": "78701", "lat": 30.27, "lon": -97.74})
+        admin.set_setting({"section": "home", "key": "lat", "value": "30.3"})                     # typed, beside the other
+        with self.assertRaisesRegex(ValueError, "saved together"):
+            admin.set_setting({"section": "home", "key": "lon", "value": None})
+        self.assertEqual(home(), {"zip": "78701", "lat": 30.3, "lon": -97.74})
+        admin.set_setting({"section": "home", "key": "lat", "value": None, "lon": None})          # the move undone
+        self.assertEqual(home(), {"zip": "78701"})
+        self.assertEqual(placing.places(config.load(self.path))[0]["home"]["zip"], "78701")
+
+
 class SmallFixesTest(unittest.TestCase):
     def test_an_airport_named_by_its_iata_code_alone(self):
         ap = placing.complete_airport({"icao": "auto", "iata": "PDX"}, {"lat": 45.6, "lon": -122.6}, 15)
