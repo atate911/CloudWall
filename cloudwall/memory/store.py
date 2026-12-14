@@ -1,12 +1,15 @@
 import copy
 import json
+import sqlite3
 import time
 from collections import Counter
+from pathlib import Path
 
 from ..core import days
 from ..core.db import Database
 
 COMPACT_AFTER = 1000
+PLACE_KINDS = ("place", "heat-paths")      # cached about the place itself: its claim and calendar, its heatmap
 
 
 def _sightings_v1(db):
@@ -115,6 +118,29 @@ class Store(Database):
             if moved:
                 self.edits += 1
         return len(moved)
+
+    def set_aside(self, to):
+        """The whole file copied to `to` (path), then the place's own history cleared from it in one
+        transaction: its flyovers and PLACE_KINDS. What the file keeps for every place (lookups, the paid
+        provider's budget) stays."""
+        with self.lock:
+            try:
+                aside = sqlite3.connect(to)
+                try:
+                    self.db.backup(aside)
+                finally:
+                    aside.close()
+                with self.db:
+                    self.db.execute("DELETE FROM sightings")
+                    self.db.execute(f"DELETE FROM cache WHERE kind IN ({','.join('?' * len(PLACE_KINDS))})", PLACE_KINDS)
+            except BaseException:
+                Path(to).unlink(missing_ok=True)        # not kept: the history is still here
+                raise
+            self.edits += 1
+            try:
+                self.db.execute("VACUUM")               # the space back to the disk: the copy holds it now
+            except sqlite3.Error:
+                pass
 
     def query(self, sql, args=()):
         with self.lock:

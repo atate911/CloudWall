@@ -84,6 +84,7 @@ Layer ranks (`tests/test_layers.py`; equal ranks don't import each other): `core
 |---|---|
 | `cloudwall.db` (first place) | Its `sightings` and heatmap; plus shared lookup cache and the paid provider's daily usage |
 | `cloudwall-<id>.db` | Each other place's logbook and heatmap. Each DB records its place (`claim`) and the zone its days are in. Named by `config.logbook_path`; `config.logbook_files` lists them all for backups, `cloudwall types` and the control board |
+| `<logbook>-moved-<date>.db` | A logbook claimed over the tracking radius from its place's home, copied aside whole at start (`place.take_logbook`) before its history is cleared |
 | `places.json` | Places added from a screen |
 | `health.db`, `stations.json`, `calls.db` + `calls/` | Incidents, stations, radio calls |
 | `tiles/`, `logos/` | Disk caches |

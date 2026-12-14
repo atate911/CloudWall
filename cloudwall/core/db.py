@@ -14,15 +14,19 @@ log = logging.getLogger("cloudwall.db")
 SAME_PLACE_NM = 2
 
 
+def _claimed(db):
+    row = db.execute("SELECT json FROM cache WHERE kind='place' AND key='home'").fetchone()
+    home = json.loads(row[0]) if row else None
+    return home if isinstance(home, dict) and "lat" in home and "lon" in home else None
+
+
 def logbook_home(path):
     try:
         db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
         try:
-            row = db.execute("SELECT json FROM cache WHERE kind='place' AND key='home'").fetchone()
+            return _claimed(db)
         finally:
             db.close()
-        home = json.loads(row[0]) if row else None
-        return home if isinstance(home, dict) and "lat" in home and "lon" in home else None
     except (sqlite3.Error, ValueError, OSError):
         return None
 
@@ -141,6 +145,14 @@ class Database:
 
     def claim(self, home):
         self.cache_put("place", "home", {"lat": home["lat"], "lon": home["lon"]})
+
+    def claimed(self):
+        """The home this logbook was last claimed for, {lat, lon}, or None."""
+        with self.lock:
+            try:
+                return _claimed(self.db)
+            except ValueError:
+                return None
 
     def close(self):
         with self.lock:

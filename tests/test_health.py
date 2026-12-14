@@ -8,7 +8,7 @@ import time
 import unittest
 from pathlib import Path
 
-from cloudwall.core import config, health, troubles
+from cloudwall.core import config, health, schema, troubles
 from cloudwall.core.health import OK
 from cloudwall.gather import feeds
 from cloudwall.memory.incidents import Incidents
@@ -181,6 +181,16 @@ class WatchTest(unittest.TestCase):
         w._saved.section = lambda name: {"keep_days": 0} if name == "storage" else {}
         w.checks()
         self.assertEqual(place.store.count("1=1"), 1)                   # 0: kept for ever
+
+    def test_a_logbook_set_aside_at_start_is_said_with_both_files(self):
+        place = FakePlace(self.clock)
+        place.store = Store(":memory:")
+        w = watch([place], clock=self.clock)
+        self.assertNotIn("place.moved", self.codes(w))
+        place.moved = "/var/lib/cloudwall/cloudwall-moved-20261214.db"
+        [found] = [f for f in w.checks() if f.code == "place.moved"]
+        self.assertIn("set aside as /var/lib/cloudwall/cloudwall-moved-20261214.db, and its logbook :memory: started again", found.summary)
+        self.assertIn("location", schema.pages_of("place.moved", found.part))
 
     def test_weather_that_stops_arriving_is_said(self):
         place = FakePlace(self.clock)

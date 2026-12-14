@@ -2,13 +2,14 @@
 import json
 import logging
 import re
+import sqlite3
 import threading
 import time
 from pathlib import Path
 
 from ..gather import area, contrails, demo, explain, feeds, outlook, tfr, weather, weather_words
 from ..reference import about, aircraft, airports, placing, seats
-from ..core import config
+from ..core import config, geo
 from ..core.activity import Activity
 from ..gather.enrich import Enricher
 from ..gather.shared import Shared
@@ -35,6 +36,7 @@ class Place:
         self.threads = []
         self.restarts = []                          # times a thread tripped and restarted
         self.added = False                          # set up from a screen, not the config file
+        self.moved = None                           # where take_logbook set its logbook's earlier history aside
         self.weather = None
         self.weather_full = None    # the Weather tab's
         self.tfrs = []
@@ -241,6 +243,39 @@ class Place:
                         log.warning("%s%s fetch failed: %s", self.tag, name, e)
                         due[i] = time.time() + min(every, 120)
             time.sleep(5)
+
+
+def _placeholder(home):
+    return (home["lat"], home["lon"]) == (config.DEFAULTS["home"]["lat"], config.DEFAULTS["home"]["lon"])
+
+
+def take_logbook(store, pc):
+    """Claims store's logbook for the place pc as it starts. One claimed before over the tracking radius
+    from pc's home, or at the example's placeholder, holds another place's history: the whole file is
+    copied aside first (<name>-moved-<date>.db beside it) and the history cleared from it. While pc's home
+    is the placeholder, another claim is kept: the settings are unfinished or lost, not moved. Returns the
+    copy's path, or None."""
+    home, was, aside = pc["home"], store.claimed(), None
+    if was and _placeholder(home):
+        return None
+    far = was and geo.haversine_nm(was["lat"], was["lon"], home["lat"], home["lon"])
+    if was and store.path != ":memory:" and (_placeholder(was) or far > pc["tracking"]["radius_nm"]):
+        p, stamp, n = Path(store.path), time.strftime("%Y%m%d"), 1
+        aside = p.with_name(f"{p.stem}-moved-{stamp}{p.suffix or '.db'}")
+        while aside.exists():
+            n += 1
+            aside = p.with_name(f"{p.stem}-moved-{stamp}-{n}{p.suffix or '.db'}")
+        try:
+            store.set_aside(str(aside))
+        except (sqlite3.Error, OSError) as e:
+            # left unclaimed, so the next start tries again
+            log.error("%s: its logbook %s holds another home's history and couldn't be set aside (%s): "
+                      "this place's flyovers are added to it until it can", pc["place"]["name"], p, e)
+            return None
+        log.warning("%s: its logbook %s held the history of a home %.0f nm away: set aside as %s, and a new one started",
+                    pc["place"]["name"], p, far, aside)
+    store.claim(home)
+    return str(aside) if aside else None
 
 
 class Places:
