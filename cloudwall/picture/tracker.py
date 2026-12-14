@@ -6,6 +6,7 @@ import time
 
 from ..core import geo
 from ..gather import contrails as contrail_mod
+from ..gather.weather_words import long_point
 from . import situation
 from ..reference import aircraft, airlines, placing
 from .details import Details, named
@@ -24,6 +25,7 @@ EMERGENCIES = {
 EMERGENCY_STATUS = {"general": "7700", "nordo": "7600", "unlawful": "7500"}
 EMERGENCY_CONFIRM = 2       # reports running, each of a new fix: one stray code isn't enough
 LOOKAHEAD_S = 10 * 60
+STRAIGHT_OVER_NM = 0.3      # passing closer than this is straight overhead
 STALE_SECONDS = 60
 RADAR_RANGES = (20, 30)     # nm
 HEAT_REACH = 2              # x tracking radius: heatmap reach, and how far the feed is asked
@@ -55,6 +57,29 @@ def unidentified(a):
     category = a.get("category") or ""
     return not (a.get("type") or a.get("desc") or a.get("type_name") or a.get("airline") or a.get("icon")
                 or (category and not category.endswith("0")))
+
+
+def closest_alt(a):
+    """ft at closest approach, climbing or descending as now; None without an altitude."""
+    return None if a["alt"] is None else max(0, a["alt"] + (a.get("vrate") or 0) * a["cpa_s"] / 60)
+
+
+def pass_words(a, home):
+    """Where it passes nearest: "straight overhead, at 2,100 ft", "3.3 nm to the north, about 12° up, at
+    4,500 ft"; None once past."""
+    if a["cpa_s"] <= 0:
+        return None
+    alt = closest_alt(a)
+    if a["cpa_nm"] < STRAIGHT_OVER_NM:
+        where = "straight overhead"
+    else:
+        x, y = geo.local_xy(home["lat"], home["lon"], a["lat"], a["lon"])
+        nm, track = a["gs"] * a["cpa_s"] / 3600, math.radians(a["track"])
+        brg = math.degrees(math.atan2(x + nm * math.sin(track), y + nm * math.cos(track)))
+        where = f"{a['cpa_nm']:.1f} nm to the {long_point(brg)}"
+        if alt is not None:
+            where += f", about {round(geo.elevation_deg(a['cpa_nm'], alt, home.get('elevation_ft', 0)))}° up"
+    return where if alt is None else f"{where}, at {round(alt / 100) * 100:,} ft"
 
 
 MAX_PINS = 40
@@ -136,13 +161,17 @@ class Tracker:
         if code:
             a["spc"] = code
 
+    def _over(self, a, nm, alt):
+        """The one test of overhead: of now for the card and the logbook, of closest approach for what's next."""
+        t = self.cfg["tracking"]
+        return (not a["on_ground"] and alt is not None and nm <= t["overhead_nm"] and alt <= t["max_overhead_alt_ft"]
+                and geo.elevation_deg(nm, alt, self.home.get("elevation_ft", 0)) >= 2)
+
     def _soon(self, a):
-        return 0 < a["cpa_s"] <= LOOKAHEAD_S and a["cpa_nm"] <= self.cfg["tracking"]["overhead_nm"]
+        return 0 < a["cpa_s"] <= LOOKAHEAD_S and self._over(a, a["cpa_nm"], closest_alt(a))
 
     def _overhead(self, a):
-        t = self.cfg["tracking"]
-        return (not a["on_ground"] and a["alt"] is not None and a["dist"] <= t["overhead_nm"]
-                and a["alt"] <= t["max_overhead_alt_ft"] and (a["elev"] or 0) >= 2)
+        return self._over(a, a["dist"], a["alt"])
 
     def _pick_hero(self, by_hex):
         cands = [a for a in by_hex.values() if self._overhead(a)]
@@ -347,10 +376,10 @@ class Tracker:
                            "every": self.every}
 
     def _describe(self, raw, beyond, now=None):
+        now = now or time.time()
         try:
             situation.describe(raw, self.cfg["airport"], self.flow, self.said)
             iata = self.cfg["airport"].get("iata")
-            now = now or time.time()
             for a in raw:
                 # the card's ETA is the landing order's time
                 if a.get("lands_s") is None:
@@ -365,6 +394,8 @@ class Tracker:
         except Exception as e:
             self._left_out("the traffic picture", {"hex": "-"}, e)
         for a in raw + beyond:
+            a["cpa_at"] = round(now + a["cpa_s"], 1)          # from these positions' time, not an answer's
+            a["due"] = self._soon(a)
             if not a["on_ground"]:
                 a["tail"] = situation.tail(self.tracks.trails.get(a["hex"], ()), self.trail_s)
 
@@ -443,12 +474,11 @@ class Tracker:
             hero = chosen or overhead
             if hero:
                 path, trail = self.tracks.of(hero["hex"])
-                hero = dict(hero, path=path, trail=trail)
+                hero = dict(hero, path=path, trail=trail, passes=pass_words(hero, self.home))
             nxt = None
             if not hero:
-                inbound = [a for a in self.aircraft if not a["on_ground"] and a["cpa_s"] > 0
-                           and a["cpa_nm"] <= self.cfg["tracking"]["overhead_nm"]]
-                nxt = min(inbound, key=lambda a: a["cpa_s"], default=None)
+                nxt = min((a for a in self.aircraft if self._soon(a)), key=lambda a: a["cpa_s"], default=None)
+                nxt = nxt and dict(nxt, passes=pass_words(nxt, self.home))
             today, seats_today = self.today
             return {
                 "now": time.time(), "home": self.home, "airport": self.cfg["airport"],

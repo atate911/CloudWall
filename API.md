@@ -38,7 +38,7 @@ One place's board. Asking marks the place as watched.
 | `hero` | always | Card aircraft: the followed one, else overhead, else null; with its track. |
 | `overhead` | always | `hex` overhead regardless of pin, or null. |
 | `pinned` | always | The `pin` if within the tracking radius, else null (stop asking). |
-| `next` | always | With no `hero`: soonest due overhead, or null. |
+| `next` | always | With no `hero`: soonest due overhead within 10 min, judged at closest approach as a flyover is logged (within `overhead_nm`, at or below `max_overhead_alt_ft`, 2° up or more), or null. |
 | `emergency` | always | Squawking 7500/7600/7700 in two reports running, each a new fix, nearest first. |
 | `flow` | always | Landing direction from arrivals lined up on final (short of the threshold, within 1.5 nm of the centreline and 10 nm); a new one takes two sightings within 3 min, and more arrivals than any other way: `dir` ("west"), `label` ("West flow"), `runways` ("28L / 28R"). Null until seen, and after an hour without. |
 | `trail_s` | always | s between `trail` points, as the feed answers. |
@@ -99,6 +99,8 @@ Every record has the first two groups.
 | `elev` | always | Elevation angle, degrees; null without altitude. |
 | `cpa_s` | always | s to closest approach on current track/speed; 0 when receding. |
 | `cpa_nm` | always | Closest approach distance. |
+| `cpa_at` | always | When closest: the positions' time plus `cpa_s`. |
+| `due` | always | Overhead within 10 min, judged as `next` is. |
 | `phase` | always | "ground", "climbing", "descending", "level". |
 | `cwt` | always | Wake category "A" (super) to "I" (small), or null. |
 | `flight_no` | always | Board-style ("AS512"), from the route else the callsign; or null. |
@@ -161,6 +163,7 @@ keys. Lookups never block, so results arrive a few updates later.
 | `gap_s` | with `seq` | s after the one ahead lands; null for the first. |
 | `path` | on `hero` | Since in range: `[lat, lon, altitude in hundreds of ft]`, a point per 0.15 nm or 300 ft moved. |
 | `trail` | on `hero` | Last positions `[lat, lon, alt]` as `tail`, `trail_s` apart. |
+| `passes` | on `hero` and `next` | Where it passes nearest, climbing or descending as now: "straight overhead, at 2,100 ft" (within 0.3 nm) or "3.3 nm to the north, about 12° up, at 4,500 ft"; null once past. |
 
 ### A route
 

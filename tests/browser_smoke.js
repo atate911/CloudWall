@@ -617,6 +617,7 @@ const SCENARIOS = {
       Object.assign(a, { local: null, local_inferred: false, route_pending: false, medical: false, hospital: null, type: "B738", type_name: "Boeing 737-800",
         flight_no: "DL178", ident: "DL 178", callsign: "DAL178", reg: "N3765", operated_by: null, badges: [], airline: "Delta Air Lines", airline_iata: "DL", owner: null,
         seats: null, modes: [], contrail: null, year: 2014, age: 12, photo: null, coasting: null, gs: 300, dist: 5, cpa_s: 100, cpa_nm: 1,
+        cpa_at: state.now + 100, passes: "1.0 nm to the north, about 26° up, at 3,000 ft",
         route: { flight: "DL178", airline: "Delta", plausible: true, progress: 0.4, origin, dest, flown_nm: 300, left_nm: 400 } }, more);
       state.hero = a;
     };
@@ -666,6 +667,33 @@ const SCENARIOS = {
     out.panel = await page.evaluate(() => ({ title: document.getElementById("ab-title").textContent.trim(),
       heads: [...document.querySelectorAll("#about .ab-here h3")].map((h) => h.textContent), lines: document.querySelectorAll("#about .ab-here p").length,
       now: [...document.querySelectorAll("#about .ab-now dt")].map((d) => d.textContent) }));
+    await page.close();
+    return out;
+  },
+
+  // the server's words, as they come: where the next one passes, and when
+  async cardWords(browser, errors) {
+    const out = {};
+    const next = (state) => {
+      const a = state.aircraft.find((x) => !x.on_ground) || state.aircraft[0];
+      Object.assign(state, { hero: null, overhead: null, pinned: null, heard: [], emergency: [],
+        next: { ...a, cpa_s: 120, cpa_at: state.now + 120, phase: "level", passes: "3.3 nm to the east, about 17° up, at 6,000 ft" } });
+    };
+    const card = (state) => {
+      const a = state.hero || state.aircraft.find((x) => !x.on_ground) || state.aircraft[0];
+      state.hero = Object.assign(a, { gs: 300, cpa_s: 100, cpa_nm: 0.2, cpa_at: state.now + 100, passes: "straight overhead, at 2,100 ft" });
+      state.emergency = [];
+    };
+    let page = await open(browser, "desktop", "/?density=detailed", errors, next);
+    await page.waitForSelector("#nu-look");
+    out.next = await text(page, "#nu-look");
+    await page.close();
+    page = await open(browser, "desktop", "/?density=detailed", errors, card);
+    await page.waitForSelector("#h-facts dt");
+    out.overhead = await page.evaluate(() => {
+      const row = [...document.querySelectorAll("#h-facts > div")].find((r) => r.querySelector("dt").textContent === "Overhead");
+      return row ? row.querySelector("dd").textContent : null;
+    });
     await page.close();
     return out;
   },

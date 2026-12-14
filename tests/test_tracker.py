@@ -753,8 +753,8 @@ class LiveFirstTest(unittest.TestCase):
             time.sleep(0.01)
 
     def test_looks_up_early_and_never_shows_the_stale_guess(self):
-        # 7 min out, just inside the 15 nm radius
-        inbound = plane("a1", "ASA1363", 14.0, track=180, gs=120)
+        # 7 min out, level, just inside the 15 nm radius
+        inbound = plane("a1", "ASA1363", 14.0, track=180, gs=120, vrate=0)
         self.t.update([inbound], "test")
         self.wait_calls(1)
         self.assertEqual(self.calls, ["ASA1363"])
@@ -1270,6 +1270,59 @@ class LandingDirectionTest(unittest.TestCase):
         self.assertEqual([e["dir"] for e in self.t.flow_log], ["west", None])
         self.assertIsNone(self.seen([approach(self.ap, "28R", 6)]))           # and it needs seeing twice again
         self.assertEqual(self.seen([approach(self.ap, "28R", 5.6)]), ("west", "28L / 28R"))
+
+
+class NextOverheadTest(unittest.TestCase):
+    """Next overhead is judged as a flyover is logged, at its closest approach. Ceiling here 10,000 ft."""
+    def setUp(self):
+        cfg = config.load()
+        cfg["tracking"]["max_overhead_alt_ft"] = 10000
+        self.t = Tracker(cfg, Store(":memory:"), StubEnricher())
+
+    def coming(self, east_nm, hexid="n1", **kw):
+        """6 nm north of home, flying south at 180 kt: closest in 2 min, east_nm east of it."""
+        p = plane(hexid, "ASA1", 6, **dict(dict(track=180, gs=180, vrate=0), **kw))
+        p["lon"] += east_nm / (60 * math.cos(math.radians(p["lat"])))
+        return p
+
+    def next_up(self, *planes):
+        self.t.update(list(planes), "test")
+        n = self.t.snapshot()["next"]
+        return n and n["hex"]
+
+    def test_a_level_pass_above_the_ceiling_isnt_next(self):
+        self.assertIsNone(self.next_up(self.coming(0, alt=12000)))
+        self.assertFalse(self.t.snapshot()["aircraft"][0]["due"])                          # nor over the house soon
+        self.assertEqual(self.next_up(self.coming(0, alt=12000, vrate=-1500)), "n1")     # 9,000 ft by then
+        self.assertTrue(self.t.snapshot()["aircraft"][0]["due"])
+
+    def test_low_at_the_edge_isnt_next(self):
+        self.assertIsNone(self.next_up(self.coming(3.4, alt=500)))                       # about 1° up then
+        self.assertEqual(self.next_up(self.coming(3.4, alt=3000)), "n1")
+
+    def test_the_pass_in_words(self):
+        self.next_up(self.coming(3.3, alt=6000))
+        self.assertEqual(self.t.snapshot()["next"]["passes"], "3.3 nm to the east, about 17° up, at 6,000 ft")
+        self.next_up(self.coming(0.2, alt=6000))
+        self.assertEqual(self.t.snapshot()["next"]["passes"], "straight overhead, at 6,000 ft")
+        self.next_up(self.coming(-1.2, alt=6000, vrate=-1000))
+        self.assertEqual(self.t.snapshot()["next"]["passes"], "1.2 nm to the west, about 29° up, at 4,000 ft")
+
+    def test_the_card_gives_its_pass_too(self):
+        self.t.update([dict(self.coming(0.6, alt=3000), lat=self.t.home["lat"] + 1 / 60)], "test")
+        hero = self.t.snapshot()["hero"]
+        self.assertEqual(hero["passes"], "0.6 nm to the east, about 39° up, at 3,000 ft")
+        self.t.update([dict(self.coming(0.6, alt=3000), lat=self.t.home["lat"] - 1 / 60)], "test")
+        self.assertIsNone(self.t.snapshot()["hero"]["passes"])                           # past already
+
+    def test_its_time_is_the_positions_not_the_answers(self):
+        now = time.time()
+        with mock.patch("cloudwall.picture.tracker.time.time", return_value=now):
+            self.t.update([self.coming(0, alt=6000)], "test")
+        with mock.patch("cloudwall.picture.tracker.time.time", return_value=now + 30):
+            n = self.t.snapshot()["next"]
+        self.assertEqual(n["cpa_s"], 120)
+        self.assertAlmostEqual(n["cpa_at"], now + 120, places=0)
 
 
 if __name__ == "__main__":

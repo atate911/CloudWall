@@ -1,5 +1,5 @@
 // The flight card, or the idle slides when no aircraft is selected.
-import { $, esc, num, mmss, ident, offset, clamp, tidyName, projected, azEl, POINTS, seatWords, phone, since, dataAge, runwayList, store, timeOf, dateOf, api } from "./util.js";
+import { $, esc, num, mmss, ident, offset, clamp, tidyName, POINTS, seatWords, phone, since, dataAge, runwayList, store, timeOf, dateOf, api } from "./util.js";
 import { plate, kindPlate, renderLineup, todaysFleet, drawn, typeInfo } from "./plate.js";
 import { drawing } from "./silhouette.js";
 import { flap, roll } from "./fx.js";
@@ -193,7 +193,7 @@ function showHero(el, a, state) {
   $("h-pin").hidden = !state.pinned;
   const doing = nowLine(a, state);
   if ($("h-doing").textContent !== doing) $("h-doing").textContent = doing;
-  const t0 = since(state), coming = a.cpa_s > 0 && a.cpa_nm <= state.tracking.overhead_nm && a.cpa_s - t0 > 5;
+  const t0 = since(state), coming = a.due && a.cpa_s - t0 > 5;
   // a selected flight's Back to overhead button says it
   $("h-why").textContent = state.pinned ? "" : coming ? "Over the house next" : a.dist < 1 ? "Overhead now" : a.cpa_s - t0 <= 5 ? "Just passed" : "Nearest now";
   $("h-why").hidden = !!state.pinned;
@@ -434,8 +434,7 @@ function renderFacts(a, state, elapsed = 0) {
   // a drifting balloon or circling glider: no time worth giving
   const slow = (a.gs || 0) <= 40 || left > 1800;
   // clock time, not a countdown: the strip's timeline counts down
-  const at = clock(state.now + a.cpa_s), over = a.cpa_nm <= state.tracking.overhead_nm;
-  if (left > 5 || state.pinned) rows.push(["Overhead", left > 5 ? (slow ? `not for a while; ${a.cpa_nm.toFixed(1)} nm away at the closest` : over ? `at ${at}, right over the house` : `closest at ${at}, ${a.cpa_nm.toFixed(1)} nm away`)
+  if (left > 5 || state.pinned) rows.push(["Overhead", left > 5 ? (slow ? `not for a while; ${a.cpa_nm.toFixed(1)} nm away at the closest` : `at ${clock(a.cpa_at)}, ${a.passes}`)
     : a.dist < 1.5 ? "now" : "passed, heading away"]);
   if (a.contrail) rows.push(["Contrail", a.contrail === "persistent" ? "Likely, long-lasting" : "Likely, short-lived"]);
   const seats = seatWords(a.seats);
@@ -473,14 +472,6 @@ function todayLine(state) {
   return bits.join('<span class="sep"></span>');
 }
 
-function passText(state, n) {
-  const t = Math.max(0, n.cpa_s), at = projected(n, t), alt = Math.max(0, (n.alt || 0) + ((n.vrate || 0) * t) / 60);
-  const p = azEl(state.home, at, alt);
-  const where = p.dist < 0.3 ? "straight overhead" : `${p.dist.toFixed(1)} nm to the ${POINTS[Math.round(p.az / 22.5) % 16]}, about ${Math.round(p.el)}° up`;
-  const v = n.vrate || 0, doing = v > 300 ? "climbing" : v < -300 ? "descending" : "level";
-  return `Passes ${where}, at ${num(Math.round(alt / 100) * 100)} ft and ${doing}`;
-}
-
 const NEXT_SKELETON = `
   <div class="label">Next overhead</div>
   <div class="nu-row">
@@ -506,7 +497,7 @@ function fillNext(state, n) {
     pl.innerHTML = drawn(info) ? plate(info) : "";
     pl.hidden = !drawn(info);
   }
-  $("nu-look").textContent = passText(state, n);
+  $("nu-look").textContent = `Passes ${n.passes} and ${n.phase}`;
   const left = n.cpa_s - since(state);
   nextCpa0 = Math.max(nextCpa0, n.cpa_s, 60);
   $("nu-ring").setAttribute("stroke-dasharray", `${clamp((left / nextCpa0) * 100, 0, 100)} 100`);
