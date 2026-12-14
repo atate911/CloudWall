@@ -1,3 +1,4 @@
+import json
 import time
 import unittest
 from pathlib import Path
@@ -247,33 +248,6 @@ class PlaceThreadsTest(unittest.TestCase):
         place.activity.sleep = place.stopped.wait = lambda seconds: None
         return place
 
-    def test_nobody_watching_your_receiver_is_still_asked_and_the_public_feeds_are_not(self):
-        from cloudwall.app.place import Place
-        [pc] = placing.places(config.load())
-        asked, sleeps = [], []
-
-        class Source:
-            receiver, name = object(), "rx"
-
-            def fetch(self, lat, lon, radius_nm, public=True):
-                asked.append(public)
-                return []
-        place = Place(pc, Store(":memory:"), Source())
-        place.tracker.enricher = StubEnricher()
-        place.activity.idle = lambda: True
-        place.when_idle = "pause"
-
-        def sleep(seconds):
-            sleeps.append(seconds)
-            if len(sleeps) == 2:
-                place.stopped.set()
-        place.activity.sleep = sleep
-        with self.assertLogs("cloudwall", "INFO") as said:
-            place._poll()
-        self.assertEqual(asked, [False, False])
-        self.assertEqual(sleeps, [pc["tracking"]["poll_seconds"]] * 2)
-        self.assertIn("asking only your receiver", said.output[0])
-
     def test_a_loop_that_trips_is_started_again(self):
         place, runs = self.place(demo.Demo()), []
 
@@ -300,6 +274,58 @@ class PlaceThreadsTest(unittest.TestCase):
         self.assertIn("the board couldn't be worked out", logs.output[0])
         self.assertIn("ZeroDivisionError", logs.output[0])
         self.assertIn("division by zero", place.tracker.status["error"])
+
+
+class NobodyWatchingTest(unittest.TestCase):
+    """No screen open, "pause": your own receiver is still asked (it costs nothing) however the feeds are
+    set up; the public feeds aren't."""
+
+    def poll_idle(self, urls, merge=False, failed_over=False):
+        """Two turns of the poll loop with no screen open: (feeds asked, sleeps, what was logged)."""
+        from cloudwall.app.place import Place
+        asked, sleeps = [], []
+
+        def fake(url, headers=None):
+            asked.append("rx" if url == RX else "pub")
+            return {"now": time.time(), "ac": []}, None
+        real, feeds.ask = feeds.ask, fake
+        self.addCleanup(setattr, feeds, "ask", real)
+        source = feeds.Merged(urls, every=1) if merge else feeds.Feeds(urls)
+        if merge:
+            self.addCleanup(source.close)
+        if failed_over:
+            source.current = 1
+        [pc] = placing.places(config.load())
+        place = Place(pc, Store(":memory:"), source)
+        place.tracker.enricher = StubEnricher()
+        place.activity.idle = lambda: True
+        place.when_idle = "pause"
+
+        def sleep(seconds):
+            sleeps.append(seconds)
+            if len(sleeps) == 2:
+                place.stopped.set()
+        place.activity.sleep = sleep
+        with self.assertLogs("cloudwall", "INFO") as said:
+            place._poll()
+        return asked, sleeps, said.output[0]
+
+    def test_your_receiver_alone(self):
+        asked, sleeps, said = self.poll_idle([RX])
+        self.assertEqual((asked, sleeps), (["rx", "rx"], [config.DEFAULTS["tracking"]["poll_seconds"]] * 2))
+        self.assertIn("asking only your receiver", said)
+
+    def test_your_receiver_with_a_public_feed_to_fall_back_on(self):
+        self.assertEqual(self.poll_idle([RX, PUB])[0], ["rx", "rx"])
+        self.assertEqual(self.poll_idle([RX, PUB], failed_over=True)[0], ["rx", "rx"])     # even while on the public one
+
+    def test_your_receiver_combined_with_a_public_feed(self):
+        self.assertEqual(self.poll_idle([RX, PUB], merge=True)[0], ["rx", "rx"])
+
+    def test_public_feeds_alone_are_left_alone(self):
+        asked, sleeps, said = self.poll_idle([PUB])
+        self.assertEqual((asked, sleeps), ([], [60, 60]))
+        self.assertIn("pausing data requests", said)
 
 
 class ActivityTest(unittest.TestCase):
@@ -487,6 +513,91 @@ class FaultToleranceTest(unittest.TestCase):
                 break
             time.sleep(0.05)
         self.assertEqual(closed, [True])
+
+
+class PlaceListUnsavedTest(unittest.TestCase):
+    """A place added or removed from a screen is changed on disk first: if places.json can't be written, nothing changes."""
+
+    def setUp(self):
+        import tempfile
+        from cloudwall.app.place import Places
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.saved = Path(d.name) / "places.json"
+        self.made = []
+
+        class Place:
+            def __init__(me, pc):
+                me.id, me.name, me.cfg, me.added, me.started, me.retired = pc["place"]["id"], pc["place"]["name"], pc, False, 0, 0
+
+            def start(me):
+                me.started += 1
+
+            def retire(me):
+                me.retired += 1
+
+        def make(pc):
+            self.made.append(Place(pc))
+            return self.made[-1]
+        cfg = config.load()
+        self.places = Places(cfg, make, self.saved)
+        for pc in placing.places(cfg):
+            self.places.add_config(pc)
+        self.places.add({"name": "Cabin", "lat": 44.06, "lon": -121.31, "airport": "auto"})
+
+    def full(self):
+        import errno
+        from unittest import mock
+        from cloudwall.app.place import Places
+        return mock.patch.object(Places, "_save", side_effect=OSError(errno.ENOSPC, "No space left on device"))
+
+    def test_adding(self):
+        with self.full(), self.assertRaisesRegex(ValueError, r"^Couldn't save the list of places \(No space left on device\): nothing changed\.$"):
+            self.places.add({"name": "Florida", "lat": 27.9, "lon": -82.5, "airport": "auto"})
+        self.assertEqual([p.id for p in self.places], ["home", "cabin"])
+        self.assertEqual(list(self.places.added), ["cabin"])
+        florida = self.made[-1]
+        self.assertEqual((florida.id, florida.started, florida.retired), ("florida", 0, 1))      # its new logbook let go
+        self.places.add({"name": "Ohio", "lat": 40.0, "lon": -83.0, "airport": "auto"})
+        self.assertEqual([e["id"] for e in json.loads(self.saved.read_text())], ["cabin", "ohio"])
+
+    def test_removing(self):
+        cabin = self.places["cabin"]
+        with self.full(), self.assertRaisesRegex(ValueError, "nothing changed"):
+            self.places.remove("cabin")
+        self.assertEqual([p.id for p in self.places], ["home", "cabin"])
+        self.assertEqual(cabin.retired, 0)
+        self.places.remove("cabin")
+        self.assertEqual((json.loads(self.saved.read_text()), cabin.retired), ([], 1))
+
+
+class RunwaysGivenTest(unittest.TestCase):
+    """Runways written into the settings by hand are checked when the file is read, not by every update."""
+
+    def test_each_runway_needs_a_name_with_two_ends(self):
+        home = {"lat": 45.6, "lon": -122.5}
+        good = {"name": "10L/28R", "ends": [[45.5946, -122.6082], [45.5809, -122.5776]]}
+        for what, ways in (("a plain name", ["10L/28R"]), ("no ends", [{"name": "10L/28R"}]),
+                           ("one end", [{"name": "10L/28R", "ends": [[45.59, -122.6]]}]),
+                           ("no slash", [{"name": "10", "ends": good["ends"]}]), ("not a list", "10L/28R")):
+            with self.assertRaisesRegex(ValueError, r'\[airport\] KPDX: each runway is written \{name = "10L/28R", ends', msg=what):
+                placing.complete_airport({"icao": "KPDX", "runways": ways}, home, 15)
+        self.assertEqual(placing.complete_airport({"icao": "KPDX", "runways": [good]}, home, 15)["runways"], [good])
+        with self.assertRaisesRegex(ValueError, r"\[\[airport.others\]\] W99: each runway"):
+            placing.complete_airport({"icao": "KPDX", "others": [{"code": "W99", "runways": [{"name": "09/27"}]}]}, home, 15)
+
+    def test_a_file_with_one_wrong_starts_on_the_last_that_did(self):
+        import tempfile
+        from cloudwall.app import main as M
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "config.toml"
+            p.write_text('[home]\nlat = 45.6\nlon = -122.5\n[airport]\nicao = "KPDX"\n')
+            M.keep_good(str(p))
+            p.write_text(p.read_text() + 'runways = [{name = "10L/28R", ends = [[45.59, -122.6]]}]\n')
+            with self.assertLogs("cloudwall", "ERROR"):
+                cfg, from_good = M.load_settings(str(p))
+        self.assertTrue(from_good)
+        self.assertEqual(len(placing.places(cfg)[0]["airport"]["runways"]), 3)
 
 
 if __name__ == "__main__":

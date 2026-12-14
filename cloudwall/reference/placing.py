@@ -31,8 +31,25 @@ def locate_home(h, what="[home]"):
     return h
 
 
+def _check_runways(ways, what):
+    """Runways given in the settings: each {name "10L/28R", ends [[lat, lon], [lat, lon]] in the name's order}."""
+    point = lambda e: (isinstance(e, list) and len(e) == 2 and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in e)
+                       and -90 <= e[0] <= 90 and -180 <= e[1] <= 180)
+    for w in ways if isinstance(ways, list) else [ways]:
+        name, ends = (w.get("name"), w.get("ends")) if isinstance(w, dict) else (None, None)
+        if not (isinstance(name, str) and len(name.split("/")) == 2 and all(n.strip() for n in name.split("/"))
+                and isinstance(ends, list) and len(ends) == 2 and all(point(e) for e in ends)):
+            raise ValueError(f'{what}: each runway is written {{name = "10L/28R", ends = [[lat, lon], [lat, lon]]}}, '
+                             f"an end for each half of the name, not {w!r}")
+
+
 def complete_airport(ap, home, radius_nm):
     ap = dict(ap)
+    if "runways" in ap:
+        _check_runways(ap["runways"], f"[airport] {ap.get('icao') or ''}".rstrip())
+    for f in ap.get("others") or []:
+        if isinstance(f, dict) and "runways" in f:
+            _check_runways(f["runways"], f"[[airport.others]] {f.get('code') or f.get('icao') or ''}".rstrip())
     if str(ap.get("icao") or "auto").lower() == "auto" and not ap.get("iata"):
         ap["icao"] = airports.pick_airport(home["lat"], home["lon"])
         if not ap["icao"]:

@@ -552,6 +552,65 @@ class JoiningTest(unittest.TestCase):
         config.check("radio", {"channels": ["118.700 PDX Tower", "136.975"]})
 
 
+class CallDeliveryTest(unittest.TestCase):
+    """A call the wall can't keep waits on the station; one sent again after its answer was lost is kept once."""
+
+    def setUp(self):
+        from cloudwall.app import station as app
+        from cloudwall.app.admin import Admin
+        from cloudwall.memory.calls import Calls
+        from cloudwall.memory.stations import Stations
+        from cloudwall.radio.receive import Radio
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        (self.dir / "full").write_text("")               # a file where the calls folder should be: like a full disk
+        self.calls = Calls(self.dir / "calls.db", folder=self.dir / "full" / "calls")
+        self.addCleanup(self.calls.close)
+        self.admin = Admin(config.load(None), [], stations=Stations(self.dir / "stations.json"), calls=self.calls)
+        sid, key = self.admin.stations.join(self.admin.stations.code()[0], name="Radio Pi")
+        self.radio = Radio(self.dir / "state", which=lambda p: None)
+        self.rep = app.Reporter({"wall": "http://wall.example", "id": sid, "key": key}, app.Station(gather=lambda: {}),
+                                post=self.post, state=self.dir / "state", radio=self.radio)
+        self.answers, self.lost = [], False
+
+    def post(self, url, body, timeout=20, headers=None, limit=None):
+        h = FakeRequest(json.loads(json.dumps(body)), (headers or {}).get("Authorization", "")[7:])
+        self.admin.stations_api(h, url.split("http://wall.example")[1])
+        self.answers.append(h.sent[0])
+        if self.lost:
+            raise TimeoutError("timed out")
+        if h.sent[0] != 200:
+            raise urllib.error.HTTPError(url, h.sent[0], h.sent[1]["error"], {}, None)
+        return json.dumps(h.sent[1]).encode()
+
+    def hear(self):
+        from cloudwall.radio import channels as ch
+        from cloudwall.radio.segment import Transmission
+        self.radio.on_call(Transmission(ch.Channel(118_700_000, "PDX Tower", "tower"), time.time(),
+                                        samples=array.array("f", [0.25] * 8000)))
+
+    def test_a_call_the_wall_cant_keep_waits_on_the_station(self):
+        self.hear()
+        with self.assertLogs("cloudwall", "WARNING") as said:
+            for _ in range(3):
+                self.assertEqual(self.rep.send_calls(), 0)
+        self.assertEqual([m.split(":")[2] for m in said.output], ["couldn't save a call's recording", "couldn't send calls to http"])
+        self.assertEqual(self.answers, [503] * 3)
+        self.assertEqual((self.calls.recent(), len(self.radio.outbox.pending())), ([], 1))
+        self.calls.folder = self.dir / "calls"
+        self.assertEqual(self.rep.send_calls(), 1)
+        self.assertEqual((len(self.calls.recent()), self.radio.outbox.pending()), (1, []))
+
+    def test_a_call_whose_answer_was_lost_is_kept_once(self):
+        self.calls.folder = self.dir / "calls"
+        self.hear()
+        self.lost = True
+        with self.assertLogs("cloudwall.station", "WARNING"):
+            self.assertEqual(self.rep.send_calls(), 0)
+        self.lost = False
+        self.assertEqual(self.rep.send_calls(), 1)
+        self.assertEqual((self.answers, len(self.calls.recent())), ([200, 200], 1))
+
 class AtHomeTest(unittest.TestCase):
     def test_plain_http_is_warned_of_only_off_the_home_network(self):
         from cloudwall.app.station import at_home

@@ -3,7 +3,7 @@ import math
 import re
 
 from ..core import geo
-from .situation import landing_ways, _xy
+from .situation import landing_ways
 
 GLIDE_FT_PER_NM = 318            # tan 3° in ft per nm
 GLIDE_SLACK_FT = 150             # or a tenth of the height, if more
@@ -94,7 +94,7 @@ def _final(a, airport):
         return None
     name, lat, lon, hdg = way
     ux, uy = math.sin(math.radians(hdg)), math.cos(math.radians(hdg))
-    px, py = _xy(lat, lon, a["lat"], a["lon"])
+    px, py = geo.local_xy(lat, lon, a["lat"], a["lon"])
     out, lateral = -(px * ux + py * uy), abs(px * uy - py * ux)
     if out <= 0 or lateral > FINAL_NM or abs((a["track"] - hdg + 180) % 360 - 180) > FINAL_DEG:
         return None

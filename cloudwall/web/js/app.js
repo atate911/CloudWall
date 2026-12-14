@@ -1,5 +1,5 @@
 "use strict";
-import { $, esc, store, phone, offset, api, runwayList, degF, since, dataAge, COUNT_STOP_S, logoFailed, setZone, timeOf, minutesOf } from "./util.js";
+import { $, esc, store, phone, offset, api, runwayList, degF, since, dataAge, COUNT_STOP_S, logoFailed, setZone, timeOf, minutesOf, placeChoice } from "./util.js";
 import { updateSky } from "./sky.js";
 import { drawScope, mapReach, radarReach, flashCraft } from "./scope.js";
 import { keyHtml } from "./key.js";
@@ -48,7 +48,9 @@ function address() {
   if (location.hash !== h) history.replaceState(null, "", h || location.pathname + location.search);
 }
 function fromAddress() {
-  const h = decodeURIComponent(location.hash.slice(1)), m = /^flight=(~?[0-9a-f]{6})$/i.exec(h);
+  let h = "";
+  try { h = decodeURIComponent(location.hash.slice(1)); } catch (e) { /* malformed ("#%"): as if there were none */ }
+  const m = /^flight=(~?[0-9a-f]{6})$/i.exec(h);
   lastTouch = Date.now();          // not taken back by the next aircraft overhead
   if (m) { setView("now"); pin(m[1].toLowerCase()); } else if (VIEWS.includes(h)) setView(h);
 }
@@ -277,7 +279,7 @@ function setView(v) {
     b.classList.toggle("active", b.dataset.view === v);
     if (b.dataset.view === v) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   });
-  if (v === "log") loadLog(state).catch(() => {});
+  if (v === "log" && state) loadLog(state).catch(() => {});      // its times in the place's zone: not before the first state
   if (v === "wx") loadWeather(true);
   if (v === "scan") loadScanner();
   if (phone() === "stack") scrollTo(0, 0);
@@ -317,7 +319,7 @@ function renderPicture(dens) {
     const first = $("next-line").querySelector(".tl-k + .tl-e");
     document.body.classList.remove("tight");
     if (first && first.scrollWidth > first.clientWidth + 1) document.body.classList.add("tight");
-    renderInto($("k-cap"), kioskCaption(state));
+    renderInto($("k-cap"), kioskCaption(state, !!kioskTrouble()));
     return;
   }
   renderInto($("strip"), stripHtml(state, { short: easy, after: easy ? lineHtml(state, 3, { skip: (state.hero || state.next || {}).hex, lands: false }) : axisHtml(state) }) + (ph ? densSeg(dens) : "")); tickTimeline($("strip"), state);
@@ -380,7 +382,7 @@ function render() {
   if (view === "now") {
     keepPlace(() => {
       if (em.length) renderEmergency($("hero"), state, em, !KIOSK);
-      else if (KIOSK) renderKiosk($("hero"), state, { radar: cardOnly() });
+      else if (KIOSK) renderKiosk($("hero"), state, { radar: cardOnly(), offline: !!kioskTrouble() });
       else if (cardShown()) renderHero($("hero"), state);
       renderPicture(dens);
     });
@@ -397,11 +399,22 @@ function markStale() {
   const age = dataAge(state), old = age > COUNT_STOP_S && (state.aircraft.length > 0 || !!state.hero);
   const words = `Not updating: positions ${Math.round(age)} s old`;
   document.body.classList.toggle("stale", old);
-  if (KIOSK) { $("stale-note").hidden = !old; if (old) $("stale-note").textContent = words; }
+  if (KIOSK) { const t = kioskTrouble(); $("stale-note").hidden = !t; if (t) $("stale-note").textContent = t; }
   else if (old) { $("link").hidden = false; $("link").textContent = words; }
   // shown too while CloudWall itself isn't answering
-  else { $("link").textContent = "Flight data offline"; $("link").hidden = !pollFailed && (state.status.ok || !state.status.source); }
+  else { $("link").textContent = "Flight data offline"; $("link").hidden = !pollFailed && (!state || state.status.ok || !state.status.source); }
   return old;
+}
+// The wall panel has no chips: its note says why what it shows can't be trusted (null: it can). Nothing
+// answered since it was opened: said once CloudWall has had OPENING_S to start.
+const OPENING_S = 10, opened = Date.now();
+const lasting = (s) => (s < 120 ? `${Math.round(s)} s` : s < 7200 ? `${Math.round(s / 60)} min` : `${Math.round(s / 3600)} h`);
+function kioskTrouble() {
+  if (!state) return Date.now() - opened > OPENING_S * 1000 ? "CloudWall isn't answering" : null;
+  if (pollFailed) return "CloudWall isn't answering";
+  const s = state.status, age = dataAge(state);
+  if (!s.ok && s.source) return `Flight data offline${state._fed ? ` for ${lasting((Date.now() - state._fed) / 1000)}` : ""}`;
+  return age > COUNT_STOP_S ? `Not updating: positions ${Math.round(age)} s old` : null;
 }
 
 // [kiosk] quiet, "23:00-06:30". Wakes for something overhead or due within a minute, an emergency, and
@@ -477,7 +490,7 @@ let pollFailed = false;
 function dropStale() {
   if (!state || document.hidden || Date.now() - lastAnswer < STALE_S * 1000) return;
   if (!state.status.ok && !state.aircraft.length && !state.hero) return;
-  state = { ...state, aircraft: [], beyond: [], hero: null, next: null, pinned: null, overhead: null, emergency: [],
+  state = { ...state, aircraft: [], beyond: [], hero: null, next: null, pinned: null, overhead: null, emergency: [], heard: [],
     status: { ...state.status, ok: false, source: state.status.source || "CloudWall" } };
   stateAtPerf += 0.001;         // a new picture, as far as the radar's static layer goes
   lastSaid = null;
@@ -508,6 +521,10 @@ async function poll() {
     else if (s.started && s.started !== serverStarted && (KIOSK || Date.now() - lastTouch > 120000)) { location.reload(); return; }
     // a wall panel moved to another place starts afresh
     if (KIOSK && state?.home && s.home && (state.home.lat !== s.home.lat || state.home.lon !== s.home.lon)) { location.reload(); return; }
+    // a desktop's stored place the server doesn't know (removed on another screen) is forgotten, and the
+    // page starts afresh on the place it was given (one asked for in the address stays the address's)
+    if (!KIOSK && placeChoice && s.place !== placeChoice && !qs.has("place") && store("place") === placeChoice) store("place", "");
+    if (!KIOSK && state && s.place !== state.place) { location.reload(); return; }
     shownSeq = seq;
     state = s;
     setZone(s.airport?.tz);
@@ -517,6 +534,7 @@ async function poll() {
     const age = state.status && state.status.updated ? Math.min(STALE_S, Math.max(0, state.now - state.status.updated)) * 1000 : 0;
     stateAt = state._at = Date.now() - age;
     stateAtPerf = performance.now() - age;
+    state._fed = state.status && state.status.updated ? Date.now() - Math.max(0, state.now - state.status.updated) * 1000 : 0;   // the last positions, uncapped
     if (asked && state.pinned !== asked) pin(null);
     if (mapFor !== state.airport.icao) { mapFor = state.airport.icao; loadMap(mapFor).then(() => { scopeLabel = ""; }); }
     const over = state.overhead;
@@ -528,7 +546,7 @@ async function poll() {
     }
     lastOverhead = over;
     render();
-  } catch (e) { if (seq >= shownSeq) { pollFailed = true; if (state) markStale(); else $("link").hidden = false; } }
+  } catch (e) { if (seq >= shownSeq) { pollFailed = true; markStale(); } }
 }
 // a missing logo (404): the colour swatch shows in its place
 document.addEventListener("error", (e) => {
@@ -612,8 +630,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) { la
 setInterval(() => {
   if (KIOSK && myPin && Date.now() - lastTouch > KIOSK_PIN_S * 1000) pin(null);
   dropStale();
-  if (!state) return;
-  if (markStale()) return;
+  if (markStale() || !state) return;
   if (view !== "now") return;
   tickCounts($("view-now"), state);
   if (KIOSK) { tickCounts($("next-line"), state); hush(); } else tickTimeline($("strip"), state);
@@ -624,7 +641,7 @@ setInterval(() => {
   else if (state.hero) tickHero(elapsed); else keepPlace(() => renderHero($("hero"), state));
 }, 1000);
 setInterval(() => { if (state && view === "board" && !document.hidden) tickCounts($("board"), state); }, 1000);
-setInterval(() => { if (view === "log" && !document.hidden) loadLog(state).catch(() => {}); }, 30000);
+setInterval(() => { if (state && view === "log" && !document.hidden) loadLog(state).catch(() => {}); }, 30000);
 setInterval(() => {
   const d = new Date(), z = String(d.getUTCHours()).padStart(2, "0") + String(d.getUTCMinutes()).padStart(2, "0") + "Z";
   $("clock").innerHTML = `${timeOf(d, { hour: "2-digit", minute: "2-digit" })}<small>${z}</small>`;
@@ -632,8 +649,9 @@ setInterval(() => {
 applyPhone();
 resumeCompass();
 followHere();
-if (!KIOSK) { if (location.hash) fromAddress(); addEventListener("hashchange", fromAddress); }
-poll().then(() => loadWeather(view === "wx"));      // opened at #wx, the tab waits for the first state
+if (!KIOSK) { addEventListener("hashchange", fromAddress); if (location.hash) fromAddress(); }
+// opened at #wx or #log, the tab waits for the first state
+poll().then(() => { loadWeather(view === "wx"); if (view === "log" && state) loadLog(state).catch(() => {}); });
 if (!KIOSK) startScanner();
 $("em-chip").addEventListener("click", () => { hidden.clear(); emShown = ""; setView("now"); render(); });
 $("tfr-chip").addEventListener("click", () => setView("wx"));

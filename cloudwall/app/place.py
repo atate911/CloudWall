@@ -104,8 +104,8 @@ class Place:
             row.update(aircraft.shape(row.get("type")))
         return book
 
-    def flyovers(self, before=None, limit=50):
-        rows, more = self.store.flyovers(before, limit)
+    def flyovers(self, before=None, before_id=None, limit=50):
+        rows, more = self.store.flyovers(before, before_id, limit)
         for row in rows:
             row.update(aircraft.shape(row.get("type")))
         return {"flyovers": rows, "more": more}
@@ -177,7 +177,7 @@ class Place:
             idle = activity.idle()
             # "pause": your own receiver is still asked (free), the public feeds aren't
             own_only = idle and self.when_idle == "pause"
-            if own_only and not hasattr(self.source, "receiver"):
+            if own_only and not getattr(self.source, "has_own", False):
                 if not paused:
                     log.info("%sno screen open: pausing data requests until one asks again", self.tag)
                     paused = True
@@ -188,7 +188,7 @@ class Place:
                          else "screen open: asking the public feeds again")
                 paused = own_only
             try:
-                raw = self.source.fetch(home["lat"], home["lon"], tracker.fetch_radius(), public=False) if own_only \
+                raw = self.source.fetch(home["lat"], home["lon"], tracker.fetch_radius(), own_only=True) if own_only \
                     else self.source.fetch(home["lat"], home["lon"], tracker.fetch_radius())
             except Exception as e:
                 log.warning("%sno position feed is answering (last error: %s)", self.tag, e)
@@ -321,11 +321,16 @@ class Places:
                 pid = placing.unique_id(home["name"], self.places, lambda i: self.elsewhere(i, home))
             place = self.make(placing.place_config(self.cfg, pid, home, ap))
             place.added = True
-            self.places[pid] = place
-            self.added[pid] = {"id": pid, "name": home["name"], "lat": home["lat"], "lon": home["lon"], "zip": home.get("zip"),
-                               "airport": "auto" if str(ap.get("icao", "auto")).lower() == "auto" else ap["icao"].upper()}
+            entry = {"id": pid, "name": home["name"], "lat": home["lat"], "lon": home["lon"], "zip": home.get("zip"),
+                     "airport": "auto" if str(ap.get("icao", "auto")).lower() == "auto" else ap["icao"].upper()}
             if save:
-                self._save()
+                try:
+                    self._save({**self.added, pid: entry})
+                except OSError as err:
+                    place.retire()
+                    raise _unsaved(err) from None
+            self.places[pid] = place
+            self.added[pid] = entry
         place.start()
         log.info("place %s added: %s, airport %s", pid, place.name, place.cfg["airport"]["icao"])
         if self.on_change:
@@ -337,20 +342,27 @@ class Places:
         with self.lock:
             if pid not in self.added:
                 raise ValueError("Only places set up from a screen can be removed here; the config file's stay")
+            try:
+                self._save({k: v for k, v in self.added.items() if k != pid})
+            except OSError as err:
+                raise _unsaved(err) from None
             place = self.places.pop(pid)
             del self.added[pid]
-            self._save()
         place.retire()          # safe: the first place, whose store others share, can't be removed
         log.info("place %s removed", pid)
         if self.on_change:
             self.on_change()
 
-    def _save(self):
+    def _save(self, added=None):
         if not self.saved_path:
             return
         tmp = self.saved_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(list(self.added.values()), indent=1))
+        tmp.write_text(json.dumps(list((self.added if added is None else added).values()), indent=1))
         tmp.replace(self.saved_path)
+
+
+def _unsaved(e):
+    return ValueError(f"Couldn't save the list of places ({e.strerror or e}): nothing changed.")
 
 
 class AnyActivity:

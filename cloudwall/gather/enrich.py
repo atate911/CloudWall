@@ -113,9 +113,9 @@ class Enricher:
         with self.lock:
             if k in self.mem and time.time() - self.mem[k][1] < LIVE_ROUTE_TTL:
                 return "done", self.mem[k][0]
-            hit, value = self.store.cache_get(k[0], k[1], LIVE_ROUTE_TTL)
+            hit, value, at = self.store.cache_entry(k[0], k[1], LIVE_ROUTE_TTL)
             if hit:
-                self._keep(k, value)
+                self._keep(k, value, at)       # its age runs from the lookup, not this read
                 return "done", value
             if k in self.pending:
                 return "pending", None
@@ -130,9 +130,9 @@ class Enricher:
         with self.lock:
             if k in self.mem and time.time() - self.mem[k][1] < max_age:
                 return self.mem[k][0]
-            hit, value = self.store.cache_get(kind, key, max_age)
+            hit, value, at = self.store.cache_entry(kind, key, max_age)
             if hit:
-                self._keep(k, value)
+                self._keep(k, value, at)
                 return value
             if k not in self.pending:
                 self.pending.add(k)

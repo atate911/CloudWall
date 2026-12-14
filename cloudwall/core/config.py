@@ -1,9 +1,12 @@
+import contextlib
 import copy
+import fcntl
 import logging
 import math
 import os
 import re
 import shutil
+import tempfile
 import threading
 import tomllib
 from pathlib import Path
@@ -255,6 +258,24 @@ def default_db_path():
     return data_dir() / "cloudwall.db"
 
 
+def logbook_path(db, pid):
+    """A place's logbook other than the first's (db), beside it."""
+    p = Path(db)
+    return p.with_name(f"{p.stem}-{pid}{p.suffix or '.db'}")
+
+
+def logbook_files(db):
+    """The SQLite files kept beside the first place's logbook (db): it, every other place's by
+    logbook_path's naming (a removed place's too: it may come back), and health.db. Not calls.db,
+    nor another program's."""
+    db = Path(db).expanduser()
+    if not db.parent.is_dir():
+        return []
+    other = re.compile(rf"{re.escape(db.stem)}-[a-z0-9]+(-[a-z0-9]+)*{re.escape(db.suffix or '.db')}")
+    return sorted(f for f in db.parent.iterdir() if f.name != "calls.db" and f.is_file()
+                  and (f.name in (db.name, "health.db") or other.fullmatch(f.name)))
+
+
 def cache_dir(cfg, db):
     if os.environ.get("CLOUDWALL_CACHE"):
         return Path(os.environ["CLOUDWALL_CACHE"])
@@ -291,6 +312,10 @@ def load(path=None):
     if path:
         with open(path, "rb") as f:
             for section, values in tomllib.load(f).items():
+                if section == "home" and isinstance(values, dict) and len({"lat", "lon"} & values.keys()) == 1:
+                    given, missing = ("lat", "lon") if "lat" in values else ("lon", "lat")
+                    raise ValueError(f"[home] has {given} but no {missing}: give both, or neither to place the house "
+                                     "by its zip code")
                 if not check(section, values, problems):
                     continue
                 if section == "places":
@@ -356,10 +381,54 @@ def _setting_end(lines, at, end):
     return at
 
 
+_saving = threading.Lock()
+
+
+@contextlib.contextmanager
+def _one_save_at_a_time(path):
+    """Held across a save's read, change and write, by the server's threads and the command line alike."""
+    lock = path.with_name(path.name + ".lock")
+    with _saving:
+        fd = os.open(lock, os.O_RDONLY | os.O_CREAT, 0o600)
+        try:
+            if os.geteuid() == 0 and path.exists():     # root's lock mustn't shut the service out
+                st = path.stat()
+                os.fchown(fd, st.st_uid, st.st_gid)
+                os.fchmod(fd, st.st_mode & 0o660)
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            os.close(fd)
+
+
+def _replace(path, new, st):
+    """Atomic, through a temp file of its own; keeps the file's owner and its mode, less others'."""
+    mode = (st.st_mode & 0o770) if st else 0o600
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(new)
+        os.chmod(tmp, mode)
+        if st and os.geteuid() == 0:         # root rewriting the service's file: it stays the service's
+            os.chown(tmp, st.st_uid, st.st_gid)
+        if st:
+            shutil.copy2(path, path.with_name(path.name + ".before"))
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
 def write_setting(path, section, key, value):
     """Keeps every other line and comment. Writes only if the result parses, gives the value and
     passes check(). Atomic, owner/group-only (may hold keys); old file kept as .before."""
     path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with _one_save_at_a_time(path):
+        _write_setting(path, section, key, value)
+
+
+def _write_setting(path, section, key, value):
     text = path.read_text() if path.exists() else ""
     lines = text.splitlines()
     line = f"{key} = {_toml_value(value)}"
@@ -388,19 +457,7 @@ def write_setting(path, section, key, value):
         raise ValueError(f"{path}: couldn't set [{section}] {key} (it reads {got.get(section, {}).get(key)!r})")
     # only the setting written is checked strictly: a tolerated bad word elsewhere mustn't refuse this one
     check(section, {k: v for k, v in got[section].items() if k == key or (section, k) not in CHOICES and (section, k) not in BETWEEN})
-    path.parent.mkdir(parents=True, exist_ok=True)
-    st = path.stat() if path.exists() else None
-    mode = (st.st_mode & 0o770) if st else 0o600
-    tmp = path.with_name(path.name + ".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
-    with os.fdopen(fd, "w") as f:
-        f.write(new)
-    os.chmod(tmp, mode)
-    if st and os.geteuid() == 0:         # root rewriting the service's file: it stays the service's
-        os.chown(tmp, st.st_uid, st.st_gid)
-    if path.exists():
-        shutil.copy2(path, path.with_name(path.name + ".before"))
-    os.replace(tmp, path)
+    _replace(path, new, path.stat() if path.exists() else None)
 
 
 # too plain to say where a stray setting belongs
@@ -439,6 +496,11 @@ def strays(path):
 
 def remove_setting(path, section, key):
     path = Path(path)
+    with _one_save_at_a_time(path):
+        _remove_setting(path, section, key)
+
+
+def _remove_setting(path, section, key):
     lines = path.read_text().splitlines()
     head = next((i for i, l in enumerate(lines) if re.match(rf"^\s*\[{re.escape(section)}\]\s*(#.*)?$", l)), None)
     if head is None:
@@ -459,16 +521,7 @@ def remove_setting(path, section, key):
         raise ValueError(f"[{section}] {key} runs over several lines: take it out of {path} by hand") from None
     if key in got.get(section, {}):
         raise ValueError(f"[{section}] {key} is set twice in {path}: take it out by hand")
-    st = path.stat()
-    tmp = path.with_name(path.name + ".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, st.st_mode & 0o770)
-    with os.fdopen(fd, "w") as f:
-        f.write(new)
-    os.chmod(tmp, st.st_mode & 0o770)
-    if os.geteuid() == 0:
-        os.chown(tmp, st.st_uid, st.st_gid)
-    shutil.copy2(path, path.with_name(path.name + ".before"))
-    os.replace(tmp, path)
+    _replace(path, new, path.stat())
 
 
 def init(path=None):

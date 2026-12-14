@@ -5,6 +5,7 @@ import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 
+from ..core import geo
 from ..core.http import get_json, get_text
 
 log = logging.getLogger(__name__)
@@ -29,14 +30,9 @@ DRONES_ONLY = {"44812"}
 REFS = {"HEI": "above ground", "ALT": "", "STD": ""}
 
 
-def _xy(home, lat, lon):
-    """(nm east, nm north); flat-earth."""
-    return ((lon - home["lon"]) * 60 * math.cos(math.radians(home["lat"])), (lat - home["lat"]) * 60)
-
-
 def _dist_to_ring(home, ring):
     """nm; 0 inside."""
-    pts = [_xy(home, lat, lon) for lon, lat in ring]
+    pts = [geo.local_xy(home["lat"], home["lon"], lat, lon) for lon, lat in ring]
     inside, best = False, float("inf")
     for (x1, y1), (x2, y2) in zip(pts, pts[1:] + pts[:1]):
         if (y1 > 0) != (y2 > 0) and 0 < (x2 - x1) * (0 - y1) / (y2 - y1) + x1:

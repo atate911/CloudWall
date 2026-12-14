@@ -40,6 +40,31 @@ class GeoTest(unittest.TestCase):
         self.assertFalse(geo.route_plausible(*SFO, *AUS, *PDX))
 
 
+class DateLineTest(unittest.TestCase):
+    """179.99°E and 179.99°W on the equator are 1.2 nm apart, not the world's width."""
+    E, W = 179.99, -179.99
+
+    def test_the_flat_maths(self):
+        self.assertAlmostEqual(geo.local_xy(0, self.E, 0, self.W)[0], 1.2, places=3)
+        self.assertAlmostEqual(geo.local_xy(0, self.W, 0, self.E)[0], -1.2, places=3)
+        self.assertAlmostEqual(geo.haversine_nm(0, self.E, 0, self.W), 1.2, places=2)
+        secs, dist = geo.cpa(0, self.E, 0, self.W, 270, 450)          # heading for the observer
+        self.assertAlmostEqual(secs, 9.6, delta=1)
+        self.assertLess(dist, 0.01)
+        self.assertEqual(geo.cpa(0, self.E, 0, self.W, 90, 450), (0, geo.local_xy(0, self.E, 0, self.W)[0]))
+
+    def test_a_runway_and_a_restriction_across_it(self):
+        from cloudwall.gather import tfr
+        from cloudwall.picture import atc, situation
+        airport = {"elevation_ft": 0, "runways": [{"name": "09/27", "ends": [[0, 179.95], [0, self.E]]}]}
+        a = {"lat": 0, "lon": -179.96, "track": 270, "alt": 954, "rwy": "27"}     # 3 nm out on final for 27, east of 180°
+        name, togo = situation._to_runway(a, situation.landing_ways(airport, None))
+        self.assertEqual(name, "27")
+        self.assertAlmostEqual(togo, 3.0, delta=0.05)
+        self.assertAlmostEqual(atc._final(a, airport)[1], 3.0, delta=0.05)
+        ring = [[-179.98, -0.05], [-179.9, -0.05], [-179.9, 0.05], [-179.98, 0.05]]
+        self.assertAlmostEqual(tfr._dist_to_ring({"lat": 0, "lon": self.E}, ring), 1.8, delta=0.01)
+
 class SourceTest(unittest.TestCase):
     def test_normalise_real_feed(self):
         data = json.loads((Path(__file__).parent / "fixtures/adsblol_point.json").read_text())
@@ -138,7 +163,7 @@ class MergedTest(unittest.TestCase):
             return real(url, headers)
         feeds.ask = counting
         self.answers = {"rx": [self.rec("aaa111", 45.6, -122.7)], "pub": [self.rec("bbb222", 46.0, -122.0)]}
-        got = {a["hex"] for a in self.m.fetch(45.6, -122.7, 15, public=False)}
+        got = {a["hex"] for a in self.m.fetch(45.6, -122.7, 15, own_only=True)}
         self.assertEqual((got, asked), ({"aaa111"}, ["rx"]))
         self.assertEqual(self.m.name, "receiver.local")
 
@@ -272,6 +297,85 @@ class FeedExtrasTest(unittest.TestCase):
         L = t.store.logbook(time.strftime("%Y-%m-%d"))
         self.assertEqual([(x["type"], x["model"], x["n"]) for x in L["types_today"]], [("RV7", "Vans RV-7A", 1)])
         self.assertEqual(L["types"][0]["model"], "Vans RV-7A")
+
+
+class BadAnswerTest(unittest.TestCase):
+    """What a feed sends that isn't a list of aircraft is that feed failing: the next is asked."""
+    A, B = "https://a.example/{lat}/{lon}/{radius}", "https://b.example/{lat}/{lon}/{radius}"
+    GOOD = {"hex": "abc123", "lat": 45.6, "lon": -122.6, "seen_pos": 1}
+
+    def ask(self, first, urls=None):
+        asked = []
+
+        def fake(url, timeout=0):
+            asked.append("a" if "a.example" in url else "b")
+            return first if "a.example" in url else {"now": 1e9, "ac": [self.GOOD]}
+        real, feeds.ask = feeds.ask, support.answering(fake)
+        self.addCleanup(setattr, feeds, "ask", real)
+        f = feeds.Feeds(urls or [self.A, self.B], quiet=True)
+        return [a["hex"] for a in f.fetch(45.6, -122.6, 15)], asked, f
+
+    def test_an_error_or_a_list_of_something_else_fails_over(self):
+        for junk in ({"error": "quota exceeded"}, {"now": 1e9, "ac": {"abc123": self.GOOD}}, {"now": 1e9, "ac": None}):
+            got, asked, f = self.ask(junk)
+            self.assertEqual((got, asked, f.name), (["abc123"], ["a", "b"], "b.example"), junk)
+            self.assertIn("no aircraft list", f.state[self.A]["error"])
+        with self.assertRaises(ValueError):
+            self.ask({"error": "quota exceeded"}, urls=[self.A])
+
+    def test_an_empty_list_is_an_empty_sky(self):
+        for empty in ({"now": 1e9, "ac": []}, {"now": 1e9, "aircraft": []}):
+            self.assertEqual(self.ask(empty)[:2], ([], ["a"]))
+
+    def test_rows_that_make_no_sense_are_left_out(self):
+        got, asked, f = self.ask({"now": 1e9, "ac": [
+            self.GOOD, "junk", None, {"hex": 123456, "lat": 45.6, "lon": -122.6},
+            {"hex": "def456", "lat": 45.6, "lon": -122.6, "flight": 1234, "nav_modes": 5}]})
+        self.assertEqual((got, asked, f.vitals.count), (["abc123", "def456"], ["a"], 2))
+        a = feeds.normalise({"hex": "def456", "flight": 1234, "nav_modes": 5})
+        self.assertEqual((a["callsign"], a["modes"]), (None, []))
+
+    def test_merged_an_error_from_one_side_is_that_side_failing(self):
+        def fake(url, timeout=0):
+            return {"error": "decoder starting"} if url == RX else {"now": 1e12, "ac": [dict(self.GOOD, seen_pos=0)]}
+        real, feeds.ask = feeds.ask, support.answering(fake)
+        self.addCleanup(setattr, feeds, "ask", real)
+        m = feeds.Merged([RX, PUB], clock=lambda: 1e9)
+        self.addCleanup(m.close)
+        self.assertEqual([a["hex"] for a in m.fetch(45.6, -122.6, 15)], ["abc123"])
+        self.assertEqual(m.name, "public.example")
+        self.assertIn("no aircraft list", m.receiver.vitals.error)
+
+
+class PrivateOwnerTest(unittest.TestCase):
+    """An owner who asked not to be named (LADD/PIA) isn't, if any feed says so."""
+    OWNER = "Example Holdings LLC"
+
+    def merged(self, rx, pub):
+        def fake(url, timeout=0):
+            row = dict({"hex": "a1b2c3", "lat": 45.6, "lon": -122.6}, **(rx if url == RX else pub))
+            return {"now": 1e9, "aircraft": [row]} if url == RX else {"now": 1e12, "ac": [row]}
+        real, feeds.ask = feeds.ask, support.answering(fake)
+        self.addCleanup(setattr, feeds, "ask", real)
+        m = feeds.Merged([RX, PUB], clock=lambda: 1e9)
+        self.addCleanup(m.close)
+        [a] = m.fetch(45.6, -122.6, 15)
+        return a
+
+    def test_the_flag_from_either_feed_hides_the_owner(self):
+        for rx, pub in (({"seen_pos": 0.5}, {"seen_pos": 3, "dbFlags": 8, "ownOp": self.OWNER}),      # the receiver's is newer
+                        ({"seen_pos": 3, "dbFlags": 4}, {"seen_pos": 0.5, "ownOp": self.OWNER})):     # the public feed's is
+            a = self.merged(rx, pub)
+            self.assertEqual((a["private_owner"], a["owner_op"]), (True, None), (rx, pub))
+
+    def test_the_card_names_neither_the_registry_nor_the_feed_owner(self):
+        class Registry(StubEnricher):
+            def aircraft(self, hexid):
+                return {"type_name": "Example 100", "owner": PrivateOwnerTest.OWNER, "reg": "N100EX"}
+        t = Tracker(config.load(), Store(":memory:"), Registry())
+        t.update([plane("a1b2c3", "N100EX", 1.0, typ="C172", owner_op=self.OWNER, private_owner=True)], "test")
+        h = t.snapshot()["hero"]
+        self.assertEqual((h["owner"], h["owner_op"], h["model"]), (None, None, "Example 100"))
 
 
 class MilitaryTest(unittest.TestCase):

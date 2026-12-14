@@ -25,6 +25,7 @@ export async function loadLog(state) {
   let bars = "";
   for (let h = 0; h < 24; h++) bars += `<i class="${byHour[h] ? "" : "z"}" style="height:${((byHour[h] || 0) / max) * 100}%" title="${h}:00"></i>`;
   const axis = ["12a", "6a", "12p", "6p", ""].map((t) => `<span>${t}</span>`).join("");
+  const unseated = L.seats_total.flights - L.seats_total.known;
   $("n-log").textContent = L.today || "";
   $("log").innerHTML = `
     <div class="stats">
@@ -36,7 +37,7 @@ export async function loadLog(state) {
       <div class="stat"><div class="label">Airlines</div><div class="v">${L.airlines.length}</div></div>
     </div>
     <p class="stats-note">Seats are estimated from each flight's airline and aircraft type; cargo flights count as none.${
-      L.seats_total.flights - L.seats_total.known ? ` ${num(L.seats_total.flights - L.seats_total.known)} flyover${L.seats_total.flights - L.seats_total.known === 1 ? "" : "s"} of unknown type left out.` : ""}</p>
+      unseated ? ` ${num(unseated)} flyover${unseated === 1 ? " without a seat estimate is" : "s without a seat estimate are"} left out.` : ""}</p>
     <h2>Today by hour</h2><div class="hours">${bars}</div><div class="hours-axis">${axis}</div>
     ${todaysFleet(L).length >= 2 ? `<h2>Today’s fleet, to one scale</h2><div id="log-fleet"></div>` : ""}
     <h2>Type collection</h2><div id="log-coll"></div>
@@ -46,13 +47,18 @@ export async function loadLog(state) {
     ${fa && fa.enabled ? `<h2 style="margin-top:1.4rem">Flight data usage</h2><div class="usage">${budgetLine(fa)}</div>` : ""}`;
   if ($("log-fleet")) $("log-fleet").replaceWith(fleetLine(todaysFleet(L)));
   $("log-coll").replaceWith(collection(L.types));
-  recent = L.recent;
+  // with earlier pages shown, a flyover pushed out of the newest 40 is kept, or it would fall between them
+  recent = earlier.length ? newestFirst(L.recent, recent) : L.recent;
   if (!earlier.length) more = L.recent.length >= RECENT;
   drawFlyovers();
 }
 
 const RECENT = 40, PAGE = 50;
 let recent = [], earlier = [], more = false, asking = false;
+function newestFirst(fresh, old) {
+  const ids = new Set(fresh.map((s) => s.id));
+  return [...fresh, ...old.filter((s) => !ids.has(s.id))].sort((a, b) => b.ts - a.ts || b.id - a.id);
+}
 function dayWords(ts) {
   const d = dateOf(ts), today = dateOf(Date.now() / 1000), yesterday = dateOf(Date.now() / 1000 - 86400);
   return d === today ? "Today" : d === yesterday ? "Yesterday" : dateOf(ts, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
@@ -76,7 +82,7 @@ async function showEarlier() {
   if (!last || asking) return;
   asking = true; drawFlyovers();
   try {
-    const got = await (await api(`api/logbook/flyovers?before=${last.ts}&limit=${PAGE}`)).json();
+    const got = await (await api(`api/logbook/flyovers?before=${last.ts}&before_id=${last.id}&limit=${PAGE}`)).json();
     earlier.push(...got.flyovers);
     more = got.more;
   } catch { /* the button stays, to retry */ }
@@ -105,14 +111,12 @@ function fleetLine(types) {
 
 let coll = { key: null, el: null };
 function collection(types) {
-  const key = types.map((t) => `${t.type}:${t.n}:${t.model || ""}`).join(",");
+  const key = types.map((t) => `${t.type}:${t.n}:${t.model || ""}:${t.name || ""}:${t.first || ""}`).join(",");
   if (coll.key === key && coll.el) return coll.el;
   const el = document.createElement("div");
   el.className = "collection";
-  const day = (ts) => {
-    const d = new Date(ts * 1000);
-    return d.toLocaleDateString([], d.getFullYear() === new Date().getFullYear() ? { month: "short", day: "numeric" } : { month: "short", year: "numeric" });
-  };
+  const year = (ts) => dateOf(ts, { year: "numeric" });
+  const day = (ts) => dateOf(ts, year(ts) === year(Date.now() / 1000) ? { month: "short", day: "numeric" } : { month: "short", year: "numeric" });
   el.innerHTML = types.map((t) => {
     const info = typeInfo(t);
     return `<figure class="coll${drawn(info) ? "" : " unknown"}" data-about="${esc(t.type)}" data-name="${esc(t.name || "")}" data-model="${esc(t.model || "")}"

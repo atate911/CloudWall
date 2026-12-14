@@ -1,7 +1,6 @@
 import sqlite3
 import time
 from collections import Counter
-from pathlib import Path
 
 from .. import __version__
 from ..core import config
@@ -13,8 +12,7 @@ ASPECTS = ("drawing", "measurements", "wake", "seats", "write_up")     # most im
 
 
 def logbook_files(cfg):
-    db = Path(cfg["storage"]["db_path"] or config.default_db_path()).expanduser()
-    return sorted(f for f in db.parent.glob("*.db") if f.is_file()) if db.parent.is_dir() else []
+    return config.logbook_files(cfg["storage"]["db_path"] or config.default_db_path())
 
 
 def read_file(path):

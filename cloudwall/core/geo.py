@@ -31,10 +31,14 @@ def elevation_deg(dist_nm, alt_ft, home_elev_ft=0):
     return math.degrees(math.atan2(alt_ft - home_elev_ft, max(dist_nm, 0.01) * FT_PER_NM))
 
 
+def local_xy(lat0, lon0, lat, lon):
+    """(nm east, nm north) on a flat earth; east or west the shorter way, across the date line too."""
+    return ((lon - lon0 + 540) % 360 - 180) * 60 * math.cos(math.radians(lat0)), (lat - lat0) * 60
+
+
 def cpa(home_lat, home_lon, lat, lon, track, gs):
     """(seconds_until, distance_nm); seconds 0 if receding."""
-    x = (lon - home_lon) * 60 * math.cos(math.radians(home_lat))
-    y = (lat - home_lat) * 60
+    x, y = local_xy(home_lat, home_lon, lat, lon)
     if not gs or gs < 1 or track is None:
         return 0, math.hypot(x, y)
     vx = gs * math.sin(math.radians(track))

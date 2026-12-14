@@ -52,7 +52,8 @@ Layer ranks (`tests/test_layers.py`; equal ranks don't import each other): `core
 - Per place: poller, weather, extras. Per process: `Enricher`'s two workers, a thread per HTTP
   request, the health watcher, Flightradar24's hourly usage check. All daemon. Constructors start
   nothing and fetch nothing: `Place.start()`, `LiveProvider.start()` do; a removed place's threads end.
-- Two poll failures kept apart: feed not answering (warning; screens say offline after 30 s) vs
+- Two poll failures kept apart: feed not answering (warning; screens say offline after 30 s, or after 60 s
+  for one gone quiet without failing) vs
   failing to build the board (logged with traceback). One bad aircraft record is dropped, not the update.
 - The store's lock is innermost: `Tracker.lock`, `Enricher.lock`, `LiveProvider.lock` may each be
   held while using the store, never the reverse, and none of the three while holding another.
@@ -82,7 +83,7 @@ Layer ranks (`tests/test_layers.py`; equal ranks don't import each other): `core
 | Where | What |
 |---|---|
 | `cloudwall.db` (first place) | Its `sightings` and heatmap; plus shared lookup cache and the paid provider's daily usage |
-| `cloudwall-<id>.db` | Each other place's logbook and heatmap. Each DB records its place (`claim`) |
+| `cloudwall-<id>.db` | Each other place's logbook and heatmap. Each DB records its place (`claim`). Named by `config.logbook_path`; `config.logbook_files` lists them all for backups, `cloudwall types` and the control board |
 | `places.json` | Places added from a screen |
 | `health.db`, `stations.json`, `calls.db` + `calls/` | Incidents, stations, radio calls |
 | `tiles/`, `logos/` | Disk caches |

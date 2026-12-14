@@ -22,7 +22,7 @@ EMERGENCIES = {
                                            "and corrected within seconds."),
 }
 EMERGENCY_STATUS = {"general": "7700", "nordo": "7600", "unlawful": "7500"}
-EMERGENCY_CONFIRM = 2       # updates running: one stray code isn't enough
+EMERGENCY_CONFIRM = 2       # reports running, each of a new fix: one stray code isn't enough
 LOOKAHEAD_S = 10 * 60
 STALE_SECONDS = 60
 RADAR_RANGES = (20, 30)     # nm
@@ -89,7 +89,7 @@ class Tracker:
         self._stored("the logbook", lambda: setattr(self, "today", self.logbook.today()))
         self.every = cfg["tracking"]["poll_seconds"]     # set by the place's loop
         self.status = {"source": None, "ok": False, "updated": 0, "error": None, "storage": None, "every": self.every}
-        self.emergency_seen = {}  # hex -> (updates running, first seen)
+        self.emergency_seen = {}  # (hex, code) -> (reports running, first seen, the last one's (lat, lon, alt))
         self.fast_seen = {}       # hex -> when last too fast and low, unidentified
         self.emergency = []
 
@@ -273,7 +273,7 @@ class Tracker:
         raw += self._coast({a["hex"] for a in placed}, now)
         raw.sort(key=lambda a: a["dist"])
         airborne = [a for a in raw if not a["on_ground"]]
-        soon = [a for a in airborne[10:] if self._soon(a)]
+        soon = [a for a in airborne[10:] if self._soon(a) or self._overhead(a)]
         emergency = self._emergencies(raw, now)
         followed = [a for a in raw if a["hex"] in self.pinned_now]
         done = set()
@@ -306,16 +306,16 @@ class Tracker:
             self.storage_error = None
             self.hero_hex = self._pick_hero(by_hex)
             self._stored("the heatmap", lambda: self.tracks.remember(airborne, now, beyond))
-            self._update_flow(raw, now)
+            try:
+                self._update_flow(raw, now)
+            except Exception as e:
+                self._left_out("the runways in use", {"hex": "-"}, e)
             self._describe(raw, beyond, now)       # before the logbook: sets its MEDICAL badge
-
-            def log_overhead():
-                for a in airborne:
-                    if self._overhead(a) and not a.get("coasting"):     # reported positions only
-                        self.logbook.record(a, now)
-                self.logbook.tidy(now)
-                self.today = self.logbook.today()
-            self._stored("the logbook", log_overhead)
+            for a in airborne:
+                if self._overhead(a) and not a.get("coasting"):     # reported positions only
+                    self._stored("the logbook", lambda a=a: self.logbook.record(a, now))
+            self.logbook.tidy(now)
+            self._stored("the logbook", lambda: setattr(self, "today", self.logbook.today()))
             self.aircraft = raw
             self.beyond = beyond
             self.emergency = emergency
@@ -356,14 +356,18 @@ class Tracker:
         self.fast_seen = {h: t for h, t in self.fast_seen.items() if now - t < FAST_KEEP_S}
 
     def _emergencies(self, raw, now):
+        """A new code starts the count again. A coasted copy, or a fix the feed sent before, is no new
+        report: it carries the count on without adding to it."""
         seen, out = {}, []
         for a in raw:
             code = emergency_code(a)
             if not code:
                 continue
-            n, since = self.emergency_seen.get(a["hex"], (0, now))
-            seen[a["hex"]] = (n + 1, since)
-            if n + 1 >= EMERGENCY_CONFIRM:
+            n, since, fix = self.emergency_seen.get((a["hex"], code), (0, now, None))
+            if not a.get("coasting") and (a["lat"], a["lon"], a["alt"]) != fix:
+                n, fix = n + 1, (a["lat"], a["lon"], a["alt"])
+            seen[(a["hex"], code)] = (n, since, fix)
+            if n >= EMERGENCY_CONFIRM:
                 _, title, meaning = EMERGENCIES[code]
                 a.update(emergency_code=code, emergency_title=title, emergency_meaning=meaning, emergency_since=since)
                 out.append(a)
@@ -387,8 +391,11 @@ class Tracker:
 
     def snapshot(self, pin=None):
         with self.lock:
-            if (self.aircraft or self.beyond) and time.time() - self.status["updated"] > STALE_SECONDS:
+            status, quiet = self.status, time.time() - self.status["updated"]
+            # a feed gone quiet without failing (a stuck poller) is not an empty sky
+            if self.status["updated"] and quiet > STALE_SECONDS:
                 self.aircraft, self.beyond, self.hero_hex = [], [], None
+                status = dict(status, ok=False, error=status["error"] or f"no positions for {quiet:.0f} s")
             overhead = next((a for a in self.aircraft if a["hex"] == self.hero_hex), None)
             chosen = next((a for a in self.aircraft if a["hex"] == pin), None) if pin else None
             hero = chosen or overhead
@@ -406,7 +413,7 @@ class Tracker:
                 "tracking": self.cfg["tracking"], "hero": hero, "pinned": chosen and chosen["hex"],
                 "overhead": overhead and overhead["hex"],
                 "next": nxt, "aircraft": self.aircraft, "flow": self.flow,
-                "beyond": self.beyond, "ranges": self.ranges(), "kiosk": self.cfg["kiosk"], "status": self.status,
+                "beyond": self.beyond, "ranges": self.ranges(), "kiosk": self.cfg["kiosk"], "status": status,
                 "trail_s": round(self.trail_s or self.cfg["tracking"]["poll_seconds"], 2),
                 "today": today, "seats_today": seats_today,
                 "emergency": self.emergency if self.aircraft else [],
