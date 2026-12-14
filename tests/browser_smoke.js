@@ -956,8 +956,12 @@ const SCENARIOS = {
       if (a) { Object.assign(a, { airline: "Alaska Airlines", ident: "AS 67", flight_no: "AS67" }); state.hero = { ...a, path: [], trail: [] }; state.emergency = []; }
     });
     await page.waitForFunction(() => document.getElementById("k-airline")?.textContent === "Alaska Airlines", null, { timeout: 8000 });
-    const out = await page.evaluate(() => { const e = document.getElementById("k-airline"), h = document.getElementById("hero");
-      return { cut: e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1, fits: h.scrollHeight <= h.clientHeight + 1 }; });
+    await page.evaluate(() => document.fonts.ready);
+    // lines counted, not heights compared: a glyph's overhang makes the box a pixel taller on some machines
+    const out = await page.evaluate(() => { const e = document.getElementById("k-airline"), h = document.getElementById("hero"), r = document.createRange();
+      r.selectNodeContents(e);
+      const lines = new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size;
+      return { cut: e.scrollWidth > e.clientWidth + 1 || lines > 2, fits: h.scrollHeight <= h.clientHeight + 1 }; });
     await page.close();
     return out;
   },
