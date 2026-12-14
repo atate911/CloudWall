@@ -55,9 +55,9 @@ export function projected(a, dt) {
   const d = ((a.gs || 0) * dt) / 3600, t = (a.track || 0) * RAD;
   return { lat: a.lat + (d * Math.cos(t)) / 60, lon: a.lon + (d * Math.sin(t)) / (60 * Math.cos(a.lat * RAD)) };
 }
-// nm east (x) and north (y)
+// nm east (x) and north (y); east or west the shorter way, across the date line too
 export function offset(home, p) {
-  return { x: (p.lon - home.lon) * 60 * Math.cos(home.lat * RAD), y: (p.lat - home.lat) * 60 };
+  return { x: (((p.lon - home.lon + 540) % 360) - 180) * 60 * Math.cos(home.lat * RAD), y: (p.lat - home.lat) * 60 };
 }
 // alt ft; az, el degrees; dist nm
 export function azEl(home, p, alt) {

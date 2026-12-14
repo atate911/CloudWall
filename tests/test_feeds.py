@@ -40,6 +40,31 @@ class GeoTest(unittest.TestCase):
         self.assertFalse(geo.route_plausible(*SFO, *AUS, *PDX))
 
 
+class DateLineTest(unittest.TestCase):
+    """179.99°E and 179.99°W on the equator are 1.2 nm apart, not the world's width."""
+    E, W = 179.99, -179.99
+
+    def test_the_flat_maths(self):
+        self.assertAlmostEqual(geo.local_xy(0, self.E, 0, self.W)[0], 1.2, places=3)
+        self.assertAlmostEqual(geo.local_xy(0, self.W, 0, self.E)[0], -1.2, places=3)
+        self.assertAlmostEqual(geo.haversine_nm(0, self.E, 0, self.W), 1.2, places=2)
+        secs, dist = geo.cpa(0, self.E, 0, self.W, 270, 450)          # heading for the observer
+        self.assertAlmostEqual(secs, 9.6, delta=1)
+        self.assertLess(dist, 0.01)
+        self.assertEqual(geo.cpa(0, self.E, 0, self.W, 90, 450), (0, geo.local_xy(0, self.E, 0, self.W)[0]))
+
+    def test_a_runway_and_a_restriction_across_it(self):
+        from cloudwall.gather import tfr
+        from cloudwall.picture import atc, situation
+        airport = {"elevation_ft": 0, "runways": [{"name": "09/27", "ends": [[0, 179.95], [0, self.E]]}]}
+        a = {"lat": 0, "lon": -179.96, "track": 270, "alt": 954, "rwy": "27"}     # 3 nm out on final for 27, east of 180°
+        name, togo = situation._to_runway(a, situation.landing_ways(airport, None))
+        self.assertEqual(name, "27")
+        self.assertAlmostEqual(togo, 3.0, delta=0.05)
+        self.assertAlmostEqual(atc._final(a, airport)[1], 3.0, delta=0.05)
+        ring = [[-179.98, -0.05], [-179.9, -0.05], [-179.9, 0.05], [-179.98, 0.05]]
+        self.assertAlmostEqual(tfr._dist_to_ring({"lat": 0, "lon": self.E}, ring), 1.8, delta=0.01)
+
 class SourceTest(unittest.TestCase):
     def test_normalise_real_feed(self):
         data = json.loads((Path(__file__).parent / "fixtures/adsblol_point.json").read_text())
