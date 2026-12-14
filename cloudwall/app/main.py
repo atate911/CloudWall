@@ -179,7 +179,7 @@ def main():
     for place in places:
         if not place.added:            # saved ones started as they were added
             place.start()
-    if fa:
+    if fa and not args.demo:
         fa.start(AnyActivity(places))
     server = make_server(cfg, places, charts, logos)
     if not from_good and not args.demo:

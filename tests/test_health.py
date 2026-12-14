@@ -354,6 +354,47 @@ class WatchTest(unittest.TestCase):
         self.assertTrue(any("check itself failed" in f.summary for f in found))
 
 
+class IdleWeatherTest(unittest.TestCase):
+    """Weather is fetched only while a screen is open, in "log" mode too: an old report with none open is no fault."""
+
+    def setUp(self):
+        self.clock = Clock()
+        self.place = FakePlace(self.clock)
+        self.place.weather = {"station": "KPDX", "time": self.clock()}
+        self.idle = [True]
+        self.place.activity.idle = lambda: self.idle[0]
+
+    def codes(self, w, hours):
+        self.clock.t += hours * 3600
+        self.place.tracker.status["updated"] = self.clock()          # positions keep arriving
+        return {f.code for f in w.checks() if f.state != OK} & {"weather.old", "weather.stale", "feeds.no-positions"}
+
+    def test_logging_with_no_screen_open_says_nothing_of_the_weather(self):
+        self.place.when_idle = "log"
+        w = watch([self.place], clock=self.clock)
+        w.checks()
+        self.assertEqual([self.codes(w, h) for h in (0.5, 3, 5)], [set(), set(), set()])
+        self.place.weather = None
+        self.assertEqual(self.codes(w, 1), set())
+
+    def test_positions_are_still_judged_while_logging(self):
+        self.place.when_idle = "log"
+        w = watch([self.place], clock=self.clock)
+        w.checks()
+        self.clock.t += 600
+        self.assertIn("feeds.no-positions", {f.code for f in w.checks() if f.state != OK})
+
+    def test_a_screen_opening_gives_the_weather_time_to_come(self):
+        for mode in ("log", "pause"):
+            self.place.when_idle, self.idle[0] = mode, True
+            self.place.weather = {"station": "KPDX", "time": self.clock()}
+            w = watch([self.place], clock=self.clock)
+            self.assertEqual(self.codes(w, 8), set(), mode)
+            self.idle[0] = False
+            self.assertEqual(self.codes(w, 0.1), set(), mode)
+            self.assertEqual(self.codes(w, 0.3), {"weather.old", "weather.stale"}, mode)
+
+
 class SystemdTest(unittest.TestCase):
     def test_systemd_is_told(self):
         from cloudwall.app import watch as W

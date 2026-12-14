@@ -109,14 +109,18 @@ class Database:
             return self.db.execute("PRAGMA user_version").fetchone()[0]
 
     def cache_get(self, kind, key, max_age):
+        return self.cache_entry(kind, key, max_age)[:2]
+
+    def cache_entry(self, kind, key, max_age):
+        """(found, value, unix time it was stored)"""
         if max_age > self.ages.get(kind, 0):
             self.ages[kind] = max_age
         with self.lock:
             row = self.db.execute(
                 "SELECT json, ts FROM cache WHERE kind=? AND key=?", (kind, key)).fetchone()
         if row and time.time() - row["ts"] < max_age:
-            return True, json.loads(row["json"])
-        return False, None
+            return True, json.loads(row["json"]), row["ts"]
+        return False, None, None
 
     def cache_put(self, kind, key, value):
         with self.lock, self.db:

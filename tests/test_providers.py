@@ -294,6 +294,79 @@ class PaidLookupTroubleTest(unittest.TestCase):
         self.assertEqual(e.store.cache_get("live_route", "fake:ASA512", 3600), (True, None))
 
 
+class CacheAgeTest(unittest.TestCase):
+    """A lookup read back from the logbook's cache (after a restart) expires when it would have on disk."""
+
+    def test_a_paid_route_read_from_disk_keeps_its_age(self):
+        from unittest import mock
+        from cloudwall.gather import enrich
+
+        class Provider:
+            name, enabled, general_aviation = "fake", True, True
+
+            def available(self):
+                return False
+        now = [2_000_000_000.0]
+        with mock.patch("time.time", lambda: now[0]):
+            store = Store(":memory:")
+            store.cache_put("live_route", "fake:ASA100", {"origin": "KSEA", "dest": "KPDX"})
+            e = Enricher(store, live=Provider())
+            now[0] += enrich.LIVE_ROUTE_TTL - 60
+            self.assertEqual(e.live_route("ASA100", fetch=False), ("done", {"origin": "KSEA", "dest": "KPDX"}))
+            now[0] += 120
+            self.assertEqual(e.live_route("ASA100", fetch=False), ("skipped", None))
+
+    def test_a_free_lookup_read_from_disk_keeps_its_age(self):
+        from unittest import mock
+        now = [2_000_000_000.0]
+        with mock.patch("time.time", lambda: now[0]):
+            store = Store(":memory:")
+            store.cache_put("aircraft", "a1b2c3", {"type_name": "Example 100"})
+            e = Enricher(store)
+            now[0] += 29 * 86400
+            self.assertEqual(e.aircraft("a1b2c3"), {"type_name": "Example 100"})
+            self.assertEqual(e.mem[("aircraft", "a1b2c3")][1], 2_000_000_000.0)
+
+
+class MidnightTest(unittest.TestCase):
+    """A paid lookup is settled on the day its credits were counted, whenever the answer comes."""
+
+    def setUp(self):
+        import datetime as dt
+        from cloudwall.gather import flightradar24, live
+        cfg = config.load()
+        cfg["flightradar24"] = dict(cfg["flightradar24"], api_key="tok", monthly_credits=3000)
+        self.p = flightradar24.Flightradar24(cfg, Store(":memory:"))
+        self.day = [dt.date(2026, 12, 13)]
+        self.p._today = lambda: self.day[0]
+        self.p.store.cache_put("flightradar24_usage", "2026-12-14", 2)
+        self.live = live
+        self.addCleanup(setattr, live, "get_json", live.get_json)
+
+    def used(self):
+        import datetime as dt
+        return self.p._used(dt.date(2026, 12, 13)), self.p._used(dt.date(2026, 12, 14))
+
+    def answer(self, url, headers=None, fail=None):
+        import datetime as dt
+        import urllib.error
+        self.day[0] = dt.date(2026, 12, 14)                             # midnight passes while it is asked
+        if fail:
+            raise urllib.error.HTTPError(url, fail, "nope", None, None)
+        return {"data": [{"callsign": "ASA1"}]}
+
+    def test_settled_on_the_day_it_was_counted(self):
+        self.live.get_json = self.answer
+        self.p._call("https://x", actual_cost=lambda data: 1)          # 2 counted, 1 spent
+        self.assertEqual(self.used(), (1, 2))
+
+    def test_refunded_on_the_day_it_was_counted(self):
+        self.live.get_json = lambda url, headers=None: self.answer(url, fail=429)
+        with self.assertLogs("cloudwall.live", "ERROR"):
+            self.assertIsNone(self.p._call("https://x", actual_cost=lambda data: 1))
+        self.assertEqual(self.used(), (0, 2))
+
+
 class PhotoTest(unittest.TestCase):
     def test_photo_comes_from_planespotters_with_its_credit(self):
         from unittest import mock
