@@ -76,6 +76,9 @@ class SourceTest(unittest.TestCase):
         self.assertTrue(by["ASA714"]["on_ground"])
         self.assertEqual(by["ASA714"]["alt"], 0)
 
+    def test_an_address_that_isnt_icao_keeps_its_mark(self):
+        self.assertEqual(feeds.normalise({"hex": "~ABC123"})["hex"], "~abc123")
+
 
 class FeedsTest(unittest.TestCase):
     def test_failover_is_sticky(self):
@@ -210,6 +213,13 @@ class MergedTest(unittest.TestCase):
         self.assertEqual((a["type"], a["reg"]), ("B39M", "N123AS"))
         self.assertTrue(a["military"])
         self.assertEqual(set(a), set(feeds.normalise({"hex": "x"})) | {"heard_by", "measured"})
+
+    def test_an_address_that_isnt_icao_is_another_aircraft(self):
+        self.answers = {"rx": [self.rec("abc123", 45.0, -122.0, t="B738")],
+                        "pub": [self.rec("~abc123", 45.5, -122.5, seen_pos=1)]}
+        got = self.fetch()
+        self.assertEqual(set(got), {"abc123", "~abc123"})
+        self.assertEqual((got["abc123"]["type"], got["~abc123"]["type"]), ("B738", None))
 
     def test_receiver_asked_often_the_public_feed_only_every_few_seconds(self):
         asked = []
@@ -357,6 +367,23 @@ class MeasuredFixTest(BoardFromFeedTest):
         self.t += 10
         self.rows["pub"] = [east(6.0, seen_pos=1, squawk="7700")]
         self.assertEqual([a["hex"] for a in self.update(self.m)["emergency"]], ["abc123"])
+
+
+class NonIcaoAddressTest(BoardFromFeedTest):
+    """readsb marks an address that isn't ICAO's (TIS-B, anonymous) with "~": not the aircraft with those digits."""
+
+    def test_both_at_once_and_one_after_the_other(self):
+        feed = feeds.Feeds([RX], quiet=True)
+        self.rows["rx"] = [east(0, north=1.0, seen_pos=0), east(0, north=2.0, hex="~ABC123", flight=None, seen_pos=0)]
+        self.assertEqual({a["hex"] for a in self.update(feed)["aircraft"]}, {"abc123", "~abc123"})
+        self.assertEqual([(h, b) for h, _, b in self.logged()], [("abc123", ["NEW AIRLINE"]), ("~abc123", [])])
+        self.tracker.logbook.active.clear()
+        with self.store.db:
+            self.store.db.execute("UPDATE sightings SET ts = ts - 3600, last_ts = last_ts - 3600")
+        self.t += 5
+        self.rows["rx"] = [east(0, north=0.5, hex="~abc123", flight=None, seen_pos=0)]
+        self.update(feed)
+        self.assertEqual([(h, b) for h, _, b in self.logged()][2:], [("~abc123", ["2nd VISIT"])])
 
 
 class FeedExtrasTest(unittest.TestCase):

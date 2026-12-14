@@ -93,10 +93,12 @@ class Enricher:
     def aircraft(self, hexid):
         if self.demo:
             return self.demo.aircraft.get(hexid)
+        if hexid.startswith("~"):           # not an ICAO address: no registry has it
+            return None
         return self._get("aircraft", hexid, 30 * DAY)
 
     def photo(self, hexid, reg=None, icao_type=None):
-        if self.demo or not hexid:
+        if self.demo or not hexid or hexid.startswith("~"):
             return None
         # reg and type help planespotters pick the airframe
         return self._get("photo", "|".join((hexid, reg or "", icao_type or "")), PHOTO_TTL)

@@ -157,7 +157,7 @@ def normalise(a):
     hexid, flight, modes = a.get("hex"), a.get("flight"), a.get("nav_modes")
     private = bool(flags & 12)              # dbFlags: 1 military, 4 PIA, 8 LADD
     return {
-        "hex": hexid.lstrip("~").lower() if isinstance(hexid, str) else "",
+        "hex": hexid.lower() if isinstance(hexid, str) else "",           # "~": not an ICAO address (TIS-B, anonymous)
         "callsign": flight.strip() or None if isinstance(flight, str) else None,
         "reg": a.get("r"),
         "type": a.get("t"),

@@ -65,7 +65,7 @@ Every record has the first two groups.
 <!-- shape: aircraft.feed -->
 | Key | Present | What it is |
 |---|---|---|
-| `hex` | always | ICAO 24-bit address, lower case; the id. |
+| `hex` | always | ICAO 24-bit address, lower case; the id. `~` first: an address that isn't ICAO's (TIS-B, anonymous), not the aircraft with those digits alone; no registry or photo for it. |
 | `callsign` | always | As transmitted, or null. |
 | `reg` | always | Registration (from the airframe lookup if the feed lacks it), or null. |
 | `type` | always | ICAO type designator, or null. |
