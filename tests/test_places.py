@@ -1,3 +1,4 @@
+import json
 import time
 import unittest
 from pathlib import Path
@@ -512,6 +513,62 @@ class FaultToleranceTest(unittest.TestCase):
                 break
             time.sleep(0.05)
         self.assertEqual(closed, [True])
+
+
+class PlaceListUnsavedTest(unittest.TestCase):
+    """A place added or removed from a screen is changed on disk first: if places.json can't be written, nothing changes."""
+
+    def setUp(self):
+        import tempfile
+        from cloudwall.app.place import Places
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.saved = Path(d.name) / "places.json"
+        self.made = []
+
+        class Place:
+            def __init__(me, pc):
+                me.id, me.name, me.cfg, me.added, me.started, me.retired = pc["place"]["id"], pc["place"]["name"], pc, False, 0, 0
+
+            def start(me):
+                me.started += 1
+
+            def retire(me):
+                me.retired += 1
+
+        def make(pc):
+            self.made.append(Place(pc))
+            return self.made[-1]
+        cfg = config.load()
+        self.places = Places(cfg, make, self.saved)
+        for pc in placing.places(cfg):
+            self.places.add_config(pc)
+        self.places.add({"name": "Cabin", "lat": 44.06, "lon": -121.31, "airport": "auto"})
+
+    def full(self):
+        import errno
+        from unittest import mock
+        from cloudwall.app.place import Places
+        return mock.patch.object(Places, "_save", side_effect=OSError(errno.ENOSPC, "No space left on device"))
+
+    def test_adding(self):
+        with self.full(), self.assertRaisesRegex(ValueError, r"^Couldn't save the list of places \(No space left on device\): nothing changed\.$"):
+            self.places.add({"name": "Florida", "lat": 27.9, "lon": -82.5, "airport": "auto"})
+        self.assertEqual([p.id for p in self.places], ["home", "cabin"])
+        self.assertEqual(list(self.places.added), ["cabin"])
+        florida = self.made[-1]
+        self.assertEqual((florida.id, florida.started, florida.retired), ("florida", 0, 1))      # its new logbook let go
+        self.places.add({"name": "Ohio", "lat": 40.0, "lon": -83.0, "airport": "auto"})
+        self.assertEqual([e["id"] for e in json.loads(self.saved.read_text())], ["cabin", "ohio"])
+
+    def test_removing(self):
+        cabin = self.places["cabin"]
+        with self.full(), self.assertRaisesRegex(ValueError, "nothing changed"):
+            self.places.remove("cabin")
+        self.assertEqual([p.id for p in self.places], ["home", "cabin"])
+        self.assertEqual(cabin.retired, 0)
+        self.places.remove("cabin")
+        self.assertEqual((json.loads(self.saved.read_text()), cabin.retired), ([], 1))
 
 
 class RunwaysGivenTest(unittest.TestCase):
