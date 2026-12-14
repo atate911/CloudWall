@@ -270,23 +270,24 @@ Full airport weather. Marks the place as watched. Only the "always" keys before 
 | `total` | always | All time. |
 | `seats_today` | always | `seats` (sum), `known` (flyovers covered), `flights`. |
 | `seats_total` | always | Same, all time. |
-| `types` | always | Each type logged, most first: `type`, `name`, `model`, `n`, `first`, `shape`, `length`, `known`. |
+| `types` | always | Each type logged, most first: `type`, `name`, `model` (both from its newest flyover with either), `n`, `first`, `shape`, `length`, `known`. |
 | `types_today` | always | Today's, without `first`. |
 | `airlines` | always | `icao`, `name`, `n`. |
 | `hours` | always | Today by hour: `hour`, `n`. |
 | `records_today` | always | `highest`, `lowest`, `fastest`, `closest`, `furthest_origin`: each `value`, `callsign`, `flight`, `type`, `origin`, `dest`, `ts`; or null. |
 | `records_all` | always | Same, all time. |
-| `recent` | always | Last 40, newest first: [flyovers](#a-flyover). |
+| `recent` | always | Last 40, newest first (by `ts`, then `id`): [flyovers](#a-flyover). |
 
 ## `GET /api/logbook/flyovers`
 
-Paged, newest first: `before` (s; only older) and `limit` (1–200, default 50).
+Paged, newest first (by `ts`, then `id`): `before` (s) and `before_id` (only those that follow that
+flyover; without it, only those older than `before`), and `limit` (1–200, default 50).
 
 <!-- shape: flyovers -->
 | Key | Present | What it is |
 |---|---|---|
 | `flyovers` | always | Up to `limit`: [flyovers](#a-flyover). |
-| `more` | always | Older ones exist (next `before` = last `ts`). |
+| `more` | always | Older ones exist (next `before` = last `ts`, `before_id` = last `id`). |
 
 ### A flyover
 

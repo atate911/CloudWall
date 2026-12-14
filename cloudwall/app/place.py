@@ -104,8 +104,8 @@ class Place:
             row.update(aircraft.shape(row.get("type")))
         return book
 
-    def flyovers(self, before=None, limit=50):
-        rows, more = self.store.flyovers(before, limit)
+    def flyovers(self, before=None, before_id=None, limit=50):
+        rows, more = self.store.flyovers(before, before_id, limit)
         for row in rows:
             row.update(aircraft.shape(row.get("type")))
         return {"flyovers": rows, "more": more}

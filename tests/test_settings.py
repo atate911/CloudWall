@@ -71,10 +71,10 @@ class DatabaseTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = str(Path(d, "logbook.db"))
             s = Store(path)
-            self.assertEqual(s.version, 2)
+            self.assertEqual(s.version, 3)
             s.close()
             s = Store(path)
-            self.assertEqual(s.version, 2)
+            self.assertEqual(s.version, 3)
             s.close()
 
     def test_a_damaged_file_is_set_aside_not_fatal(self):

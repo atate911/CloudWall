@@ -149,8 +149,8 @@ class ShapeTest(unittest.TestCase):
         ]
         t.want_range(30)
         t.want_pin("a5")
-        for _ in range(2):                                      # an emergency takes two updates to count
-            t.update([dict(a) for a in traffic], "test", contrails=forecast)
+        for i in range(2):                                      # an emergency takes two reports, of new fixes, to count
+            t.update([dict(a, alt=a["alt"] + 100 * i) if a["hex"] == "a4" else dict(a) for a in traffic], "test", contrails=forecast)
         t.status["updated"] -= 5                                # 5 s on, the feed drops the followed one
         t.want_pin("a5")
         t.update([dict(a) for a in traffic if a["hex"] != "a5"], "test", contrails=forecast)
@@ -271,6 +271,10 @@ class ShapeTest(unittest.TestCase):
         older = get(f"/api/logbook/flyovers?before={page['flyovers'][0]['ts']}")
         self.assertFalse(older["more"])
         self.assertTrue(all(f["ts"] < page["flyovers"][0]["ts"] for f in older["flyovers"]))
+        self.assertEqual(get(f"/api/logbook/flyovers?before={page['flyovers'][0]['ts']}&before_id=1")["flyovers"], [])
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            get("/api/logbook/flyovers?before=1&before_id=x")
+        self.assertEqual(e.exception.code, 400)
 
     def test_a_type(self):
         get = self.serve()
