@@ -16,7 +16,7 @@ from cloudwall.memory.tracks import Tracks
 from cloudwall.picture.tracker import Tracker
 
 import support
-from support import AUS, PDX, SFO, StubEnricher, plane
+from support import AUS, PDX, SFO, StubEnricher, approach, plane
 
 setUpModule, tearDownModule = support.setUpModule, support.tearDownModule       # keeps tests off the network
 
@@ -174,10 +174,9 @@ class TrackerTest(unittest.TestCase):
         self.assertIsNone(ac["a3"]["local"])
 
     def test_flow_and_emergency(self):
-        ap = self.t.cfg["airport"]
-        a = plane("a1", "ASA1", 0, alt=1500, squawk="7700")
-        a["lat"], a["lon"] = ap["lat"], ap["lon"] + 0.1
-        self.t.update([a], "test")
+        a = approach(self.t.cfg["airport"], "28R", 4, hexid="a1", squawk="7700")
+        for _ in range(2):                                  # seen on final twice
+            self.t.update([dict(a)], "test")
         s = self.t.snapshot()
         self.assertEqual(s["flow"]["dir"], "west")
         self.assertEqual(s["aircraft"][0]["emergency"], "EMERGENCY 7700")
@@ -187,8 +186,8 @@ class TrackerTest(unittest.TestCase):
         def east_of_pdx(p, nm, north=0.0):
             p["lat"], p["lon"] = ap["lat"] + north / 60, ap["lon"] + nm / (60 * math.cos(math.radians(ap["lat"])))
             return p
-        near = east_of_pdx(plane("a1", "ASA1", 0, alt=1500, track=280, vrate=-700, gs=150), 4)
-        far = east_of_pdx(plane("a2", "ASA2", 0, alt=3500, track=280, vrate=-700, gs=170), 10)
+        near = approach(ap, "28R", 4, hexid="a1", alt=1500, gs=150)
+        far = approach(ap, "28L", 9, hexid="a2", callsign="ASA2", alt=3500, gs=170)
         dep = east_of_pdx(plane("a3", "ASA3", 0, alt=2500, track=280, vrate=2000), -4)
         high = east_of_pdx(plane("a4", "ASA4", 0, alt=36000, track=165, vrate=0, gs=450), 3, north=6)
         cub = east_of_pdx(plane("a5", "N123", 0, alt=1800, typ="C172", category="A1", squawk="1200",
@@ -485,10 +484,11 @@ class FollowedThroughGapsTest(unittest.TestCase):
 
     def test_finished_flyovers_and_stale_runways_are_forgotten(self):
         t = self.t
-        t.update([plane("a1", "ASA1", 1.0)], "test")
+        for _ in range(2):
+            t.update([plane("a1", "ASA1", 1.0), approach(t.cfg["airport"], "28R", 8, hexid="f1")], "test")
         self.assertEqual((list(t.logbook.active), t.flow["dir"]), (["a1"], "west"))
         t.logbook.active["a1"]["ts"] -= 3600
-        t.logbook.tidied, t.flow_at = 0, t.flow_at - 3601
+        t.logbook.tidied, t.flow_at, t.finals = 0, t.flow_at - 3601, []
         t.update([], "test")
         self.assertEqual((t.logbook.active, t.flow), ({}, None))
         self.assertEqual([e["dir"] for e in t.flow_log], ["west", None])
@@ -1201,6 +1201,75 @@ class LongPassRestartTest(unittest.TestCase):
             lb.record(overhead(), self.T0 + s)
         self.assertEqual([w["last_ts"] - self.T0 for w in writes if "last_ts" in w], [60, 120, 180])
         self.assertEqual(store.query("SELECT last_ts FROM sightings")[0]["last_ts"], self.T0 + 180)
+
+
+class LandingDirectionTest(unittest.TestCase):
+    """PDX: 10L/28R and 10R/28L, 28 landing about 299° true. Times are as the tracker's updates give them."""
+    def setUp(self):
+        self.t = Tracker(config.load(), Store(":memory:"), StubEnricher())
+        self.ap = self.t.cfg["airport"]
+        self.now = 1_000_000.0
+
+    def seen(self, planes, after_s=10):
+        self.now += after_s
+        self.t._update_flow(planes, self.now)
+        return self.t.flow and (self.t.flow["dir"], self.t.flow["runways"])
+
+    def west(self):
+        self.seen([approach(self.ap, "28L", 6, hexid="w1"), approach(self.ap, "28R", 4, hexid="w2")])
+
+    def test_an_arrival_on_final_on_two_updates(self):
+        self.assertIsNone(self.seen([approach(self.ap, "28R", 6)]))           # one sighting isn't enough
+        self.assertEqual(self.seen([approach(self.ap, "28R", 5.6)]), ("west", "28L / 28R"))
+        self.assertEqual([e["dir"] for e in self.t.flow_log], ["west"])
+
+    def test_two_arrivals_on_parallel_runways_at_once(self):
+        self.west()
+        self.assertEqual(self.t.flow, {"dir": "west", "label": "West flow", "runways": "28L / 28R"})
+
+    def test_traffic_flying_away_is_no_arrival(self):
+        # 6 nm out on 28R's side, descending, but flying the other way: away from the field
+        for out in (6, 6.4, 6.8):
+            self.assertIsNone(self.seen([approach(self.ap, "28R", out, track=119)]))
+        # past 10L's threshold, the way it lands: going away too
+        for out in (-4, -4.4):
+            self.assertIsNone(self.seen([approach(self.ap, "10L", out)]))
+        # well off to the side, or too far out
+        for out in (6, 5.6):
+            self.assertIsNone(self.seen([approach(self.ap, "28R", out, aside_nm=2.5), approach(self.ap, "28L", out + 9, hexid="f2")]))
+
+    def test_a_jet_on_the_downwind_leg(self):
+        self.west()
+        # eastbound, descending, 3 nm north of the field: the same way as 10L/10R, but not lined up for them
+        for out in (1, -1, -3, -5):
+            self.assertEqual(self.seen([approach(self.ap, "10L", out, aside_nm=-3, alt=2500, gs=210, hexid="d1")]), ("west", "28L / 28R"))
+        self.assertEqual([e["dir"] for e in self.t.flow_log], ["west"])
+
+    def test_opposing_traffic(self):
+        self.west()
+        # one landing the other way while others keep landing west: the airport hasn't turned round
+        for i in range(4):
+            self.assertEqual(self.seen([approach(self.ap, "10R", 4 - i * 0.4, hexid="e1"),
+                                        approach(self.ap, "28L", 8 - i * 0.4, hexid="w3")], after_s=15), ("west", "28L / 28R"))
+        # once only the other way is seen, two sightings within 3 min turn it round
+        self.seen([], after_s=200)
+        self.assertEqual(self.seen([approach(self.ap, "10R", 5, hexid="e2")]), ("west", "28L / 28R"))
+        self.assertEqual(self.seen([approach(self.ap, "10L", 7, hexid="e3")], after_s=170), ("east", "10L / 10R"))
+        self.assertEqual([e["dir"] for e in self.t.flow_log], ["west", "east"])
+
+    def test_sightings_too_far_apart_turn_nothing(self):
+        self.west()
+        self.seen([], after_s=600)
+        self.seen([approach(self.ap, "10R", 5, hexid="e1")])
+        self.assertEqual(self.seen([approach(self.ap, "10R", 5, hexid="e2")], after_s=200), ("west", "28L / 28R"))
+
+    def test_the_direction_lapses(self):
+        self.west()
+        self.assertEqual(self.seen([], after_s=3599), ("west", "28L / 28R"))
+        self.assertIsNone(self.seen([], after_s=10))
+        self.assertEqual([e["dir"] for e in self.t.flow_log], ["west", None])
+        self.assertIsNone(self.seen([approach(self.ap, "28R", 6)]))           # and it needs seeing twice again
+        self.assertEqual(self.seen([approach(self.ap, "28R", 5.6)]), ("west", "28L / 28R"))
 
 
 if __name__ == "__main__":

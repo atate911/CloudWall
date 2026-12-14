@@ -30,7 +30,9 @@ HEAT_REACH = 2              # x tracking radius: heatmap reach, and how far the 
 RANGE_HOLD_S = 90
 PIN_HOLD_S = 15
 PIN_GRACE_S = 30
-FLOW_KEEP_S = 60 * 60
+FLOW_KEEP_S = 60 * 60       # not seen again this long, the landing direction lapses
+FLOW_SEEN_S = 3 * 60        # a new one needs two sightings within this: two arrivals, or one on two updates
+FINAL_OUT_NM, FINAL_WIDE_NM = 10, 1.5   # an arrival counts this far out at most, this close to the centreline
 FLOW_LOG_S = 30 * 3600      # the Weather tab shows a day
 LOW_FT, LOW_KT = 10_000, 250  # 14 CFR 91.117, indicated
 WIND_KT = 60                # tailwind allowed for: the feed gives only ground speed
@@ -81,6 +83,7 @@ class Tracker:
         self.flow = None
         self.flow_at = 0.0
         self.flow_log = []        # [{time, dir, runways}]; dir None once it lapses
+        self.finals = []          # [(time, hex, (dir, runways))]: lined up on final, the last FLOW_SEEN_S
         self.complained = 0.0
         self.storage_said = 0.0
         self.storage_error = None
@@ -153,35 +156,47 @@ class Tracker:
         return best["hex"]
 
     def _update_flow(self, aircraft, now=None):
+        """An arrival counts only short of the threshold, lined up on final. A new direction needs two
+        sightings within FLOW_SEEN_S, and more arrivals then than any other way."""
         now = now or time.time()
         if self.flow and now - self.flow_at > FLOW_KEEP_S:
             self.flow = None
             self._log_flow(self.flow_at, None, None)
         ap = self.cfg["airport"]
-        ways = []          # (runway, landing direction deg true)
-        for w in ap.get("runways") or []:
-            (lat1, lon1), (lat2, lon2) = w["ends"]
-            first, second = w["name"].split("/")
-            h = geo.bearing_deg(lat1, lon1, lat2, lon2)       # landing on the first-named end
-            ways += [(first, h), (second, (h + 180) % 360)]
+        ways = situation.landing_ways(ap, None)
         if not ways:
             return
         off = lambda a, b: abs((a - b + 180) % 360 - 180)
         field = ap.get("elevation_ft") or 0
+        cur = self.flow and (self.flow["dir"], self.flow["runways"])
+        self.finals = [f for f in self.finals if now - f[0] <= FLOW_SEEN_S]
         for a in aircraft:
             if (a["on_ground"] or a["alt"] is None or a["alt"] - field > 4000 or a.get("track") is None
                     or (a.get("vrate") or 0) > -200 or (a.get("gs") or 0) < 110):
                 continue
-            if geo.haversine_nm(ap["lat"], ap["lon"], a["lat"], a["lon"]) > 12:
+            best = None
+            for w in ways:
+                along, lateral = situation.off_final(a, w)
+                if (off(a["track"], w[3]) < 25 and 0 < along <= FINAL_OUT_NM and lateral <= FINAL_WIDE_NM
+                        and (best is None or lateral < best[0])):
+                    best = (lateral, w[3])
+            if best is None:
                 continue
-            name, hdg = min(ways, key=lambda w: off(a["track"], w[1]))
-            if off(a["track"], hdg) >= 25:
-                continue
-            word = ("north", "east", "south", "west")[round(hdg / 90) % 4]
-            in_use = sorted(n for n, h in ways if off(h, hdg) < 10)      # parallels
-            if not self.flow or (self.flow["dir"], self.flow["runways"]) != (word, " / ".join(in_use)):
-                self._log_flow(now, word, " / ".join(in_use))
-            self.flow = {"dir": word, "label": f"{word.capitalize()} flow", "runways": " / ".join(in_use)}
+            word = ("north", "east", "south", "west")[round(best[1] / 90) % 4]
+            way = (word, " / ".join(sorted(w[0] for w in ways if off(w[3], best[1]) < 10)))      # parallels
+            self.finals.append((now, a["hex"], way))
+            if way == cur:
+                self.flow_at = now
+        count = {}                # way -> (arrivals, sightings)
+        for _, hexid, way in self.finals:
+            planes, n = count.get(way, (set(), 0))
+            count[way] = (planes | {hexid}, n + 1)
+        new = max(count, key=lambda w: (len(count[w][0]), count[w][1]), default=None)
+        if (new and new != cur and count[new][1] >= 2
+                and all(len(count[w][0]) < len(count[new][0]) for w in count if w != new)):
+            word, runways = new
+            self._log_flow(now, word, runways)
+            self.flow = {"dir": word, "label": f"{word.capitalize()} flow", "runways": runways}
             self.flow_at = now
 
     def _log_flow(self, t, word, runways):

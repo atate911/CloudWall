@@ -3,7 +3,7 @@ import time
 import unittest
 from pathlib import Path
 
-from cloudwall.core import config, geo
+from cloudwall.core import config
 from cloudwall.gather import demo, feeds
 from cloudwall.gather.enrich import Enricher
 from cloudwall.memory.store import Store
@@ -12,7 +12,7 @@ from cloudwall.reference import placing
 
 import support
 import test_weather
-from support import PUB, RX, StubEnricher, plane
+from support import PUB, RX, StubEnricher, approach, plane
 
 setUpModule, tearDownModule = support.setUpModule, support.tearDownModule       # keeps tests off the network
 
@@ -123,10 +123,11 @@ class PlacesTest(unittest.TestCase):
     def test_runway_flow_at_any_airport(self):
         cfg = self.load('[home]\nlat = 37.66\nlon = -122.40\n[airport]\nicao = "KSFO"\n')
         t = Tracker(placing.places(cfg)[0], Store(":memory:"), StubEnricher())
-        sfo = {"lat": 37.62, "lon": -122.37}
-        t.update([plane("w1", "UAL1", -3.0, alt=2500, gs=150, track=298, home=sfo)], "test")
+        ap = t.cfg["airport"]
+        for _ in range(2):
+            t.update([approach(ap, "28R", 5, hexid="w1", callsign="UAL1")], "test")
         self.assertEqual(t.flow, {"dir": "west", "label": "West flow", "runways": "28L / 28R"})
-        t.update([plane("e1", "UAL2", 3.0, alt=2500, gs=150, track=118, home=sfo)], "test")
+        t.update([approach(ap, "10L", 5, hexid="e1", callsign="UAL2"), approach(ap, "10R", 7, hexid="e2", callsign="UAL4")], "test")
         self.assertEqual(t.flow["runways"], "10L / 10R")
 
     def test_runway_flow_at_a_high_airport(self):
@@ -134,14 +135,9 @@ class PlacesTest(unittest.TestCase):
         t = Tracker(placing.places(cfg)[0], Store(":memory:"), StubEnricher())
         ap = t.cfg["airport"]
         self.assertGreater(ap["elevation_ft"], 5000)
-        w = ap["runways"][0]
-        (lat1, lon1), (lat2, lon2) = w["ends"]
-        hdg = geo.bearing_deg(lat1, lon1, lat2, lon2)
-        back = geo.destination(lat1, lon1, (hdg + 180) % 360, 3) if hasattr(geo, "destination") else None
-        a = plane("d1", "UAL3", 0, alt=ap["elevation_ft"] + 1000, gs=150, track=hdg, home={"lat": ap["lat"], "lon": ap["lon"]})
-        if back:
-            a["lat"], a["lon"] = back
-        t.update([a], "test")
+        a = approach(ap, ap["runways"][0]["name"].split("/")[0], 3, hexid="d1", callsign="UAL3")
+        for _ in range(2):
+            t.update([dict(a)], "test")
         self.assertIsNotNone(t.flow)
 
     def test_the_map_is_served_around_every_place(self):

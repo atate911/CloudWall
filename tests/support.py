@@ -1,6 +1,7 @@
+import math
 import time
 
-from cloudwall.core import config
+from cloudwall.core import config, geo
 
 PDX = (45.5887, -122.5975)
 
@@ -82,6 +83,25 @@ def host_zone(test, tz):
             os.environ["TZ"] = old
         time.tzset()
     test.addCleanup(back)
+
+
+def approach(ap, runway, out_nm, aside_nm=0.0, hexid="f1", **kw):
+    """Out_nm short of the runway's threshold (negative: past it), aside_nm right of its centreline, flying
+    the way it lands, on a 3° path."""
+    for w in ap["runways"]:
+        (lat1, lon1), (lat2, lon2) = w["ends"]
+        first, second = w["name"].split("/")
+        hdg = geo.bearing_deg(lat1, lon1, lat2, lon2)
+        if runway in (first, second):
+            lat, lon, hdg = (lat1, lon1, hdg) if runway == first else (lat2, lon2, (hdg + 180) % 360)
+            break
+    back, right = math.radians(hdg + 180), math.radians(hdg + 90)
+    north = out_nm * math.cos(back) + aside_nm * math.cos(right)
+    east = out_nm * math.sin(back) + aside_nm * math.sin(right)
+    p = dict(plane(hexid, "ASA1", 0, alt=(ap.get("elevation_ft") or 0) + 318 * max(out_nm, 0) + 200,
+                   track=round(hdg), gs=150, vrate=-700), **kw)
+    p["lat"], p["lon"] = lat + north / 60, lon + east / (60 * math.cos(math.radians(lat)))
+    return p
 
 
 def iso(offset_s):

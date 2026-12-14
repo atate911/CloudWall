@@ -40,7 +40,7 @@ One place's board. Asking marks the place as watched.
 | `pinned` | always | The `pin` if within the tracking radius, else null (stop asking). |
 | `next` | always | With no `hero`: soonest due overhead, or null. |
 | `emergency` | always | Squawking 7500/7600/7700 in two reports running, each a new fix, nearest first. |
-| `flow` | always | Landing direction from recent arrivals: `dir` ("west"), `label` ("West flow"), `runways` ("28L / 28R"). Null until seen, and after an hour without. |
+| `flow` | always | Landing direction from arrivals lined up on final (short of the threshold, within 1.5 nm of the centreline and 10 nm); a new one takes two sightings within 3 min, and more arrivals than any other way: `dir` ("west"), `label` ("West flow"), `runways` ("28L / 28R"). Null until seen, and after an hour without. |
 | `trail_s` | always | s between `trail` points, as the feed answers. |
 | `today` | always | Flyovers logged today. |
 | `seats_today` | always | Estimated seats on them. |
