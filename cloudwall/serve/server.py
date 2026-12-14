@@ -227,7 +227,7 @@ def make_server(cfg, places, charts=None, logos=None):
             if path == "/api/heat":
                 return self._send(200, place.heatmap())
             if path == "/api/logbook":
-                return self._send(200, place.logbook())
+                return self._send(200, dict(place.logbook(), keep_days=places.saved.section("storage").get("keep_days")))
             if path == "/api/logbook/flyovers":
                 try:
                     before = float(q["before"][0]) if q.get("before") else None

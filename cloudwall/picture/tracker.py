@@ -65,8 +65,9 @@ class Tracker:
         self.cfg, self.store, self.enricher = cfg, store, enricher
         self.home = cfg["home"]
         self.details = Details(cfg, enricher)
-        self.logbook = Logbook(store)
-        self.tracks = Tracks(cfg["tracking"]["radius_nm"], store, heat_nm=cfg["tracking"]["radius_nm"] * HEAT_REACH)
+        tz = cfg["airport"].get("tz")
+        self.logbook = Logbook(store, tz)
+        self.tracks = Tracks(cfg["tracking"]["radius_nm"], store, heat_nm=cfg["tracking"]["radius_nm"] * HEAT_REACH, tz=tz)
         self.lock = threading.Lock()
         self.aircraft = []
         self.beyond = []          # past the tracking radius: radar only
@@ -86,6 +87,7 @@ class Tracker:
         self.today = (0, 0)       # (flyovers, seats)
         # health watcher: traffic but none near means [home] is wrong
         self.vitals = {"since": time.time(), "updates": 0, "aircraft": 0, "closest_nm": None}
+        self._stored("the logbook", lambda: store.days_in(tz))
         self._stored("the logbook", lambda: setattr(self, "today", self.logbook.today()))
         self.every = cfg["tracking"]["poll_seconds"]     # set by the place's loop
         self.status = {"source": None, "ok": False, "updated": 0, "error": None, "storage": None, "every": self.every}

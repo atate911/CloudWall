@@ -99,7 +99,8 @@ class Place:
         return self.tracker.heatmap()
 
     def logbook(self):
-        book = self.store.logbook(time.strftime("%Y-%m-%d"))
+        lb = self.tracker.logbook
+        book = self.store.logbook(lb.day(time.time()), lb.tz)
         for row in book["types"] + book["types_today"] + book["recent"]:
             row.update(aircraft.shape(row.get("type")))
         return book

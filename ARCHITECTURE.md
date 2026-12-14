@@ -11,7 +11,7 @@ Layer ranks (`tests/test_layers.py`; equal ranks don't import each other): `core
 
 | Folder | Holds |
 |---|---|
-| `core/` | `config` (defaults, `check`, file read/write), `schema` (setting words, `PAGES`), `troubles` (problem catalogue), `health` (Findings; `Monitor` turns them into incidents), `db` (SQLite in WAL, numbered migrations on `user_version`, `cache` table of JSON by kind/key with `prune()`, unreadable file moved aside), `http` (`get_json`/`get_text`), `activity` (`Activity`: when a screen last asked), `keys` (private-link keys), `geo`, `paths`, `logs` |
+| `core/` | `config` (defaults, `check`, file read/write), `schema` (setting words, `PAGES`), `troubles` (problem catalogue), `health` (Findings; `Monitor` turns them into incidents), `db` (SQLite in WAL, numbered migrations on `user_version`, `cache` table of JSON by kind/key with `prune()`, unreadable file moved aside), `http` (`get_json`/`get_text`), `activity` (`Activity`: when a screen last asked), `keys` (private-link keys), `days` (a place's date and hour, in its airport's zone), `geo`, `paths`, `logs` |
 | `reference/` | Bundled tables: `airports`, `airlines` (`data/airlines.csv`), `aircraft` (`data/types.csv`, `cwt.csv`; `icon()` picks the radar kind), `seats`, `about` (`data/types/` write-ups, read once at start), `aggregators` (networks a receiver can share with), `drawings`; `placing` turns `[home]`, `[airport]`, `[[places]]` into one full config per place |
 | `sense/` | `station.py`: a receiver Pi's own checks |
 | `gather/` | `feeds` (`Feeds` with failover and rate spacing, `Merged` receiver + public, `Relay` via the station, `normalise()`, military heard), `demo`, `enrich` (`Enricher`), `live` + `flightradar24`/`flightaware` (paid routes; `LiveProvider` holds key, budget, back-off), `shared` (`Shared.once(key, max_age, fetch)`), `weather`, `weather_words` (the Weather tab's words), `explain` (METAR/TAF by group), `tfr`, `contrails`, `area` (airports around), `outlook` (GFS temps), `tiles`/`charts`/`logos` (disk-cached proxies), `feedcheck`, `frequencies` (airband frequencies near home) |
@@ -83,7 +83,7 @@ Layer ranks (`tests/test_layers.py`; equal ranks don't import each other): `core
 | Where | What |
 |---|---|
 | `cloudwall.db` (first place) | Its `sightings` and heatmap; plus shared lookup cache and the paid provider's daily usage |
-| `cloudwall-<id>.db` | Each other place's logbook and heatmap. Each DB records its place (`claim`). Named by `config.logbook_path`; `config.logbook_files` lists them all for backups, `cloudwall types` and the control board |
+| `cloudwall-<id>.db` | Each other place's logbook and heatmap. Each DB records its place (`claim`) and the zone its days are in. Named by `config.logbook_path`; `config.logbook_files` lists them all for backups, `cloudwall types` and the control board |
 | `places.json` | Places added from a screen |
 | `health.db`, `stations.json`, `calls.db` + `calls/` | Incidents, stations, radio calls |
 | `tiles/`, `logos/` | Disk caches |

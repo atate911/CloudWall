@@ -1,7 +1,9 @@
+import datetime
 import json
 import math
 import time
 import unittest
+import zoneinfo
 from unittest import mock
 from pathlib import Path
 
@@ -36,7 +38,7 @@ class TrackerTest(unittest.TestCase):
         self.assertAlmostEqual(self.store.query("SELECT min_dist_nm FROM sightings")[0]["min_dist_nm"], 0.4, 1)
         self.t.logbook.active.clear()
         with self.store.db:
-            self.store.db.execute("UPDATE sightings SET ts = ts - 3600")
+            self.store.db.execute("UPDATE sightings SET ts = ts - 3600, last_ts = last_ts - 3600")
         self.t.update([plane("a1", "ASA777", 1.0)], "test")
         self.assertEqual(self.t.snapshot()["hero"]["badges"], ["2nd VISIT"])
 
@@ -150,7 +152,7 @@ class TrackerTest(unittest.TestCase):
         rows = {r["hex"]: r for r in self.store.query("SELECT * FROM sightings")}
         self.assertEqual((rows["a1"]["origin"], rows["a1"]["dest"]), ("SFO", "PDX"))
         self.assertIsNone(rows["a3"]["origin"])
-        self.assertEqual(self.store.logbook(time.strftime("%Y-%m-%d"))["records_today"]["furthest_origin"]["origin"], "SFO")
+        self.assertEqual(self.store.logbook(self.t.logbook.day(time.time()))["records_today"]["furthest_origin"]["origin"], "SFO")
 
     def test_infers_arrival_when_route_is_wrong(self):
         ap = self.t.cfg["airport"]
@@ -653,8 +655,7 @@ class SeatsTest(unittest.TestCase):
         t = Tracker(config.load(), store, StubEnricher())
         t.update([plane("a1", "ASA512", 0.5, typ="B39M"), plane("a2", "FDX12", 0.6, typ="B763"),
                   plane("a3", "N12345", 0.7, typ="ZZZZ")], "test")
-        day = time.strftime("%Y-%m-%d")
-        tot = store.logbook(day)["seats_today"]
+        tot = store.logbook(t.logbook.day(time.time()))["seats_today"]
         self.assertEqual(tot, {"seats": 178, "known": 2, "flights": 3})
         self.assertEqual(t.snapshot()["seats_today"], 178)
 
@@ -1091,6 +1092,115 @@ class QuietFeedTest(unittest.TestCase):
         self.assertEqual((self.t.snapshot()["status"]["ok"], self.t.snapshot()["status"]["error"]), (False, None))
         self.t.update([], "test")                           # an empty sky, answered just now
         self.assertEqual((self.t.snapshot()["status"]["ok"], self.t.snapshot()["status"]["error"]), (True, None))
+
+
+class PlaceCalendarTest(unittest.TestCase):
+    """A place's days and hours are its own zone's, whatever this machine's is."""
+    FL = "America/New_York"
+
+    def setUp(self):
+        support.host_zone(self, "America/Los_Angeles")
+
+    def at(self, *when, tz=FL):
+        return datetime.datetime(*when, tzinfo=zoneinfo.ZoneInfo(tz)).timestamp()
+
+    def florida(self):
+        cfg = config.load()
+        cfg["home"] = dict(cfg["home"], lat=28.54, lon=-81.38)
+        cfg["airport"] = {"icao": "KMCO"}
+        return cfg
+
+    def test_a_florida_flyover_after_midnight_on_a_pacific_host(self):
+        from cloudwall.memory.logbook import Logbook
+        store = Store(":memory:")
+        lb = Tracker(self.florida(), store, StubEnricher()).logbook
+        self.assertEqual(lb.tz, self.FL)
+        ts = self.at(2026, 12, 13, 0, 30)
+        self.assertEqual(time.strftime("%Y-%m-%d %H", time.localtime(ts)), "2026-12-12 21")      # this machine's
+        lb.record(overhead(), ts)
+        self.assertEqual(store.query("SELECT day FROM sightings")[0]["day"], "2026-12-13")
+        book = store.logbook("2026-12-13", self.FL)
+        self.assertEqual((book["today"], book["hours"]), (1, [{"hour": 0, "n": 1}]))
+        with mock.patch("time.time", return_value=ts + 60):
+            self.assertEqual(Logbook(store, self.FL).today()[0], 1)
+        tracks = Tracks(15, store, tz=self.FL)
+        tracks.remember([], ts)
+        self.assertEqual(tracks.heat_day, "2026-12-13")
+
+    def test_both_daylight_saving_changes(self):
+        from cloudwall.memory.logbook import Logbook
+        store = Store(":memory:")
+        lb = Logbook(store, self.FL)
+        utc = lambda *when: datetime.datetime(*when, tzinfo=datetime.timezone.utc).timestamp()
+        spring = [self.at(2026, 3, 8, 0, 30), self.at(2026, 3, 8, 1, 30), self.at(2026, 3, 8, 3, 30)]    # no 2 AM
+        fall = [utc(2026, 11, 1, 4, 30), utc(2026, 11, 1, 5, 30), utc(2026, 11, 1, 6, 30),               # 00:30, 1:30 twice
+                self.at(2026, 11, 2, 0, 30)]
+        for i, ts in enumerate(spring + fall):
+            lb.record(overhead(f"a{i}"), ts)
+        self.assertEqual(store.logbook("2026-03-08", self.FL)["hours"], [{"hour": 0, "n": 1}, {"hour": 1, "n": 1}, {"hour": 3, "n": 1}])
+        self.assertEqual(store.logbook("2026-11-01", self.FL)["hours"], [{"hour": 0, "n": 1}, {"hour": 1, "n": 2}])
+        self.assertEqual(store.logbook("2026-11-02", self.FL)["hours"], [{"hour": 0, "n": 1}])
+
+    def test_days_logged_in_the_machines_zone_are_put_right_once_and_stay_put(self):
+        import tempfile
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        path = str(Path(d.name) / "cloudwall.db")
+        store = Store(path)
+        ts = self.at(2026, 12, 13, 0, 30)
+        store.add_sighting(ts=ts, day="2026-12-12", hex="a1", min_dist_nm=1, alt_ft=3000)       # as the last release logged it
+        store.close()
+        days = lambda s: [r["day"] for r in s.query("SELECT day FROM sightings ORDER BY ts")]
+        store = Store(path)
+        self.addCleanup(lambda: store.close())
+        Tracker(self.florida(), store, StubEnricher())
+        self.assertEqual(days(store), ["2026-12-13"])
+        support.host_zone(self, "Asia/Tokyo")                                   # this machine's zone changes
+        store.close()
+        store = Store(path)
+        t = Tracker(self.florida(), store, StubEnricher())
+        self.assertEqual(days(store), ["2026-12-13"])
+        t.logbook.record(overhead("b2"), self.at(2026, 12, 14, 0, 30))
+        self.assertEqual(days(store), ["2026-12-13", "2026-12-14"])
+        self.assertEqual(store.days_in("America/Chicago"), 2)                   # the place's own zone changes
+        self.assertEqual(days(store), ["2026-12-12", "2026-12-13"])
+        self.assertEqual(store.days_in("America/Chicago"), 0)
+
+
+class LongPassRestartTest(unittest.TestCase):
+    """The 30 minutes between flyovers run from the last time it was seen, across a restart too."""
+    T0 = 1_000_000.0
+
+    def visits(self, seen, restart_before=None):
+        from cloudwall.memory.logbook import Logbook
+        store = Store(":memory:")
+        lb = Logbook(store)
+        for s in seen:
+            if s == restart_before:
+                lb = Logbook(store)                                             # the same file, fresh memory
+            lb.record(overhead(), self.T0 + s)
+        return store.count("1")
+
+    def test_a_long_pass_stays_one_flyover_after_a_restart(self):
+        self.assertEqual(self.visits([0, 1200, 1900, 1901]), 1)
+        self.assertEqual(self.visits([0, 1200, 1900, 1901], restart_before=1901), 1)
+
+    def test_the_30_minute_boundary_is_the_same_with_and_without_a_restart(self):
+        for gap, n in ((1800, 1), (1801, 2)):
+            self.assertEqual(self.visits([0, gap]), n, gap)
+            self.assertEqual(self.visits([0, gap], restart_before=gap), n, gap)
+            self.assertEqual(self.visits([0, 1000, 1000 + gap], restart_before=1000 + gap), n, gap)
+
+    def test_the_last_time_seen_is_written_once_a_minute(self):
+        from cloudwall.memory.logbook import Logbook
+        store = Store(":memory:")
+        lb, writes = Logbook(store), []
+        real = store.update_sighting
+        store.update_sighting = lambda sid, **f: (writes.append(f), real(sid, **f))
+        for s in range(0, 181, 5):
+            lb.record(overhead(), self.T0 + s)
+        self.assertEqual([w["last_ts"] - self.T0 for w in writes if "last_ts" in w], [60, 120, 180])
+        self.assertEqual(store.query("SELECT last_ts FROM sightings")[0]["last_ts"], self.T0 + 180)
 
 
 if __name__ == "__main__":

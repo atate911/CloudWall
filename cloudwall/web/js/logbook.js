@@ -26,13 +26,16 @@ export async function loadLog(state) {
   for (let h = 0; h < 24; h++) bars += `<i class="${byHour[h] ? "" : "z"}" style="height:${((byHour[h] || 0) / max) * 100}%" title="${h}:00"></i>`;
   const axis = ["12a", "6a", "12p", "6p", ""].map((t) => `<span>${t}</span>`).join("");
   const unseated = L.seats_total.flights - L.seats_total.known;
+  // "all time" only when no flyover is ever deleted ([storage] keep_days 0)
+  const since = L.keep_days && L.kept_since ? `since ${dateOf(L.kept_since, { day: "numeric", month: "short", year: "numeric" })}` : null;
+  const kept = since ? ` ${since}` : ", all time";
   $("n-log").textContent = L.today || "";
   $("log").innerHTML = `
     <div class="stats">
       <div class="stat"><div class="label">Flyovers today</div><div class="v">${num(L.today)}</div></div>
       <div class="stat"><div class="label">Seats today</div><div class="v">≈ ${num(L.seats_today.seats)}</div></div>
-      <div class="stat"><div class="label">Flyovers, all time</div><div class="v">${num(L.total)}</div></div>
-      <div class="stat"><div class="label">Seats, all time</div><div class="v">≈ ${num(L.seats_total.seats)}</div></div>
+      <div class="stat"><div class="label">Flyovers${kept}</div><div class="v">${num(L.total)}</div></div>
+      <div class="stat"><div class="label">Seats${kept}</div><div class="v">≈ ${num(L.seats_total.seats)}</div></div>
       <div class="stat"><div class="label">Types collected</div><div class="v">${L.types.length}</div></div>
       <div class="stat"><div class="label">Airlines</div><div class="v">${L.airlines.length}</div></div>
     </div>
@@ -41,7 +44,7 @@ export async function loadLog(state) {
     <h2>Today by hour</h2><div class="hours">${bars}</div><div class="hours-axis">${axis}</div>
     ${todaysFleet(L).length >= 2 ? `<h2>Today’s fleet, to one scale</h2><div id="log-fleet"></div>` : ""}
     <h2>Type collection</h2><div id="log-coll"></div>
-    <div class="cols"><div>${recordsHtml("Records today", L.records_today)}</div><div>${recordsHtml("Records all time", L.records_all)}</div></div>
+    <div class="cols"><div>${recordsHtml("Records today", L.records_today)}</div><div>${recordsHtml(`Records ${since || "all time"}`, L.records_all)}</div></div>
     <h2 style="margin-top:.9rem">Flyovers</h2>
     <div id="log-flyovers"></div>
     ${fa && fa.enabled ? `<h2 style="margin-top:1.4rem">Flight data usage</h2><div class="usage">${budgetLine(fa)}</div>` : ""}`;
