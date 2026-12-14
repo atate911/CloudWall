@@ -26,6 +26,23 @@ def _calls_v2(db):
         db.execute("ALTER TABLE calls ADD COLUMN peaks TEXT")
 
 
+def _calls_v3(db):
+    """AUTOINCREMENT: an id isn't given again once its call is deleted (the Scanner tab asks for calls after
+    the last id it has). BEGIN: sqlite3 opens a transaction only for INSERT and the like, and the rebuild is
+    all or nothing."""
+    if not db.in_transaction:
+        db.execute("BEGIN")
+    db.execute("""CREATE TABLE calls_new(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, end REAL, station TEXT, freq INTEGER, channel TEXT, kind TEXT,
+        level REAL, bytes INTEGER, fmt TEXT, file TEXT, peaks TEXT)""")
+    cols = "id, ts, end, station, freq, channel, kind, level, bytes, fmt, file, peaks"
+    db.execute(f"INSERT INTO calls_new({cols}) SELECT {cols} FROM calls")
+    db.execute("DROP TABLE calls")
+    db.execute("ALTER TABLE calls_new RENAME TO calls")
+    db.execute("CREATE INDEX calls_ts ON calls(ts)")
+    db.execute("CREATE INDEX calls_freq ON calls(freq)")
+
+
 PEAKS = 48
 
 
@@ -53,7 +70,7 @@ def peaks(wav, n=PEAKS):
 
 
 class Calls(Database):
-    MIGRATIONS = [(1, _calls_v1), (2, _calls_v2)]
+    MIGRATIONS = [(1, _calls_v1), (2, _calls_v2), (3, _calls_v3)]
 
     def __init__(self, path, folder=None, clock=time.time):
         super().__init__(path)
@@ -62,25 +79,40 @@ class Calls(Database):
         self.mem = {}                        # id -> audio, for a store in memory (the demo, tests)
 
     def add(self, station, freq, channel, kind, start, end, level, audio, fmt="wav"):
+        """The call's id; the same call sent again (its answer lost) gets the first one's. The row and its audio
+        are kept together or not at all."""
         if fmt not in TYPES:
             raise ValueError(f"a call's audio is one of {', '.join(TYPES)}")
         outline = peaks(audio) if fmt == "wav" else None
-        with self.lock, self.db:
-            cid = self.db.execute(
-                "INSERT INTO calls(ts, end, station, freq, channel, kind, level, bytes, fmt, peaks) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                (float(start), float(end), str(station)[:40], int(freq), str(channel)[:60], str(kind)[:20],
-                 None if level is None else float(level), len(audio), fmt,
-                 json.dumps(outline) if outline else None)).lastrowid
-        if self.folder is None:
-            self.mem[cid] = bytes(audio)
-            return cid
-        day = time.strftime("%Y%m%d", time.localtime(start))
-        rel = f"{day}/{cid}.{fmt}"
-        path = self.folder / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(audio)
-        with self.lock, self.db:
-            self.db.execute("UPDATE calls SET file=? WHERE id=?", (rel, cid))
+        path = None
+        with self.lock:
+            try:
+                with self.db:
+                    same = self.db.execute("SELECT id FROM calls WHERE ts=? AND freq=? AND bytes=?",
+                                           (float(start), int(freq), len(audio))).fetchone()
+                    if same:
+                        return same[0]
+                    cid = self.db.execute(
+                        "INSERT INTO calls(ts, end, station, freq, channel, kind, level, bytes, fmt, peaks) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                        (float(start), float(end), str(station)[:40], int(freq), str(channel)[:60], str(kind)[:20],
+                         None if level is None else float(level), len(audio), fmt,
+                         json.dumps(outline) if outline else None)).lastrowid
+                    if self.folder is None:
+                        self.mem[cid] = bytes(audio)
+                        return cid
+                    day = time.strftime("%Y%m%d", time.localtime(start))
+                    rel = f"{day}/{cid}.{fmt}"
+                    path = self.folder / rel
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(audio)
+                    self.db.execute("UPDATE calls SET file=? WHERE id=?", (rel, cid))
+            except Exception:
+                if path is not None:
+                    try:
+                        path.unlink()
+                    except OSError:
+                        pass
+                raise
         return cid
 
     def recent(self, limit=100, after=0, freq=None, since=None, before=None):

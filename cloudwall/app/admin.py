@@ -36,7 +36,7 @@ class Admin:
         self.cfg, self.places, self.watch, self.incidents = cfg, places, watch, incidents
         self.feeds = FeedBoard(self, relay)
         self.stations, self.calls, self.frequencies = stations, calls, frequencies
-        self.pruned = 0
+        self.pruned, self.call_error = 0, None
         self.join_tries = {}          # address -> [times of wrong codes]
         self.provider, self.demo = provider, demo
         self.owner = auth.Owner(cfg, store)
@@ -250,6 +250,13 @@ class Admin:
                 cid = self.take_call(m.group(1), body)
             except ValueError as e:
                 return h._send(400, {"error": str(e)})
+            except OSError as e:                 # a 503 is kept on the station and sent again
+                if str(e) != self.call_error:
+                    log.warning("couldn't save a call's recording: %s", e)
+                self.call_error = str(e)
+                return h._send(503, {"error": "CloudWall couldn't save the call's recording (is its disk full?): "
+                                              "the station keeps the call and sends it again"})
+            self.call_error = None
             return h._send(200, {"id": cid})
         if m.group(2) == "feeds":
             try:
