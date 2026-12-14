@@ -91,7 +91,8 @@ class Tracker:
         self._stored("the logbook", lambda: setattr(self, "today", self.logbook.today()))
         self.every = cfg["tracking"]["poll_seconds"]     # set by the place's loop
         self.status = {"source": None, "ok": False, "updated": 0, "error": None, "storage": None, "every": self.every}
-        self.emergency_seen = {}  # (hex, code) -> (reports running, first seen, the last one's (lat, lon, alt))
+        self.fixes = {}           # hex -> its last fix as reported: see _fixes
+        self.emergency_seen = {}  # (hex, code) -> (reports running, first seen)
         self.fast_seen = {}       # hex -> when last too fast and low, unidentified
         self.emergency = []
 
@@ -261,9 +262,10 @@ class Tracker:
         self.updated_at = now
         self.pinned_now = self._pins_wanted(now)
         self.pins = {h: at for h, at in list(self.pins.items()) if h in self.pinned_now}
-        placed = []
+        placed, measured = [], {}
         for a in raw:
             try:
+                measured[a["hex"]] = a.pop("measured", None)
                 self._derive(a)
                 placed.append(a)
             except Exception as e:
@@ -276,7 +278,8 @@ class Tracker:
         raw.sort(key=lambda a: a["dist"])
         airborne = [a for a in raw if not a["on_ground"]]
         soon = [a for a in airborne[10:] if self._soon(a) or self._overhead(a)]
-        emergency = self._emergencies(raw, now)
+        fixes, new = self._fixes(placed, measured, now)
+        emergency = self._emergencies(raw, now, new)
         followed = [a for a in raw if a["hex"] in self.pinned_now]
         done = set()
         for a in airborne[:10] + soon + emergency + followed:
@@ -307,15 +310,19 @@ class Tracker:
         with self.lock:
             self.storage_error = None
             self.hero_hex = self._pick_hero(by_hex)
-            self._stored("the heatmap", lambda: self.tracks.remember(airborne, now, beyond))
+            self._stored("the heatmap", lambda: self.tracks.remember(airborne, now, beyond, new))
             try:
                 self._update_flow(raw, now)
             except Exception as e:
                 self._left_out("the runways in use", {"hex": "-"}, e)
             self._describe(raw, beyond, now)       # before the logbook: sets its MEDICAL badge
             for a in airborne:
-                if self._overhead(a) and not a.get("coasting"):     # reported positions only
-                    self._stored("the logbook", lambda a=a: self.logbook.record(a, now))
+                reported = a["hex"] in fixes and dict(a, **fixes[a["hex"]])     # a coasted copy has none
+                if reported and self._overhead(reported):
+                    # as of its fix: one given again is no new sighting, but what was learned since is kept
+                    self._stored("the logbook", lambda r=reported: self.logbook.record(r, r["heard"]))
+                    if "badges" in reported:
+                        a["badges"] = reported["badges"]
             self.logbook.tidy(now)
             self._stored("the logbook", lambda: setattr(self, "today", self.logbook.today()))
             self.aircraft = raw
@@ -357,18 +364,36 @@ class Tracker:
                 a.update(aircraft.shape(None, "A6"))
         self.fast_seen = {h: t for h, t in self.fast_seen.items() if now - t < FAST_KEEP_S}
 
-    def _emergencies(self, raw, now):
-        """A new code starts the count again. A coasted copy, or a fix the feed sent before, is no new
-        report: it carries the count on without adding to it."""
+    def _fixes(self, placed, measured, now):
+        """(all, new): hex -> where each aircraft was reported and when first so, {"lat", "lon", "alt", "dist", "brg",
+        "elev", "heard"}. Merged moves a lagging fix on to now for display, and a feed can give a fix again (an answer
+        held while it is paced, a decoder holding a lost aircraft): the logbook, heatmap and emergency count go by the
+        fix, and one given before is no new observation. measured: hex -> (lat, lon) as reported, if not as shown."""
+        h, last, new = self.home, self.fixes, {}
+        self.fixes = {}
+        for a in placed:
+            lat, lon = measured.get(a["hex"]) or (a["lat"], a["lon"])
+            alt, fix = a["alt"], last.get(a["hex"])
+            if not fix or (fix["lat"], fix["lon"], fix["alt"]) != (lat, lon, alt):
+                dist = geo.haversine_nm(h["lat"], h["lon"], lat, lon)
+                fix = new[a["hex"]] = {"lat": lat, "lon": lon, "alt": alt, "dist": dist, "heard": now,
+                                       "brg": geo.bearing_deg(h["lat"], h["lon"], lat, lon),
+                                       "elev": None if alt is None else geo.elevation_deg(dist, alt, h.get("elevation_ft", 0))}
+            self.fixes[a["hex"]] = fix
+        return self.fixes, new
+
+    def _emergencies(self, raw, now, new):
+        """A new code starts the count again. Only a new fix is a new report: a coasted copy, or a fix the feed gave
+        before, carries the count on without adding to it. new: _fixes's."""
         seen, out = {}, []
         for a in raw:
             code = emergency_code(a)
             if not code:
                 continue
-            n, since, fix = self.emergency_seen.get((a["hex"], code), (0, now, None))
-            if not a.get("coasting") and (a["lat"], a["lon"], a["alt"]) != fix:
-                n, fix = n + 1, (a["lat"], a["lon"], a["alt"])
-            seen[(a["hex"], code)] = (n, since, fix)
+            n, since = self.emergency_seen.get((a["hex"], code), (0, now))
+            if a["hex"] in new:
+                n += 1
+            seen[(a["hex"], code)] = (n, since)
             if n >= EMERGENCY_CONFIRM:
                 _, title, meaning = EMERGENCIES[code]
                 a.update(emergency_code=code, emergency_title=title, emergency_meaning=meaning, emergency_since=since)

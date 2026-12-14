@@ -35,7 +35,9 @@ class Tracks:
         self.heat_saved = time.time()
         self.pruned = time.time() - PRUNE_EVERY_S + 300
 
-    def remember(self, airborne, now, beyond=()):
+    def remember(self, airborne, now, beyond=(), fixes=None):
+        """fixes: hex -> {"dist", "brg"} of each new fix as reported, for the heatmap (what is shown may be moved on
+        from it); None: each position given is one."""
         seen = set()
         day = days.day(now, self.tz)
         if day != self.heat_day:
@@ -59,11 +61,12 @@ class Tracks:
                     or geo.haversine_nm(path[-1][0], path[-1][1], a["lat"], a["lon"]) >= PATH_STEP_NM):
                 path.append((*point, alt))
         for a in airborne + [b for b in beyond if b.get("dist", 1e9) <= self.heat_nm]:
-            if a.get("coasting"):
+            fix = a if fixes is None else fixes.get(a["hex"])
+            if a.get("coasting") or fix is None:
                 continue
-            brg = math.radians(a["brg"])
-            x = a["dist"] * math.sin(brg)
-            y = a["dist"] * math.cos(brg)
+            brg = math.radians(fix["brg"])
+            x = fix["dist"] * math.sin(brg)
+            y = fix["dist"] * math.cos(brg)
             self._heat_line(a["hex"], x, y, now, None if a.get("alt") is None else round(a["alt"] / 100))
         for hexid in [h for h in self.trails if h not in seen]:
             del self.trails[hexid]

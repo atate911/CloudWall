@@ -37,7 +37,9 @@ Layer ranks (`tests/test_layers.py`; equal ranks don't import each other): `core
 1. `Place._poll` fetches within `tracker.fetch_radius()` (tracking radius, or further while a
    screen asks) and calls `Tracker.update(raw, source, idle=..., contrails=...)`.
 2. Geometry for each aircraft; split into within the radius and `beyond` (radar only). A followed
-   flight missing from the feed is dead-reckoned up to 30 s (`_coast`).
+   flight missing from the feed is dead-reckoned up to 30 s (`_coast`). Feeds drop fixes over 60 s old;
+   `Merged` moves a lagging one on to now for display. The logbook, heatmap and emergency count go by
+   the fix as reported (`_fixes`), and one given again is no new observation.
 3. For the ones that matter (ten nearest, due overhead, emergencies, followed) `Details.fill` asks
    the `Enricher`; never blocks (uncached lookups queue and land in a later update). Routes are
    checked with `geo.route_plausible`; a paid route replaces the free one.
