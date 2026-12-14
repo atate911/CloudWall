@@ -247,33 +247,6 @@ class PlaceThreadsTest(unittest.TestCase):
         place.activity.sleep = place.stopped.wait = lambda seconds: None
         return place
 
-    def test_nobody_watching_your_receiver_is_still_asked_and_the_public_feeds_are_not(self):
-        from cloudwall.app.place import Place
-        [pc] = placing.places(config.load())
-        asked, sleeps = [], []
-
-        class Source:
-            receiver, name = object(), "rx"
-
-            def fetch(self, lat, lon, radius_nm, public=True):
-                asked.append(public)
-                return []
-        place = Place(pc, Store(":memory:"), Source())
-        place.tracker.enricher = StubEnricher()
-        place.activity.idle = lambda: True
-        place.when_idle = "pause"
-
-        def sleep(seconds):
-            sleeps.append(seconds)
-            if len(sleeps) == 2:
-                place.stopped.set()
-        place.activity.sleep = sleep
-        with self.assertLogs("cloudwall", "INFO") as said:
-            place._poll()
-        self.assertEqual(asked, [False, False])
-        self.assertEqual(sleeps, [pc["tracking"]["poll_seconds"]] * 2)
-        self.assertIn("asking only your receiver", said.output[0])
-
     def test_a_loop_that_trips_is_started_again(self):
         place, runs = self.place(demo.Demo()), []
 
@@ -300,6 +273,58 @@ class PlaceThreadsTest(unittest.TestCase):
         self.assertIn("the board couldn't be worked out", logs.output[0])
         self.assertIn("ZeroDivisionError", logs.output[0])
         self.assertIn("division by zero", place.tracker.status["error"])
+
+
+class NobodyWatchingTest(unittest.TestCase):
+    """No screen open, "pause": your own receiver is still asked (it costs nothing) however the feeds are
+    set up; the public feeds aren't."""
+
+    def poll_idle(self, urls, merge=False, failed_over=False):
+        """Two turns of the poll loop with no screen open: (feeds asked, sleeps, what was logged)."""
+        from cloudwall.app.place import Place
+        asked, sleeps = [], []
+
+        def fake(url, headers=None):
+            asked.append("rx" if url == RX else "pub")
+            return {"now": time.time(), "ac": []}, None
+        real, feeds.ask = feeds.ask, fake
+        self.addCleanup(setattr, feeds, "ask", real)
+        source = feeds.Merged(urls, every=1) if merge else feeds.Feeds(urls)
+        if merge:
+            self.addCleanup(source.close)
+        if failed_over:
+            source.current = 1
+        [pc] = placing.places(config.load())
+        place = Place(pc, Store(":memory:"), source)
+        place.tracker.enricher = StubEnricher()
+        place.activity.idle = lambda: True
+        place.when_idle = "pause"
+
+        def sleep(seconds):
+            sleeps.append(seconds)
+            if len(sleeps) == 2:
+                place.stopped.set()
+        place.activity.sleep = sleep
+        with self.assertLogs("cloudwall", "INFO") as said:
+            place._poll()
+        return asked, sleeps, said.output[0]
+
+    def test_your_receiver_alone(self):
+        asked, sleeps, said = self.poll_idle([RX])
+        self.assertEqual((asked, sleeps), (["rx", "rx"], [config.DEFAULTS["tracking"]["poll_seconds"]] * 2))
+        self.assertIn("asking only your receiver", said)
+
+    def test_your_receiver_with_a_public_feed_to_fall_back_on(self):
+        self.assertEqual(self.poll_idle([RX, PUB])[0], ["rx", "rx"])
+        self.assertEqual(self.poll_idle([RX, PUB], failed_over=True)[0], ["rx", "rx"])     # even while on the public one
+
+    def test_your_receiver_combined_with_a_public_feed(self):
+        self.assertEqual(self.poll_idle([RX, PUB], merge=True)[0], ["rx", "rx"])
+
+    def test_public_feeds_alone_are_left_alone(self):
+        asked, sleeps, said = self.poll_idle([PUB])
+        self.assertEqual((asked, sleeps), ([], [60, 60]))
+        self.assertIn("pausing data requests", said)
 
 
 class ActivityTest(unittest.TestCase):

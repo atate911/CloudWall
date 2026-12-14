@@ -177,7 +177,7 @@ class Place:
             idle = activity.idle()
             # "pause": your own receiver is still asked (free), the public feeds aren't
             own_only = idle and self.when_idle == "pause"
-            if own_only and not hasattr(self.source, "receiver"):
+            if own_only and not getattr(self.source, "has_own", False):
                 if not paused:
                     log.info("%sno screen open: pausing data requests until one asks again", self.tag)
                     paused = True
@@ -188,7 +188,7 @@ class Place:
                          else "screen open: asking the public feeds again")
                 paused = own_only
             try:
-                raw = self.source.fetch(home["lat"], home["lon"], tracker.fetch_radius(), public=False) if own_only \
+                raw = self.source.fetch(home["lat"], home["lon"], tracker.fetch_radius(), own_only=True) if own_only \
                     else self.source.fetch(home["lat"], home["lon"], tracker.fetch_radius())
             except Exception as e:
                 log.warning("%sno position feed is answering (last error: %s)", self.tag, e)

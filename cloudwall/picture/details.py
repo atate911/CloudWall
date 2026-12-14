@@ -49,7 +49,7 @@ class Details:
         if a.get("owner_op") and not a.get("owner"):
             a["owner"] = a["owner_op"]
         if a.get("private_owner"):
-            a["owner"] = None
+            a["owner"] = a["owner_op"] = None
         if a.get("year"):
             a["age"] = max(0, time.localtime().tm_year - a["year"])
         free = self.enricher.route(a.get("callsign"))

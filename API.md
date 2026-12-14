@@ -82,9 +82,9 @@ Every record has the first two groups.
 | `squawk` | always | Text ("1200"). |
 | `emergency_status` | always | Transponder emergency status ("general", "nordo", "unlawful", ...), or null. |
 | `military` | always | |
-| `private_owner` | always | LADD/PIA: `owner` is then null. |
+| `private_owner` | always | LADD/PIA, from any feed: `owner` and `owner_op` are then null. |
 | `year` | always | Build year. |
-| `owner_op` | always | Owner/operator per the feed. |
+| `owner_op` | always | Owner/operator per the feed; null for `private_owner`. |
 | `target_alt` | always | Autopilot selected altitude. |
 | `modes` | always | Autopilot modes: any of "autopilot", "approach", "lnav", "vnav", "althold", "tcas". |
 
