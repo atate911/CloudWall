@@ -83,7 +83,7 @@ def storage(ctx):
         yield trouble("storage.low", f"{free / 1e9:.2f} GB free where the logbooks are ({ctx.data})")
     else:
         yield ok("storage", f"{free / 1e9:.1f} GB free where the logbooks are ({ctx.data})")
-    for db in sorted(ctx.data.glob("*.db")):
+    for db in sorted(set(ctx.data.glob("*.db")) | set(config.logbook_files(ctx.db))):    # a logbook may be named otherwise
         try:
             con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=5)
             try:
