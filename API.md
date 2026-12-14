@@ -39,7 +39,7 @@ One place's board. Asking marks the place as watched.
 | `overhead` | always | `hex` overhead regardless of pin, or null. |
 | `pinned` | always | The `pin` if within the tracking radius, else null (stop asking). |
 | `next` | always | With no `hero`: soonest due overhead, or null. |
-| `emergency` | always | Squawking 7500/7600/7700 two updates running, nearest first. |
+| `emergency` | always | Squawking 7500/7600/7700 in two reports running, each a new fix, nearest first. |
 | `flow` | always | Landing direction from recent arrivals: `dir` ("west"), `label` ("West flow"), `runways` ("28L / 28R"). Null until seen, and after an hour without. |
 | `trail_s` | always | s between `trail` points, as the feed answers. |
 | `today` | always | Flyovers logged today. |
