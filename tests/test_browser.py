@@ -331,6 +331,12 @@ class BrowserTest(unittest.TestCase):
         self.assertIn("7700", e["chip"])
         self.assertIn("EM", e["onRadar"])
 
+    def test_the_scanner_catches_up_and_fills_in_below(self):
+        s = self.scenario("scannerCatchUp")
+        self.assertEqual(s["caughtUp"], 100)                   # a full page starts the list again
+        self.assertEqual(s["missing"], 0)                      # "Show earlier calls" pages down through the rest
+        self.assertAlmostEqual(s["dateLine"], 1.2, places=3)
+
     def test_the_page_says_when_the_server_is_gone(self):
         o = self.scenario("offline")
         self.assertFalse(o["chipBefore"])

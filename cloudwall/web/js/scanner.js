@@ -1,6 +1,6 @@
 // The Scanner tab and button. The guesses, outlines and sparklines are the server's (/api/radio);
 // listening, mutes and volume are this screen's.
-import { $, esc, store, timeOf } from "./util.js";
+import { $, esc, offset, store, timeOf } from "./util.js";
 
 const SCANNER_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7.2V2.8"/><rect x="6.5" y="7.2" width="11" height="14" rx="2"/><path d="M9.3 10.6h5.4"/><circle cx="12" cy="16.3" r="2.1"/></svg>`;
 const POLL_S = 6, LIVE_POLL_S = 2, STALE_S = 120, FRESH_S = 45;
@@ -33,21 +33,25 @@ function take(got, fresh) {
   S = got;
   const known = new Set(log.map((c) => c.id));
   const added = got.calls.filter((c) => !known.has(c.id));
-  log = [...added, ...log].sort((a, b) => b.id - a.id).slice(0, 800);
+  // a full page of newer calls may not reach the ones already listed: start from it, and "Show earlier calls" fills in below
+  const gap = log.length && got.calls.length >= CATCH_UP;
+  if (gap) older = true;
+  log = [...added, ...(gap ? [] : log)].sort((a, b) => b.id - a.id).slice(0, Math.max(800, log.length));
   if (fresh && listen.on) hear(added);
 }
 
 async function change(body) {
   busy = true; err = ""; paint(true);
-  try { take(await ask(body, `?after=${maxId()}`), true); making = false; } catch (e) { err = e.message; }
+  try { take(await ask(body, newer()), true); making = false; } catch (e) { err = e.message; }
   busy = false; paint(true);
 }
 
 const maxId = () => log.length ? log[0].id : 0;
+const CATCH_UP = 100, newer = () => `?after=${maxId()}&limit=${CATCH_UP}`;
 
 export async function loadScanner() {
   const first = `?since=${Math.floor(Date.now() / 1000 - 3600)}&limit=500`;
-  try { take(await ask(null, log.length ? `?after=${maxId()}&limit=100` : first), log.length > 0); } catch { /* the next try */ }
+  try { take(await ask(null, log.length ? newer() : first), log.length > 0); } catch { /* the next try */ }
   paint(!$("sc-setup")?.childElementCount);
 }
 
@@ -381,8 +385,8 @@ function sector(cx, cy, r0, r1, a0, a1) {
 function airspace() {
   const m = S.map || {}, main = (m.airports || {})[m.main], c0 = main || m.home;
   if (!c0 || c0.lat == null) return `<p class="sc-hint">Where the channels are isn't known: set the place's airport.</p>`;
-  const k = VIEW_H / (2 * REACH_NM), cos = Math.cos(c0.lat * Math.PI / 180);
-  const P = (lat, lon) => [VIEW_W / 2 + (lon - c0.lon) * 60 * cos * k, VIEW_H / 2 - (lat - c0.lat) * 60 * k];
+  const k = VIEW_H / (2 * REACH_NM);
+  const P = (lat, lon) => { const o = offset(c0, { lat, lon }); return [VIEW_W / 2 + o.x * k, VIEW_H / 2 - o.y * k]; };
   const f = (n) => n.toFixed(1);
   const p = playing(), live = p ? p.mhz : null, talking = talkingNow() || new Set();
   let s = "";
@@ -706,7 +710,7 @@ export function startScanner() {
 }
 
 async function poll() {
-  try { take(await ask(null, `?after=${maxId()}&limit=100`), true); } catch { return; }
+  try { take(await ask(null, newer()), true); } catch { return; }
   paintButton();
   if ($("scan")?.closest(".view.active")) paintLive();
   if (!making && !$("sc-setup")?.contains(document.activeElement)) paintSetup();

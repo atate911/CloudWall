@@ -790,6 +790,40 @@ const SCENARIOS = {
     return out;
   },
 
+  async scannerCatchUp(browser, errors) {
+    // one channel and calls 1..n, paged as memory/calls.py pages them
+    let n = 10;
+    const radio = (page) => page.route((url) => url.pathname === "/api/radio", async (route) => {
+      const answer = await route.fetch(), got = await answer.json(), q = new URL(route.request().url()).searchParams;
+      const after = +q.get("after") || 0, below = +q.get("before") || n + 1, limit = +q.get("limit") || 40;
+      got.set_up = true;
+      got.channels = [{ mhz: "118.700", name: "PDX Tower", kind: "tower", listening: true, calls: 0, last: null, spark: Array(12).fill(0), likely: [] }];
+      got.calls = [];
+      for (let id = Math.min(n, below - 1); id > after && got.calls.length < limit; id--) {
+        got.calls.push({ id, ts: got.now - 900 + id * 5, end: got.now - 898 + id * 5, mhz: "118.700", channel: "PDX Tower", station: "Pi", kind: "tower", level: -20, peaks: null });
+      }
+      await route.fulfill({ response: answer, body: JSON.stringify(got) });
+    });
+    const page = await open(browser, "desktop", "/", errors, null, radio), out = {};
+    const shown = () => page.$$eval("#scan rect[data-play]", (r) => r.map((x) => +x.dataset.play));
+    await page.waitForFunction(() => !document.getElementById("btn-scan").hidden);
+    n = 160;                                     // 150 more while the tab was away: more than one catch-up page
+    await tab(page, "scan");
+    await page.click('#scan [data-view="time"]');
+    await page.waitForFunction(() => document.querySelectorAll("#scan rect[data-play]").length >= 100);
+    out.caughtUp = (await shown()).length;
+    for (let i = 0; i < 10 && (await count(page, "#scan [data-older]")); i++) {
+      const had = (await shown()).length;
+      await clickFirst(page, "#scan [data-older]");
+      await page.waitForFunction((b) => document.querySelectorAll("#scan rect[data-play]").length > b || !document.querySelector("#scan [data-older]"), had);
+    }
+    const ids = await shown();
+    out.missing = Array.from({ length: n }, (_, i) => i + 1).filter((id) => !ids.includes(id)).length;
+    out.dateLine = await page.evaluate(async () => (await import("./js/util.js")).offset({ lat: 0, lon: 179.99 }, { lat: 0, lon: -179.99 }).x);
+    await page.close();
+    return out;
+  },
+
   async offline(browser, errors) {
     const mine = [], page = await open(browser, "desktop", "/", mine), out = {};
     out.chipBefore = await page.evaluate(() => !document.getElementById("link").hidden);
