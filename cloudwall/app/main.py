@@ -1,6 +1,7 @@
 import argparse
 import logging
 import os
+import signal
 import sys
 import time
 from pathlib import Path
@@ -61,6 +62,26 @@ def keep_good(path):
             tmp.replace(good)
     except OSError as e:
         log.info("config: couldn't keep a copy of the settings that started (%s)", e)
+
+
+def close_up(places, books):
+    """Each place's threads stopped, then every database closed: a closed logbook leaves no -wal file
+    holding flyovers that a copy or a restore of the file alone would miss."""
+    for p in places:
+        p.stop()
+    until = time.monotonic() + 5
+    for p in places:
+        for t in p.threads:
+            t.join(max(0, until - time.monotonic()))
+    for book in {id(b): b for b in [p.store for p in places] + list(books)}.values():
+        try:
+            book.close()
+        except Exception as e:
+            log.warning("couldn't close %s: %s", book.path, e)
+
+
+def _stop(signum, frame):
+    raise KeyboardInterrupt        # in the main thread: serve_forever ends, and main closes up as for Ctrl-C
 
 
 def main():
@@ -133,10 +154,7 @@ def main():
     first_id = place_cfgs[0]["place"]["id"]
 
     def db_for(pid):
-        if db == ":memory:" or pid == first_id:
-            return db
-        p = Path(db)
-        return str(p.with_name(f"{p.stem}-{pid}{p.suffix or '.db'}"))
+        return db if db == ":memory:" or pid == first_id else str(config.logbook_path(db, pid))
 
     store0 = Store(db_for(first_id))
     tiles_dir = config.cache_dir(cfg, db) / "tiles"
@@ -224,10 +242,15 @@ def main():
                          frequencies=frequencies, relay=relay)
     watch.start()
     sd_notify("READY=1")                   # systemd Type=notify
+    signal.signal(signal.SIGTERM, _stop)   # systemctl stop
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        watch.stopped.set()
+        close_up(places, [incidents, calls])
+        server.server_close()
 
 
 if __name__ == "__main__":

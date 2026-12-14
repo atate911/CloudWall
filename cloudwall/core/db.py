@@ -144,6 +144,10 @@ class Database:
 
     def close(self):
         with self.lock:
+            try:
+                self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")      # what the -wal holds, into the file itself
+            except sqlite3.Error:
+                pass
             self.db.close()
 
     def __del__(self):

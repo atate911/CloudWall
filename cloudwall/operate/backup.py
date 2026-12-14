@@ -1,5 +1,8 @@
-"""Logbooks are copied with SQLite's backup API: whole even while CloudWall writes."""
+"""Logbooks are copied with SQLite's backup API: whole even while CloudWall writes. A restore checks
+every file before it changes any, and puts back what was there if one can't go in."""
 import copy
+import gzip
+import hashlib
 import io
 import json
 import os
@@ -8,13 +11,15 @@ import sqlite3
 import tarfile
 import tempfile
 import time
+import zlib
 from pathlib import Path
 
 from .. import __version__
 from ..core import config
 
 KEEP = 7
-CALLS = "calls.db"             # left out: its audio beside it can be gigabytes
+SQLITE = b"SQLite format 3\x00"
+ASIDE = ".before-restore"      # what a restore replaced, kept beside it until the next restore
 
 
 def _files(cfg, config_path):
@@ -34,9 +39,7 @@ def _files(cfg, config_path):
     if panel and panel.exists():
         out.append(("the panel's address", panel, "config/panel.conf"))
     if db.parent.exists():
-        for f in sorted(db.parent.glob("*.db")):
-            if f.name == CALLS:
-                continue
+        for f in config.logbook_files(db):         # not calls.db: its audio beside it can be gigabytes
             out.append((f"logbook {f.name}", f, f"data/{f.name}"))
         places = db.parent / "places.json"
         if places.exists():
@@ -52,28 +55,50 @@ def default_folder(cfg):
     return db.parent / "backups"
 
 
+def _is_sqlite(p):
+    with open(p, "rb") as f:
+        return f.read(16) == SQLITE
+
+
+class _Summed:
+    """A file read through, its SHA-256 taken on the way."""
+
+    def __init__(self, f):
+        self.f, self.sha = f, hashlib.sha256()
+
+    def read(self, n=-1):
+        data = self.f.read(n)
+        self.sha.update(data)
+        return data
+
+
 def _write(out, manifest, files, say):
+    """The manifest goes last, with each file's size and checksum as written."""
     fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)      # holds keys
-    with os.fdopen(fd, "wb") as raw, tarfile.open(fileobj=raw, mode="w:gz") as tar:
+    with os.fdopen(fd, "wb") as raw, tarfile.open(fileobj=raw, mode="w:gz") as tar, tempfile.TemporaryDirectory() as tmp:
+        for (what, p, name), entry in zip(files, manifest["files"]):
+            src = p
+            if _is_sqlite(p):
+                src = Path(tmp) / p.name
+                db = sqlite3.connect(f"file:{p}?mode=ro", uri=True, timeout=10)
+                dst = sqlite3.connect(src)
+                try:
+                    db.backup(dst)
+                finally:
+                    dst.close()
+                    db.close()
+            info = tar.gettarinfo(src, name)
+            with open(src, "rb") as f:
+                body = _Summed(f)
+                tar.addfile(info, body)
+            entry.update(size=info.size, sha256=body.sha.hexdigest())
+            if src != p:
+                src.unlink()
+            say(f"  {what}: {p}")
         body = json.dumps(manifest, indent=1).encode()
         info = tarfile.TarInfo("manifest.json")
         info.size, info.mtime = len(body), time.time()
         tar.addfile(info, io.BytesIO(body))
-        for what, p, name in files:
-            if p.suffix == ".db":
-                with tempfile.TemporaryDirectory() as tmp:
-                    copy = Path(tmp) / p.name
-                    src = sqlite3.connect(f"file:{p}?mode=ro", uri=True, timeout=10)
-                    dst = sqlite3.connect(copy)
-                    try:
-                        src.backup(dst)
-                    finally:
-                        dst.close()
-                        src.close()
-                    tar.add(copy, name)
-            else:
-                tar.add(p, name)
-            say(f"  {what}: {p}")
 
 
 def backup(config_path=None, to=None, say=print, cfg=None):
@@ -109,13 +134,135 @@ def read_manifest(archive):
         return json.loads(tar.extractfile("manifest.json").read())
 
 
-def restore(archive, config_path=None, yes=False, system=None, say=print):
-    manifest = read_manifest(archive)
-    path = config.find(config_path) or config.user_config_path()
+def _settings_after(archive, manifest, config_path):
+    """The settings as they will be once restored: they say where the data folder is."""
     try:
-        cfg = config.load(config_path)
-    except Exception:                  # the file being replaced may be the broken one
-        cfg = copy.deepcopy(config.DEFAULTS)
+        if any(f["name"] == "config/config.toml" for f in manifest["files"]):
+            with tarfile.open(archive, "r:gz") as tar, tempfile.TemporaryDirectory() as tmp:
+                p = Path(tmp) / "config.toml"
+                p.write_bytes(tar.extractfile("config/config.toml").read())
+                return config.load(p)
+        return config.load(config_path)
+    except Exception:                  # unreadable: the default folder
+        return copy.deepcopy(config.DEFAULTS)
+
+
+def _quick_check(p):
+    """None if SQLite finds the file sound, else what it found."""
+    try:
+        con = sqlite3.connect(Path(p).resolve().as_uri() + "?immutable=1", uri=True)
+        try:
+            got = [r[0] for r in con.execute("PRAGMA quick_check").fetchall()]
+        finally:
+            con.close()
+    except sqlite3.Error as e:
+        return str(e)
+    return None if got == ["ok"] else "; ".join(got[:3])
+
+
+def _damaged(why):
+    return SystemExit(f"cloudwall restore: {why}. The backup is damaged, so nothing was changed: try an older one.")
+
+
+def _stage(archive, manifest, plan, system):
+    """Each file written beside its target as <name>.restoring and checked: [(target, staged file)].
+    Raises SystemExit, with the staged files removed, unless every one is whole. system: given when
+    a new file is the service's."""
+    try:
+        with gzip.open(archive) as whole:          # the archive's own checksum covers every byte
+            while whole.read(1 << 20):
+                pass
+    except (OSError, EOFError, zlib.error) as e:
+        raise _damaged(f"{archive} can't be read to its end ({e})") from None
+    listed = {f["name"]: f for f in manifest["files"]}
+    staged = []
+    try:
+        with tarfile.open(archive, "r:gz") as tar:
+            for what, name, target in plan:
+                tmp = target.with_name(target.name + ".restoring")
+                try:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    staged.append((target, tmp))
+                    src = tar.extractfile(name)
+                    if src is None:
+                        raise KeyError(name)
+                    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
+                    with os.fdopen(fd, "wb") as f, src:
+                        body = _Summed(src)
+                        for block in iter(lambda: body.read(1 << 20), b""):
+                            f.write(block)
+                    # a replaced file keeps owner and mode (panel.conf is the desktop user's); a new one is the service's
+                    was = target.stat() if target.exists() else None
+                    if was:
+                        os.chmod(tmp, was.st_mode & 0o777)
+                        if os.geteuid() == 0:
+                            os.chown(tmp, was.st_uid, was.st_gid)
+                    elif system:
+                        system.chown(str(tmp), "cloudwall", "cloudwall")
+                except KeyError:
+                    raise _damaged(f"{name} is in its list of files but not in it") from None
+                except (tarfile.TarError, EOFError, zlib.error) as e:
+                    raise _damaged(f"{name} can't be read from it ({e})") from None
+                except OSError as e:
+                    raise SystemExit(f"cloudwall restore: couldn't write {tmp} ({e.strerror or e}), so nothing was changed") from None
+                want, size = listed.get(name, {}), tmp.stat().st_size
+                if want.get("size", size) != size:
+                    raise _damaged(f"{name} is {size} bytes, but was {want['size']} when backed up")
+                if want.get("sha256", body.sha.hexdigest()) != body.sha.hexdigest():
+                    raise _damaged(f"{name} isn't as it was backed up (its checksum differs)")
+                if what.startswith("logbook") or _is_sqlite(tmp):
+                    problem = _quick_check(tmp)
+                    if problem:
+                        raise _damaged(f"the logbook {name} in it isn't sound ({problem})")
+    except BaseException:
+        for _, tmp in staged:
+            tmp.unlink(missing_ok=True)
+        raise
+    return staged
+
+
+def _swap(staged):
+    """Each current file, with a logbook's -wal and -shm, renamed <name>.before-restore, and the
+    restored one renamed into its place. If one fails, every file is put back as it was."""
+    done = []          # [target, staged file, suffixes set aside, restored one in place]
+    try:
+        for target, tmp in staged:
+            step = [target, tmp, [], False]
+            done.append(step)
+            for suffix in ("", "-wal", "-shm"):      # a previous restore's: never mixed with this one's
+                Path(f"{target}{ASIDE}{suffix}").unlink(missing_ok=True)
+            for suffix in ("", "-wal", "-shm"):
+                if os.path.lexists(f"{target}{suffix}"):
+                    os.replace(f"{target}{suffix}", f"{target}{ASIDE}{suffix}")
+                    step[2].append(suffix)
+            os.replace(tmp, target)
+            step[3] = True
+    except OSError as e:
+        stuck = []
+        for target, tmp, aside, placed in reversed(done):
+            try:
+                if placed:
+                    os.replace(target, tmp)
+                for suffix in aside:
+                    os.replace(f"{target}{ASIDE}{suffix}", f"{target}{suffix}")
+            except OSError:
+                stuck.append(str(target))
+        raise SystemExit(f"cloudwall restore: couldn't put {done[-1][0]} in place ({e.strerror or e}). "
+                         + (f"These couldn't be put back as they were: {', '.join(stuck)}. Each is beside its "
+                            f"{ASIDE} copy: rename that back by hand." if stuck
+                            else "Every file was put back as it was, so nothing was changed.")) from None
+    return [target for target, _ in staged]
+
+
+def restore(archive, config_path=None, yes=False, system=None, say=print):
+    if not Path(archive).is_file():
+        raise SystemExit(f"cloudwall restore: there's no file {archive}")
+    try:
+        manifest = read_manifest(archive)
+    except (OSError, EOFError, zlib.error, tarfile.TarError, KeyError, ValueError) as e:
+        raise _damaged(f"{archive} can't be read ({e})") from None
+    path = config.find(config_path) or config.user_config_path()
+    cfg = _settings_after(archive, manifest, config_path)
     db = Path(cfg["storage"]["db_path"] or config.default_db_path()).expanduser()
     where = {"config/config.toml": Path(path), "config/config.toml.good": Path(str(path) + ".good"),
              "config/config.toml.before": Path(str(path) + ".before"), "config/owner": Path(path).with_name("owner"),
@@ -128,38 +275,35 @@ def restore(archive, config_path=None, yes=False, system=None, say=print):
             continue
         plan.append((f["what"], name, target))
     say(f"Backup of {manifest['host']}, made {manifest['made']} by CloudWall {manifest['cloudwall']}:")
+    say(f"  the data folder, as its settings give it: {db.parent}")
     for what, name, target in plan:
         say(f"  {what} -> {target}" + ("  (replaces the file there)" if target.exists() else ""))
     if not yes:
         say("Nothing changed. Run again with --yes to restore these.")
         return []
-    installed = system is not None and system.real and Path("/etc/systemd/system/cloudwall.service").exists()
-    if installed and os.geteuid() != 0:
+    installed = system is not None and system.exists(config.INSTALLED_UNIT)
+    if installed and system.real and os.geteuid() != 0:
         raise SystemExit("cloudwall restore puts the installed service's files back: run it with sudo")
-    if installed:
-        system.run(["systemctl", "stop", "cloudwall"], check=False)
-    written = []
-    with tarfile.open(archive, "r:gz") as tar:
-        for what, name, target in plan:
-            data = tar.extractfile(name).read()
-            target.parent.mkdir(parents=True, exist_ok=True)
-            for suffix in ("-wal", "-shm"):                 # the replaced file's journal
-                Path(str(target) + suffix).unlink(missing_ok=True)
-            # a replaced file keeps owner and mode (panel.conf is the desktop user's); a new one is the service's
-            was = target.stat() if target.exists() else None
-            tmp = target.with_name(target.name + ".restoring")
-            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
-            with os.fdopen(fd, "wb") as f:
-                f.write(data)
-            if was:
-                os.chmod(tmp, was.st_mode & 0o777)
-                if os.geteuid() == 0:
-                    os.chown(tmp, was.st_uid, was.st_gid)
-            os.replace(tmp, target)
-            if installed and not was:
-                system.chown(str(target), "cloudwall", "cloudwall")
-            written.append(target)
-    if installed:
-        system.run(["systemctl", "start", "cloudwall"], check=False)
-    say(f"Restored {len(written)} files." + ("" if installed else " Restart CloudWall to use them."))
+    staged = _stage(archive, manifest, plan, system if installed else None)
+    stopped = swapped = False
+    started = None
+    try:
+        if installed:
+            if system.run(["systemctl", "stop", "cloudwall"], check=False).returncode != 0:
+                raise SystemExit("cloudwall restore: the service wouldn't stop, so nothing was changed. "
+                                 "`sudo systemctl status cloudwall` says why.")
+            stopped = True
+        written = _swap(staged)
+        swapped = True
+    finally:
+        for _, tmp in staged:
+            tmp.unlink(missing_ok=True)
+        if stopped:
+            started = system.run(["systemctl", "start", "cloudwall"], check=False).returncode == 0
+            if not started and not swapped:
+                say("CloudWall didn't start again either: `sudo systemctl status cloudwall` says why.")
+    if started is False:
+        raise SystemExit(f"cloudwall restore: the {len(written)} files are back, but CloudWall didn't start again with "
+                         "them. `sudo systemctl status cloudwall` and `sudo journalctl -u cloudwall` say why.")
+    say(f"Restored {len(written)} files." + (" CloudWall started again with them." if installed else " Restart CloudWall to use them."))
     return written

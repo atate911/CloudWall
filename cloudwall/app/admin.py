@@ -760,7 +760,8 @@ class Admin:
                            "vitals": p.tracker.vitals, "restarts": len([t for t in p.restarts if now - t < 86400]),
                            "weather_at": (p.weather or {}).get("time")})
         path = self.cfg.get("_path")
-        data = Path(self.cfg["storage"]["db_path"] or config.default_db_path()).expanduser().parent
+        db = Path(self.cfg["storage"]["db_path"] or config.default_db_path()).expanduser()
+        data = db.parent
         disk = None
         try:
             import shutil
@@ -768,7 +769,7 @@ class Admin:
             disk = {"free": u.free, "total": u.total}
         except OSError:
             pass
-        files = {f.name: f.stat().st_size for f in data.glob("*.db") if f.name != "calls.db"} if data.is_dir() else {}
+        files = {f.name: f.stat().st_size for f in config.logbook_files(db)}
         return {"version": __version__, "started": self.started, "now": now, "under_systemd": UNDER_SYSTEMD,
                 "demo": self.demo, "settings_file": path, "settings_problems": self.cfg.get("_problems", []),
                 "health": self.watch.report() if self.watch else None,

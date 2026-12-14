@@ -258,6 +258,24 @@ def default_db_path():
     return data_dir() / "cloudwall.db"
 
 
+def logbook_path(db, pid):
+    """A place's logbook other than the first's (db), beside it."""
+    p = Path(db)
+    return p.with_name(f"{p.stem}-{pid}{p.suffix or '.db'}")
+
+
+def logbook_files(db):
+    """The SQLite files kept beside the first place's logbook (db): it, every other place's by
+    logbook_path's naming (a removed place's too: it may come back), and health.db. Not calls.db,
+    nor another program's."""
+    db = Path(db).expanduser()
+    if not db.parent.is_dir():
+        return []
+    other = re.compile(rf"{re.escape(db.stem)}-[a-z0-9]+(-[a-z0-9]+)*{re.escape(db.suffix or '.db')}")
+    return sorted(f for f in db.parent.iterdir() if f.name != "calls.db" and f.is_file()
+                  and (f.name in (db.name, "health.db") or other.fullmatch(f.name)))
+
+
 def cache_dir(cfg, db):
     if os.environ.get("CLOUDWALL_CACHE"):
         return Path(os.environ["CLOUDWALL_CACHE"])

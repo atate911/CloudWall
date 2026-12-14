@@ -221,6 +221,276 @@ class BackupTest(unittest.TestCase):
         self.assertEqual([f.code for f in w.backups()], ["backup.none"])
 
 
+class LogbookFilesTest(unittest.TestCase):
+    """What a backup, `cloudwall types` and the control board count as logbooks: the files CloudWall names."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+
+    def kept(self, db_path, others, strangers=()):
+        data = self.dir / "data"
+        data.mkdir()
+        cfg = self.dir / "config.toml"
+        cfg.write_text(f'[home]\nlat = 45.6\nlon = -122.5\n[storage]\ndb_path = "{data / db_path}"\n')
+        from cloudwall.memory.incidents import Incidents
+        from cloudwall.operate import fleet
+        for name in (db_path, *[config.logbook_path(data / db_path, pid).name for pid in others], *strangers):
+            if name == "health.db":
+                Incidents(str(data / name)).close()
+                continue
+            s = Store(str(data / name))
+            s.add_sighting(ts=1.0, day="2026-11-27", hex="a1", callsign="ASA1")
+            s.close()
+        out = backup.backup(cfg, self.dir / "b.tar.gz", say=lambda *a: None)
+        books = [p.name for p in config.logbook_files(data / db_path)]
+        self.assertEqual(sorted(f["name"][5:] for f in backup.read_manifest(out)["files"] if f["name"].startswith("data/")), books)
+        self.assertEqual(fleet.from_files(config.load(cfg))["flyovers"], 1 + len(others))
+        return books
+
+    def test_the_usual_name(self):
+        self.assertEqual(self.kept("cloudwall.db", ["cabin"], ["health.db", "calls.db", "unrelated-app.db"]),
+                         ["cloudwall-cabin.db", "cloudwall.db", "health.db"])
+
+    def test_a_name_of_its_own(self):
+        self.assertEqual(self.kept("home.sqlite", ["cabin"], ["home-cabin.db", "other.sqlite"]),
+                         ["home-cabin.sqlite", "home.sqlite"])
+
+    def test_a_name_with_no_extension(self):
+        self.assertEqual(self.kept("home", ["cabin"], ["homestead.db", "unrelated-app.db"]), ["home", "home-cabin.db"])
+
+    def test_several_places(self):
+        self.assertEqual(self.kept("cloudwall.db", ["cabin", "cabin-2", "boat"], ["cloudwall.db.damaged-20261201-120000"]),
+                         ["cloudwall-boat.db", "cloudwall-cabin-2.db", "cloudwall-cabin.db", "cloudwall.db"])
+
+
+class RestoreTest(unittest.TestCase):
+    """A restore checks everything first, and either finishes or leaves things as they were."""
+
+    class Machine(System):
+        """A pretend root where systemctl answers as told."""
+
+        def __init__(self, root, stop=0, start=0):
+            super().__init__(root, say=lambda *a: None)
+            self.codes, self.calls = {"stop": stop, "start": start}, []
+            unit = self.path(config.INSTALLED_UNIT)
+            unit.parent.mkdir(parents=True, exist_ok=True)
+            unit.write_text("")
+
+        def run(self, cmd, check=True, quiet=False):
+            self.calls.append(" ".join(cmd))
+            import subprocess
+            return subprocess.CompletedProcess(cmd, self.codes.get(cmd[1], 0), "", "")
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.cfg = self.dir / "config.toml"
+        self.db = self.dir / "data" / "cloudwall.db"
+        self.db.parent.mkdir()
+        self.cfg.write_text(f'[home]\nlat = 45.6\nlon = -122.5\n[storage]\ndb_path = "{self.db}"\n')
+        self.log(self.db, "SNAP", 1)
+        (self.db.parent / "places.json").write_text("[]")
+        self.snap = backup.backup(self.cfg, self.dir / "snap.tar.gz", say=lambda *a: None)
+        # since then: a new line in the settings, and flyovers the running CloudWall hadn't checkpointed
+        self.cfg.write_text(self.cfg.read_text() + "# since\n")
+        (self.db.parent / "places.json").write_text("[] ")
+        self.log(self.db, "SINCE", 20)
+        import subprocess
+        import sys
+        subprocess.run([sys.executable, "-c", f"""
+import os, sys; sys.path.insert(0, {str(Path(__file__).resolve().parent.parent)!r})
+from cloudwall.memory.store import Store
+s = Store({str(self.db)!r})
+for i in range(30): s.add_sighting(ts=200.0 + i, day="2026-12-14", hex=f"c{{i:05x}}", callsign="LIVE")
+os._exit(0)"""], check=True)
+        self.assertTrue(Path(f"{self.db}-wal").exists())
+
+    @staticmethod
+    def log(db, callsign, n):
+        s = Store(str(db))
+        for i in range(n):
+            s.add_sighting(ts=100.0 + i, day="2026-12-01", hex=f"{callsign[:1].lower()}{i:05x}", callsign=callsign)
+        s.close()
+
+    def unchanged(self):
+        self.assertTrue(self.cfg.read_text().endswith("# since\n"))
+        self.assertEqual((self.db.parent / "places.json").read_text(), "[] ")
+        s = Store(str(self.db))
+        self.addCleanup(s.close)
+        self.assertEqual((s.count("callsign='SNAP'"), s.count("callsign='SINCE'"), s.count("callsign='LIVE'")), (1, 20, 30))
+        self.assertEqual([p.name for p in self.dir.rglob("*.restoring")], [])
+
+    def restore(self, machine=None, archive=None):
+        said = []
+        try:
+            return backup.restore(archive or self.snap, self.cfg, yes=True, system=machine, say=said.append)
+        finally:
+            self.said = said
+
+    def test_it_comes_back_and_what_it_replaced_is_kept_beside_it(self):
+        m = self.Machine(self.dir / "root")
+        self.assertEqual(self.restore(m), [self.cfg, self.db, self.db.parent / "places.json"])
+        self.assertEqual(m.calls, ["systemctl stop cloudwall", "systemctl start cloudwall"])
+        self.assertNotIn("# since", self.cfg.read_text())
+        s = Store(str(self.db))
+        self.addCleanup(s.close)
+        self.assertEqual(s.count("1"), 1)
+        old = Store(f"{self.db}{backup.ASIDE}")         # with its -wal beside it: nothing it held is lost
+        self.addCleanup(old.close)
+        self.assertEqual(old.count("1"), 51)
+        self.assertIn("CloudWall started again", self.said[-1])
+
+    def test_a_service_that_wont_stop_is_left_as_it_was(self):
+        m = self.Machine(self.dir / "root", stop=1)
+        with self.assertRaisesRegex(SystemExit, "wouldn't stop, so nothing was changed"):
+            self.restore(m)
+        self.assertEqual(m.calls, ["systemctl stop cloudwall"])
+        self.unchanged()
+
+    def test_a_damaged_backup_changes_nothing(self):
+        import io
+        import json
+        import tarfile
+        raw = self.snap.read_bytes()
+        flipped = self.dir / "flipped.tar.gz"
+        flipped.write_bytes(raw[:len(raw) // 2] + bytes([raw[len(raw) // 2] ^ 0xFF]) + raw[len(raw) // 2 + 1:])
+
+        def remade(name, change):
+            """The backup made again, whole as an archive, with one member changed in it."""
+            out = self.dir / name
+            with tarfile.open(self.snap, "r:gz") as src, tarfile.open(out, "w:gz") as dst:
+                manifest = json.loads(src.extractfile("manifest.json").read())
+                members = {m.name: src.extractfile(m).read() for m in src if m.name != "manifest.json"}
+                change(manifest, members)
+                for n, data in [("manifest.json", json.dumps(manifest).encode()), *members.items()]:
+                    info = tarfile.TarInfo(n)
+                    info.size = len(data)
+                    dst.addfile(info, io.BytesIO(data))
+            return out
+
+        def bad_page(manifest, members):
+            db = bytearray(members["data/cloudwall.db"])
+            db[8192:8200] = b"\xff" * 8                   # the third page's header
+            members["data/cloudwall.db"] = bytes(db)
+        before = lambda manifest, members: [f.pop(k) for f in manifest["files"] for k in ("size", "sha256")]     # an older backup's list
+        cases = {flipped: "can't be read",
+                 remade("checksum.tar.gz", bad_page): "checksum differs",
+                 remade("old.tar.gz", lambda m, ms: (before(m, ms), bad_page(m, ms))): "logbook data/cloudwall.db in it isn't sound",
+                 remade("short.tar.gz", lambda m, ms: ms.update({"data/places.json": b"["})): "is 1 bytes, but was 2"}
+        for archive, why in cases.items():
+            m = self.Machine(self.dir / "root")
+            with self.assertRaisesRegex(SystemExit, why, msg=archive.name):
+                self.restore(m, archive)
+            self.assertEqual(m.calls, [])
+            self.unchanged()
+
+    def test_a_disk_that_fills_while_the_files_are_written_changes_nothing(self):
+        import errno
+        from unittest import mock
+        real, n = os.open, []
+
+        def full(p, *a, **kw):
+            if str(p).endswith(".restoring"):
+                n.append(p)
+                if len(n) == 3:
+                    raise OSError(errno.ENOSPC, "No space left on device")
+            return real(p, *a, **kw)
+        m = self.Machine(self.dir / "root")
+        with mock.patch.object(backup.os, "open", full), self.assertRaisesRegex(SystemExit, "No space left on device.*nothing was changed"):
+            self.restore(m)
+        self.assertEqual(m.calls, [])
+        self.unchanged()
+
+    def test_a_disk_error_part_way_puts_every_file_back(self):
+        import errno
+        from unittest import mock
+        real, n = os.replace, []
+
+        def failing(src, dst):
+            if str(src).endswith(".restoring"):
+                n.append(src)
+                if len(n) == 3:
+                    raise OSError(errno.EIO, "Input/output error")
+            return real(src, dst)
+        m = self.Machine(self.dir / "root")
+        with mock.patch.object(backup.os, "replace", failing), \
+                self.assertRaisesRegex(SystemExit, "Input/output error.*put back as it was, so nothing was changed"):
+            self.restore(m)
+        self.assertEqual(m.calls, ["systemctl stop cloudwall", "systemctl start cloudwall"])
+        self.assertTrue(Path(f"{self.db}-wal").exists())
+        self.unchanged()
+
+    def test_a_service_that_wont_start_again_is_said(self):
+        m = self.Machine(self.dir / "root", start=1)
+        with self.assertRaisesRegex(SystemExit, "files are back, but CloudWall didn't start again"):
+            self.restore(m)
+        self.assertEqual(m.calls, ["systemctl stop cloudwall", "systemctl start cloudwall"])
+        self.assertNotIn("# since", self.cfg.read_text())
+
+    def test_the_logbooks_go_where_the_restored_settings_keep_them(self):
+        moved = self.dir / "moved" / "cloudwall.db"
+        moved.parent.mkdir()
+        self.cfg.write_text(f'[home]\nlat = 45.6\nlon = -122.5\n[storage]\ndb_path = "{moved}"\n')
+        shutil.rmtree(self.db.parent)                   # a new disk
+        self.restore()
+        self.assertIn(f"  the data folder, as its settings give it: {self.db.parent}", self.said)
+        after = config.load(self.cfg)["storage"]["db_path"]
+        self.assertEqual(after, str(self.db))
+        s = Store(after)
+        self.addCleanup(s.close)
+        self.assertEqual(s.count("1"), 1)
+        self.assertEqual(list(moved.parent.iterdir()), [])
+
+
+class StopTest(unittest.TestCase):
+    """`systemctl stop` (SIGTERM) closes every logbook: a -wal file left holding flyovers is lost to a restore."""
+
+    def test_a_closed_logbook_keeps_everything_in_its_own_file(self):
+        import sqlite3
+        with tempfile.TemporaryDirectory() as d:
+            db = Path(d, "cloudwall.db")
+            s = Store(str(db))
+            reader = sqlite3.connect(db)           # still reading: the store's close isn't the last, which SQLite tidies
+            reader.execute("SELECT 1 FROM cache").fetchall()
+            for i in range(20):
+                s.add_sighting(ts=1.0 + i, day="2026-12-14", hex=f"a{i:05x}", callsign="LIVE")
+            s.close()
+            shutil.copy(db, Path(d, "copy.db"))
+            reader.close()
+            self.assertEqual(Store(str(Path(d, "copy.db"))).count("1"), 20)
+
+    def test_sigterm_ends_the_server_and_every_place_and_logbook_is_closed(self):
+        import signal
+        import threading
+        from cloudwall.app import main as M
+
+        class Place:
+            def __init__(self, store):
+                self.store, self.stopped = store, threading.Event()
+                self.threads = [threading.Thread(target=self.stopped.wait, daemon=True)]
+                self.threads[0].start()
+
+            def stop(self):
+                self.stopped.set()
+
+        closed = []
+
+        class Book:
+            def __init__(self, name):
+                self.path, self.close = name, lambda: closed.append(name)
+        shared = Book("cloudwall.db")
+        places = [Place(shared), Place(shared), Place(Book("cloudwall-cabin.db"))]
+        was = signal.signal(signal.SIGTERM, M._stop)
+        self.addCleanup(signal.signal, signal.SIGTERM, was)
+        with self.assertRaises(KeyboardInterrupt):
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(5)
+        M.close_up(places, [Book("health.db"), Book("calls.db")])
+        self.assertTrue(all(not t.is_alive() for p in places for t in p.threads))
+        self.assertEqual(closed, ["cloudwall.db", "cloudwall-cabin.db", "health.db", "calls.db"])
+
+
 class FindTest(unittest.TestCase):
     def test_on_an_installed_machine_the_installed_settings_are_read_from_anywhere(self):
         from unittest import mock
