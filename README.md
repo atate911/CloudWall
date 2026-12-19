@@ -241,8 +241,8 @@ mode = "always"        # or "fallback": only when the free route looks wrong
 
 Requests are made only while a screen shows the board (a hidden tab doesn't count). After 90 s
 with none, `[tracking] when_idle = "pause"` (default) asks only your own receiver (once a minute
-while it doesn't answer); `"log"` also asks the public feed every 15 s so the logbook stays complete. No weather or paid lookups while
-nobody looks. Per place.
+while it doesn't answer); `"log"` also asks the public feed every 15 s so the logbook stays
+complete. No weather or paid lookups while nobody looks. Per place.
 
 ## Feeds, maps and data
 

@@ -52,7 +52,7 @@ def wind_short(w):
         return "Calm"
     gust = f" gusting {w['gust']}" if w.get("gust") else ""
     if w.get("dir") is None and not w.get("variable"):
-        return f"{w['speed']}{gust} kt, direction not given"
+        return f"{w['speed']}{gust} kt, direction not reported"
     frm = "Variable" if w.get("variable") else f"{w['dir']:03d}°"
     return f"{frm} {w['speed']}{gust} kt"
 

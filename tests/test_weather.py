@@ -95,7 +95,7 @@ class WeatherWordsTest(unittest.TestCase):
         self.assertEqual(WW.period(p), "100° 12 gusting 22 kt · 6+ miles in light rain showers · scattered 2,500, overcast 3,500")
         self.assertEqual(WW.period({"change": "TEMPO", "visibility": 3, "weather": "light rain", "clouds": []}),
                          "3 miles in light rain")                             # a passing group's silence isn't a clear sky
-        self.assertEqual(WW.period({"wind": {"dir": None, "speed": 8, "variable": False}, "clouds": []}), "8 kt, direction not given · clear")
+        self.assertEqual(WW.period({"wind": {"dir": None, "speed": 8, "variable": False}, "clouds": []}), "8 kt, direction not reported · clear")
 
     def test_each_runways_share_of_the_wind(self):
         from cloudwall.gather import weather_words as WW
