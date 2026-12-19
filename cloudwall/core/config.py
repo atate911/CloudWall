@@ -460,10 +460,6 @@ def _with_setting(path, text, section, key, value):
     return new
 
 
-HALF_HOME = ("Latitude and longitude are saved together: use Move it on the map to give both, or take both out to "
-             "place the house by its ZIP code")
-
-
 def write_home(path, given):
     """given: [home] "lat" and "lon", or one of them, each a number or None (taken out); one not given stays as
     the file has it. Both are written in one change of the file, as half a home won't start (load)."""
@@ -474,7 +470,8 @@ def write_home(path, given):
         home = tomllib.loads(text).get("home") or {}
         want = {k: given[k] if k in given else home.get(k) for k in ("lat", "lon")}
         if (want["lat"] is None) != (want["lon"] is None):
-            raise ValueError(HALF_HOME)
+            raise ValueError("Latitude and longitude are saved together: use Move it on the map to give both, "
+                             "or take both out to place the house by its ZIP code")
         if want["lat"] is not None:
             check("home", dict(want))
         new = text
