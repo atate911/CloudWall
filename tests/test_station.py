@@ -611,6 +611,7 @@ class CallDeliveryTest(unittest.TestCase):
         self.assertEqual(self.rep.send_calls(), 1)
         self.assertEqual((self.answers, len(self.calls.recent())), ([200, 200], 1))
 
+
 class AtHomeTest(unittest.TestCase):
     def test_plain_http_is_warned_of_only_off_the_home_network(self):
         from cloudwall.app.station import at_home

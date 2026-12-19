@@ -854,9 +854,16 @@ const SCENARIOS = {
     }
     const ids = await shown();
     out.missing = Array.from({ length: n }, (_, i) => i + 1).filter((id) => !ids.includes(id)).length;
-    out.dateLine = await page.evaluate(async () => (await import("./js/util.js")).offset({ lat: 0, lon: 179.99 }, { lat: 0, lon: -179.99 }).x);
     await page.close();
     return out;
+  },
+
+  // nm east between two points either side of the date line: the short way round
+  async dateLine(browser, errors) {
+    const page = await open(browser, "desktop", "/", errors);
+    const x = await page.evaluate(async () => (await import("./js/util.js")).offset({ lat: 0, lon: 179.99 }, { lat: 0, lon: -179.99 }).x);
+    await page.close();
+    return { x };
   },
 
   async offline(browser, errors) {
@@ -921,7 +928,7 @@ const SCENARIOS = {
         let failing = false;
         const page = await open(browser, "kiosk", "/kiosk", mine, (s) => {
           none(s); s.status = failing ? { ...s.status, ok: false, source: "adsb.fi", error: "timed out", updated: s.now - 90 } : { ...s.status, ok: true }; });
-        await page.waitForTimeout(1500);
+        await page.waitForFunction(() => document.getElementById("k-cap").textContent.includes("Nothing on the radar"), null, { timeout: 8000 });
         const empty = { ...(await look(page)), slides: await slides(page) };
         failing = true;
         await page.waitForFunction(() => !document.getElementById("stale-note").hidden, null, { timeout: 8000 });
@@ -960,7 +967,7 @@ const SCENARIOS = {
     let page = watch(await (await browser.newContext({ ...SIZES.desktop, timezoneId: "Asia/Tokyo" })).newPage(), errors);
     await page.route(/\/api\/logbook(\?|$)/, async (route) => {
       const answer = await route.fetch(), L = await answer.json();
-      L.recent.unshift({ id: 1e9, ts, flight: "DL178", type: "A339", alt_ft: 3000, min_dist_nm: 0.5, badges: [] });
+      L.recent.unshift({ id: 1e9, ts, flight: "DL178", ident: "DL 178", type: "A339", alt_ft: 3000, min_dist_nm: 0.5, badges: [] });
       await route.fulfill({ response: answer, body: JSON.stringify(L) });
     });
     let late = true;              // the first state answered after the logbook

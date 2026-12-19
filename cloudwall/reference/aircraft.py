@@ -46,12 +46,12 @@ def _category(type_code, category):
 
 def shape(type_code, category=None):
     """The drawing: shape picks a stand-in where the type has no drawing of its own, so it says nothing of
-    propulsion. known: shape and length both from the table; else the length is a guess, never a measurement."""
+    propulsion. known: shape and length both the table row's own; else one is a stand-in or a guess."""
     category = _category(type_code, category)
     t = _table().get(str(type_code or "").upper()) or {}
     kind = t.get("shape") or SHAPE_OF_ICON.get(t.get("icon"))
     if kind and t.get("length_m"):
-        return {"shape": kind, "length": float(t["length_m"]), "known": True}
+        return {"shape": kind, "length": float(t["length_m"]), "known": bool(t.get("shape"))}
     guess, length = BY_CATEGORY.get(category) or BY_WAKE.get(wake(type_code)) or ANY
     if kind and kind != guess:
         guess, length = kind, TYPICAL_M[kind]

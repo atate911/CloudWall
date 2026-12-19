@@ -3,6 +3,7 @@ import math
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from cloudwall.core import config
 from cloudwall.gather import demo
@@ -383,6 +384,8 @@ class ReferenceTablesTest(unittest.TestCase):
         self.assertEqual(aircraft.shape("G21"), {"shape": "piston", "length": 9, "known": False})          # seaplane
         self.assertEqual(aircraft.shape("G21", "A1"), {"shape": "piston", "length": 8, "known": False})
         self.assertEqual(aircraft.shape("BE55"), {"shape": "piston", "length": 9, "known": False})         # twin
+        with mock.patch.dict(aircraft._table(), {"ZZ1": {"type": "ZZ1", "shape": "", "length_m": "11.5", "icon": "seaplane"}}):
+            self.assertEqual(aircraft.shape("ZZ1"), {"shape": "piston", "length": 11.5, "known": False})     # measured, a stand-in drawing
         self.assertEqual(aircraft.shape("V22"), {"shape": "turboprop", "length": 22, "known": False})      # tiltrotor
         self.assertEqual(aircraft.shape("H46"), {"shape": "heli", "length": 12, "known": False})           # tandem
         self.assertEqual(aircraft.shape("B06T"), {"shape": "heli", "length": 12, "known": False})          # shape, no length

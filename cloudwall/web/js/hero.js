@@ -177,14 +177,13 @@ function showHero(el, a, state) {
   }
   const r = a.route;
   const id = ident(a), info = typeInfo(a);
-  const called = id;
-  const type = typeWords(a.type_name) || a.type || "", head = $("h-type"), headed = `${a.type || ""}|${type || called}`;
+  const type = typeWords(a.type_name) || a.type || "", head = $("h-type"), headed = `${a.type || ""}|${type || id}`;
   if (head.dataset.is !== headed) {
     head.dataset.is = headed;
-    head.innerHTML = type ? aboutLink(a, type) : esc(called);
+    head.innerHTML = type ? aboutLink(a, type) : esc(id);
   }
   $("h-flight").hidden = !type;
-  flap($("h-flight"), type ? called : "");
+  flap($("h-flight"), type ? id : "");
   $("h-airline").textContent = a.airline || (r && r.airline) || (a.owner && a.owner !== "Private" ? tidyName(a.owner) : a.sector || "");
   $("h-sub").innerHTML = [a.operated_by ? `Operated by ${a.operated_by}` : null, saysMore(a.callsign, id) ? a.callsign : null].filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join("");
   const bh = badges(a.medical ? ["MEDICAL", ...(a.badges || []).filter((b) => b !== "MEDICAL")] : a.badges);
@@ -552,7 +551,7 @@ const typeShape = (t) => {
 
 function lastSlide(s) {
   const when = timeOf(s.ts);
-  return `<div class="dim">Last flyover, ${when}</div><h1>${esc(s.flight || s.callsign || s.reg || s.hex)}</h1>
+  return `<div class="dim">Last flyover, ${when}</div><h1>${esc(s.ident)}</h1>
     <div class="next">${esc([s.airline, s.type_name || s.type].filter(Boolean).join(", "))}</div>
     <div>${s.origin ? `${esc(s.origin)} to ${esc(s.dest)}, ` : ""}${num(s.alt_ft)} ft, ${s.min_dist_nm.toFixed(1)} nm from home</div>
     <div class="badges">${badges(s.badges)}</div>`;

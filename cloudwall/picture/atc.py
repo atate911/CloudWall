@@ -1,9 +1,8 @@
 """Guessed from position and height by US rules, not heard on the radio."""
-import math
 import re
 
 from ..core import geo
-from .situation import landing_ways
+from .situation import landing_ways, off_final
 
 GLIDE_FT_PER_NM = 318            # tan 3° in ft per nm
 GLIDE_SLACK_FT = 150             # or a tenth of the height, if more
@@ -92,13 +91,10 @@ def _final(a, airport):
     way = next((w for w in landing_ways(airport, None) if w[0] == a.get("rwy")), None)
     if not way or a.get("track") is None:
         return None
-    name, lat, lon, hdg = way
-    ux, uy = math.sin(math.radians(hdg)), math.cos(math.radians(hdg))
-    px, py = geo.local_xy(lat, lon, a["lat"], a["lon"])
-    out, lateral = -(px * ux + py * uy), abs(px * uy - py * ux)
-    if out <= 0 or lateral > FINAL_NM or abs((a["track"] - hdg + 180) % 360 - 180) > FINAL_DEG:
+    out, lateral = off_final(a, way)
+    if out <= 0 or lateral > FINAL_NM or abs((a["track"] - way[3] + 180) % 360 - 180) > FINAL_DEG:
         return None
-    return name, out, a["alt"] - (airport.get("elevation_ft") or 0) - out * GLIDE_FT_PER_NM
+    return way[0], out, a["alt"] - (airport.get("elevation_ft") or 0) - out * GLIDE_FT_PER_NM
 
 
 def procedure(a, airport):
