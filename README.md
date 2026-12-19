@@ -50,7 +50,7 @@ Open `http://<this machine>:5050`. `install` is safe to rerun: it changes only w
 | `sudo cloudwall owner` | Control board password |
 | `cloudwall doctor` | Check every part; for each problem, what it means and what to do |
 | `sudo cloudwall doctor --fix` | Repair what it can, ask what only you know, walk you through the rest |
-| `sudo cloudwall backup` / `restore FILE --yes` | Settings, keys, stations and logbooks in one file. Daily automatic (`[storage] backup_days`), last 7 kept; download one from the Backups page now and then |
+| `sudo cloudwall backup` / `restore FILE --yes` | Settings, keys, stations and logbooks in one file. Daily automatic (`[storage] backup_days`), last 7 kept; download one from the Backups page now and then. A restore checks the archive first, stops and starts the service, and keeps each file it replaced as `<name>.before-restore` until the next restore |
 | `cloudwall report` | A report to paste when asking for help (keys and positions masked) |
 | `sudo cloudwall types` | Types the logbooks have seen and what CloudWall lacks for each, as JSON (`--to FILE`) |
 | `sudo cloudwall uninstall` | Remove; settings and logbooks kept unless `--purge` |
@@ -60,7 +60,7 @@ Open `http://<this machine>:5050`. `install` is safe to rerun: it changes only w
 | What | Where |
 |---|---|
 | Settings | `/etc/cloudwall/config.toml`; `config.toml.good` is the last copy that started, used if an edit breaks the file |
-| Logbooks | `/var/lib/cloudwall/`: `cloudwall.db` (home), `cloudwall-<id>.db` per extra place, `places.json`, `health.db`, `backups/` |
+| Logbooks | `/var/lib/cloudwall/`: `cloudwall.db` (home), `cloudwall-<id>.db` per extra place, `*-moved-*.db` (a moved home's history), `places.json`, `health.db`, `backups/` |
 | Tiles, logos | `/var/cache/cloudwall/` (`[map] cache_mb`) |
 | Code | `/opt/cloudwall/current` (last three releases kept) |
 | Port | 5050 (`[server] port`) |
@@ -135,6 +135,9 @@ sets each stick's job (ADS-B, VHF radio, spare).
   Each screen remembers its own place; the kiosk shows `[kiosk] place` (first when empty).
 - A place is fetched for only while a screen shows it; a second place costs a second position
   feed, and shared lookups (routes, paid routes, airport weather, restrictions) happen once.
+- Moving a place's home further than its tracking radius starts its logbook afresh at the next
+  start. The old one is kept whole beside it as `<logbook>-moved-<date>.db` (backups include it),
+  and the control board says how to put it back.
 
 ## A wall panel
 
@@ -237,8 +240,8 @@ mode = "always"        # or "fallback": only when the free route looks wrong
 ## Only while someone is looking
 
 Requests are made only while a screen shows the board (a hidden tab doesn't count). After 90 s
-with none, `[tracking] when_idle = "pause"` (default) asks only your own receiver; `"log"` also
-asks the public feed every 15 s so the logbook stays complete. No weather or paid lookups while
+with none, `[tracking] when_idle = "pause"` (default) asks only your own receiver (once a minute
+while it doesn't answer); `"log"` also asks the public feed every 15 s so the logbook stays complete. No weather or paid lookups while
 nobody looks. Per place.
 
 ## Feeds, maps and data

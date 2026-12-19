@@ -266,8 +266,8 @@ def logbook_path(db, pid):
 
 def logbook_files(db):
     """The SQLite files kept beside the first place's logbook (db): it, every other place's by
-    logbook_path's naming (a removed place's too: it may come back), and health.db. Not calls.db,
-    nor another program's."""
+    logbook_path's naming (a removed place's too: it may come back), the <logbook>-moved-<date> copies
+    a moved home's history was set aside in, and health.db. Not calls.db, nor another program's."""
     db = Path(db).expanduser()
     if not db.parent.is_dir():
         return []
@@ -315,7 +315,7 @@ def load(path=None):
                 if section == "home" and isinstance(values, dict) and len({"lat", "lon"} & values.keys()) == 1:
                     given, missing = ("lat", "lon") if "lat" in values else ("lon", "lat")
                     raise ValueError(f"[home] has {given} but no {missing}: give both, or neither to place the house "
-                                     "by its zip code")
+                                     "by its ZIP code")
                 if not check(section, values, problems):
                     continue
                 if section == "places":
