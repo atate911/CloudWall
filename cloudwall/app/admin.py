@@ -891,11 +891,27 @@ class Admin:
         path = self._settings_file()
         value = body.get("value")
         if section == "home" and key in ("lat", "lon"):
-            self._lat_and_lon(path, key, value, body)
-        if value is None:                  # back to not set at all
+            other, given = "lon" if key == "lat" else "lat", {key: self._typed(st, section, key, value)}
+            if other in body:                # the Location page's map sends both
+                given[other] = body[other]
+            config.write_home(path, given)
+        elif value is None:                  # back to not set at all
             config.remove_setting(path, section, key)
+        else:
+            config.write_setting(path, section, key, self._typed(st, section, key, value))
+        if value is None:
             return {"ok": True, "said": f"{st.label} is no longer set"} if config.is_live(section, key) else \
                 {"ok": True, "said": f"{st.label} is no longer set. Restart CloudWall for it to take effect.", "restart": True}
+        if config.is_live(section, key):
+            return {"ok": True, "said": f"{st.label} saved"}
+        return {"ok": True, "said": f"{st.label} saved. Restart CloudWall for it to take effect."
+                + (f" Note: {st.costs}." if st.costs else ""), "restart": True}
+
+    @staticmethod
+    def _typed(st, section, key, value):
+        """As the file holds it; None stays None."""
+        if value is None:
+            return None
         kind = config.kind_of(section, key)
         if kind == "bool":
             value = value in (True, "true", "on", "1", 1)
@@ -908,30 +924,7 @@ class Admin:
             value = [v.strip() for v in value.splitlines() if v.strip()]
         if key == "key" and section == "server" and value and keys.problem(value):
             raise ValueError(f"the key {keys.problem(value)}")
-        config.write_setting(path, section, key, value)
-        if config.is_live(section, key):
-            return {"ok": True, "said": f"{st.label} saved"}
-        return {"ok": True, "said": f"{st.label} saved. Restart CloudWall for it to take effect."
-                + (f" Note: {st.costs}." if st.costs else ""), "restart": True}
-
-    def _lat_and_lon(self, path, key, value, body):
-        """Saved or taken out together: half a home won't start (config.load). The Location page's map
-        sends both; the other one is saved here, the one asked for by set_setting."""
-        import tomllib
-        other = "lon" if key == "lat" else "lat"
-        with open(path, "rb") as f:
-            home = tomllib.load(f).get("home") or {}
-        then = body[other] if other in body else home.get(other)
-        if (value is None) != (then is None):
-            raise ValueError("Latitude and longitude are saved together: use Move it on the map to give both, "
-                             "or take both out to place the house by its ZIP code")
-        if other not in body:
-            return
-        if then is not None:
-            config.check("home", {key: value, other: then})
-            config.write_setting(path, "home", other, then)
-        elif other in home:
-            config.remove_setting(path, "home", other)
+        return value
 
     def run_doctor(self, fresh=False):
         """Cached a minute: it asks the feeds."""

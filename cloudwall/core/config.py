@@ -425,11 +425,11 @@ def write_setting(path, section, key, value):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with _one_save_at_a_time(path):
-        _write_setting(path, section, key, value)
+        text = path.read_text() if path.exists() else ""
+        _replace(path, _with_setting(path, text, section, key, value), path.stat() if path.exists() else None)
 
 
-def _write_setting(path, section, key, value):
-    text = path.read_text() if path.exists() else ""
+def _with_setting(path, text, section, key, value):
     lines = text.splitlines()
     line = f"{key} = {_toml_value(value)}"
     is_key = re.compile(rf"^\s*{re.escape(key)}\s*=")
@@ -457,7 +457,34 @@ def _write_setting(path, section, key, value):
         raise ValueError(f"{path}: couldn't set [{section}] {key} (it reads {got.get(section, {}).get(key)!r})")
     # only the setting written is checked strictly: a tolerated bad word elsewhere mustn't refuse this one
     check(section, {k: v for k, v in got[section].items() if k == key or (section, k) not in CHOICES and (section, k) not in BETWEEN})
-    _replace(path, new, path.stat() if path.exists() else None)
+    return new
+
+
+HALF_HOME = ("Latitude and longitude are saved together: use Move it on the map to give both, or take both out to "
+             "place the house by its ZIP code")
+
+
+def write_home(path, given):
+    """given: [home] "lat" and "lon", or one of them, each a number or None (taken out); one not given stays as
+    the file has it. Both are written in one change of the file, as half a home won't start (load)."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with _one_save_at_a_time(path):
+        text = path.read_text() if path.exists() else ""
+        home = tomllib.loads(text).get("home") or {}
+        want = {k: given[k] if k in given else home.get(k) for k in ("lat", "lon")}
+        if (want["lat"] is None) != (want["lon"] is None):
+            raise ValueError(HALF_HOME)
+        if want["lat"] is not None:
+            check("home", dict(want))
+        new = text
+        for key, value in want.items():
+            if value is not None:
+                new = _with_setting(path, new, "home", key, value)
+            elif key in home:
+                new = _without_setting(path, new, "home", key)
+        if new != text:
+            _replace(path, new, path.stat() if path.exists() else None)
 
 
 # too plain to say where a stray setting belongs
@@ -497,11 +524,11 @@ def strays(path):
 def remove_setting(path, section, key):
     path = Path(path)
     with _one_save_at_a_time(path):
-        _remove_setting(path, section, key)
+        _replace(path, _without_setting(path, path.read_text(), section, key), path.stat())
 
 
-def _remove_setting(path, section, key):
-    lines = path.read_text().splitlines()
+def _without_setting(path, text, section, key):
+    lines = text.splitlines()
     head = next((i for i, l in enumerate(lines) if re.match(rf"^\s*\[{re.escape(section)}\]\s*(#.*)?$", l)), None)
     if head is None:
         raise ValueError(f"there's no [{section}] in {path}")
@@ -521,7 +548,7 @@ def _remove_setting(path, section, key):
         raise ValueError(f"[{section}] {key} runs over several lines: take it out of {path} by hand") from None
     if key in got.get(section, {}):
         raise ValueError(f"[{section}] {key} is set twice in {path}: take it out by hand")
-    _replace(path, new, path.stat())
+    return new
 
 
 def init(path=None):

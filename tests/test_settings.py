@@ -1,8 +1,11 @@
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from cloudwall.app.admin import Admin
 from cloudwall.core import config, schema
 from cloudwall.memory.store import Store
+from cloudwall.operate import doctor, guide
 from cloudwall.reference import placing
 
 import support
@@ -296,6 +299,18 @@ class HalfAHomeTest(unittest.TestCase):
         admin.set_setting({"section": "home", "key": "lat", "value": None, "lon": None})          # the move undone
         self.assertEqual(home(), {"zip": "78701"})
         self.assertEqual(placing.places(config.load(self.path))[0]["home"]["zip"], "78701")
+
+    def test_the_file_never_holds_half_a_home_between_writes(self):
+        self.path.write_text('[home]\nzip = "78701"\n')
+        real, written = config._replace, []
+
+        def replace(path, new, st):
+            real(path, new, st)
+            written.append(config.load(path)["home"])       # what the settings watcher may read at any moment
+        with mock.patch.object(config, "_replace", replace):
+            Admin(config.load(self.path), []).set_setting({"section": "home", "key": "lat", "value": 30.27, "lon": -97.74})
+            guide.answer("settings.placeholder", "home", "45.63, -122.66", doctor.Context(str(self.path), True))
+        self.assertEqual([(h["lat"], h["lon"]) for h in written], [(30.27, -97.74), (45.63, -122.66)])
 
 
 class SmallFixesTest(unittest.TestCase):

@@ -30,8 +30,7 @@ def answer(code, name, value, ctx, system=None, machine=None, finding=None):
         loc = airports.locate(value)
         if not loc:
             raise Answered("That isn't a US ZIP code (98683) or coordinates (45.63, -122.66)")
-        config.write_setting(path, "home", "lat", round(loc["lat"], 5))
-        config.write_setting(path, "home", "lon", round(loc["lon"], 5))
+        config.write_home(path, {"lat": round(loc["lat"], 5), "lon": round(loc["lon"], 5)})
         return f"[home] set to {loc['lat']:.4f}, {loc['lon']:.4f} in {path}; restart CloudWall to use it"
     if code == "settings.broken":
         if not _yes(value):
