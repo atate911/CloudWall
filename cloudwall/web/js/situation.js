@@ -2,7 +2,7 @@
 import { esc, num, mmss, since, runwayList, offset, ident, azEl, projected, clamp, hasLogo } from "./util.js";
 import { iconFor } from "./icons.js";
 import { map } from "./map.js";
-import { boardFlight, shortType, heardGroups } from "./parts.js";
+import { shortType, heardGroups } from "./parts.js";
 import { plate, typeInfo } from "./plate.js";
 import { flap } from "./fx.js";
 
@@ -20,7 +20,7 @@ const article = (w) => (/^[aeiou]/i.test(w) && !/^(one|uni|use|eu)/i.test(w) ? "
 const words = (list) => (list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}` : list.join(""));
 const plausible = (a) => (a.route && a.route.plausible ? a.route : null);
 const city = (p) => (p && (p.city || p.name || p.iata)) || "";
-export const flightName = (a) => boardFlight(ident(a));
+export const flightName = (a) => ident(a);
 export const until = (s) => (s < 12 ? "now" : mmss(s));
 // "35 seconds", "2½ minutes"
 function gapWords(s) {

@@ -6,7 +6,7 @@ import { flap, roll } from "./fx.js";
 import { map, tileLayout, runwaysFor } from "./map.js";
 import { weatherSlide } from "./weather.js";
 import { heatImage, heatLegend, hex3 } from "./heat.js";
-import { showLogo, badges, boardFlight, localPlace, localWords, recordsHtml, heardGroups, shortType } from "./parts.js";
+import { showLogo, badges, localPlace, localWords, recordsHtml, heardGroups, shortType } from "./parts.js";
 import { latest, refresh } from "./fresh.js";
 import { mappable, drawRouteMap, moveRouteMap, routeScale, routeHeight } from "./routemap.js";
 import { medIcon, hospitalLine, skyLook, nowLine } from "./situation.js";
@@ -177,7 +177,7 @@ function showHero(el, a, state) {
   }
   const r = a.route;
   const id = ident(a), info = typeInfo(a);
-  const called = a.flight_no ? boardFlight(id) : id;
+  const called = id;
   const type = typeWords(a.type_name) || a.type || "", head = $("h-type"), headed = `${a.type || ""}|${type || called}`;
   if (head.dataset.is !== headed) {
     head.dataset.is = headed;
@@ -485,7 +485,7 @@ const NEXT_SKELETON = `
 
 let nextCpa0 = 0;
 function fillNext(state, n) {
-  flap($("nu-flight"), boardFlight(ident(n)));
+  flap($("nu-flight"), ident(n));
   const r = n.route && n.route.plausible ? n.route : null;
   const logoShown = !$("nu-logo").hidden;
   $("nu-sub").textContent = [logoShown ? null : (r && r.airline) || n.airline, n.type_name || n.type].filter(Boolean).join(", ") || "Unknown aircraft";
@@ -541,7 +541,7 @@ function quietSlide(el, state, dots, changed) {
 }
 
 function inRange(state) {
-  return state.aircraft.filter((a) => !a.on_ground).map((a) => ({ info: typeInfo(a), n: 1, lines: [shortType(tidyName(a.type_name || "")) || a.type || "", boardFlight(ident(a))] }))
+  return state.aircraft.filter((a) => !a.on_ground).map((a) => ({ info: typeInfo(a), n: 1, lines: [shortType(tidyName(a.type_name || "")) || a.type || "", ident(a)] }))
     .filter((t) => drawn(t.info)).slice(0, 24);
 }
 const shapes = new Map();

@@ -91,8 +91,9 @@ class Logbook:
             badges = self._badges(a, known["airline_icao"])
             sid = self.store.add_sighting(
                 ts=now, last_ts=now, day=self.day(now), hex=a["hex"],
-                badges=badges, seats=n, **known, **closest(a))
-            s = self.active[a["hex"]] = dict(known, id=sid, min=a["dist"], badges=badges, seats=n, seen_saved=now)
+                badges=badges, seats=n, flight=a.get("flight_no"), **known, **closest(a))
+            s = self.active[a["hex"]] = dict(known, id=sid, min=a["dist"], badges=badges, seats=n, seen_saved=now,
+                                             flight=a.get("flight_no"))
         s["ts"] = now
         upd, new = {}, {}         # the row's changes; the entry's, once they are saved
         if now - s["seen_saved"] >= SEEN_SAVE_S:
@@ -108,6 +109,8 @@ class Logbook:
         for k in IDENTITY:          # the airline only with its callsign, so the two agree
             if known[k] and not s.get(k) and (k != "airline_icao" or "callsign" in new):
                 new[k] = upd[k] = known[k]
+        if a.get("flight_no") and not s.get("flight"):      # the card's: its callsign came late
+            new["flight"] = upd["flight"] = a["flight_no"]
         if a.get("type_name") and not s.get("named"):
             new["named"] = True
             upd["type_name"] = a["type_name"]
@@ -119,8 +122,9 @@ class Logbook:
             key, nm = (r["flight"], r["origin"]["iata"], r["dest"]["iata"]), r.get("flown_nm")
             # the first believable route stays, unless the paid provider corrects a free one
             if not s.get("route") or (key != s["route"] and r.get("source") and not s.get("paid")):
-                new.update(route=key, paid=bool(r.get("source")), origin_nm=nm)
-                upd.update(flight=r["flight"], airline=r.get("airline"), origin=key[1], dest=key[2],
+                # the flight number the card shows (Horizon's QX2162 is sold as AS2162)
+                new.update(route=key, paid=bool(r.get("source")), origin_nm=nm, flight=a.get("flight_no") or r["flight"])
+                upd.update(flight=new["flight"], airline=r.get("airline"), origin=key[1], dest=key[2],
                            origin_nm=round(nm) if nm is not None else None)
             elif key == s["route"] and s.get("origin_nm") is None and nm is not None:
                 new["origin_nm"] = nm
@@ -157,7 +161,7 @@ class Logbook:
         r = rows[0]
         s = {k: r[k] for k in IDENTITY}
         s.update(id=r["id"], ts=r["seen"], seen_saved=r["seen"], min=r["min_dist_nm"], badges=json.loads(r["badges"] or "[]"), seats=r["seats"],
-                 named=bool(r["type_name"]), modeled=bool(r["model"]), photo=bool(r["photo"]))
+                 named=bool(r["type_name"]), modeled=bool(r["model"]), photo=bool(r["photo"]), flight=r["flight"])
         if r["origin"]:
             s.update(route=(r["flight"], r["origin"], r["dest"]), origin_nm=r["origin_nm"])
         self.active[hexid] = s

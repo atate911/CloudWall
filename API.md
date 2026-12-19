@@ -104,7 +104,7 @@ Every record has the first two groups.
 | `phase` | always | "ground", "climbing", "descending", "level". |
 | `cwt` | always | Wake category "A" (super) to "I" (small), or null. |
 | `flight_no` | always | Board-style ("AS512"), from the route else the callsign; or null. |
-| `ident` | always | Display name: `flight_no` spaced ("AS 512"), else callsign, reg or hex. |
+| `ident` | always | Display name: `flight_no` spaced ("AS 512"), else callsign, reg or hex as sent (a registration such as N7123 is never spaced). |
 | `airline` | airline flight | Marketing airline's name (from the callsign until looked up). |
 | `emergency` | always | Badge for a trouble code ("EMERGENCY 7700"), or null. |
 | `spc` | with a trouble code | "7500", "7600" or "7700", by squawk or transponder status. |
@@ -283,7 +283,7 @@ Full airport weather. Marks the place as watched. Only the "always" keys before 
 | `types_today` | always | Today's, without `first`. |
 | `airlines` | always | `icao`, `name`, `n`. |
 | `hours` | always | Today by the place's hour: `hour`, `n`. |
-| `records_today` | always | `highest`, `lowest`, `fastest`, `closest`, `furthest_origin`: each `value`, `callsign`, `flight`, `type`, `origin`, `dest`, `ts`; or null. |
+| `records_today` | always | `highest`, `lowest`, `fastest`, `closest`, `furthest_origin`: each `value`, `callsign`, `flight`, `ident` (as a flyover's), `type`, `origin`, `dest`, `ts`; or null. |
 | `records_all` | always | Same, every flyover kept. |
 | `recent` | always | Last 40, newest first (by `ts`, then `id`): [flyovers](#a-flyover). |
 
@@ -317,7 +317,8 @@ One per pass overhead.
 | `model` | always | |
 | `airline_icao` | always | |
 | `airline` | always | |
-| `flight` | always | |
+| `flight` | always | The flight number the card showed ("AS2162", though Horizon's own is QX2162); null in old entries without a route. |
+| `ident` | always | Display name, as the board's: `flight` spaced ("AS 2162"), else callsign, reg or hex. |
 | `origin` | always | Code, once a believable route is known. |
 | `dest` | always | |
 | `origin_nm` | always | Distance to the origin. |

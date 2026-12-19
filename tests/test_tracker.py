@@ -715,10 +715,31 @@ class PresentationDataTest(unittest.TestCase):
                        plane("g4", "ZZQ501", 2.5, typ="C56X", private_owner=True),  # a private owner
                        plane("o1", "LIFE3", 3.0, typ="EC35", category="A7"),        # an operator's own callsign
                        plane("o2", "ASA512", 3.5, typ="PC12"),                      # drawn as a light single, flown by an airline
-                       plane("o3", None, 4.0, typ="C172", military=True)], "test")
+                       plane("o3", None, 4.0, typ="C172", military=True),
+                       plane("o4", None, 4.5, typ="B738")], "test")         # an airliner whose callsign hasn't come yet
         got = {a["hex"]: a["sector"] for a in self.t.snapshot()["aircraft"]}
         self.assertEqual(got, {"g1": "General aviation", "g2": "General aviation", "g3": "General aviation",
-                               "g4": "General aviation", "o1": None, "o2": None, "o3": None})
+                               "g4": "General aviation", "o1": None, "o2": None, "o3": None, "o4": None})
+
+    def test_only_a_flight_number_is_spaced(self):
+        calls = {"f1": "ASA7123", "f2": "AAL0045", "r1": "N12345", "r2": "N7123", "r3": "JA8089", "r4": "A1234", "r5": "N751SP"}
+        self.t.update([plane(h, c, 1.0 + i / 4) for i, (h, c) in enumerate(calls.items())]
+                      + [plane("r6", None, 3.0, reg="N1234"), plane("r7", None, 3.2)], "test")
+        got = {a["hex"]: a["ident"] for a in self.t.snapshot()["aircraft"]}
+        self.assertEqual(got, {"f1": "AS 7123", "f2": "AA 45", "r1": "N12345", "r2": "N7123", "r3": "JA8089", "r4": "A1234",
+                               "r5": "N751SP", "r6": "N1234", "r7": "R7"})
+
+    def test_the_logbook_names_a_flight_as_the_card_does(self):
+        apt = lambda code, ll: {"iata": code, "city": code, "lat": ll[0], "lon": ll[1]}
+        self.enricher.routes["QXE2162"] = {"flight": "QX2162", "airline": "Horizon Air", "airline_iata": "QX",
+                                           "origin": apt("BOI", (43.56, -116.22)), "dest": apt("PDX", PDX)}
+        self.t.update([plane("a1", "QXE2162", 0.5, typ="E75L"), plane("g1", "N7123", 1.0, typ="C172")], "test")
+        self.assertEqual(self.t.snapshot()["hero"]["ident"], "AS 2162")
+        rows, _ = self.store.flyovers()
+        self.assertEqual({r["hex"]: (r["flight"], r["ident"]) for r in rows}, {"a1": ("AS2162", "AS 2162"), "g1": (None, "N7123")})
+        book = self.store.logbook(time.strftime("%Y-%m-%d"))
+        self.assertEqual({r["ident"] for r in book["recent"]}, {"AS 2162", "N7123"})
+        self.assertIn(book["records_all"]["closest"]["ident"], ("AS 2162", "N7123"))
 
     def test_brief_feed_outage_is_not_a_warning(self):
         self.t.update([plane("a1", "ASA1", 1.0)], "test")

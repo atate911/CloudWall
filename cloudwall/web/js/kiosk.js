@@ -1,5 +1,5 @@
 import { $, esc, num, mmss, ident, since, degF, timeOf } from "./util.js";
-import { boardFlight, showLogo, localWords, heardGroups, shortType } from "./parts.js";
+import { showLogo, localWords, heardGroups, shortType } from "./parts.js";
 import { latest, refresh } from "./fresh.js";
 import { flap } from "./fx.js";
 import { medIcon, hospitalWords, arrival, situation, dir8, where, stripHtml, picture } from "./situation.js";
@@ -99,8 +99,8 @@ function showPlane(el, a, state) {
     el.innerHTML = planeHtml();
     showLogo($("k-logo"), $("k-logo-img"), state, a.airline_iata, $("k-airline"));
   }
-  flap($("k-flight"), boardFlight(ident(a)));
-  $("k-flight").style.setProperty("--n", boardFlight(ident(a)).length);
+  flap($("k-flight"), ident(a));
+  $("k-flight").style.setProperty("--n", ident(a).length);
   $("k-airline").textContent = a.airline || (a.route && a.route.airline) || (a.private_owner ? "" : a.owner || "");
   $("k-type").textContent = typeWords(a);
   const h = a.hospital;
@@ -138,7 +138,7 @@ function nextSlideHtml(n, state) {
   const r = n.route && n.route.plausible ? n.route : null;
   return `<div class="k-card k-slide">
     <div class="k-kicker">Next overhead</div>
-    <div class="k-row"><div class="k-big code">${esc(boardFlight(ident(n)))}</div><div class="k-count"><b id="k-next">${mmss(Math.max(0, n.cpa_s - since(state)))}</b><span>to go</span></div></div>
+    <div class="k-row"><div class="k-big code">${esc(ident(n))}</div><div class="k-count"><b id="k-next">${mmss(Math.max(0, n.cpa_s - since(state)))}</b><span>to go</span></div></div>
     <div class="k-mid">${r ? `${esc(r.origin.iata)} <i>to</i> ${esc(r.dest.iata)}` : esc(n.type_name || n.type || "")}</div>
     <div class="k-small">${esc([n.airline, r && n.type_name].filter(Boolean).join(", "))}</div>
   </div>`;

@@ -1,5 +1,5 @@
 import { esc, num, mmss, ident } from "./util.js";
-import { boardFlight, localWords } from "./parts.js";
+import { localWords } from "./parts.js";
 
 export function renderEmergency(el, state, list, canHide) {
   const a = list[0], r = a.route && a.route.plausible ? a.route : null;
@@ -7,14 +7,14 @@ export function renderEmergency(el, state, list, canHide) {
   const v = a.vrate || 0, trend = v > 300 ? "climbing" : v < -300 ? "descending" : "level";
   const who = [a.airline, a.type_name || a.type].filter(Boolean).join(", ");
   const where = r ? `${r.origin.iata} to ${r.dest.iata}` : a.local ? localWords(a, state) : "";
-  const others = list.slice(1).map((o) => `${boardFlight(ident(o))} (${o.emergency_code})`).join(", ");
+  const others = list.slice(1).map((o) => `${ident(o)} (${o.emergency_code})`).join(", ");
   el.className = "panel em-card";
   // redrawn only when the words change: a press must find its button still there
   const html = `
     <div class="em-top"><span class="em-code">Squawk <b>${esc(a.emergency_code)}</b></span><span class="em-since">for ${mmss(since)}</span></div>
     <h1 class="em-title">${esc(a.emergency_title)}</h1>
     <p class="em-meaning">${esc(a.emergency_meaning)}</p>
-    <div class="em-id"><b>${esc(boardFlight(ident(a)))}</b><span>${esc(who)}</span></div>
+    <div class="em-id"><b>${esc(ident(a))}</b><span>${esc(who)}</span></div>
     ${where ? `<div class="em-where">${esc(where)}</div>` : ""}
     <div class="em-read">
       <div><b>${a.alt == null ? "–" : num(a.alt)}</b><span>feet, ${trend}</span></div>
