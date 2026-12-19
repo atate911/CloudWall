@@ -17,6 +17,7 @@ from ..picture import atc
 from ..picture.tracker import Tracker
 
 log = logging.getLogger("cloudwall")
+OWN_DOWN_S = 60             # no screen open: your receiver, once it fails, asked again this often
 
 
 class Place:
@@ -180,6 +181,7 @@ class Place:
     def _poll(self):
         home, trk, activity, tracker = self.cfg["home"], self.cfg["tracking"], self.activity, self.tracker
         paused = False
+        down = None                 # "paced" or "failing" while no positions come: logged as it changes
         while not self.stopped.is_set():
             self.beat = time.monotonic()        # the watcher's sign this loop still turns
             idle = activity.idle()
@@ -189,8 +191,10 @@ class Place:
                 if not paused:
                     log.info("%sno screen open: pausing data requests until one asks again", self.tag)
                     paused = True
+                tracker.pause(True)
                 activity.sleep(60)
                 continue
+            tracker.pause(False)
             if own_only != paused:
                 log.info("%s%s", self.tag, "no screen open: asking only your receiver until one asks again" if own_only
                          else "screen open: asking the public feeds again")
@@ -199,9 +203,18 @@ class Place:
                 raw = self.source.fetch(home["lat"], home["lon"], tracker.fetch_radius(), own_only=True) if own_only \
                     else self.source.fetch(home["lat"], home["lon"], tracker.fetch_radius())
             except Exception as e:
-                log.warning("%sno position feed is answering (last error: %s)", self.tag, e)
+                now_down = "paced" if getattr(e, "paced", False) else "failing"
+                if now_down != down:
+                    if now_down == "paced":
+                        log.info("%sno fresh positions for now: %s", self.tag, e)
+                    else:
+                        log.warning("%sno position feed is answering (last error: %s)", self.tag, e)
+                down = now_down
                 tracker.failed(self.source.name, e)
             else:
+                if down == "failing":
+                    log.info("%sthe position feed is answering again", self.tag)
+                down = None
                 try:
                     tracker.update(raw, self.source.name, idle=idle, contrails=self.contrails)
                 except Exception as e:      # CloudWall's own fault, not the feed's
@@ -209,7 +222,13 @@ class Place:
                     tracker.failed(self.source.name, e)
             every = getattr(self.source, "every", None) or trk["poll_seconds"]
             tracker.every = every
-            activity.sleep(1 if self.demo else trk["poll_seconds"] if own_only else max(trk["poll_seconds"], 15) if idle else every)
+            if self.demo:
+                wait = 1
+            elif own_only:      # a receiver switched off isn't asked every few seconds all night
+                wait = max(trk["poll_seconds"], OWN_DOWN_S) if down else trk["poll_seconds"]
+            else:
+                wait = max(trk["poll_seconds"], 15) if idle else every
+            activity.sleep(wait)
 
     def _weather(self):
         fetched = 0.0

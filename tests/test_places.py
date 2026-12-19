@@ -124,8 +124,8 @@ class PlacesTest(unittest.TestCase):
         cfg = self.load('[home]\nlat = 37.66\nlon = -122.40\n[airport]\nicao = "KSFO"\n')
         t = Tracker(placing.places(cfg)[0], Store(":memory:"), StubEnricher())
         ap = t.cfg["airport"]
-        for _ in range(2):
-            t.update([approach(ap, "28R", 5, hexid="w1", callsign="UAL1")], "test")
+        for out in (5, 4.6):
+            t.update([approach(ap, "28R", out, hexid="w1", callsign="UAL1")], "test")
         self.assertEqual(t.flow, {"dir": "west", "label": "West flow", "runways": "28L / 28R"})
         t.update([approach(ap, "10L", 5, hexid="e1", callsign="UAL2"), approach(ap, "10R", 7, hexid="e2", callsign="UAL4")], "test")
         self.assertEqual(t.flow["runways"], "10L / 10R")
@@ -135,9 +135,8 @@ class PlacesTest(unittest.TestCase):
         t = Tracker(placing.places(cfg)[0], Store(":memory:"), StubEnricher())
         ap = t.cfg["airport"]
         self.assertGreater(ap["elevation_ft"], 5000)
-        a = approach(ap, ap["runways"][0]["name"].split("/")[0], 3, hexid="d1", callsign="UAL3")
-        for _ in range(2):
-            t.update([dict(a)], "test")
+        for out in (3, 2.6):
+            t.update([approach(ap, ap["runways"][0]["name"].split("/")[0], out, hexid="d1", callsign="UAL3")], "test")
         self.assertIsNotNone(t.flow)
 
     def test_the_map_is_served_around_every_place(self):
@@ -277,15 +276,17 @@ class NobodyWatchingTest(unittest.TestCase):
     """No screen open, "pause": your own receiver is still asked (it costs nothing) however the feeds are
     set up; the public feeds aren't."""
 
-    def poll_idle(self, urls, merge=False, failed_over=False):
-        """Two turns of the poll loop with no screen open: (feeds asked, sleeps, what was logged)."""
+    def idle_place(self, urls, merge=False, failed_over=False, receiver_down=False):
+        """A place with no screen open, and the feeds it asks in self.asked."""
         from cloudwall.app.place import Place
-        asked, sleeps = [], []
+        self.asked = []
 
-        def fake(url, headers=None):
-            asked.append("rx" if url == RX else "pub")
-            return {"now": time.time(), "ac": []}, None
-        real, feeds.ask = feeds.ask, fake
+        def doc(url):
+            self.asked.append("rx" if url == RX else "pub")
+            if receiver_down and url == RX:
+                raise OSError("connection refused")
+            return {"now": time.time(), "ac": []}
+        real, feeds.ask = feeds.ask, support.answering(doc)
         self.addCleanup(setattr, feeds, "ask", real)
         source = feeds.Merged(urls, every=1) if merge else feeds.Feeds(urls)
         if merge:
@@ -297,15 +298,25 @@ class NobodyWatchingTest(unittest.TestCase):
         place.tracker.enricher = StubEnricher()
         place.activity.idle = lambda: True
         place.when_idle = "pause"
+        return place
+
+    def poll(self, place, turns=2):
+        """Turns of the poll loop: (sleeps, what was logged)."""
+        sleeps = []
 
         def sleep(seconds):
             sleeps.append(seconds)
-            if len(sleeps) == 2:
+            if len(sleeps) == turns:
                 place.stopped.set()
         place.activity.sleep = sleep
         with self.assertLogs("cloudwall", "INFO") as said:
             place._poll()
-        return asked, sleeps, said.output[0]
+        return sleeps, said.output
+
+    def poll_idle(self, urls, **kw):
+        """Two turns of the poll loop with no screen open: (feeds asked, sleeps, what was logged first)."""
+        sleeps, said = self.poll(self.idle_place(urls, **kw))
+        return self.asked, sleeps, said[0]
 
     def test_your_receiver_alone(self):
         asked, sleeps, said = self.poll_idle([RX])
@@ -323,6 +334,25 @@ class NobodyWatchingTest(unittest.TestCase):
         asked, sleeps, said = self.poll_idle([PUB])
         self.assertEqual((asked, sleeps), ([], [60, 60]))
         self.assertIn("pausing data requests", said)
+
+    def test_a_receiver_switched_off_is_asked_once_a_minute_and_said_once(self):
+        for merge in (False, True):
+            place = self.idle_place([RX, PUB], merge=merge, receiver_down=True)
+            sleeps, said = self.poll(place, turns=3)
+            self.assertEqual((self.asked, sleeps), (["rx"] * 3, [60] * 3), merge)
+            self.assertEqual(sum(line.startswith("WARNING:") for line in said), 2 if merge else 1, said)     # Merged's own, once
+
+    def test_a_screen_opened_after_a_pause_isnt_told_the_feed_is_offline(self):
+        place = self.idle_place([PUB])
+        place.tracker.update([plane("a1", "ASA1", 1.0)], "test")
+        place.tracker.status["updated"] -= 3600                     # the last positions, before an hour's pause
+        self.poll(place, turns=1)
+        s = place.state()                                           # the first screen to open
+        self.assertEqual((s["aircraft"], s["status"]["ok"], s["status"]["error"]), ([], True, None))
+        place.tracker.pause(False)                                  # its poller woken: asking again
+        self.assertTrue(place.tracker.snapshot()["status"]["ok"])
+        place.tracker.resumed -= 61                                 # still nothing a minute on
+        self.assertRegex(place.tracker.snapshot()["status"]["error"], r"^no positions for 6\d s$")
 
 
 class ActivityTest(unittest.TestCase):

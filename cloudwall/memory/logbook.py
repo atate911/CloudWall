@@ -119,12 +119,13 @@ class Logbook:
             upd["model"] = a["model"]
         r = a.get("route")
         if r and r["plausible"]:
-            key, nm = (r["flight"], r["origin"]["iata"], r["dest"]["iata"]), r.get("flown_nm")
+            # by its ends: the row keeps the card's flight number, not the route's own, so the key survives a restart
+            key, nm = (r["origin"]["iata"], r["dest"]["iata"]), r.get("flown_nm")
             # the first believable route stays, unless the paid provider corrects a free one
             if not s.get("route") or (key != s["route"] and r.get("source") and not s.get("paid")):
                 # the flight number the card shows (Horizon's QX2162 is sold as AS2162)
                 new.update(route=key, paid=bool(r.get("source")), origin_nm=nm, flight=a.get("flight_no") or r["flight"])
-                upd.update(flight=new["flight"], airline=r.get("airline"), origin=key[1], dest=key[2],
+                upd.update(flight=new["flight"], airline=r.get("airline"), origin=key[0], dest=key[1],
                            origin_nm=round(nm) if nm is not None else None)
             elif key == s["route"] and s.get("origin_nm") is None and nm is not None:
                 new["origin_nm"] = nm
@@ -163,6 +164,6 @@ class Logbook:
         s.update(id=r["id"], ts=r["seen"], seen_saved=r["seen"], min=r["min_dist_nm"], badges=json.loads(r["badges"] or "[]"), seats=r["seats"],
                  named=bool(r["type_name"]), modeled=bool(r["model"]), photo=bool(r["photo"]), flight=r["flight"])
         if r["origin"]:
-            s.update(route=(r["flight"], r["origin"], r["dest"]), origin_nm=r["origin_nm"])
+            s.update(route=(r["origin"], r["dest"]), origin_nm=r["origin_nm"])
         self.active[hexid] = s
         return s
