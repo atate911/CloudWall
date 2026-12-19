@@ -1,4 +1,4 @@
-import { $, esc, num, mmss, ident, altText, phone, since, hasLogo, store } from "./util.js";
+import { $, esc, num, mmss, ident, altText, phone, since, hasLogo, store, ofHome, overHome } from "./util.js";
 import { shortType, heardGroups } from "./parts.js";
 import { picture, stripHtml, listHtml, catIcon, kind, where, dir8, until, flightName, overheadSoon, keepFocus, medIcon, hospitalShort, arrivalsNote } from "./situation.js";
 import { profileHtml, profileFrom, defaultView, VIEWS } from "./profile.js";
@@ -8,21 +8,21 @@ const city = (p) => (p && (p.city || p.name || p.iata)) || "";
 const arrowOf = (a) => ((a.vrate || 0) > 300 ? ' <span class="up">▲</span>' : (a.vrate || 0) < -300 ? ' <span class="down">▼</span>' : "");
 function nextHtml(a, state, arr) {
   const t = since(state), soon = overheadSoon(a, state);
-  const overIn = `<b data-oh="${a.cpa_s}">${mmss(Math.max(0, a.cpa_s - t))}</b>`;
+  const overIn = `<b data-oh="${a.cpa_s}">${mmss(Math.max(0, a.cpa_s - t))}</b>`, over = overHome(state), of = ofHome(state);
   if (a.activity === "arr" && a.seq) {
     const ahead = arr[a.seq - 2];
     return `<span class="bs"><span class="bs1"><span class="seq">${a.seq}</span>${esc(a.rwy || "")}, lands in <b data-until="${a.lands_s}">${until(a.lands_s - t)}</b></span>` +
-      `<small>${ahead ? `${mmss(a.gap_s)} behind ${esc(flightName(ahead))}` : "next to land"}${soon ? `; over the house in ${mmss(Math.max(0, a.cpa_s - t))}` : ""}</small></span>`;
+      `<small>${ahead ? `${mmss(a.gap_s)} behind ${esc(flightName(ahead))}` : "next to land"}${soon ? `; ${over} in ${mmss(Math.max(0, a.cpa_s - t))}` : ""}</small></span>`;
   }
   const h = a.hospital;
   if (h && h.state === "left") return `<span class="bs"><span class="bs1">Just lifted off from ${esc(h.short)}</span><small>${esc(h.name)}${h.city ? `, ${esc(h.city)}` : ""}</small></span>`;
   if (h && h.eta_s != null) {
     return `<span class="bs"><span class="bs1">${h.state === "landing" ? "Landing at" : "At"} ${esc(h.short)} in <b data-until="${h.eta_s}">${until(h.eta_s - t)}</b></span>` +
-      `<small>${esc(h.name)}${soon ? `; over the house in ${mmss(Math.max(0, a.cpa_s - t))}` : ""}</small></span>`;
+      `<small>${esc(h.name)}${soon ? `; ${over} in ${mmss(Math.max(0, a.cpa_s - t))}` : ""}</small></span>`;
   }
-  if (a.activity === "dep") return `<span class="bs"><span class="bs1">Climbing out ${esc(dir8(a.track))}</span><small>${a.dist.toFixed(1)} nm ${esc(dir8(a.brg))} of home${soon ? `; over the house in ${mmss(Math.max(0, a.cpa_s - t))}` : ""}</small></span>`;
-  if (soon) return `<span class="bs"><span class="bs1">Over the house in ${overIn}</span><small>${a.cpa_nm.toFixed(1)} nm from it at the closest</small></span>`;
-  return `<span class="bs"><span class="bs1">Heading ${esc(dir8(a.track))}</span><small>${a.dist.toFixed(1)} nm ${esc(dir8(a.brg))} of home</small></span>`;
+  if (a.activity === "dep") return `<span class="bs"><span class="bs1">Climbing out ${esc(dir8(a.track))}</span><small>${a.dist.toFixed(1)} nm ${esc(dir8(a.brg))} ${of}${soon ? `; ${over} in ${mmss(Math.max(0, a.cpa_s - t))}` : ""}</small></span>`;
+  if (soon) return `<span class="bs"><span class="bs1">${over[0].toUpperCase() + over.slice(1)} in ${overIn}</span><small>${a.cpa_nm.toFixed(1)} nm from it at the closest</small></span>`;
+  return `<span class="bs"><span class="bs1">Heading ${esc(dir8(a.track))}</span><small>${a.dist.toFixed(1)} nm ${esc(dir8(a.brg))} ${of}</small></span>`;
 }
 // its kind, or how it flies when the kind is only its type (which the type column says)
 function localWhat(a) {

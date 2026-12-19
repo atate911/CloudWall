@@ -40,6 +40,11 @@ export function minutesOf(d) {
   const p = Object.fromEntries(f.formatToParts(d).map((x) => [x.type, x.value]));
   return +p.hour * 60 + +p.minute;
 }
+// what the answer's distances and times are measured from: the screen's own position (sent as at=), or home
+export const fromYou = (state) => !!(state && state.observer && state.observer.from === "you");
+export const viewpoint = (state) => (fromYou(state) ? { ...state.home, lat: state.observer.lat, lon: state.observer.lon } : state.home);
+export const ofHome = (state) => (fromYou(state) ? "of you" : "of home");
+export const overHome = (state) => (fromYou(state) ? "overhead" : "over the house");
 export const ident = (a) => a.ident || a.flight_no || (a.callsign || "").trim() || a.reg || a.hex.toUpperCase();
 export const dataAge = (state) => (state && state._at ? Math.max(0, (Date.now() - state._at) / 1000) : 0);
 export const COUNT_STOP_S = 20;

@@ -13,7 +13,7 @@ from ..core import config, geo
 from ..core.activity import Activity
 from ..gather.enrich import Enricher
 from ..gather.shared import Shared
-from ..picture import atc
+from ..picture import atc, viewer
 from ..picture.tracker import Tracker
 
 log = logging.getLogger("cloudwall")
@@ -52,14 +52,21 @@ class Place:
                 # enough for a screen's own location to match a place
                 "lat": round(self.cfg["home"]["lat"], 3), "lon": round(self.cfg["home"]["lon"], 3)}
 
-    def state(self, pin=None, range_nm=0, square=False, reach=1.0):
-        """pin: the flight this screen follows. range_nm, square, reach: how far its radar or map looks."""
+    def state(self, pin=None, range_nm=0, square=False, reach=1.0, at=None, was=None, best=None):
+        """pin: the flight this screen follows. range_nm, square, reach: how far its radar or map looks.
+        at: where the screen is (viewer.point), was: what it last showed overhead, best: the place that
+        watches there best (viewer.best)."""
         self.activity.touch()
         self.tracker.want_range(range_nm, square, reach)
         self.tracker.want_pin(pin)
         live = getattr(self.shared.enricher, "live", None)
         w = self.weather and dict(self.weather, stale=weather.is_stale(self.weather.get("time")))
-        return dict(self.tracker.snapshot(pin), place=self.id, weather=w, heard=self.heard, tfrs=self.restrictions(),
+        seen = None
+        if at:
+            seen = viewer.observer(self.cfg, self.name, at, best.name if best and best is not self else None)
+            seen["place"] = best and best.id
+        mine = at if seen and seen["from"] == "you" else None
+        return dict(self.tracker.snapshot(pin, mine, was), observer=seen, place=self.id, weather=w, heard=self.heard, tfrs=self.restrictions(),
                     contrails={k: v for k, v in self.contrails.items() if k != "levels"} if self.contrails else None,
                     live_routes=live.status() if live else None)
 

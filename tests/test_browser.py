@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -320,10 +321,25 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(c["pressed"], "true")
         self.assertRegex(c["legend"], r"nm around you")
         self.assertAlmostEqual(c["homeX"], -20, delta=0.2)                   # home, 3 nm west at 15 nm a side
+        self.assertNotRegex(c["words"], r"(?i)over the house|of home")       # measured from the phone, said so
         self.assertNotRegex(c["offLegend"], r"around you")
         self.assertEqual(c["offPressed"], "false")
-        self.assertRegex(c["far"]["note"], r"^You're 500 nm from home, .*Use my location")
+        self.assertRegex(c["far"]["note"], r"^You're 500 nm from Home, past the 15 nm it watches, so this is Home's sky\. .*Use my location")
         self.assertFalse(c["far"]["me"])
+
+    def test_a_phone_follows_the_place_that_watches_where_it_is(self):
+        f = self.scenario("followPlace")
+        self.assertTrue(f["asked"] and all(a is None or re.fullmatch(r"-?\d+\.\d{3},-?\d+\.\d{3}", a) for a in f["asked"]), f["asked"])
+        self.assertEqual(f["followed"]["station"], "Vancouver · KPDX")
+        self.assertEqual(f["followed"]["by"], "auto")
+        self.assertEqual((f["followed"]["seen"]["zone"], f["followed"]["seen"]["from"], f["followed"]["seen"]["place"]), ("inside", "you", "vancouver"))
+        self.assertEqual(f["menu"], {"follow": "true", "checked": 1})
+        # chosen by hand, it stays, and says which place watches here
+        self.assertNotIn("Vancouver", f["byHand"]["station"])
+        self.assertEqual(f["byHand"]["by"], "hand")
+        self.assertRegex(f["byHand"]["note"], r"^You're 1[34] nm from Home, near the edge of the 15 nm it watches, so aircraft past you to the "
+                                             r"north(west)? may be missing\. Vancouver watches where you are")
+        self.assertEqual(f["again"], "Vancouver · KPDX")
 
     def test_the_owners_password_is_asked_for_in_the_dialog(self):
         o = self.scenario("ownerPlace")

@@ -108,7 +108,7 @@ Layer ranks (`tests/test_layers.py`; equal ranks don't import each other): `core
   (headline, groups, Simple's panel, `renderInto`/`keepFocus`); `profile` side view; `timeline`
   next minutes; `heat` heatmap; `key` the radar's legend; `routemap` card route map (`frame`,
   `pickCities`, `pickRegions`); `fresh` one shared fetch of slow data (≤1/min); `here` device
-  location; `compass` phone heading; `wxtime`/`wxsky`/`wxreports` Weather tab views; `plate`,
+  location (sent as `at=`; `picture/viewer.py` decides what is measured from it); `compass` phone heading; `wxtime`/`wxsky`/`wxreports` Weather tab views; `plate`,
   `silhouette`, `profiles/` aircraft drawings; `divider` resizable dividers.
 - Kiosk: nothing under 4% of screen height (`test_the_wall_panel` checks).
 - Between updates the page dead-reckons from the feed's time (`status.updated`, not fetch time);

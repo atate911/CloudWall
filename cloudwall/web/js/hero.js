@@ -1,5 +1,5 @@
 // The flight card, or the idle slides when no aircraft is selected.
-import { $, esc, num, mmss, ident, offset, clamp, tidyName, POINTS, seatWords, phone, since, dataAge, runwayList, store, timeOf, dateOf, api } from "./util.js";
+import { $, esc, num, mmss, ident, offset, clamp, tidyName, POINTS, seatWords, phone, since, dataAge, runwayList, store, timeOf, dateOf, api, fromYou } from "./util.js";
 import { plate, kindPlate, renderLineup, todaysFleet, drawn, typeInfo } from "./plate.js";
 import { drawing } from "./silhouette.js";
 import { flap, roll } from "./fx.js";
@@ -194,7 +194,7 @@ function showHero(el, a, state) {
   if ($("h-doing").textContent !== doing) $("h-doing").textContent = doing;
   const t0 = since(state), coming = a.due && a.cpa_s - t0 > 5;
   // a selected flight's Back to overhead button says it
-  $("h-why").textContent = state.pinned ? "" : coming ? "Over the house next" : a.dist < 1 ? "Overhead now" : a.cpa_s - t0 <= 5 ? "Just passed" : "Nearest now";
+  $("h-why").textContent = state.pinned ? "" : coming ? (fromYou(state) ? "Overhead next" : "Over the house next") : a.dist < 1 ? "Overhead now" : a.cpa_s - t0 <= 5 ? "Just passed" : "Nearest now";
   $("h-why").hidden = !!state.pinned;
   // aged by the server's clock plus the time since it answered: this screen's clock may disagree
   const est = a.coasting ? Math.round((state.status.updated || state.now) - a.coasting + dataAge(state)) : null;

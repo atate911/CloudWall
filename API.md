@@ -19,6 +19,8 @@ One place's board. Asking marks the place as watched.
 | `square=1` | ATC square radar: corners reach 1.4×. |
 | `reach=` | Multiple of `range` the view reaches (1–3): Map view / chart radar corners, device-centred view. Extra aircraft go in `beyond`. |
 | `pin` | `hex` this screen follows: becomes `hero` for this request. |
+| `at` | Where this screen is, "lat,lon" (kept to 3 decimals, never stored). Within the tracking radius, the aircraft keys from `dist` to `due`, `hero`, `overhead`, `next` and `emergency` are measured from it, its ground taken to be as high as home's; past it, from home. See `observer`. |
+| `was` | With `at`: the `overhead` this screen showed last, kept unless another is 12° higher. |
 
 <!-- shape: state -->
 | Key | Present | What it is |
@@ -27,6 +29,7 @@ One place's board. Asking marks the place as watched.
 | `now` | always | Server clock. |
 | `status` | always | Position feed: `source` (host), `ok` (false too once the last positions are over 60 s old: the board is cleared then), `updated` (last positions), `error` (last failure, "no positions for N s" for a feed gone quiet without one, or null), `storage` (why the logbook/heatmap save failed last update, or null), `every` (s between updates). |
 | `place` | always | This answer's place id. |
+| `observer` | always | With `at`, else null: `lat`, `lon` (as used), `from_home_nm`, `zone` ("inside": everything that could pass overhead it is within the tracking radius; "edge": within it; "outside"), `from` ("you", or "home" when outside: what this answer is measured from), `words` (a sentence for edge and outside, else null), `place` (the id of the place that watches there best: inside before edge, then the nearest; this one on a tie; null when none does). |
 | `places` | always | Every place: `id`, `name`, `icao`, `iata`, `city`, `zip`, `lat` and `lon` (3 decimals), `added` (set up from a screen; removable). |
 | `home` | always | `name`, `lat`, `lon`, `elevation_ft`, `zip` (if set by one). |
 | `airport` | always | `icao`, `iata`, `name`, `city`, `lat`, `lon`, `elevation_ft`, `tz` (IANA; the screens' clock zone; or null); `runways` (`name`, `ends` as two `[lat, lon]`, `length_ft`); `others`, small fields (`code`, `icao`, `name`, `city`, `lat`, `lon`, `elevation_ft`, `runways`); `airspace`, class B/C/own D (`id`, `class`, `floor`, `ceiling`, `label`, `rings`); `navaids` (`ident`, `name`, `type`, `lat`, `lon`); `helipads`, hospital helipads past the longest range, US only (`code`, `name`, `short`, `city`, `lat`, `lon`, `elevation_ft`). |

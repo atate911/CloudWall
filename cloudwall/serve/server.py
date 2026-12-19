@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 from ..core import keys, paths
+from ..picture import viewer
 from ..reference import about, airports
 from . import access
 
@@ -204,7 +205,10 @@ def make_server(cfg, places, charts=None, logos=None):
                 except ValueError:
                     reach = 1.0
                 reach = reach if reach == reach else 1.0                 # not NaN
-                return self._send(200, dict(place.state(pin, nm, q.get("square") == ["1"], reach), **display, api=API,
+                at = viewer.point(q.get("at", [""])[0])
+                best = at and viewer.best(places, at, place)
+                was = q.get("was", [None])[0]
+                return self._send(200, dict(place.state(pin, nm, q.get("square") == ["1"], reach, at, was, best), **display, api=API,
                                             kiosk=places.saved.section("kiosk"), places=places.summaries(), restart=code_changed(), started=started,
                                             health=srv.watch.monitor.summary() if srv.watch else QUIET))
             if path == "/api/health":

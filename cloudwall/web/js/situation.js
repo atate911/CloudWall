@@ -1,5 +1,5 @@
 // The traffic picture in words, from the server's marking of each aircraft (picture/situation.py).
-import { esc, num, mmss, since, runwayList, offset, ident, azEl, projected, clamp, hasLogo } from "./util.js";
+import { esc, num, mmss, since, runwayList, offset, ident, azEl, projected, clamp, hasLogo, fromYou, viewpoint, ofHome } from "./util.js";
 import { iconFor } from "./icons.js";
 import { map } from "./map.js";
 import { shortType, heardGroups } from "./parts.js";
@@ -102,13 +102,13 @@ export function where(a, state, { town = false } = {}) {
     if (!best || d < best.d) best = { name: p.name, d };
   }
   if (best && best.d < 4) return `${best.d < 1.5 ? (a.alt != null && a.alt < 2500 ? "low over" : "over") : "near"} ${best.name}`;
-  return town ? "" : `${a.dist.toFixed(a.dist < 10 ? 1 : 0)} nm ${dir8(a.brg)} of home`;
+  return town ? "" : `${a.dist.toFixed(a.dist < 10 ? 1 : 0)} nm ${dir8(a.brg)} ${ofHome(state)}`;
 }
 const trend = (a) => ((a.vrate || 0) > 300 ? "climbing" : (a.vrate || 0) < -300 ? "descending" : "level");
 
 export function skyLook(a, state) {
   if (!a || a.lat == null || a.alt == null || a.on_ground || !state.home) return null;
-  const t = since(state), p = azEl(state.home, projected(a, t), Math.max(0, a.alt + ((a.vrate || 0) * t) / 60));
+  const t = since(state), p = azEl(viewpoint(state), projected(a, t), Math.max(0, a.alt + ((a.vrate || 0) * t) / 60));
   const el = clamp(p.el, 0, 90), R = 17, e = Math.max(el, 3) * RAD, x = R * Math.cos(e), y = -R * Math.sin(e);
   const high = el >= 75 ? "straight up" : el >= 55 ? "high up" : el >= 30 ? "halfway up" : el >= 10 ? "low" : "very low";
   const words = el >= 75 ? "look straight up" : `look ${dir8(p.az)}, ${high}`;
@@ -273,11 +273,12 @@ function overHtml(state, { compact = false } = {}) {
   const a = state.hero || state.next, t = since(state);
   if (!a) {
     const p = picture(state), near = p.air[0];
-    return `<section class="ss-over quiet"><div class="label">Over the house</div><p class="so-what">Nothing is heading over the house right now.</p>` +
+    const you = fromYou(state);
+    return `<section class="ss-over quiet"><div class="label">${you ? "Overhead" : "Over the house"}</div><p class="so-what">Nothing is heading over ${you ? "you" : "the house"} right now.</p>` +
       (near ? `<p class="so-sub">The nearest is ${esc(flightName(near))}, ${esc(withArticle(kind(near)))} ${esc(where(near, state))}.</p>` : `<p class="so-sub">${state.today ? `${num(state.today)} flyover${state.today === 1 ? "" : "s"} so far today.` : "The sky is quiet."}</p>`) + `</section>`;
   }
   const coming = a.due && a.cpa_s - t > 5;
-  const label = state.pinned ? "Selected" : coming ? "Over the house next" : a.dist < 1 ? "Overhead now" : a.cpa_s - t <= 5 ? "Just passed" : "Nearest now";
+  const label = state.pinned ? "Selected" : coming ? (fromYou(state) ? "Overhead next" : "Over the house next") : a.dist < 1 ? "Overhead now" : a.cpa_s - t <= 5 ? "Just passed" : "Nearest now";
   const h = a.hospital, toHosp = !coming && h && h.state !== "left" && h.eta_s != null;
   const first = coming ? `<div><b data-oh="${a.cpa_s}">${mmss(Math.max(0, a.cpa_s - t))}</b><span>overhead in</span></div>`
     : toHosp ? `<div><b data-until="${h.eta_s}">${until(h.eta_s - t)}</b><span>to ${esc(h.short)}</span></div>`

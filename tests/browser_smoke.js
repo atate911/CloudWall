@@ -438,6 +438,7 @@ const SCENARIOS = {
     out.pressed = await page.getAttribute("#btn-here", "aria-pressed");
     out.legend = await page.evaluate(() => document.querySelector("#radar .legend").textContent);
     out.homeX = await page.evaluate(() => { const t = document.querySelector("#radar .home-label"); return t ? +t.getAttribute("x") : null; });
+    out.words = await page.evaluate(() => document.getElementById("view-now").innerText.replace(/\s+/g, " "));
     await page.tap("#btn-here");
     await page.waitForFunction(() => !document.querySelector("#radar .me-mark"));
     out.offLegend = await page.evaluate(() => (document.querySelector("#radar .legend") || {}).textContent || "");
@@ -447,6 +448,36 @@ const SCENARIOS = {
     await page.context().setGeolocation(at(500));
     await page.waitForFunction(() => document.getElementById("here-note").textContent);
     out.far = await page.evaluate(() => ({ note: document.getElementById("here-note").textContent, me: !!document.querySelector("#radar .me-mark") }));
+    await page.close();
+    return out;
+  },
+
+  // measured from the phone; on to the place that watches where it is, unless one is chosen by hand
+  async followPlace(browser, errors) {
+    const places = (await (await fetch(BASE + "/api/state")).json()).places, out = { asked: [] };
+    const van = places.find((p) => p.id === "vancouver"), home = places.find((p) => p.id !== "vancouver");
+    let seen = null;
+    const page = await open(browser, "phone", "/", errors, null, async (p) => {
+      await p.context().grantPermissions(["geolocation"]);
+      await p.context().setGeolocation({ latitude: van.lat + 8 / 60, longitude: van.lon });     // inside Vancouver's, at home's edge
+      p.on("request", (r) => { if (r.url().includes("/api/state")) out.asked.push(new URL(r.url()).searchParams.get("at")); });
+      p.on("response", async (r) => { if (r.url().includes("/api/state")) { try { seen = (await r.json()).observer; } catch (e) { /* page gone */ } } });
+    });
+    const station = () => text(page, "#station");
+    await page.waitForFunction(() => /Vancouver/.test(document.getElementById("station").textContent), null, { timeout: 15000 });
+    await page.waitForSelector("#radar .me-mark", { state: "attached" });
+    out.followed = { station: await station(), by: await page.evaluate(() => localStorage.getItem("cloudwall.placeBy")), seen };
+    await page.click("#station");
+    out.menu = await page.evaluate(() => ({ follow: document.getElementById("pm-follow").getAttribute("aria-checked"),
+      checked: [...document.querySelectorAll("#place-menu [aria-checked=true]")].length }));
+    await page.click(`#place-menu button[data-place="${home.id}"]`);
+    await page.waitForFunction(() => !/Vancouver/.test(document.getElementById("station").textContent), null, { timeout: 15000 });
+    await page.waitForFunction(() => /watches where you are/.test(document.getElementById("here-note").textContent), null, { timeout: 15000 });
+    out.byHand = { station: await station(), note: await text(page, "#here-note"), by: await page.evaluate(() => localStorage.getItem("cloudwall.placeBy")) };
+    await page.click("#station");
+    await page.click("#pm-follow");
+    await page.waitForFunction(() => /Vancouver/.test(document.getElementById("station").textContent), null, { timeout: 15000 });
+    out.again = await station();
     await page.close();
     return out;
   },

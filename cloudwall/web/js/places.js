@@ -13,8 +13,10 @@ export function renderPlace(state, KIOSK) {
   st.classList.toggle("many", many);
 }
 
-function showPlace(id) {
+// by: "hand", chosen here; "auto", following the place that watches where this device is
+function showPlace(id, by = "hand") {
   store("place", id);
+  store("placeBy", by);
   const u = new URL(location.href);
   u.searchParams.delete("place");          // the menu's choice wins over one given in the address
   // the same address again, with a #tab in it, wouldn't load the page afresh
@@ -22,9 +24,11 @@ function showPlace(id) {
 }
 function closePlaceMenu() { $("place-menu").hidden = true; $("station").setAttribute("aria-expanded", "false"); }
 function openPlaceMenu() {
-  const m = $("place-menu"), state = current();
-  m.innerHTML = (state.places || []).map((p) => `<div class="pm-row">
-    <button role="menuitemradio" aria-checked="${p.id === state.place}" data-place="${esc(p.id)}">
+  const m = $("place-menu"), state = current(), o = state.observer, auto = !!o && store("placeBy") !== "hand";
+  m.innerHTML = (o ? `<div class="pm-row"><button role="menuitemradio" aria-checked="${auto}" id="pm-follow">
+      <b>Where I am</b><span>${o.place ? "The place that watches where you are" : "No place watches where you are"}</span></button></div>` : "") +
+    (state.places || []).map((p) => `<div class="pm-row">
+    <button role="menuitemradio" aria-checked="${!auto && p.id === state.place}" data-place="${esc(p.id)}">
       <b>${esc(p.name)}</b><span>${esc(p.icao)}${p.city ? ` · ${esc(p.city)}` : ""}${p.zip && !p.name.includes(p.zip) ? ` · ZIP ${esc(p.zip)}` : ""}</span></button>
     ${p.added ? `<button class="pm-remove" data-remove="${esc(p.id)}" title="Remove ${esc(p.name)}" aria-label="Remove ${esc(p.name)}"></button>` : ""}</div>`).join("") +
     `<button class="pm-add" id="pm-here" role="menuitem">Use my location…</button>` +
@@ -38,18 +42,24 @@ $("place-menu").addEventListener("click", async (e) => {
   if (e.target.closest("#pm-here")) { closePlaceMenu(); openLocation(); return useMyLocation(); }
   const rm = e.target.closest("button[data-remove]");
   const state = current();
+  if (e.target.closest("#pm-follow")) {
+    const best = state.observer && state.observer.place;
+    if (best && best !== state.place) return showPlace(best, "auto");
+    store("placeBy", "auto");
+    return closePlaceMenu();
+  }
   if (rm) {
     const p = (state.places || []).find((x) => x.id === rm.dataset.remove);
     if (!p || !confirm(`Remove ${p.name}? Its logbook stays on disk.`)) return;
     const r = await placesApi(`api/places?id=${encodeURIComponent(p.id)}`, { method: "DELETE" });
     if (r.error) return alert(r.error);
-    if (p.id === state.place) return showPlace("");      // this screen was on it
+    if (p.id === state.place) return showPlace("", "auto");      // this screen was on it
     state.places = r.places;
     return openPlaceMenu();
   }
   const b = e.target.closest("button[data-place]");
   if (!b) return;
-  if (b.dataset.place === state.place) return closePlaceMenu();
+  if (b.dataset.place === state.place) { store("placeBy", "hand"); return closePlaceMenu(); }
   showPlace(b.dataset.place);
 });
 document.addEventListener("pointerdown", (e) => { if (!e.target.closest(".brand")) closePlaceMenu(); });

@@ -133,6 +133,11 @@ sets each stick's job (ADS-B, VHF radio, spare).
   coordinates) adds one, saved in `places.json` and removable there; a removed place's logbook
   stays on disk and resumes if set up again. "Use my location…" needs HTTPS (or `localhost`).
   Each screen remembers its own place; the kiosk shows `[kiosk] place` (first when empty).
+- A phone measures from where it is (over HTTPS, or `localhost`; the position goes to the server
+  rounded to about 100 m and isn't stored): within a place's radius, distances, times and what is
+  overhead are its own; past it, the place's home, with a note. It moves to the place that watches
+  where it is unless one was picked in the menu ("Where I am" goes back). The radar's Me button
+  turns it off; on the desktop it is off until pressed. The logbook stays the place's.
 - A place is fetched for only while a screen shows it; a second place costs a second position
   feed, and shared lookups (routes, paid routes, airport weather, restrictions) happen once.
 

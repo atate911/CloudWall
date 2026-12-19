@@ -1,5 +1,5 @@
 "use strict";
-import { $, esc, store, phone, offset, api, runwayList, degF, since, dataAge, COUNT_STOP_S, logoFailed, setZone, timeOf, minutesOf, placeChoice } from "./util.js";
+import { $, esc, store, phone, fromYou, api, runwayList, degF, since, dataAge, COUNT_STOP_S, logoFailed, setZone, timeOf, minutesOf, placeChoice } from "./util.js";
 import { updateSky } from "./sky.js";
 import { drawScope, mapReach, radarReach, flashCraft } from "./scope.js";
 import { keyHtml } from "./key.js";
@@ -172,21 +172,17 @@ function drawScopeNow(now = performance.now()) {
   hereStatus();
 }
 
-// only within the tracking radius: past it the feed has nothing around the device
+// the server measures from this device within the place's tracking radius; past it, from home
 const hereKey = () => (phone() ? "centrePhone" : "centre");
 const herePref = () => !KIOSK && (store(hereKey()) || (phone() ? "on" : "off")) === "on";
-function hereFrom() {
-  if (!here.pos || !state) return null;
-  const o = offset(state.home, here.pos);
-  return Math.hypot(o.x, o.y);
-}
-const centred = () => (hereFrom() != null && hereFrom() <= state.tracking.radius_nm ? here.pos : null);
+const hereFrom = () => (state && state.observer ? state.observer.from_home_nm : null);
+const centred = () => (fromYou(state) && here.on ? state.observer : null);
+const atParam = () => (here.on && here.pos ? `&at=${here.pos.lat.toFixed(3)},${here.pos.lon.toFixed(3)}${state && state.overhead ? `&was=${state.overhead}` : ""}` : "");
 function hereStatus() {
   const btn = $("btn-here"), on = here.on;
   if (btn.getAttribute("aria-pressed") !== String(on)) { btn.setAttribute("aria-pressed", String(on)); btn.classList.toggle("on", on); }
-  const nm = hereFrom(), far = on && nm != null && !centred();
-  const text = here.failed || (far ? `You're ${Math.round(nm)} nm from home, past the ${state.tracking.radius_nm} nm this place watches, so this stays on home. ` +
-    "To watch where you are, choose Use my location in the place menu." : "");
+  const finding = on && !here.pos && Date.now() - here.since > 3000;
+  const text = here.failed || (finding ? "Finding where you are…" : on && here.pos && state.observer ? state.observer.words || "" : "");
   if ($("here-note").textContent !== text) $("here-note").textContent = text;
 }
 const hereMoved = () => { lively(); poll(); };
@@ -507,7 +503,7 @@ async function poll() {
       : shown === "radar" ? `&reach=${(radarReach() * off).toFixed(2)}`
       : shown === "map" ? `&reach=${(mapReach() * off).toFixed(2)}` : off > 1 ? `&reach=${off.toFixed(2)}` : "";
     const text = await (await api(`api/state?range=${shown && shown !== "sky" ? prefs.range : 0}${far}` +
-      (asked ? `&pin=${encodeURIComponent(asked)}` : ""))).text();
+      (asked ? `&pin=${encodeURIComponent(asked)}` : "") + atParam())).text();
     // answers can cross: keep the newest, and drop one asked for a flight no longer followed
     if (seq < shownSeq || asked !== myPin) return;
     // an answer often repeats the last but for the time: nothing is redrawn
@@ -523,6 +519,9 @@ async function poll() {
     // a desktop's stored place the server doesn't know (removed on another screen) is forgotten, and the
     // page starts afresh on the place it was given (one asked for in the address stays the address's)
     if (!KIOSK && placeChoice && s.place !== placeChoice && !qs.has("place") && store("place") === placeChoice) store("place", "");
+    // following this device: on to the place that watches where it is, unless one was chosen by hand
+    const best = s.observer && s.observer.place;
+    if (!KIOSK && best && best !== s.place && !qs.has("place") && store("placeBy") !== "hand") { store("place", best); store("placeBy", "auto"); location.reload(); return; }
     if (!KIOSK && state && s.place !== state.place) { location.reload(); return; }
     shownSeq = seq;
     state = s;

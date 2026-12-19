@@ -115,7 +115,7 @@ body > header { display: flex; align-items: baseline; gap: var(--gutter); paddin
 .place-menu span { font: var(--fs-xs) var(--sans); color: var(--slate); }
 .place-menu .pm-row { display: flex; border-top: 1px solid var(--rule); }
 .place-menu .pm-row:first-child { border-top: 0; }
-.place-menu .pm-row > button[data-place] { flex: 1; border-top: 0; }
+.place-menu .pm-row > button[data-place], .place-menu #pm-follow { flex: 1; border-top: 0; }
 .place-menu .pm-remove { flex: none; width: 2.4rem; align-items: center; justify-content: center; border-top: 0; position: relative; }
 .place-menu .pm-remove::before, .place-menu .pm-remove::after { content: ""; position: absolute; left: 50%; top: 50%; width: .7rem;
   border-top: 1.5px solid var(--slate); transform: translate(-50%, -50%) rotate(45deg); }
