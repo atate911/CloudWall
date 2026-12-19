@@ -170,6 +170,8 @@ class Watch:
             if getattr(place, "moved", None):
                 yield health.trouble("place.moved", f"{place.name}: the history logged for another home was set aside as "
                                                     f"{place.moved}, and its logbook {place.store.path} started again")
+            if getattr(place, "unmoved", None):
+                yield health.trouble("place.not-set-aside", place.unmoved)
             err = place.tracker.storage_error
             n = self.storage_failures[place.id] = self.storage_failures.get(place.id, 0) + 1 if err else 0
             if err:

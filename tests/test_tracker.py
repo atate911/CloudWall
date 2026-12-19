@@ -174,9 +174,8 @@ class TrackerTest(unittest.TestCase):
         self.assertIsNone(ac["a3"]["local"])
 
     def test_flow_and_emergency(self):
-        a = approach(self.t.cfg["airport"], "28R", 4, hexid="a1", squawk="7700")
-        for _ in range(2):                                  # seen on final twice
-            self.t.update([dict(a)], "test")
+        for out in (4, 3.8):                                # seen on final twice
+            self.t.update([approach(self.t.cfg["airport"], "28R", out, hexid="a1", squawk="7700")], "test")
         s = self.t.snapshot()
         self.assertEqual(s["flow"]["dir"], "west")
         self.assertEqual(s["aircraft"][0]["emergency"], "EMERGENCY 7700")
@@ -484,8 +483,8 @@ class FollowedThroughGapsTest(unittest.TestCase):
 
     def test_finished_flyovers_and_stale_runways_are_forgotten(self):
         t = self.t
-        for _ in range(2):
-            t.update([plane("a1", "ASA1", 1.0), approach(t.cfg["airport"], "28R", 8, hexid="f1")], "test")
+        for out in (8, 7.6):
+            t.update([plane("a1", "ASA1", 1.0), approach(t.cfg["airport"], "28R", out, hexid="f1")], "test")
         self.assertEqual((list(t.logbook.active), t.flow["dir"]), (["a1"], "west"))
         t.logbook.active["a1"]["ts"] -= 3600
         t.logbook.tidied, t.flow_at, t.finals = 0, t.flow_at - 3601, []
@@ -737,9 +736,9 @@ class PresentationDataTest(unittest.TestCase):
         self.assertEqual(self.t.snapshot()["hero"]["ident"], "AS 2162")
         rows, _ = self.store.flyovers()
         self.assertEqual({r["hex"]: (r["flight"], r["ident"]) for r in rows}, {"a1": ("AS2162", "AS 2162"), "g1": (None, "N7123")})
-        book = self.store.logbook(time.strftime("%Y-%m-%d"))
+        book = self.store.logbook(self.t.logbook.day(time.time()))
         self.assertEqual({r["ident"] for r in book["recent"]}, {"AS 2162", "N7123"})
-        self.assertIn(book["records_all"]["closest"]["ident"], ("AS 2162", "N7123"))
+        self.assertEqual(book["records_all"]["closest"]["ident"], "AS 2162")
 
     def test_brief_feed_outage_is_not_a_warning(self):
         self.t.update([plane("a1", "ASA1", 1.0)], "test")
@@ -901,7 +900,7 @@ class LateIdentityTest(unittest.TestCase):
                                     (400, "a1", None, "N2"), (500, "b2", None, None)):
             s.add_sighting(ts=ts, day="2026-01-01", hex=hexid, type=typ, reg=reg, min_dist_nm=1, alt_ft=3000)
         with s.db:
-            s.db.execute("PRAGMA user_version=2")                             # as the last release left it
+            s.db.execute("PRAGMA user_version=2")                             # an older logbook
         s.close()
         s = Store(path)
         self.addCleanup(s.close)
@@ -1084,6 +1083,15 @@ class RouteKeptTest(unittest.TestCase):
         self.assertEqual(self.fly("AS1", "SFO", "PDX"), ("AS1", "LAX", "PDX", 700))
         self.assertEqual(self.fly("AS1", "SJC", "PDX", source="fr24"), ("AS1", "LAX", "PDX", 700))
 
+    def test_a_route_flown_under_another_number_is_the_same_route_after_a_restart(self):
+        from cloudwall.memory.logbook import Logbook
+        route = lambda nm: {"flight": "QX2162", "airline": "Horizon Air", "origin": {"iata": "SEA"}, "dest": {"iata": "PDX"},
+                            "plausible": True, "flown_nm": nm, "source": None}
+        self.lb.record(overhead(route=route(None), flight_no="AS2162"), 1000)
+        Logbook(self.store).record(overhead(route=route(120.4), flight_no="AS2162"), 1005)      # the same file, fresh memory
+        [r] = self.store.query("SELECT flight, origin, dest, origin_nm FROM sightings")
+        self.assertEqual((r["flight"], r["origin"], r["dest"], r["origin_nm"]), ("AS2162", "SEA", "PDX", 120))
+
     def test_how_far_it_came_is_filled_in_once_known(self):
         self.assertEqual(self.fly("AS1", "SFO", "PDX", flown_nm=None, source="fr24"), ("AS1", "SFO", "PDX", None))
         self.assertEqual(self.fly("AS1", "SFO", "PDX", flown_nm=480.4, source="fr24"), ("AS1", "SFO", "PDX", 480))
@@ -1110,7 +1118,8 @@ class QuietFeedTest(unittest.TestCase):
         self.t.status["updated"] -= 75                      # the poller stuck, nothing failed
         s = self.t.snapshot()
         self.assertEqual((s["aircraft"], s["hero"], s["next"]), ([], None, None))
-        self.assertEqual((s["status"]["ok"], s["status"]["error"], s["status"]["source"]), (False, "no positions for 75 s", "test"))
+        self.assertEqual((s["status"]["ok"], s["status"]["source"]), (False, "test"))
+        self.assertRegex(s["status"]["error"], r"^no positions for 7\d s$")
         self.assertTrue(self.t.status["ok"])                # what the feed itself last did is kept as it was
         self.t.update([plane("a1", "ASA512", 1.0)], "test")
         self.assertEqual((self.t.snapshot()["status"]["ok"], self.t.snapshot()["status"]["error"]), (True, None))
@@ -1181,7 +1190,7 @@ class PlaceCalendarTest(unittest.TestCase):
         path = str(Path(d.name) / "cloudwall.db")
         store = Store(path)
         ts = self.at(2026, 12, 13, 0, 30)
-        store.add_sighting(ts=ts, day="2026-12-12", hex="a1", min_dist_nm=1, alt_ft=3000)       # as the last release logged it
+        store.add_sighting(ts=ts, day="2026-12-12", hex="a1", min_dist_nm=1, alt_ft=3000)       # an older logbook's day
         store.close()
         days = lambda s: [r["day"] for r in s.query("SELECT day FROM sightings ORDER BY ts")]
         store = Store(path)
@@ -1255,6 +1264,17 @@ class LandingDirectionTest(unittest.TestCase):
         self.assertIsNone(self.seen([approach(self.ap, "28R", 6)]))           # one sighting isn't enough
         self.assertEqual(self.seen([approach(self.ap, "28R", 5.6)]), ("west", "28L / 28R"))
         self.assertEqual([e["dir"] for e in self.t.flow_log], ["west"])
+
+    def test_a_fix_given_again_or_coasted_on_is_no_new_sighting(self):
+        a = approach(self.ap, "28R", 6, hexid="w1")
+        for _ in range(2):
+            self.t.update([dict(a)], "test")                                # an answer held: the same fix twice
+        self.assertIsNone(self.t.flow)
+        self.t.want_pin("w1")
+        self.t.update([], "test")                                           # followed, left out: coasted on
+        self.assertIsNone(self.t.flow)
+        self.t.update([approach(self.ap, "28R", 5.6, hexid="w1")], "test")
+        self.assertEqual(self.t.flow["dir"], "west")
 
     def test_two_arrivals_on_parallel_runways_at_once(self):
         self.west()

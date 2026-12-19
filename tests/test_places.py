@@ -1,8 +1,12 @@
 import json
+import sqlite3
+import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from cloudwall.app.place import take_logbook
 from cloudwall.core import config
 from cloudwall.gather import demo, feeds
 from cloudwall.gather.enrich import Enricher
@@ -19,7 +23,6 @@ setUpModule, tearDownModule = support.setUpModule, support.tearDownModule       
 
 class PlacesTest(unittest.TestCase):
     def load(self, toml):
-        import tempfile
         with tempfile.NamedTemporaryFile("w", suffix=".toml", delete=False) as f:
             f.write(toml)
         self.addCleanup(Path(f.name).unlink)
@@ -86,7 +89,6 @@ class PlacesTest(unittest.TestCase):
         self.assertEqual((cfg["tracking"]["radius_nm"], cfg["tracking"]["poll_seconds"]), (15, 2.5))
         self.assertNotIn("sound", cfg)
         self.assertEqual(len(logs.output), 3)
-        import tempfile
         import tomllib
         from cloudwall.core import schema
         with tempfile.TemporaryDirectory() as d:
@@ -124,8 +126,8 @@ class PlacesTest(unittest.TestCase):
         cfg = self.load('[home]\nlat = 37.66\nlon = -122.40\n[airport]\nicao = "KSFO"\n')
         t = Tracker(placing.places(cfg)[0], Store(":memory:"), StubEnricher())
         ap = t.cfg["airport"]
-        for _ in range(2):
-            t.update([approach(ap, "28R", 5, hexid="w1", callsign="UAL1")], "test")
+        for out in (5, 4.6):
+            t.update([approach(ap, "28R", out, hexid="w1", callsign="UAL1")], "test")
         self.assertEqual(t.flow, {"dir": "west", "label": "West flow", "runways": "28L / 28R"})
         t.update([approach(ap, "10L", 5, hexid="e1", callsign="UAL2"), approach(ap, "10R", 7, hexid="e2", callsign="UAL4")], "test")
         self.assertEqual(t.flow["runways"], "10L / 10R")
@@ -135,9 +137,8 @@ class PlacesTest(unittest.TestCase):
         t = Tracker(placing.places(cfg)[0], Store(":memory:"), StubEnricher())
         ap = t.cfg["airport"]
         self.assertGreater(ap["elevation_ft"], 5000)
-        a = approach(ap, ap["runways"][0]["name"].split("/")[0], 3, hexid="d1", callsign="UAL3")
-        for _ in range(2):
-            t.update([dict(a)], "test")
+        for out in (3, 2.6):
+            t.update([approach(ap, ap["runways"][0]["name"].split("/")[0], out, hexid="d1", callsign="UAL3")], "test")
         self.assertIsNotNone(t.flow)
 
     def test_the_map_is_served_around_every_place(self):
@@ -171,7 +172,6 @@ class SharedTest(unittest.TestCase):
             {"properties": {"NOTAM_KEY": "6/1111-1-FDC-F", "TITLE": "Camas, WA"}, "geometry": {"type": "Polygon", "coordinates": [ring]}}]}
         shared.tfrs.fetch_text = lambda url, timeout: test_weather.TFRTest.XML
         home, cabin = {"lat": 45.59, "lon": -122.47}, {"lat": 44.06, "lon": -121.31}
-        from unittest import mock
         with mock.patch("cloudwall.gather.tfr.time.time", return_value=1e9):  # before TFRTest.XML's dates
             self.assertEqual([len(shared.restrictions(p, 30)) for p in (home, cabin, home)], [1, 0, 1])
         real, weather.fetch_all = weather.fetch_all, lambda icao: asked.append(icao) or ({"station": icao}, {})
@@ -277,15 +277,17 @@ class NobodyWatchingTest(unittest.TestCase):
     """No screen open, "pause": your own receiver is still asked (it costs nothing) however the feeds are
     set up; the public feeds aren't."""
 
-    def poll_idle(self, urls, merge=False, failed_over=False):
-        """Two turns of the poll loop with no screen open: (feeds asked, sleeps, what was logged)."""
+    def idle_place(self, urls, merge=False, failed_over=False, receiver_down=False):
+        """A place with no screen open, and the feeds it asks in self.asked."""
         from cloudwall.app.place import Place
-        asked, sleeps = [], []
+        self.asked = []
 
-        def fake(url, headers=None):
-            asked.append("rx" if url == RX else "pub")
-            return {"now": time.time(), "ac": []}, None
-        real, feeds.ask = feeds.ask, fake
+        def doc(url):
+            self.asked.append("rx" if url == RX else "pub")
+            if receiver_down and url == RX:
+                raise OSError("connection refused")
+            return {"now": time.time(), "ac": []}
+        real, feeds.ask = feeds.ask, support.answering(doc)
         self.addCleanup(setattr, feeds, "ask", real)
         source = feeds.Merged(urls, every=1) if merge else feeds.Feeds(urls)
         if merge:
@@ -297,15 +299,25 @@ class NobodyWatchingTest(unittest.TestCase):
         place.tracker.enricher = StubEnricher()
         place.activity.idle = lambda: True
         place.when_idle = "pause"
+        return place
+
+    def poll(self, place, turns=2):
+        """Turns of the poll loop: (sleeps, what was logged)."""
+        sleeps = []
 
         def sleep(seconds):
             sleeps.append(seconds)
-            if len(sleeps) == 2:
+            if len(sleeps) == turns:
                 place.stopped.set()
         place.activity.sleep = sleep
         with self.assertLogs("cloudwall", "INFO") as said:
             place._poll()
-        return asked, sleeps, said.output[0]
+        return sleeps, said.output
+
+    def poll_idle(self, urls, **kw):
+        """Two turns of the poll loop with no screen open: (feeds asked, sleeps, what was logged first)."""
+        sleeps, said = self.poll(self.idle_place(urls, **kw))
+        return self.asked, sleeps, said[0]
 
     def test_your_receiver_alone(self):
         asked, sleeps, said = self.poll_idle([RX])
@@ -323,6 +335,25 @@ class NobodyWatchingTest(unittest.TestCase):
         asked, sleeps, said = self.poll_idle([PUB])
         self.assertEqual((asked, sleeps), ([], [60, 60]))
         self.assertIn("pausing data requests", said)
+
+    def test_a_receiver_switched_off_is_asked_once_a_minute_and_said_once(self):
+        for merge in (False, True):
+            place = self.idle_place([RX, PUB], merge=merge, receiver_down=True)
+            sleeps, said = self.poll(place, turns=3)
+            self.assertEqual((self.asked, sleeps), (["rx"] * 3, [60] * 3), merge)
+            self.assertEqual(sum(line.startswith("WARNING:") for line in said), 2 if merge else 1, said)     # Merged's own, once
+
+    def test_a_screen_opened_after_a_pause_isnt_told_the_feed_is_offline(self):
+        place = self.idle_place([PUB])
+        place.tracker.update([plane("a1", "ASA1", 1.0)], "test")
+        place.tracker.status["updated"] -= 3600                     # the last positions, before an hour's pause
+        self.poll(place, turns=1)
+        s = place.state()                                           # the first screen to open
+        self.assertEqual((s["aircraft"], s["status"]["ok"], s["status"]["error"]), ([], True, None))
+        place.tracker.pause(False)                                  # its poller woken: asking again
+        self.assertTrue(place.tracker.snapshot()["status"]["ok"])
+        place.tracker.resumed -= 61                                 # still nothing a minute on
+        self.assertRegex(place.tracker.snapshot()["status"]["error"], r"^no positions for 6\d s$")
 
 
 class ActivityTest(unittest.TestCase):
@@ -412,7 +443,6 @@ class MovedHomeTest(unittest.TestCase):
     """A logbook claimed over the tracking radius from its place's home holds another place's history: set
     aside whole at start, and the place starts afresh; what the first place's file keeps for all stays."""
     def setUp(self):
-        import tempfile
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
         self.dir = Path(d.name)
@@ -424,9 +454,8 @@ class MovedHomeTest(unittest.TestCase):
 
     def start(self, pc, name="cloudwall.db", flyover=None):
         """As main.make_place does, then a flyover logged."""
-        from cloudwall.app.place import take_logbook
         store = Store(str(self.dir / name))
-        moved = take_logbook(store, pc)
+        moved, self.unmoved = take_logbook(store, pc)
         t = Tracker(pc, store, StubEnricher())
         if flyover:
             t.logbook.record(dict(plane(flyover, "ASA1", 0.5, home=pc["home"]), dist=0.5), time.time())
@@ -450,7 +479,7 @@ class MovedHomeTest(unittest.TestCase):
         s.cache_put("heat-paths", "2026-12-14", {"paths": [[0, 0, 100, 100]]})
         s.close()
         moved, rows = self.start(florida, flyover="b2")
-        self.assertEqual(Path(moved).name, f"cloudwall-moved-{time.strftime('%Y%m%d')}.db")
+        self.assertRegex(Path(moved).name, r"^cloudwall-moved-\d{8}\.db$")
         self.assertEqual(rows, ["b2"])                                         # started afresh
         self.assertEqual(self.history(moved), (["a1"], {"lat": 45.6, "lon": -122.6}, {"flight": "AS1"}, True))
         self.assertEqual(self.history(self.dir / "cloudwall.db"), (["b2"], {"lat": 28.54, "lon": -81.38}, {"flight": "AS1"}, False))
@@ -478,13 +507,22 @@ class MovedHomeTest(unittest.TestCase):
         self.assertEqual(self.start(placeholder), (None, ["h1"]))             # settings lost: the house's history stays,
         self.assertEqual(self.history(self.dir / "cloudwall.db")[1], {"lat": 45.62, "lon": -122.65})   # and its claim
 
+    def test_an_empty_logbook_started_at_the_placeholder_is_claimed_again(self):
+        placeholder = self.place(config.DEFAULTS["home"]["lat"], config.DEFAULTS["home"]["lon"])
+        self.assertEqual(self.start(placeholder), (None, []))
+        s = Store(str(self.dir / "cloudwall.db"))
+        s.cache_put("heat-paths", "2026-12-14", {"paths": [[0, 0, 100, 100]]})        # the example's sky
+        s.close()
+        self.assertEqual(self.start(self.place(28.54, -81.38)), (None, []))
+        self.assertEqual(self.history(self.dir / "cloudwall.db")[1:], ({"lat": 28.54, "lon": -81.38}, None, False))
+        self.assertEqual([f.name for f in self.dir.iterdir() if "moved" in f.name], [])
+
     def test_a_copy_that_cant_be_made_changes_nothing(self):
-        import sqlite3
-        from unittest import mock
         self.start(self.place(45.6, -122.6), flyover="a1")
         full = sqlite3.OperationalError("database or disk is full")
         with mock.patch.object(Store, "set_aside", side_effect=full), self.assertLogs("cloudwall", "ERROR"):
             self.assertEqual(self.start(self.place(28.54, -81.38)), (None, ["a1"]))
+        self.assertIn("holds the history of a home 2192 nm away and couldn't be set aside (database or disk is full)", self.unmoved)
         self.assertEqual(self.history(self.dir / "cloudwall.db")[:2], (["a1"], {"lat": 45.6, "lon": -122.6}))    # tried again next start
         self.assertEqual(sorted(f.name for f in self.dir.iterdir() if "moved" in f.name), [])
         s = Store(str(self.dir / "cloudwall.db"))
@@ -555,7 +593,6 @@ class FaultToleranceTest(unittest.TestCase):
 
     def test_tile_cache_is_kept_within_bounds(self):
         import os
-        import tempfile
         from cloudwall.gather import tiles
         with tempfile.TemporaryDirectory() as d:
             now = time.time()
@@ -602,7 +639,6 @@ class PlaceListUnsavedTest(unittest.TestCase):
     """A place added or removed from a screen is changed on disk first: if places.json can't be written, nothing changes."""
 
     def setUp(self):
-        import tempfile
         from cloudwall.app.place import Places
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
@@ -630,7 +666,6 @@ class PlaceListUnsavedTest(unittest.TestCase):
 
     def full(self):
         import errno
-        from unittest import mock
         from cloudwall.app.place import Places
         return mock.patch.object(Places, "_save", side_effect=OSError(errno.ENOSPC, "No space left on device"))
 
@@ -670,7 +705,6 @@ class RunwaysGivenTest(unittest.TestCase):
             placing.complete_airport({"icao": "KPDX", "others": [{"code": "W99", "runways": [{"name": "09/27"}]}]}, home, 15)
 
     def test_a_file_with_one_wrong_starts_on_the_last_that_did(self):
-        import tempfile
         from cloudwall.app import main as M
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "config.toml"

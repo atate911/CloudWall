@@ -41,9 +41,8 @@ def _sightings_v2(db):
 
 
 def _sightings_v3(db):
-    """A type or registration learned after an entry started was lost: taken from the same airframe's
-    newest other entry that has one (callsigns can't be). The type index gains the time, for each
-    type's newest name."""
+    """Fills a missing type or registration from the same airframe's newest other entry that has one
+    (callsigns can't be); the type index gains the time, for each type's newest name."""
     for col in ("type", "reg"):
         db.execute(f"UPDATE sightings SET {col} = (SELECT o.{col} FROM sightings o WHERE o.hex = sightings.hex "
                    f"AND o.{col} IS NOT NULL ORDER BY o.ts DESC, o.id DESC LIMIT 1) WHERE {col} IS NULL")
@@ -109,9 +108,8 @@ class Store(Database):
         return gone
 
     def days_in(self, tz):
-        """Each flyover's day in the place's calendar (its zone tz, or this machine's): worked out again from
-        its time, once, when the zone the days were worked out in isn't that (before it was kept, this
-        machine's, whichever that was). Returns how many changed."""
+        """Each flyover's day put in the place's calendar (zone tz, or this machine's) when the zone recorded
+        in the file differs (none recorded: this machine's). Returns how many changed."""
         zone = days.in_use(tz)
         with self.lock:
             row = self.db.execute("SELECT json FROM cache WHERE kind='place' AND key='zone'").fetchone()

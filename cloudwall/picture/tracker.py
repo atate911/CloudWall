@@ -119,6 +119,8 @@ class Tracker:
         self._stored("the logbook", lambda: setattr(self, "today", self.logbook.today()))
         self.every = cfg["tracking"]["poll_seconds"]     # set by the place's loop
         self.status = {"source": None, "ok": False, "updated": 0, "error": None, "storage": None, "every": self.every}
+        self.paused = False       # the place's loop asks for nothing: no screen open
+        self.resumed = 0.0        # when it last asked again after a pause
         self.fixes = {}           # hex -> its last fix as reported: see _fixes
         self.emergency_seen = {}  # (hex, code) -> (reports running, first seen)
         self.fast_seen = {}       # hex -> when last too fast and low, unidentified
@@ -165,7 +167,8 @@ class Tracker:
             a["spc"] = code
 
     def _over(self, a, nm, alt):
-        """The one test of overhead: of now for the card and the logbook, of closest approach for what's next."""
+        """The one test of overhead: of the shown position for the card, of the fix as reported for the logbook,
+        of closest approach for what's next."""
         t = self.cfg["tracking"]
         return (not a["on_ground"] and alt is not None and nm <= t["overhead_nm"] and alt <= t["max_overhead_alt_ft"]
                 and geo.elevation_deg(nm, alt, self.home.get("elevation_ft", 0)) >= 2)
@@ -190,7 +193,8 @@ class Tracker:
 
     def _update_flow(self, aircraft, now=None):
         """An arrival counts only short of the threshold, lined up on final. A new direction needs two
-        sightings within FLOW_SEEN_S, and more arrivals then than any other way."""
+        sightings within FLOW_SEEN_S, and more arrivals then than any other way. aircraft: those with a new fix
+        this update; a fix given again, or a coasted copy, is no new sighting."""
         now = now or time.time()
         if self.flow and now - self.flow_at > FLOW_KEEP_S:
             self.flow = None
@@ -360,7 +364,7 @@ class Tracker:
             self.hero_hex = self._pick_hero(by_hex, self.hero_hex)
             self._stored("the heatmap", lambda: self.tracks.remember(airborne, now, beyond, new))
             try:
-                self._update_flow(raw, now)
+                self._update_flow([a for a in raw if a["hex"] in new], now)
             except Exception as e:
                 self._left_out("the runways in use", {"hex": "-"}, e)
             self._describe(raw, beyond, now)       # before the logbook: sets its MEDICAL badge
@@ -451,6 +455,13 @@ class Tracker:
         self.emergency_seen = seen
         return sorted(out, key=lambda a: a["dist"])
 
+    def pause(self, on):
+        """Nothing is asked while paused, so no positions then is no fault: the quiet counts from its end."""
+        with self.lock:
+            if self.paused and not on:
+                self.resumed = time.time()
+            self.paused = on
+
     def failed(self, source, error):
         with self.lock:
             self.status.update(source=source, error=str(error))
@@ -478,11 +489,13 @@ class Tracker:
         """at: a screen's own position ({lat, lon}), for distances, times and what is overhead to be measured
         from instead of home. was: the flight that screen last showed overhead."""
         with self.lock:
-            status, quiet = self.status, time.time() - self.status["updated"]
-            # a feed gone quiet without failing (a stuck poller) is not an empty sky
-            if self.status["updated"] and quiet > STALE_SECONDS:
+            status, now = self.status, time.time()
+            if self.status["updated"] and now - self.status["updated"] > STALE_SECONDS:
                 self.aircraft, self.beyond, self.hero_hex = [], [], None
-                status = dict(status, ok=False, error=status["error"] or f"no positions for {quiet:.0f} s")
+                # a feed gone quiet without failing (a stuck poller) is not an empty sky
+                quiet = now - max(self.status["updated"], self.resumed)
+                if not self.paused and quiet > STALE_SECONDS:
+                    status = dict(status, ok=False, error=status["error"] or f"no positions for {quiet:.0f} s")
             crafts, beyond, emergency, origin, over = self.aircraft, self.beyond, self.emergency, self.home, self.hero_hex
             if at and self.status["updated"]:
                 # the screen's ground taken to be as high as home's: the feed has no terrain

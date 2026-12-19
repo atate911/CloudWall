@@ -204,7 +204,8 @@ export function readAt(box, readout, W, g, t) {
   set("sky", r.ceiling != null ? `${num(r.ceiling)} ft` : rep ? (r.words && r.words.ceiling) || "–" : "None", [r.category, vis].filter(Boolean).join(", "));
   set("rain", r.weather || "dry");
   set("wind", !w.speed ? (w.speed === 0 ? "Calm" : "–") : `${w.speed} kt`, w.gust ? `gusts ${w.gust}` : rep ? "" : "forecast");
-  set("dir", w.speed && w.dir != null && !w.variable ? `${w.dir}°` : w.speed ? "Variable" : "–", w.speed && w.dir != null && !w.variable ? compass(w.dir) : "");
+  const steady = w.speed && w.dir != null && !w.variable;
+  set("dir", steady ? `${w.dir}°` : w.speed && w.variable ? "Variable" : "–", steady ? compass(w.dir) : "");
   const roomy = g.px0 > 130;
   let temp = rep ? r.temp_c : null, sub = rep && r.dew_c != null ? `dew point ${Math.round(F(r.dew_c))}°F${r.humidity != null && roomy ? `, ${r.humidity}%` : ""}` : "";
   if (!rep) {

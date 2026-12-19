@@ -107,7 +107,7 @@ Every record has the first two groups.
 | `phase` | always | "ground", "climbing", "descending", "level". |
 | `cwt` | always | Wake category "A" (super) to "I" (small), or null. |
 | `flight_no` | always | Board-style ("AS512"), from the route else the callsign; or null. |
-| `ident` | always | Display name: `flight_no` spaced ("AS 512"), else callsign, reg or hex as sent (a registration such as N7123 is never spaced). |
+| `ident` | always | Display name: `flight_no` spaced ("AS 512"), else callsign or reg as sent (a registration such as N7123 is never spaced), else hex in upper case. |
 | `airline` | airline flight | Marketing airline's name (from the callsign until looked up). |
 | `emergency` | always | Badge for a trouble code ("EMERGENCY 7700"), or null. |
 | `spc` | with a trouble code | "7500", "7600" or "7700", by squawk or transponder status. |
@@ -131,9 +131,9 @@ keys. Lookups never block, so results arrive a few updates later.
 |---|---|---|
 | `shape` | always | Drawing shape, for a stand-in where the type has no drawing; not propulsion ("piston" is a light single): "piston", "heli", "turboprop", "bizjet", "regional", "narrow", "wide", "quad", "fighter". |
 | `length` | always | Type length, m. |
-| `known` | always | False when `shape`/`length` are guessed (from the type's icon, emitter category, wake category or speed), not both in the type table: `length` is then no measurement. |
+| `known` | always | True only when `shape` and `length` are both the type table's own; false when either is a stand-in or a guess (from the type's icon, emitter category, wake category or speed). |
 | `airline_iata` | always | Logo code (`/logos/AS`), or null. |
-| `sector` | always | "General aviation" with no airline or military, flying under its registration, with no callsign or for a private owner; else null. |
+| `sector` | always | "General aviation" when no airline or military and flying under its registration (or an N-number callsign), for a private owner, or light (emitter category A1, A7, B1, B2, B4) with no callsign; else null. |
 | `seats` | always | Estimate `n`, `lo`, `hi`, `basis` ("airline", "type", "cargo"); or null. |
 | `local` | always | "arriving"/"departing" the airport or a small field, "local" (low over a small field), or null. Also set without a lookup, from how it flies. |
 | `local_inferred` | `local` not from route | True if inferred from flight; false if nothing to go on. |
@@ -320,8 +320,8 @@ One per pass overhead.
 | `model` | always | |
 | `airline_icao` | always | |
 | `airline` | always | |
-| `flight` | always | The flight number the card showed ("AS2162", though Horizon's own is QX2162); null in old entries without a route. |
-| `ident` | always | Display name, as the board's: `flight` spaced ("AS 2162"), else callsign, reg or hex. |
+| `flight` | always | The flight number the card showed ("AS2162", though Horizon's own is QX2162); null when there was none, or in old entries without a route. |
+| `ident` | always | Display name, as the board's: `flight` spaced ("AS 2162"), else callsign or reg, else hex in upper case. |
 | `origin` | always | Code, once a believable route is known. |
 | `dest` | always | |
 | `origin_nm` | always | Distance to the origin. |

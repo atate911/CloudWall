@@ -136,6 +136,12 @@ class BrowserTest(unittest.TestCase):
         self.assertNotIn("calm", w["header"])
         self.assertIn("Times not known", w["tfr"])
         self.assertEqual((w["active"], w["chip"]), (0, True))
+        self.assertEqual(w["from"], "–")                                     # a speed with no direction isn't "Variable"
+
+    def test_a_wind_with_no_direction_is_said_as_the_server_says(self):
+        words = self.scenario("windUnsaid")["words"]
+        self.assertIn("wind 8 kt, direction not reported", words)
+        self.assertNotIn("from the", words)
 
     def test_following_a_flight_and_letting_it_go(self):
         f = self.scenario("follow")
@@ -382,7 +388,9 @@ class BrowserTest(unittest.TestCase):
         s = self.scenario("scannerCatchUp")
         self.assertEqual(s["caughtUp"], 100)                   # a full page starts the list again
         self.assertEqual(s["missing"], 0)                      # "Show earlier calls" pages down through the rest
-        self.assertAlmostEqual(s["dateLine"], 1.2, places=3)
+
+    def test_an_offset_across_the_date_line_goes_the_short_way(self):
+        self.assertAlmostEqual(self.scenario("dateLine")["x"], 1.2, places=3)
 
     def test_the_page_says_when_the_server_is_gone(self):
         o = self.scenario("offline")

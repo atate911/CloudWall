@@ -8,12 +8,7 @@ from ..reference.seats import seats as seat_estimate
 
 _N_NUMBER = re.compile(r"N\d[0-9A-Z]{0,4}")
 
-
 LIGHT = {"A1", "A7", "B1", "B2", "B4"}       # emitter categories: light, rotorcraft, glider, balloon, ultralight
-
-
-def shown_ident(a):
-    return airlines.ident(a.get("flight_no"), a.get("callsign"), a.get("reg"), a["hex"])
 
 
 def sector(a):
@@ -32,7 +27,7 @@ def sector(a):
 
 def named(a):
     a["flight_no"] = airlines.flight_number(a.get("callsign"))
-    a["ident"] = shown_ident(a)
+    a["ident"] = airlines.ident(a.get("flight_no"), a.get("callsign"), a.get("reg"), a["hex"])
     code = airlines.code(a.get("callsign"))
     brand = airlines.flies_as(code)
     airline = airlines.name(brand) or airlines.name(code)
@@ -104,7 +99,7 @@ class Details:
         r = a.get("route")
         a["flight_no"] = (r["flight"] if r and r.get("plausible") and r.get("source") else None) \
             or airlines.flight_number(a.get("callsign")) or (r["flight"] if r and r.get("plausible") else None)
-        a["ident"] = shown_ident(a)
+        a["ident"] = airlines.ident(a.get("flight_no"), a.get("callsign"), a.get("reg"), a["hex"])
         a["sector"] = sector(a)
 
     def _airline_from_route(self, a, route):

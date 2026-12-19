@@ -175,7 +175,7 @@ def main():
     def make_place(pc):
         pid = pc["place"]["id"]
         store = store0 if pid == first_id else Store(db_for(pid))
-        moved = take_logbook(store, pc)
+        moved, unmoved = take_logbook(store, pc)
         if store is not store0:
             store.forget(KINDS)            # stale lookups: they live in store0
         if args.demo:
@@ -186,7 +186,7 @@ def main():
         else:
             source = feeds.Feeds(src["urls"], relay=relay, keys=feed_keys, pace_s=cfg["tracking"]["poll_seconds"])
         place = Place(pc, store, source, shared, demo=args.demo, named=named)
-        place.moved = moved
+        place.moved, place.unmoved = moved, unmoved
         return place
 
     places = Places(cfg, make_place, None if db == ":memory:" else Path(db).with_name("places.json"),

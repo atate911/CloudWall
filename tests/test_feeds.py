@@ -639,8 +639,28 @@ class PacedFeedsTest(unittest.TestCase):
         fetch()[0]["on_ground"] = True                                  # as the tracker may
         self.t += 30
         self.assertEqual([(a["hex"], a["on_ground"]) for a in fetch()], [("aaa111", False)])
-        self.t += 30                                                    # its fix 61 s old
-        self.assertEqual((fetch(), len(self.asked)), ([], 1))
+        self.t += 30                                                    # its fix 61 s old: nothing fresh is left
+        with self.assertRaisesRegex(feeds.Resting, r"^api.adsb.lol: asked every 2 min so its 500 requests a day last; "
+                                                   r"nothing newer until it is next asked, in 72 s$") as said:
+            fetch()
+        self.assertTrue(said.exception.paced)
+        self.assertEqual(len(self.asked), 1)
+
+    def test_a_held_empty_sky_stands_while_the_answer_is_under_a_minute_old(self):
+        allow = {"limit": 500, "remaining": 319, "reset_s": 38859}
+        self.replies = {"adsb.lol": lambda: ({"now": self.t * 1000, "ac": []}, allow)}
+        f = feeds.Feeds([ADSBLOL], quiet=True)
+        fetch = lambda: f.fetch(45.59, -122.47, 15, clock=lambda: self.t)
+        self.assertEqual(fetch(), [])
+        self.t += 60
+        self.assertEqual(fetch(), [])
+        self.t += 1
+        self.assertRaises(feeds.Resting, fetch)
+
+    def test_your_receiver_alone_asked_with_none_among_the_feeds(self):
+        with self.assertRaisesRegex(LookupError, "none of the position feeds is your own receiver"):
+            feeds.Feeds([ADSBLOL]).fetch(45.59, -122.47, 15, own_only=True)
+        self.assertEqual(self.asked, [])
 
     def test_a_key_goes_with_its_own_network_only(self):
         self.replies = {"adsb.lol": lambda: (self.doc("aaa111"), None)}
