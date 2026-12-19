@@ -1,5 +1,5 @@
 "use strict";
-import { $, esc, store, phone, fromYou, api, runwayList, degF, since, dataAge, COUNT_STOP_S, logoFailed, setZone, timeOf, minutesOf, placeChoice } from "./util.js";
+import { $, esc, store, phone, fromYou, api, runwayList, degF, since, dataAge, COUNT_STOP_S, logoFailed, setZone, timeOf, minutesOf, placeChoice, placeGiven, placeByHand } from "./util.js";
 import { updateSky } from "./sky.js";
 import { drawScope, mapReach, radarReach, flashCraft } from "./scope.js";
 import { keyHtml } from "./key.js";
@@ -178,12 +178,36 @@ const herePref = () => !KIOSK && (store(hereKey()) || (phone() ? "on" : "off")) 
 const hereFrom = () => (state && state.observer ? state.observer.from_home_nm : null);
 const centred = () => (fromYou(state) && here.on ? state.observer : null);
 const atParam = () => (here.on && here.pos ? `&at=${here.pos.lat.toFixed(3)},${here.pos.lon.toFixed(3)}${state && state.overhead ? `&was=${state.overhead}` : ""}` : "");
+// s: how long a device may take to find itself before the note says distances are from home
+const FIND_S = 30;
+let noteHidden = "";
 function hereStatus() {
   const btn = $("btn-here"), on = here.on;
   if (btn.getAttribute("aria-pressed") !== String(on)) { btn.setAttribute("aria-pressed", String(on)); btn.classList.toggle("on", on); }
-  const finding = on && !here.pos && Date.now() - here.since > 3000;
-  const text = here.failed || (finding ? "Finding where you are…" : on && here.pos && state.observer ? state.observer.words || "" : "");
+  const waited = on && !here.pos ? (Date.now() - here.since) / 1000 : 0;
+  const lost = waited > FIND_S ? (here.rough ? "This device can only tell roughly where it is, so distances here are from home."
+    : "This device hasn't said where it is, so distances here are from home.") : "";
+  let text = here.failed || lost || (waited > 3 ? "Finding where you are…" : on && here.pos && state.observer ? state.observer.words || "" : "");
+  if (text === noteHidden) text = "";
   if ($("here-note").textContent !== text) $("here-note").textContent = text;
+}
+// a tap hides the note until it says something else
+$("here-note").addEventListener("click", () => { noteHidden = $("here-note").textContent; $("here-note").textContent = ""; });
+
+// on to the place that watches where this device is, unless one was chosen in the menu or the address. Once a
+// page: at once on the first answer with a position, later only when the screen has been left alone.
+let followed = false, observed = false;
+function followPlace(s) {
+  const best = s.observer && s.observer.place, first = !observed;
+  if (s.observer) observed = true;
+  if (KIOSK || followed || !best || best === s.place || placeGiven || placeByHand()) return false;
+  if (!first && (Date.now() - lastTouch < 60000 || $("loc-dialog").open || !$("place-menu").hidden)) return false;
+  store("place", best);
+  if (store("place") !== best) return false;          // storage refused: the reload would come back here
+  store("placeBy", "auto");
+  followed = true;
+  location.reload();
+  return true;
 }
 const hereMoved = () => { lively(); poll(); };
 // started without a tap: a refusal is said only once someone presses the button
@@ -518,10 +542,8 @@ async function poll() {
     if (KIOSK && state?.home && s.home && (state.home.lat !== s.home.lat || state.home.lon !== s.home.lon)) { location.reload(); return; }
     // a desktop's stored place the server doesn't know (removed on another screen) is forgotten, and the
     // page starts afresh on the place it was given (one asked for in the address stays the address's)
-    if (!KIOSK && placeChoice && s.place !== placeChoice && !qs.has("place") && store("place") === placeChoice) store("place", "");
-    // following this device: on to the place that watches where it is, unless one was chosen by hand
-    const best = s.observer && s.observer.place;
-    if (!KIOSK && best && best !== s.place && !qs.has("place") && store("placeBy") !== "hand") { store("place", best); store("placeBy", "auto"); location.reload(); return; }
+    if (!KIOSK && placeChoice && s.place !== placeChoice && !qs.has("place") && store("place") === placeChoice) { store("place", ""); store("placeBy", ""); }
+    if (followPlace(s)) return;
     if (!KIOSK && state && s.place !== state.place) { location.reload(); return; }
     shownSeq = seq;
     state = s;

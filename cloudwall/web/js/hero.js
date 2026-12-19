@@ -9,7 +9,7 @@ import { heatImage, heatLegend, hex3 } from "./heat.js";
 import { showLogo, badges, localPlace, localWords, recordsHtml, heardGroups, shortType } from "./parts.js";
 import { latest, refresh } from "./fresh.js";
 import { mappable, drawRouteMap, moveRouteMap, routeScale, routeHeight } from "./routemap.js";
-import { medIcon, hospitalLine, skyLook, nowLine } from "./situation.js";
+import { medIcon, hospitalLine, skyLook, nowLine, cardLabel } from "./situation.js";
 
 function enter(el) {
   el.classList.add("enter");
@@ -192,9 +192,9 @@ function showHero(el, a, state) {
   $("h-pin").hidden = !state.pinned;
   const doing = nowLine(a, state);
   if ($("h-doing").textContent !== doing) $("h-doing").textContent = doing;
-  const t0 = since(state), coming = a.due && a.cpa_s - t0 > 5;
+  const t0 = since(state);
   // a selected flight's Back to overhead button says it
-  $("h-why").textContent = state.pinned ? "" : coming ? (fromYou(state) ? "Overhead next" : "Over the house next") : a.dist < 1 ? "Overhead now" : a.cpa_s - t0 <= 5 ? "Just passed" : "Nearest now";
+  $("h-why").textContent = state.pinned ? "" : cardLabel(a, state, t0);
   $("h-why").hidden = !!state.pinned;
   // aged by the server's clock plus the time since it answered: this screen's clock may disagree
   const est = a.coasting ? Math.round((state.status.updated || state.now) - a.coasting + dataAge(state)) : null;
@@ -530,7 +530,7 @@ function quietSlide(el, state, dots, changed) {
   }
   const airborne = state.aircraft.filter((a) => !a.on_ground).length, around = inRange(state);
   const blind = !airborne && !state.status.ok && !!state.status.source;      // nothing came, not an empty sky
-  const html = `<div class="dim">Over the house</div><h1>${blind ? "No flight data" : "Quiet skies"}</h1>
+  const html = `<div class="dim">${fromYou(state) ? "Overhead" : "Over the house"}</div><h1>${blind ? "No flight data" : "Quiet skies"}</h1>
     <div class="next">${blind ? "Aircraft show here again as soon as positions arrive." : airborne ? `${airborne} aircraft within ${state.tracking.radius_nm} nm, none heading this way yet.` : `No aircraft within ${state.tracking.radius_nm} nm right now.`}</div>
     ${around.length ? `<div class="dim idle-label">In range now, side by side at their true relative size</div><div class="fleet-box idle-fleet" id="quiet-fleet"></div>` : ""}
     <div class="nu-foot">${quietFoot(state)}</div>`;

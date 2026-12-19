@@ -1,4 +1,4 @@
-import { $, esc, num, mmss, ident, altText, phone, since, hasLogo, store, ofHome, overHome } from "./util.js";
+import { $, esc, num, mmss, ident, altText, phone, since, hasLogo, store, fromWords } from "./util.js";
 import { shortType, heardGroups } from "./parts.js";
 import { picture, stripHtml, listHtml, catIcon, kind, where, dir8, until, flightName, overheadSoon, keepFocus, medIcon, hospitalShort, arrivalsNote } from "./situation.js";
 import { profileHtml, profileFrom, defaultView, VIEWS } from "./profile.js";
@@ -7,8 +7,8 @@ const plausible = (a) => (a.route && a.route.plausible ? a.route : null);
 const city = (p) => (p && (p.city || p.name || p.iata)) || "";
 const arrowOf = (a) => ((a.vrate || 0) > 300 ? ' <span class="up">▲</span>' : (a.vrate || 0) < -300 ? ' <span class="down">▼</span>' : "");
 function nextHtml(a, state, arr) {
-  const t = since(state), soon = overheadSoon(a, state);
-  const overIn = `<b data-oh="${a.cpa_s}">${mmss(Math.max(0, a.cpa_s - t))}</b>`, over = overHome(state), of = ofHome(state);
+  const t = since(state), soon = overheadSoon(a);
+  const overIn = `<b data-oh="${a.cpa_s}">${mmss(Math.max(0, a.cpa_s - t))}</b>`, { over, of } = fromWords(state);
   if (a.activity === "arr" && a.seq) {
     const ahead = arr[a.seq - 2];
     return `<span class="bs"><span class="bs1"><span class="seq">${a.seq}</span>${esc(a.rwy || "")}, lands in <b data-until="${a.lands_s}">${until(a.lands_s - t)}</b></span>` +
@@ -70,7 +70,7 @@ export function boardHtml(state) {
 function phoneBoardHtml(state) {
   const p = picture(state), heroHex = state.hero && state.hero.hex, t = since(state), R = state.tracking;
   const row = (a) => {
-    const r = plausible(a), soon = overheadSoon(a, state);
+    const r = plausible(a), soon = overheadSoon(a);
     const name = a.airline || (a.reg && a.reg !== ident(a) ? a.reg : "") || shortType(a.type_name) || "";
     const logo = state.logos && hasLogo(a.airline_iata) && name ? `<span class="logo-tile tiny"><img class="logo" src="logos/${esc(a.airline_iata)}" alt="${esc(name)}"></span>` : "";
     const when = a.activity === "arr" && a.seq ? `<b data-until="${a.lands_s}">${until(a.lands_s - t)}</b><small> lands</small>`

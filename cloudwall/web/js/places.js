@@ -1,4 +1,4 @@
-import { $, esc, store } from "./util.js";
+import { $, esc, store, placeGiven, placeByHand } from "./util.js";
 
 let current = () => null;
 
@@ -24,14 +24,16 @@ function showPlace(id, by = "hand") {
 }
 function closePlaceMenu() { $("place-menu").hidden = true; $("station").setAttribute("aria-expanded", "false"); }
 function openPlaceMenu() {
-  const m = $("place-menu"), state = current(), o = state.observer, auto = !!o && store("placeBy") !== "hand";
+  const m = $("place-menu"), state = current(), o = state.observer, places = state.places || [];
+  const watching = o && places.find((p) => p.id === o.place);
+  const auto = !!watching && watching.id === state.place && !placeGiven && !placeByHand();
   m.innerHTML = (o ? `<div class="pm-row"><button role="menuitemradio" aria-checked="${auto}" id="pm-follow">
-      <b>Where I am</b><span>${o.place ? "The place that watches where you are" : "No place watches where you are"}</span></button></div>` : "") +
-    (state.places || []).map((p) => `<div class="pm-row">
+      <b>Where I am</b><span>${watching ? `${esc(watching.name)} watches where you are` : "No place watches where you are"}</span></button></div>` : "") +
+    places.map((p) => `<div class="pm-row">
     <button role="menuitemradio" aria-checked="${!auto && p.id === state.place}" data-place="${esc(p.id)}">
       <b>${esc(p.name)}</b><span>${esc(p.icao)}${p.city ? ` · ${esc(p.city)}` : ""}${p.zip && !p.name.includes(p.zip) ? ` · ZIP ${esc(p.zip)}` : ""}</span></button>
     ${p.added ? `<button class="pm-remove" data-remove="${esc(p.id)}" title="Remove ${esc(p.name)}" aria-label="Remove ${esc(p.name)}"></button>` : ""}</div>`).join("") +
-    `<button class="pm-add" id="pm-here" role="menuitem">Use my location…</button>` +
+    `<button class="pm-add" id="pm-here" role="menuitem">Add a place here…</button>` +
     `<button class="pm-add" id="pm-add" role="menuitem">Set a location…</button>`;
   m.hidden = false;
   $("station").setAttribute("aria-expanded", "true");
@@ -65,7 +67,8 @@ $("place-menu").addEventListener("click", async (e) => {
 document.addEventListener("pointerdown", (e) => { if (!e.target.closest(".brand")) closePlaceMenu(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePlaceMenu(); });
 
-let locTimer = null, locFound = null;
+// locHere: the place being added is where this device is, so showing it follows the device
+let locTimer = null, locFound = null, locHere = false;
 // these routes answer 200 or 400: a 404 is a server still running the code from before an update
 async function placesApi(url, opts) {
   let r;
@@ -82,6 +85,7 @@ function openLocation() {
   $("loc-here").hidden = !("geolocation" in navigator) && window.isSecureContext;   // a browser with none at all
   $("loc-here").disabled = false;
   locFound = null;
+  locHere = false;
   $("loc-dialog").showModal();
   $("loc-q").focus();
 }
@@ -131,11 +135,12 @@ function useMyLocation() {
       .map((p) => ({ p, nm: nmApart(here, p) })).sort((a, b) => a.nm - b.nm)[0];
     if (near && near.nm <= HERE_NM) {
       $("loc-dialog").close();
-      return near.p.id === state.place ? undefined : showPlace(near.p.id);
+      return near.p.id === state.place ? store("placeBy", "auto") : showPlace(near.p.id, "auto");
     }
     $("loc-here").disabled = false;
     $("loc-q").value = `${here.lat.toFixed(4)}, ${here.lon.toFixed(4)}`;
     if (!$("loc-name").value.trim()) $("loc-name").value = "My location";
+    locHere = true;
     lookUpLocation();
   }, (err) => hereError(err.code === err.PERMISSION_DENIED
     ? "Location access was refused: allow it for this page in the browser's settings, or type a ZIP code or coordinates"
@@ -143,7 +148,7 @@ function useMyLocation() {
   { enableHighAccuracy: false, timeout: 15000, maximumAge: 5 * 60 * 1000 });
 }
 $("loc-here").addEventListener("click", useMyLocation);
-$("loc-q").addEventListener("input", () => { clearTimeout(locTimer); locTimer = setTimeout(lookUpLocation, 250); });
+$("loc-q").addEventListener("input", () => { locHere = false; clearTimeout(locTimer); locTimer = setTimeout(lookUpLocation, 250); });
 $("loc-cancel").addEventListener("click", () => $("loc-dialog").close());
 $("loc-form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -166,7 +171,7 @@ $("loc-form").addEventListener("submit", async (e) => {
     return;
   }
   if (r.error) { $("loc-error").textContent = r.error; $("loc-save").disabled = false; return; }
-  showPlace(r.place.id);
+  showPlace(r.place.id, locHere ? "auto" : "hand");
 });
 
 export function placeMenu(getState) { current = getState; }

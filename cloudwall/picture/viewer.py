@@ -10,6 +10,7 @@ from ..gather.weather_words import long_point
 
 PLACES = 3          # decimal places of a position kept: about 100 m, as close as is needed or held
 RANK = {"inside": 0, "edge": 1, "outside": 2}
+KEEP_NM = 1.0       # another place's home must be this much nearer to take over: no flipping between two
 POINT = re.compile(r"\s*(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*")
 
 
@@ -32,14 +33,14 @@ def zone(cfg, at):
 
 
 def best(places, at, current):
-    """The place that watches `at` best (inside before edge, then the nearest home; the current one on a
-    tie, so overlapping places don't take turns), or None if none does."""
+    """The place that watches `at` best: inside before edge, then the nearest home, the current place
+    keeping it unless another's is KEEP_NM nearer. None if none watches it."""
     ranked = []
     for p in places:
         nm, z = zone(p.cfg, at)
         if z != "outside":
-            ranked.append((RANK[z], p is not current, nm, p))
-    return min(ranked, key=lambda r: r[:3])[3] if ranked else None
+            ranked.append((RANK[z], nm - (KEEP_NM if p is current else 0), p))
+    return min(ranked, key=lambda r: r[:2])[2] if ranked else None
 
 
 def _nm(nm):
@@ -60,7 +61,7 @@ def observer(cfg, name, at, better=None):
     if words and better:
         words += f" {better} watches where you are: choose it in the place menu."
     elif z == "outside":
-        words += " To watch where you are, choose Use my location in the place menu."
+        words += " To watch where you are, choose Add a place here in the place menu."
     return {"lat": at["lat"], "lon": at["lon"], "from_home_nm": round(nm, 1), "zone": z,
             "from": "home" if z == "outside" else "you", "words": words}
 

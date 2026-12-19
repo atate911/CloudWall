@@ -1,5 +1,5 @@
 // The traffic picture in words, from the server's marking of each aircraft (picture/situation.py).
-import { esc, num, mmss, since, runwayList, offset, ident, azEl, projected, clamp, hasLogo, fromYou, viewpoint, ofHome } from "./util.js";
+import { esc, num, mmss, since, runwayList, offset, ident, azEl, projected, clamp, hasLogo, fromYou, viewpoint, fromWords } from "./util.js";
 import { iconFor } from "./icons.js";
 import { map } from "./map.js";
 import { shortType, heardGroups } from "./parts.js";
@@ -22,6 +22,11 @@ const plausible = (a) => (a.route && a.route.plausible ? a.route : null);
 const city = (p) => (p && (p.city || p.name || p.iata)) || "";
 export const flightName = (a) => ident(a);
 export const until = (s) => (s < 12 ? "now" : mmss(s));
+// the card's kicker: why this aircraft; t, s since the state's time
+export function cardLabel(a, state, t) {
+  if (a.due && a.cpa_s - t > 5) return fromYou(state) ? "Overhead next" : "Over the house next";
+  return a.dist < 1 ? "Overhead now" : a.cpa_s - t <= 5 ? "Just passed" : "Nearest now";
+}
 // "35 seconds", "2½ minutes"
 function gapWords(s) {
   if (s < 90) return `${Math.max(5, Math.round(s / 5) * 5)} seconds`;
@@ -102,7 +107,7 @@ export function where(a, state, { town = false } = {}) {
     if (!best || d < best.d) best = { name: p.name, d };
   }
   if (best && best.d < 4) return `${best.d < 1.5 ? (a.alt != null && a.alt < 2500 ? "low over" : "over") : "near"} ${best.name}`;
-  return town ? "" : `${a.dist.toFixed(a.dist < 10 ? 1 : 0)} nm ${dir8(a.brg)} ${ofHome(state)}`;
+  return town ? "" : `${a.dist.toFixed(a.dist < 10 ? 1 : 0)} nm ${dir8(a.brg)} ${fromWords(state).of}`;
 }
 const trend = (a) => ((a.vrate || 0) > 300 ? "climbing" : (a.vrate || 0) < -300 ? "descending" : "level");
 
@@ -218,7 +223,7 @@ function rowHtml(a, state, heroHex, multi, times = true) {
     detail = `${r ? `to ${esc(r.dest.iata || city(r.dest))}` : "just took off"}${ty}`;
     right = `<span class="alt">${num(a.alt)}${arr}</span>${where}`;
   } else {
-    const soon = times && overheadSoon(a, state);
+    const soon = times && overheadSoon(a);
     lead = catIcon(a.activity || "pass", a);
     detail = a.activity === "loc" ? `${a.medical ? medIcon(16) : ""}${esc(a.hospital ? cap(hospitalShort(a.hospital)) : cap(kind(a)))}`
       : `${a.medical ? medIcon(16) : ""}${r ? `${esc(r.origin.iata || city(r.origin))}–${esc(r.dest.iata || city(r.dest))}` : "en route"}${ty}`;
@@ -278,7 +283,7 @@ function overHtml(state, { compact = false } = {}) {
       (near ? `<p class="so-sub">The nearest is ${esc(flightName(near))}, ${esc(withArticle(kind(near)))} ${esc(where(near, state))}.</p>` : `<p class="so-sub">${state.today ? `${num(state.today)} flyover${state.today === 1 ? "" : "s"} so far today.` : "The sky is quiet."}</p>`) + `</section>`;
   }
   const coming = a.due && a.cpa_s - t > 5;
-  const label = state.pinned ? "Selected" : coming ? (fromYou(state) ? "Overhead next" : "Over the house next") : a.dist < 1 ? "Overhead now" : a.cpa_s - t <= 5 ? "Just passed" : "Nearest now";
+  const label = state.pinned ? "Selected" : cardLabel(a, state, t);
   const h = a.hospital, toHosp = !coming && h && h.state !== "left" && h.eta_s != null;
   const first = coming ? `<div><b data-oh="${a.cpa_s}">${mmss(Math.max(0, a.cpa_s - t))}</b><span>overhead in</span></div>`
     : toHosp ? `<div><b data-until="${h.eta_s}">${until(h.eta_s - t)}</b><span>to ${esc(h.short)}</span></div>`

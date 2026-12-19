@@ -1,4 +1,4 @@
-import { esc, num, mmss, ident, ofHome } from "./util.js";
+import { esc, num, mmss, ident, fromWords } from "./util.js";
 import { localWords } from "./parts.js";
 
 export function renderEmergency(el, state, list, canHide) {
@@ -19,7 +19,7 @@ export function renderEmergency(el, state, list, canHide) {
     <div class="em-read">
       <div><b>${a.alt == null ? "–" : num(a.alt)}</b><span>feet, ${trend}</span></div>
       <div><b>${a.gs == null ? "–" : num(a.gs)}</b><span>knots</span></div>
-      <div><b>${a.dist.toFixed(1)}</b><span>nm ${esc(a.compass || "")} ${ofHome(state)}</span></div>
+      <div><b>${a.dist.toFixed(1)}</b><span>nm ${esc(a.compass || "")} ${fromWords(state).of}</span></div>
     </div>
     ${others ? `<p class="em-more">Also squawking: ${esc(others)}</p>` : ""}
     ${canHide ? `<button class="em-hide" id="em-hide">Hide for this flight</button>` : ""}`;

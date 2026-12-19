@@ -482,6 +482,42 @@ const SCENARIOS = {
     return out;
   },
 
+  // a place kept from before the menu said how it was chosen; storage that refuses writes; a quiet sky
+  // measured from the phone; a device that can only tell roughly where it is
+  async followEdges(browser, errors) {
+    const places = (await (await fetch(BASE + "/api/state")).json()).places, out = {};
+    const van = places.find((p) => p.id === "vancouver"), home = places.find((p) => p.id !== "vancouver");
+    const at = (p, where, accuracy = 30) => p.context().grantPermissions(["geolocation"])
+      .then(() => p.context().setGeolocation({ latitude: where.lat, longitude: where.lon, accuracy }));
+    const loads = (p) => { const n = { loads: 0 }; p.on("framenavigated", (f) => { if (f === p.mainFrame()) n.loads++; }); return n; };
+    const inVan = { lat: van.lat + 8 / 60, lon: van.lon };
+    const watching = (page) => page.waitForFunction(() => /Vancouver watches where you are/.test(document.getElementById("here-note").textContent), null, { timeout: 15000 });
+    for (const [name, setup] of [
+      ["kept", (p) => p.addInitScript((id) => { localStorage.setItem("cloudwall.place", id); localStorage.removeItem("cloudwall.placeBy"); }, home.id)],
+      ["blocked", (p) => p.addInitScript(() => { Storage.prototype.setItem = () => { throw new Error("blocked"); }; })],
+    ]) {
+      let n = null;
+      const page = await open(browser, "phone", "/", errors, null, async (p) => { await setup(p); await at(p, inVan); n = loads(p); });
+      await watching(page);
+      await page.waitForTimeout(2500);
+      out[name] = { station: await text(page, "#station"), loads: n.loads };
+      await page.close();
+    }
+    const empty = (state) => { state.hero = null; state.overhead = null; state.pinned = null; };
+    let page = await open(browser, "phone", "/", errors, empty, (p) => at(p, home));
+    await page.waitForFunction(() => document.querySelector(".ss-over.quiet"), null, { timeout: 15000 });
+    out.quiet = await text(page, ".ss-over.quiet .so-what");
+    await page.close();
+    page = await open(browser, "phone", "/", errors, null, async (p) => { await p.clock.install(); await at(p, home, 5000); });
+    await page.clock.fastForward(31000);
+    await page.waitForFunction(() => document.getElementById("here-note").textContent, null, { timeout: 15000 });
+    out.rough = await text(page, "#here-note");
+    await page.click("#here-note");
+    out.tapped = await text(page, "#here-note");
+    await page.close();
+    return out;
+  },
+
   // the server's answers are stood in for: the demo has no owner
   async ownerPlace(browser, errors) {
     const seen = [], page = await open(browser, "desktop", "/", seen), out = { asked: [] };

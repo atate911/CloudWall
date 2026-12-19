@@ -469,7 +469,8 @@ class Tracker:
     def _seen_from(self, a, o):
         b = dict(a)
         self._measure(b, o)
-        b["cpa_at"] = round(self.updated_at + b["cpa_s"], 1)
+        # the published positions' time (updated_at moves on before the next ones are published)
+        b["cpa_at"] = round(self.status["updated"] + b["cpa_s"], 1)
         b["due"] = self._soon(b)
         return b
 
@@ -483,7 +484,7 @@ class Tracker:
                 self.aircraft, self.beyond, self.hero_hex = [], [], None
                 status = dict(status, ok=False, error=status["error"] or f"no positions for {quiet:.0f} s")
             crafts, beyond, emergency, origin, over = self.aircraft, self.beyond, self.emergency, self.home, self.hero_hex
-            if at and self.updated_at is not None:
+            if at and self.status["updated"]:
                 # the screen's ground taken to be as high as home's: the feed has no terrain
                 origin = dict(at, elevation_ft=self.home.get("elevation_ft", 0))
                 crafts = sorted((self._seen_from(a, origin) for a in crafts), key=lambda a: a["dist"])

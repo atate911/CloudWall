@@ -1,4 +1,4 @@
-import { esc, since, overHome } from "./util.js";
+import { esc, since, fromWords } from "./util.js";
 import { catIcon, medIcon, flightName, overheadSoon, picture } from "./situation.js";
 
 const SPAN_S = 600;
@@ -9,7 +9,7 @@ export function events(state) {
   const out = [], here = state.airport.iata, t0 = since(state);
   for (const a of picture(state).air) {
     const who = flightName(a);
-    if (overheadSoon(a, state)) out.push({ t: a.cpa_s, kind: "over", a, text: `${who} ${overHome(state)}`, short: `${who} overhead` });
+    if (overheadSoon(a)) out.push({ t: a.cpa_s, kind: "over", a, text: `${who} ${fromWords(state).over}`, short: `${who} overhead` });
     if (a.activity === "arr" && a.seq && a.lands_s != null) out.push({ t: a.lands_s, kind: "land", a, text: `${who} lands at ${here}`, short: `${who} lands` });
     const h = a.hospital;
     if (h && h.state !== "left" && h.eta_s != null) out.push({ t: h.eta_s, kind: "hosp", a, text: `${who} at ${h.short}` });
@@ -29,7 +29,7 @@ export function lineHtml(state, max = 3, { skip = null, lands = true, short = fa
 
 export function axisHtml(state) {
   const t0 = since(state), ev = events(state).filter((e) => e.t - t0 <= SPAN_S);
-  if (!ev.length) return `<div class="tl quiet">Nothing due ${overHome(state)} or landing in the next ten minutes</div>`;
+  if (!ev.length) return `<div class="tl quiet">Nothing due ${fromWords(state).over} or landing in the next ten minutes</div>`;
   const ticks = [0, 2, 4, 6, 8, 10].map((m) => `<span class="tl-tick${m ? (m === 10 ? " end" : "") : " start"}" style="left:${m * 10}%">${m ? (m === 10 ? "10 min" : m) : "now"}</span>`).join("");
   // placed where it stands, so a redraw doesn't slide it in from the start
   const at = (e) => (Math.max(0, Math.min(1, (e.t - t0) / SPAN_S)) * 100).toFixed(2);

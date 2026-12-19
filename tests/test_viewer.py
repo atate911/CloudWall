@@ -61,7 +61,9 @@ class MeasuredFromAScreenTest(unittest.TestCase):
         self.assertTrue(mine["aircraft"][0]["due"])
         self.assertAlmostEqual(mine["next"]["cpa_s"], 100, delta=3)
         self.assertRegex(mine["next"]["passes"], r"^straight overhead, at 3,000 ft$")
-        self.assertAlmostEqual(mine["next"]["cpa_at"], self.t.updated_at + mine["next"]["cpa_s"], delta=0.1)
+        self.assertAlmostEqual(mine["next"]["cpa_at"], self.t.status["updated"] + mine["next"]["cpa_s"], delta=0.1)
+        self.t.updated_at += 5          # the next update under way, its positions not yet published
+        self.assertAlmostEqual(self.t.snapshot(at=north(6))["next"]["cpa_at"], mine["next"]["cpa_at"], delta=0.1)
 
     def test_the_one_shown_overhead_stays_until_another_is_well_higher(self):
         self.t.update([plane("a1", "ASA512", 6.3, alt=5000), plane("a2", "UAL99", 6.0, alt=5000)], "test")
@@ -94,7 +96,7 @@ class ZoneTest(unittest.TestCase):
         seen = viewer.observer(self.cfg, "Home", north(140))
         self.assertEqual((seen["zone"], seen["from"]), ("outside", "home"))
         self.assertEqual(seen["words"], "You're 140 nm from Home, past the 15 nm it watches, so this is Home's sky. "
-                                        "To watch where you are, choose Use my location in the place menu.")
+                                        "To watch where you are, choose Add a place here in the place menu.")
         seen = viewer.observer(self.cfg, "Home", north(140), better="Cabin")
         self.assertTrue(seen["words"].endswith("Home's sky. Cabin watches where you are: choose it in the place menu."))
 
@@ -104,8 +106,11 @@ class ZoneTest(unittest.TestCase):
         every = [home, cabin, far]
         self.assertIs(viewer.best(every, north(1), home), home)
         self.assertIs(viewer.best(every, north(19), home), cabin)        # inside it, past home's radius
-        self.assertIs(viewer.best(every, north(10), cabin), cabin)       # inside both: the current one stays
+        self.assertIs(viewer.best(every, north(10), cabin), cabin)       # inside both, as near: the current one stays
         self.assertIs(viewer.best(every, north(10), home), home)
+        self.assertIs(viewer.best(every, north(10.4), home), home)       # cabin under 1 nm nearer: no flipping
+        self.assertIs(viewer.best(every, north(11.5), home), cabin)      # inside both, the cabin 3 nm nearer
+        self.assertIs(viewer.best(every, north(8.5), cabin), home)
         self.assertIs(viewer.best(every, north(13), home), cabin)        # home's edge, inside the cabin's
         self.assertIsNone(viewer.best(every, north(100), home))
 

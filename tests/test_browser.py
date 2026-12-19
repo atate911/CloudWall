@@ -324,7 +324,7 @@ class BrowserTest(unittest.TestCase):
         self.assertNotRegex(c["words"], r"(?i)over the house|of home")       # measured from the phone, said so
         self.assertNotRegex(c["offLegend"], r"around you")
         self.assertEqual(c["offPressed"], "false")
-        self.assertRegex(c["far"]["note"], r"^You're 500 nm from Home, past the 15 nm it watches, so this is Home's sky\. .*Use my location")
+        self.assertRegex(c["far"]["note"], r"^You're 500 nm from Home, past the 15 nm it watches, so this is Home's sky\. .*Add a place here")
         self.assertFalse(c["far"]["me"])
 
     def test_a_phone_follows_the_place_that_watches_where_it_is(self):
@@ -340,6 +340,16 @@ class BrowserTest(unittest.TestCase):
         self.assertRegex(f["byHand"]["note"], r"^You're 1[34] nm from Home, near the edge of the 15 nm it watches, so aircraft past you to the "
                                              r"north(west)? may be missing\. Vancouver watches where you are")
         self.assertEqual(f["again"], "Vancouver · KPDX")
+
+    def test_a_phone_follows_only_when_it_safely_can(self):
+        f = self.scenario("followEdges")
+        # a place kept from before is taken as chosen; storage that refuses the switch doesn't reload over and over
+        for case in ("kept", "blocked"):
+            self.assertNotIn("Vancouver", f[case]["station"], case)
+            self.assertEqual(f[case]["loads"], 1, case)
+        self.assertEqual(f["quiet"], "Nothing is heading over you right now.")
+        self.assertEqual(f["rough"], "This device can only tell roughly where it is, so distances here are from home.")
+        self.assertEqual(f["tapped"], "")
 
     def test_the_owners_password_is_asked_for_in_the_dialog(self):
         o = self.scenario("ownerPlace")

@@ -16,7 +16,7 @@ Layer ranks (`tests/test_layers.py`; equal ranks don't import each other): `core
 | `sense/` | `station.py`: a receiver Pi's own checks |
 | `gather/` | `feeds` (`Feeds` with failover and rate spacing, `Merged` receiver + public, `Relay` via the station, `normalise()`, military heard), `demo`, `enrich` (`Enricher`), `live` + `flightradar24`/`flightaware` (paid routes; `LiveProvider` holds key, budget, back-off), `shared` (`Shared.once(key, max_age, fetch)`), `weather`, `weather_words` (the Weather tab's words), `explain` (METAR/TAF by group), `tfr`, `contrails`, `area` (airports around), `outlook` (GFS temps), `tiles`/`charts`/`logos` (disk-cached proxies), `feedcheck`, `frequencies` (airband frequencies near home) |
 | `memory/` | `store` (`sightings`, logbook queries), `logbook` (which passes are logged, badges), `tracks` (trails, paths, heatmap; kept to 2× tracking radius), `incidents` (`health.db`), `stations` (register of stations), `calls` (radio calls: `calls.db`, `calls/`) |
-| `picture/` | `tracker` (feed → board), `details` (airframe, photo, route checked against position, seats, local), `situation` (activity, landing order, notable), `medical` (incl. hospital helipads), `atc` (`/api/type`'s `now`, US rules) |
+| `picture/` | `tracker` (feed → board), `details` (airframe, photo, route checked against position, seats, local), `situation` (activity, landing order, notable), `medical` (incl. hospital helipads), `atc` (`/api/type`'s `now`, US rules), `viewer` (which point a screen is measured from, and the place that watches it) |
 | `radio/` | Airband: `plan`, `airband` (rtl_airband config), `channels`, station side `receive`/`listen`/`segment`, `predict`; its README has the plan |
 | `serve/` | `server` (`ThreadingHTTPServer`: API, tile/logo proxies, static page; `API` version), `access` (private link), `auth` (owner sign-in) |
 | `operate/` | `cli`; `install`/`system` (idempotent, through a `System` over the real machine or a pretend root: tests, `--root`, `--dry-run`); `upgrade`, `backup`; `doctor`, `survey`, `repair`, `guide` (`doctor --fix`); `privatelink`, `caddy`; `helper` (root helper); `fleet` (`cloudwall types`) |
@@ -46,8 +46,9 @@ Layer ranks (`tests/test_layers.py`; equal ranks don't import each other): `core
 4. Under `Tracker.lock`: pick overhead (highest elevation, with hysteresis), `Logbook.record`,
    `Tracks.remember`, guess runway flow (`flow_log`), `situation.describe`, attach tracks, swap in
    the new lists.
-5. `GET /api/state` → `Place.state(pin, range_nm, square, reach)`: snapshot with that screen's pin,
-   plus weather, restrictions, heard, provider budget; the server adds map/chart settings and places.
+5. `GET /api/state` → `Place.state(pin, range_nm, square, reach, at, was, best)`: snapshot with that
+   screen's pin and viewpoint, plus weather, restrictions, heard, provider budget; the server adds
+   map/chart settings and places.
 
 ### Threads and locks
 
