@@ -95,6 +95,7 @@ class WeatherWordsTest(unittest.TestCase):
         self.assertEqual(WW.period(p), "100° 12 gusting 22 kt · 6+ miles in light rain showers · scattered 2,500, overcast 3,500")
         self.assertEqual(WW.period({"change": "TEMPO", "visibility": 3, "weather": "light rain", "clouds": []}),
                          "3 miles in light rain")                             # a passing group's silence isn't a clear sky
+        self.assertEqual(WW.period({"wind": {"dir": None, "speed": 8, "variable": False}, "clouds": []}), "8 kt, direction not given · clear")
 
     def test_each_runways_share_of_the_wind(self):
         from cloudwall.gather import weather_words as WW
@@ -109,6 +110,7 @@ class WeatherWordsTest(unittest.TestCase):
              "missing": {"dir": None, "speed": None, "gust": None, "variable": False},
              "vrb3": {"dir": None, "speed": 3, "gust": None, "variable": True},
              "vrb9": {"dir": None, "speed": 9, "gust": None, "variable": True},
+             "no direction": {"dir": None, "speed": 8, "gust": 14, "variable": False},
              "fixed": {"dir": 300, "speed": 9, "gust": None, "variable": False},
              "gusting": {"dir": 250, "speed": 12, "gust": 22, "variable": False}}
 
@@ -120,7 +122,7 @@ class WeatherWordsTest(unittest.TestCase):
             winds = WW.runway_winds(w, self.RUNWAYS)
             said[name] = (WW.runway_words(w, winds, west), WW.wind_brief(w), WW.report({"wind": w, "clouds": []})["wind"])
             heads = {e["head"] for e in winds} | {e["cross"] for e in winds}
-            if name in ("missing", "vrb3", "vrb9"):
+            if name in ("missing", "vrb3", "vrb9", "no direction"):
                 self.assertEqual(heads, {None}, name)                # no steady wind: nothing to split
             elif name == "calm":
                 self.assertEqual(heads, {0}, name)
@@ -129,6 +131,8 @@ class WeatherWordsTest(unittest.TestCase):
             "missing": ("Wind not reported.", "wind not reported", "Wind not reported"),
             "vrb3": ("Variable at 3 kt: no steady crosswind to give.", "variable wind 3 kt", "Variable at 3 kt"),
             "vrb9": ("Variable at 9 kt: no steady crosswind to give.", "variable wind 9 kt", "Variable at 9 kt"),
+            "no direction": ("Wind 8 kt, gusting 14, direction not reported: no crosswind to give.", "wind 8G14 kt, direction not reported",
+                             "Wind 8 kt, gusting 14, direction not reported"),
             "fixed": ("Straight down 28L/R.", "wind 9 kt", "From 300° (WNW) at 9 kt"),
             "gusting": ("8 kt down 28L/R, 9 across (gusts 17).", "wind 12G22 kt", "From 250° (WSW) at 12 kt, gusting 22")})
         fixed = WW.runway_winds(self.WINDS["fixed"], self.RUNWAYS)
@@ -142,7 +146,8 @@ class WeatherWordsTest(unittest.TestCase):
         from cloudwall.gather import weather as W
         metar = {"icaoId": "KPDX", "obsTime": 100, "visib": "10+", "cover": "CLR", "clouds": [], "rawOb": "METAR KPDX ..."}
         for wind, words in (({"wdir": None, "wspd": None}, "wind not reported"), ({"wdir": 0, "wspd": 0}, "calm"),
-                            ({"wdir": "VRB", "wspd": 3}, "variable wind 3 kt"), ({"wdir": 280, "wspd": 12, "wgst": 22}, "wind 12G22 kt")):
+                            ({"wdir": "VRB", "wspd": 3}, "variable wind 3 kt"), ({"wdir": 280, "wspd": 12, "wgst": 22}, "wind 12G22 kt"),
+                            ({"wspd": 8}, "wind 8 kt, direction not reported")):
             with mock.patch.object(W, "get_json", side_effect=lambda url: [] if "/taf?" in url else [dict(metar, **wind)]):
                 short, full = W.fetch_all("KPDX")
             self.assertEqual(short["wind_words"], words)
@@ -379,8 +384,8 @@ class TFRTest(unittest.TestCase):
 
     def test_an_area_in_force_at_set_hours_is_not_called_active(self):
         xml = self.XML.replace('<TFRAreaGroup>', '').replace('</TFRAreaGroup>', '')
-        xml = xml[:xml.index("<aseTFRArea>")] + self.area("Area A", ("HEI", 0, "FT"), ("HEI", 7000, "FT"), "2026-12-12T13:00:00",
-                                                          45.59, -122.47, scheduled=True) + xml[xml.index("</aseTFRArea>") + 13:]
+        area = self.area("Area A", ("HEI", 0, "FT"), ("HEI", 7000, "FT"), "2026-12-12T13:00:00", 45.59, -122.47, scheduled=True)
+        xml = xml[:xml.index("<aseTFRArea>")] + area + xml[xml.index("</aseTFRArea>") + len("</aseTFRArea>"):]
         during, before = 1797300000, 1795000000                              # 2026-12-15 and 2026-11-18
         self.assertEqual([(t["active"], t["when"]) for t in self.near(xml, during)], [(None, "At set hours until Thu 12:45 AM")])
         self.assertEqual([(t["active"], t["when"]) for t in self.near(xml, before)], [(False, "At set hours, Dec 12 to Dec 17")])

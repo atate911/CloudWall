@@ -1,9 +1,7 @@
-import datetime
 import math
 import time
-import zoneinfo
 
-from ..core import geo
+from ..core import days, geo
 
 COVER = {"FEW": "few clouds", "SCT": "scattered", "BKN": "broken", "OVC": "overcast", "OVX": "obscured", "VV": "obscured"}
 NO_CLOUD = ("SKC", "CLR", "NSC", "NCD", "CAVOK")
@@ -40,8 +38,11 @@ def wind(w):
         return None
     if not w["speed"]:
         return "calm"
-    frm = "variable" if w.get("variable") or w.get("dir") is None else f"from {w['dir']:03d}° ({geo.compass(w['dir'])})"
-    return f"{frm} at {w['speed']} kt" + (f", gusting {w['gust']}" if w.get("gust") else "")
+    gust = f", gusting {w['gust']}" if w.get("gust") else ""
+    if w.get("dir") is None and not w.get("variable"):
+        return f"wind {w['speed']} kt{gust}, direction not reported"
+    frm = "variable" if w.get("variable") else f"from {w['dir']:03d}° ({geo.compass(w['dir'])})"
+    return f"{frm} at {w['speed']} kt{gust}"
 
 
 def wind_short(w):
@@ -49,8 +50,10 @@ def wind_short(w):
         return None
     if not w["speed"]:
         return "Calm"
-    frm = "Variable" if w.get("variable") or w.get("dir") is None else f"{w['dir']:03d}°"
     gust = f" gusting {w['gust']}" if w.get("gust") else ""
+    if w.get("dir") is None and not w.get("variable"):
+        return f"{w['speed']}{gust} kt, direction not given"
+    frm = "Variable" if w.get("variable") else f"{w['dir']:03d}°"
     return f"{frm} {w['speed']}{gust} kt"
 
 
@@ -66,7 +69,9 @@ def wind_brief(w):
     if not w["speed"]:
         return "calm"
     gust = f"G{w['gust']}" if w.get("gust") else ""
-    return f"{'variable wind' if steady(w) is None else 'wind'} {w['speed']}{gust} kt"
+    if w.get("dir") is None and not w.get("variable"):
+        return f"wind {w['speed']}{gust} kt, direction not reported"
+    return f"{'variable wind' if w.get('variable') else 'wind'} {w['speed']}{gust} kt"
 
 
 def sky(rep):
@@ -181,6 +186,8 @@ def runway_words(w, winds, flow):
         return "Calm."
     if steady(w) is None:
         gust = f", gusting {w['gust']}" if w.get("gust") else ""
+        if not w.get("variable"):
+            return f"Wind {w['speed']} kt{gust}, direction not reported: no crosswind to give."
         return f"Variable at {w['speed']} kt{gust}: no steady crosswind to give."
     using = _in_use(flow)
     mine = next((r for r in winds if set(r["names"]) & set(using)), None)
@@ -196,11 +203,7 @@ def runway_words(w, winds, flow):
 
 
 def clock(t, tz):
-    try:
-        zone = zoneinfo.ZoneInfo(tz) if tz else None
-    except (zoneinfo.ZoneInfoNotFoundError, ValueError):
-        zone = None
-    d = time.localtime(t) if zone is None else datetime.datetime.fromtimestamp(t, zone).timetuple()
+    d = days.local(t, tz)
     if d.tm_min == 0 and d.tm_hour in (0, 12):
         return "midnight" if d.tm_hour == 0 else "noon"
     return f"{(d.tm_hour % 12) or 12}{f':{d.tm_min:02d}' if d.tm_min else ''} {'AM' if d.tm_hour < 12 else 'PM'}"

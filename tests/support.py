@@ -1,4 +1,5 @@
 import math
+import os
 import time
 
 from cloudwall.core import config, geo
@@ -71,7 +72,6 @@ def plane(hexid, callsign, north_nm, alt=3000, typ="B738", home=None, **kw):
 
 def host_zone(test, tz):
     """This machine's zone is tz until test ends."""
-    import os
     old = os.environ.get("TZ")
     os.environ["TZ"] = tz
     time.tzset()

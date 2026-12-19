@@ -3,10 +3,9 @@ import math
 import re
 import time
 import xml.etree.ElementTree as ET
-import zoneinfo
 from datetime import datetime, timezone
 
-from ..core import geo
+from ..core import days, geo
 from ..core.http import get_json, get_text
 from .weather_words import clock
 
@@ -166,15 +165,12 @@ def _nearest(detail, home):
 
 def _at(t, now, tz):
     """'5 PM' today, 'Tue 5 PM' this week, else 'Dec 12' ('Jan 1, 2027' another year)."""
-    try:
-        zone = zoneinfo.ZoneInfo(tz) if tz else None
-    except (zoneinfo.ZoneInfoNotFoundError, ValueError):
-        zone = None
+    zone = days.zone(tz)
     d, n = datetime.fromtimestamp(t, zone), datetime.fromtimestamp(now, zone)
-    days = (d.date() - n.date()).days
-    if days == 0:
+    ahead = (d.date() - n.date()).days
+    if ahead == 0:
         return clock(t, tz)
-    if 0 < days < 7:
+    if 0 < ahead < 7:
         return f"{d.strftime('%a')} {clock(t, tz).replace('midnight', '12 AM')}"     # "Thu midnight" is ambiguous
     return f"{d.strftime('%b')} {d.day}" + (f", {d.year}" if d.year != n.year else "")
 
