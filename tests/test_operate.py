@@ -1,12 +1,23 @@
+import errno
+import io
+import json
 import os
 import shutil
+import signal
 import socket
+import sqlite3
 import stat
+import subprocess
+import sys
+import tarfile
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from cloudwall.app import main as M
 from cloudwall.core import config, health, paths, schema
 from cloudwall.memory.store import Store
 from cloudwall.operate import backup, cli, doctor, install as inst
@@ -279,8 +290,10 @@ class RestoreTest(unittest.TestCase):
 
         def run(self, cmd, check=True, quiet=False):
             self.calls.append(" ".join(cmd))
-            import subprocess
-            return subprocess.CompletedProcess(cmd, self.codes.get(cmd[1], 0), "", "")
+            code = self.codes.get(cmd[1], 0)
+            if isinstance(code, BaseException):
+                raise code
+            return subprocess.CompletedProcess(cmd, code, "", "")
 
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
@@ -296,8 +309,6 @@ class RestoreTest(unittest.TestCase):
         self.cfg.write_text(self.cfg.read_text() + "# since\n")
         (self.db.parent / "places.json").write_text("[] ")
         self.log(self.db, "SINCE", 20)
-        import subprocess
-        import sys
         subprocess.run([sys.executable, "-c", f"""
 import os, sys; sys.path.insert(0, {str(Path(__file__).resolve().parent.parent)!r})
 from cloudwall.memory.store import Store
@@ -340,18 +351,40 @@ os._exit(0)"""], check=True)
         self.addCleanup(old.close)
         self.assertEqual(old.count("1"), 51)
         self.assertIn("CloudWall started again", self.said[-1])
+        self.assertIn(f"What they replaced is kept beside each as <name>{backup.ASIDE} until the next restore replaces it: "
+                      f"{self.cfg}, {self.db}, {self.db.parent / 'places.json'}.", self.said[-1])
 
     def test_a_service_that_wont_stop_is_left_as_it_was(self):
         m = self.Machine(self.dir / "root", stop=1)
         with self.assertRaisesRegex(SystemExit, "wouldn't stop, so nothing was changed"):
             self.restore(m)
-        self.assertEqual(m.calls, ["systemctl stop cloudwall"])
+        self.assertEqual(m.calls, ["systemctl stop cloudwall", "systemctl start cloudwall"])      # if it did stop after all
+        self.unchanged()
+
+    def test_stopped_while_the_service_stops_it_is_started_again(self):
+        m = self.Machine(self.dir / "root", stop=KeyboardInterrupt())
+        with self.assertRaises(KeyboardInterrupt):
+            self.restore(m)
+        self.assertEqual(m.calls, ["systemctl stop cloudwall", "systemctl start cloudwall"])
+        self.unchanged()
+
+    def test_stopped_part_way_every_file_is_put_back(self):
+        real, n = os.replace, []
+
+        def interrupted(src, dst):
+            if str(src).endswith(".restoring"):
+                n.append(src)
+                if len(n) == 3:
+                    raise KeyboardInterrupt
+            return real(src, dst)
+        m = self.Machine(self.dir / "root")
+        with mock.patch.object(backup.os, "replace", interrupted), self.assertRaises(KeyboardInterrupt):
+            self.restore(m)
+        self.assertEqual(m.calls, ["systemctl stop cloudwall", "systemctl start cloudwall"])
+        self.assertTrue(Path(f"{self.db}-wal").exists())
         self.unchanged()
 
     def test_a_damaged_backup_changes_nothing(self):
-        import io
-        import json
-        import tarfile
         raw = self.snap.read_bytes()
         flipped = self.dir / "flipped.tar.gz"
         flipped.write_bytes(raw[:len(raw) // 2] + bytes([raw[len(raw) // 2] ^ 0xFF]) + raw[len(raw) // 2 + 1:])
@@ -386,8 +419,6 @@ os._exit(0)"""], check=True)
             self.unchanged()
 
     def test_a_disk_that_fills_while_the_files_are_written_changes_nothing(self):
-        import errno
-        from unittest import mock
         real, n = os.open, []
 
         def full(p, *a, **kw):
@@ -403,8 +434,6 @@ os._exit(0)"""], check=True)
         self.unchanged()
 
     def test_a_disk_error_part_way_puts_every_file_back(self):
-        import errno
-        from unittest import mock
         real, n = os.replace, []
 
         def failing(src, dst):
@@ -447,7 +476,6 @@ class StopTest(unittest.TestCase):
     """`systemctl stop` (SIGTERM) closes every logbook: a -wal file left holding flyovers is lost to a restore."""
 
     def test_a_closed_logbook_keeps_everything_in_its_own_file(self):
-        import sqlite3
         with tempfile.TemporaryDirectory() as d:
             db = Path(d, "cloudwall.db")
             s = Store(str(db))
@@ -461,9 +489,6 @@ class StopTest(unittest.TestCase):
             self.assertEqual(Store(str(Path(d, "copy.db"))).count("1"), 20)
 
     def test_sigterm_ends_the_server_and_every_place_and_logbook_is_closed(self):
-        import signal
-        import threading
-        from cloudwall.app import main as M
 
         class Place:
             def __init__(self, store):

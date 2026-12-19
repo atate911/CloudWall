@@ -223,7 +223,8 @@ def _stage(archive, manifest, plan, system):
 
 def _swap(staged):
     """Each current file, with a logbook's -wal and -shm, renamed <name>.before-restore, and the
-    restored one renamed into its place. If one fails, every file is put back as it was."""
+    restored one renamed into its place. If one fails, or the restore is stopped part way, every file is
+    put back as it was. Returns (targets, those whose earlier file is kept as <name>.before-restore)."""
     done = []          # [target, staged file, suffixes set aside, restored one in place]
     try:
         for target, tmp in staged:
@@ -237,7 +238,7 @@ def _swap(staged):
                     step[2].append(suffix)
             os.replace(tmp, target)
             step[3] = True
-    except OSError as e:
+    except BaseException as e:            # Ctrl-C too
         stuck = []
         for target, tmp, aside, placed in reversed(done):
             try:
@@ -247,11 +248,14 @@ def _swap(staged):
                     os.replace(f"{target}{ASIDE}{suffix}", f"{target}{suffix}")
             except OSError:
                 stuck.append(str(target))
-        raise SystemExit(f"cloudwall restore: couldn't put {done[-1][0]} in place ({e.strerror or e}). "
+        if not stuck and not isinstance(e, OSError):
+            raise
+        why = f"couldn't put {done[-1][0]} in place ({e.strerror or e})" if isinstance(e, OSError) else "was stopped part way"
+        raise SystemExit(f"cloudwall restore: {why}. "
                          + (f"These couldn't be put back as they were: {', '.join(stuck)}. Each is beside its "
                             f"{ASIDE} copy: rename that back by hand." if stuck
                             else "Every file was put back as it was, so nothing was changed.")) from None
-    return [target for target, _ in staged]
+    return [target for target, _ in staged], [target for target, _, aside, _ in done if "" in aside]
 
 
 def restore(archive, config_path=None, yes=False, system=None, say=print):
@@ -289,11 +293,11 @@ def restore(archive, config_path=None, yes=False, system=None, say=print):
     started = None
     try:
         if installed:
+            stopped = True              # whatever happens once it's asked to stop, it is started again
             if system.run(["systemctl", "stop", "cloudwall"], check=False).returncode != 0:
                 raise SystemExit("cloudwall restore: the service wouldn't stop, so nothing was changed. "
                                  "`sudo systemctl status cloudwall` says why.")
-            stopped = True
-        written = _swap(staged)
+        written, kept = _swap(staged)
         swapped = True
     finally:
         for _, tmp in staged:
@@ -302,8 +306,11 @@ def restore(archive, config_path=None, yes=False, system=None, say=print):
             started = system.run(["systemctl", "start", "cloudwall"], check=False).returncode == 0
             if not started and not swapped:
                 say("CloudWall didn't start again either: `sudo systemctl status cloudwall` says why.")
+    aside = (f" What they replaced is kept beside each as <name>{ASIDE} until the next restore replaces it: "
+             f"{', '.join(str(k) for k in kept)}.") if kept else ""
     if started is False:
         raise SystemExit(f"cloudwall restore: the {len(written)} files are back, but CloudWall didn't start again with "
-                         "them. `sudo systemctl status cloudwall` and `sudo journalctl -u cloudwall` say why.")
-    say(f"Restored {len(written)} files." + (" CloudWall started again with them." if installed else " Restart CloudWall to use them."))
+                         f"them. `sudo systemctl status cloudwall` and `sudo journalctl -u cloudwall` say why.{aside}")
+    say(f"Restored {len(written)} files." + (" CloudWall started again with them." if installed else " Restart CloudWall to use them.")
+        + aside)
     return written
