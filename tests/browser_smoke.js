@@ -1002,11 +1002,14 @@ const SCENARIOS = {
         W.runway_words = "Variable at 9 kt: no steady crosswind to give.";
         W.landing = { dir: "west", runways: "28L / 28R" };
       }
+      const last = (W.history || []).at(-1);
+      if (last) last.wind = { dir: null, variable: false, speed: 8, gust: null };
       W.tfrs = [unknown];
       await route.fulfill({ response: answer, body: JSON.stringify(W) });
     }));
     await tab(page, "wx");
     await page.waitForSelector("#fig-wind .cap-main");
+    await page.waitForFunction(() => (document.querySelector('.wx-days [data-v="dir"]') || {}).textContent);
     const out = await page.evaluate(() => {
       const metric = (label) => { const m = [...document.querySelectorAll(".wx-strip .metric")].find((x) => x.querySelector(".label").textContent === label);
         return m && [m.querySelector(".v").textContent.trim(), m.querySelector(".s").textContent.trim()]; };
@@ -1014,8 +1017,24 @@ const SCENARIOS = {
       return { caption: document.querySelector("#fig-wind .cap-main").textContent, figure: document.getElementById("fig-wind").textContent,
         cells: [...document.querySelectorAll("#fig-wind table.rw td.r")].map((c) => c.textContent.trim()), wind: metric("Wind"), ceiling: metric("Ceiling"),
         header: document.getElementById("wx").textContent, tfr: item && item.textContent, active: document.querySelectorAll(".tfr-item .tag.on").length,
-        chip: document.getElementById("tfr-chip").hidden };
+        chip: document.getElementById("tfr-chip").hidden, from: document.querySelector('.wx-days [data-v="dir"]').textContent };
     });
+    await page.close();
+    return out;
+  },
+
+  // a wind given a speed but no direction is neither from the north nor variable
+  async windUnsaid(browser, errors) {
+    const page = watch(await (await browser.newContext(SIZES.desktop)).newPage(), errors);
+    await page.route("**/api/state*", async (route) => {
+      const answer = await route.fetch(), state = await answer.json();
+      Object.assign(state, { aircraft: [], beyond: [], hero: null, next: null, overhead: null, pinned: null, emergency: [], heard: [] });
+      state.weather = { ...(state.weather || {}), wind_dir: null, wind_kt: 8, gust_kt: null, wind_words: "wind 8 kt, direction not reported" };
+      await route.fulfill({ response: answer, body: JSON.stringify(state) });
+    });
+    await page.goto(BASE + "/");
+    await page.waitForFunction(() => (document.querySelector("#hero .idle.quiet .wx") || {}).textContent, null, { timeout: 15000 });
+    const out = { words: await page.evaluate(() => document.querySelector("#hero .idle.quiet .wx").textContent) };
     await page.close();
     return out;
   },

@@ -135,6 +135,12 @@ class BrowserTest(unittest.TestCase):
         self.assertNotIn("calm", w["header"])
         self.assertIn("Times not known", w["tfr"])
         self.assertEqual((w["active"], w["chip"]), (0, True))
+        self.assertEqual(w["from"], "–")                                     # a speed with no direction isn't "Variable"
+
+    def test_a_wind_with_no_direction_is_said_as_the_server_says(self):
+        words = self.scenario("windUnsaid")["words"]
+        self.assertIn("wind 8 kt, direction not reported", words)
+        self.assertNotIn("from the", words)
 
     def test_following_a_flight_and_letting_it_go(self):
         f = self.scenario("follow")
