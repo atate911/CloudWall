@@ -210,8 +210,8 @@ keys. Lookups never block, so results arrive a few updates later.
 | `id` | always | NOTAM number ("6/7769"). |
 | `name` | always | Name or place. |
 | `kind` | always | In words ("Security"). |
-| `dist_nm` | always | Nearest edge from home; 0 inside. |
-| `shapes` | always | Outlines, each a list of `[lat, lon]`. |
+| `dist_nm` | always | From home to the edge of the area shown (the nearest in force, else the nearest); 0 inside. |
+| `shapes` | always | Outlines, each a list of `[lat, lon]`: of every area in the same state as that one. |
 | `active` | always | In force now, as of the answer: true, false (later) or null (times not known, or only at set hours). Ended ones are left out. |
 | `when` | always | In words: "Active until 5 PM", "Sat 9 PM to Sun 4:59 AM", "At set hours until Thu 12:45 AM", "Times not known". |
 | `title` | always | FAA list title. |

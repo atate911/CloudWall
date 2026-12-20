@@ -399,6 +399,13 @@ class TFRTest(unittest.TestCase):
             self.assertEqual(notice["shapes"][0][0][1], -122.52 if ceiling == 3000 else -122.05)
         self.assertEqual(tfr.current(found, 1797390000 + 86400, "UTC"), [])
 
+    def test_a_notice_on_the_map_stays_when_its_own_areas_are_just_out_of_range(self):
+        far = self.area("A", ("HEI", 0, "FT"), ("ALT", 3000, "FT"), "2026-12-16T03:00:00", 45.59, -121.0)
+        xml = self.XML[:self.XML.index("<TFRAreaGroup>")] + far + self.XML[self.XML.index("</TfrNot>"):]
+        [notice] = self.near(xml, 1795000000)
+        self.assertEqual((notice["ceiling"]["ft"], notice["start"], notice["dist_nm"]), (3000, 1797390000, 0))
+        self.assertEqual(notice["shapes"][0][0][1], -122.52)                      # the map's outline, which is in range
+
     def test_an_area_in_force_at_set_hours_is_not_called_active(self):
         xml = self.XML.replace('<TFRAreaGroup>', '').replace('</TFRAreaGroup>', '')
         area = self.area("Area A", ("HEI", 0, "FT"), ("HEI", 7000, "FT"), "2026-12-12T13:00:00", 45.59, -122.47, scheduled=True)
