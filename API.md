@@ -209,7 +209,7 @@ keys. Lookups never block, so results arrive a few updates later.
 | `modified` | always | FAA's last change, as the FAA writes it. |
 | `code` | notice read | Regulation ("99.7", "91.137(a)(1)", "44812"). |
 | `drones_only` | notice read | Unmanned aircraft only. |
-| `start` | notice read | Of the area nearest home (the notice's fields, else its text); or null. |
+| `start` | notice read | Of the nearest active area, otherwise the nearest unexpired area (the notice's fields, else its text); or null. |
 | `end` | notice read | Likewise; null until further notice. |
 | `set_hours` | notice read | That area is in force only at hours of the day its text gives. |
 | `floor` | notice read | That area's: `ft` and `text` ("the surface"); or null. |

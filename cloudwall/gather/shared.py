@@ -36,4 +36,4 @@ class Shared:
         return self.once(("military", url), MILITARY_S, lambda: feeds.military_unplaced(url))
 
     def restrictions(self, home, radius_nm):
-        return self.tfrs.near(self.once("restrictions", RESTRICTIONS_S, self.tfrs.fetch), home, radius_nm)
+        return self.tfrs.candidates(self.once("restrictions", RESTRICTIONS_S, self.tfrs.fetch), home, radius_nm)
