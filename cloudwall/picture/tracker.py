@@ -543,4 +543,5 @@ class Tracker:
                 "trail_s": round(self.trail_s or self.cfg["tracking"]["poll_seconds"], 2),
                 "today": today, "seats_today": seats_today,
                 "emergency": emergency if crafts else [],
+                "headline": situation.headline(crafts, emergency if crafts else [], self.cfg["tracking"]["radius_nm"], status),
             }

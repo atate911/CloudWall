@@ -124,7 +124,7 @@ export function skyLook(a, state) {
 
 // notes: true, or how many "Worth a look" rows show: heard aircraft are left to them (phrase marked covered)
 export function situation(state, { short = false, notes = short } = {}) {
-  const p = picture(state), g = p.groups, n = p.air.length, R = state.tracking.radius_nm, out = [];
+  const p = picture(state), g = p.groups, out = [];
   const add = (cat, count, text, covered = false) => out.push({ cat, n: count, text, covered });
   if (g.arr.length) {
     const from = state.flow && FROM[state.flow.dir] ? ` from the ${FROM[state.flow.dir]}` : "";
@@ -149,10 +149,7 @@ export function situation(state, { short = false, notes = short } = {}) {
       : short ? "military aircraft heard" : `heard, with no position: ${words(hg.map((h) => (h.n > 1 ? `${n2w(h.n)} ${h.type}s` : withArticle(h.type))))}`,
       notables(state).slice(0, shown).some((x) => x.heard));
   }
-  const em = (state.emergency || [])[0];
-  const head = em ? `${flightName(em)} is squawking ${em.emergency_code}: ${String(em.emergency_title || "emergency").toLowerCase()}`
-    : n === 0 ? `Nothing on the radar within ${R} nm` : n <= 4 ? `A quiet spell: ${n2w(n)} aircraft within ${R} nm` : `${n} aircraft within ${R} nm`;
-  return { head, phrases: out };
+  return { head: state.headline, phrases: out };
 }
 
 export function catIcon(cat, a = null, size = 16) {

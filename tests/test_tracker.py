@@ -13,6 +13,7 @@ from cloudwall.gather.enrich import Enricher
 from cloudwall.memory.logbook import ordinal
 from cloudwall.memory.store import Store
 from cloudwall.memory.tracks import Tracks
+from cloudwall.picture import situation
 from cloudwall.picture.tracker import Tracker
 
 import support
@@ -321,6 +322,21 @@ class RadarRangeTest(unittest.TestCase):
         t.status["updated"] -= 120
         self.assertEqual(t.snapshot()["beyond"], [])
 
+    def test_the_headline_says_when_no_flight_data_comes_rather_than_an_empty_sky(self):
+        t = Tracker(config.load(), Store(":memory:"), StubEnricher())
+        r = f"{t.cfg['tracking']['radius_nm']:g} nm"
+        t.update([plane("a1", "ASA1", 2.0), plane("a2", "UAL2", 6.0)], "test")
+        self.assertEqual(t.snapshot()["headline"], f"A quiet spell: two aircraft within {r}")
+        t.update([plane(f"b{i}", f"DAL{i}", 1.0 + i) for i in range(6)], "test")
+        self.assertEqual(t.snapshot()["headline"], f"6 aircraft within {r}")
+        t.update([], "test")
+        self.assertEqual(t.snapshot()["headline"], f"Nothing on the radar within {r}")       # a healthy, empty sky
+        t.failed("adsb.fi", "timed out")
+        t.status["updated"] -= 120
+        self.assertEqual(t.snapshot()["headline"], "No flight data")
+        em = {"hex": "a1", "ident": "AS 512", "emergency_code": "7700", "emergency_title": "Emergency"}
+        self.assertEqual(situation.headline([em], [em], 15, {"ok": True, "source": "test"}), "AS 512 is squawking 7700: emergency")
+
     def test_demo_fills_a_longer_range(self):
         sim = demo.Demo()
         home = config.DEFAULTS["home"]
@@ -546,7 +562,6 @@ class MedicalTest(unittest.TestCase):
         self.assertEqual((left["hospital"]["state"], left.get("medical")), ("left", True))
         self.assertNotIn("hospital", plain)
         self.assertNotIn("medical", plain)
-        from cloudwall.picture import situation
         self.assertEqual(situation.notable(landing), "medical")
 
     def test_a_helicopter_descending_past_a_hospital_is_not_medical(self):
@@ -566,7 +581,6 @@ class MedicalTest(unittest.TestCase):
             self.m.mark([a], [self.EMANUEL], said)
         self.assertEqual(a["hospital"]["state"], "landing")
         coasted = dict(a, coasting=time.time(), notable="medical", seq=2, lands_s=40)
-        from cloudwall.picture import situation
         situation.describe([coasted], {"iata": "PDX", "helipads": [self.EMANUEL]}, None, said)
         self.assertNotIn("hospital", coasted)
         self.assertNotIn("seq", coasted)

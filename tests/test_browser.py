@@ -477,6 +477,11 @@ class BrowserTest(unittest.TestCase):
         self.assertIn("Nothing on the radar", e["caption"])
         self.assertIn("Quiet skies", e["slides"])
 
+    def test_every_screen_says_when_no_flight_data_comes(self):
+        n = self.scenario("noFlightData")
+        for screen in ("desktop", "look", "around", "board"):
+            self.assertEqual(n[screen], "No flight data", screen)
+
     def test_changing_place_from_a_tab_and_losing_one(self):
         p = self.scenario("places")
         self.assertEqual(p["picked"], {"station": "Vancouver · KPDX", "view": "log", "stored": "vancouver"})

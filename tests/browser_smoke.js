@@ -39,7 +39,6 @@ const fakeTiles = (seen) => (page) => page.route("**/tiles/**", (route) => { if 
 const count = (page, selector) => page.locator(selector).count();
 const text = async (page, selector) => ((await count(page, selector)) ? (await page.locator(selector).first().textContent()).trim() : null);
 const tab = async (page, name) => { await page.click(`nav button[data-view="${name}"]`); await page.waitForSelector(`#view-${name}.active`); };
-// at least n can be seen, whatever the demo's traffic is doing
 // at least n in view, the same ones in the same order every update (the demo's own order moves)
 const seeable = (n) => {
   let kept = [];
@@ -1204,7 +1203,8 @@ const SCENARIOS = {
   // the wall panel never passes missing data off as an empty sky. Time is moved on by Playwright's clock.
   async kioskOffline(browser, errors) {
     const mine = [], clocked = (page) => page.clock.install();
-    const none = (s) => Object.assign(s, { aircraft: [], beyond: [], hero: null, next: null, overhead: null, pinned: null, emergency: [] });
+    const none = (s) => Object.assign(s, { aircraft: [], beyond: [], hero: null, next: null, overhead: null, pinned: null, emergency: [],
+      headline: `Nothing on the radar within ${s.tracking.radius_nm} nm` });
     const look = (page) => page.evaluate(() => ({ note: document.getElementById("stale-note").hidden ? null : document.getElementById("stale-note").textContent,
       caption: document.getElementById("k-cap").textContent }));
     const slides = async (page) => {          // a tap apiece
@@ -1242,7 +1242,8 @@ const SCENARIOS = {
       (async () => {                          // a healthy empty sky, then the feed failing
         let failing = false;
         const page = await open(browser, "kiosk", "/kiosk", mine, (s) => {
-          none(s); s.status = failing ? { ...s.status, ok: false, source: "adsb.fi", error: "timed out", updated: s.now - 90 } : { ...s.status, ok: true }; });
+          none(s); s.status = failing ? { ...s.status, ok: false, source: "adsb.fi", error: "timed out", updated: s.now - 90 } : { ...s.status, ok: true };
+          if (failing) s.headline = "No flight data"; });
         await page.waitForFunction(() => document.getElementById("k-cap").textContent.includes("Nothing on the radar"), null, { timeout: 8000 });
         const empty = { ...(await look(page)), slides: await slides(page) };
         failing = true;
@@ -1334,6 +1335,30 @@ const SCENARIOS = {
         header: document.getElementById("wx").textContent, tfr: item && item.textContent, active: document.querySelectorAll(".tfr-item .tag.on").length,
         chip: document.getElementById("tfr-chip").hidden, from: document.querySelector('.wx-days [data-v="dir"]').textContent };
     });
+    await page.close();
+    return out;
+  },
+
+  // the feed failing with nothing left: the desktop, Around and the phone's Board say so, not an empty sky
+  async noFlightData(browser, errors) {
+    const failing = (s) => {
+      Object.assign(s, { aircraft: [], beyond: [], look: [], hero: null, next: null, overhead: null, pinned: null, emergency: [], headline: "No flight data" });
+      s.status = { ...s.status, ok: false, source: "adsb.fi", error: "timed out", updated: s.now - 90 };
+    };
+    const out = {}, head = (page, selector) => page.waitForFunction((sel) => (document.querySelector(sel) || {}).textContent, selector, { timeout: 15000 })
+      .then(() => text(page, selector));
+    let page = watch(await (await browser.newContext(SIZES.desktop)).newPage(), errors);
+    await page.route("**/api/state*", async (route) => { const answer = await route.fetch(), state = await answer.json(); failing(state); await route.fulfill({ response: answer, body: JSON.stringify(state) }); });
+    await page.goto(BASE + "/");
+    out.desktop = await head(page, "#strip .sit h1");
+    await page.close();
+    page = await open(browser, "phone", "/", errors, failing);
+    out.look = await text(page, "#lk-none h1");
+    await tab(page, "around");
+    out.around = await head(page, "#ar-head .sit h1");
+    await page.click("#ar-all");
+    await page.waitForSelector("#view-board.active");
+    out.board = await head(page, "#board .sit h1");
     await page.close();
     return out;
   },

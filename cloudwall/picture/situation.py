@@ -106,6 +106,24 @@ def tail(points, trail_s):
     return [list(p) for p in newest[::step][::-1]]      # keeps the newest point
 
 
+NUMBER_WORDS = ("no", "one", "two", "three", "four")
+
+
+def headline(aircraft_list, emergencies, radius_nm, status):
+    """The radar's summary line: an emergency, else how busy it is. A failing feed with nothing left on
+    the board says so, never an empty sky."""
+    if emergencies:
+        e = emergencies[0]
+        name = e.get("ident") or e["hex"].upper()
+        return f"{name} is squawking {e['emergency_code']}: {(e.get('emergency_title') or 'emergency').lower()}"
+    n, r = sum(1 for a in aircraft_list if not a.get("on_ground")), f"{radius_nm:g}"
+    if not n and not status["ok"] and status["source"]:
+        return "No flight data"
+    if not n:
+        return f"Nothing on the radar within {r} nm"
+    return f"A quiet spell: {NUMBER_WORDS[n]} aircraft within {r} nm" if n < len(NUMBER_WORDS) else f"{n} aircraft within {r} nm"
+
+
 def describe(aircraft_list, airport, flow, said=None):
     """Clears what an earlier update said. said: the tracker's hospital claims (medical.mark)."""
     iata = airport.get("iata")
