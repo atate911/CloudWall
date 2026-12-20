@@ -43,11 +43,13 @@ function look(resolve) {
 // the way this device is travelling, or null while it's still (or it hasn't said)
 export const travelling = () => (here.on && here.heading != null && Date.now() - here.headingAt < HEADING_S * 1000 ? here.heading : null);
 
-export function startHere(onMove) {
+// precise: the GPS from the start, not the quick fix first
+export function startHere(onMove, { precise: gps = false } = {}) {
   here.failed = "";
   if (!window.isSecureContext) { here.failed = "Using your location needs CloudWall opened over HTTPS (the private link)"; return Promise.resolve(false); }
   if (!("geolocation" in navigator)) { here.failed = "This browser can't tell where it is"; return Promise.resolve(false); }
   stopHere();
+  precise = gps;
   here.on = true;
   here.since = Date.now();
   here.rough = false;

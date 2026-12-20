@@ -1,9 +1,8 @@
 // The phone's Around: the sky near you on one screen. What's up and what it's doing, the radar (app.js
 // moves #scope into #ar-radar), which way the airport is landing, what's worth a look, and the weather.
-import { $, esc, mmss, ident, since, runwayList, degF } from "./util.js";
-import { stripHtml, notesHtml, renderInto, fitPhrases } from "./situation.js";
-import { shortType } from "./parts.js";
-import { typeWords } from "./hero.js";
+import { $, esc, mmss, ident, since, runwayList } from "./util.js";
+import { stripHtml, notesHtml, renderInto, fitPhrases, cardLabel } from "./situation.js";
+import { shortType, typeWords, weatherHtml } from "./parts.js";
 
 export function renderAround(state) {
   renderInto($("ar-head"), stripHtml(state));
@@ -19,19 +18,18 @@ function landing(state) {
   return f ? `<p class="ar-line"><span class="label">Landing</span><span>${esc(state.airport.iata)} is landing ${esc(f.dir)}, on ${esc(runwayList(f.runways))}</span></p>` : "";
 }
 
+// the card's aircraft (the one followed, an emergency, or overhead), else the next overhead
 function nextHtml(state) {
   const a = state.hero || state.next, t = since(state);
   if (!a) return "";
   const coming = a.due && a.cpa_s - t > 5;
   const type = shortType(typeWords(a.type_name) || a.type);
-  return `<button class="ar-line ar-next" data-hex="${esc(a.hex)}"><span class="label">${coming ? "Next overhead" : "Overhead"}</span>` +
+  const label = a.emergency ? "Emergency" : state.pinned === a.hex ? "Following" : cardLabel(a, state, t);
+  return `<button class="ar-line ar-next" data-hex="${esc(a.hex)}"><span class="label">${esc(label)}</span>` +
     `<span><b>${esc(ident(a))}</b>${coming ? ` in <b data-oh="${a.cpa_s}">${mmss(Math.max(0, a.cpa_s - t))}</b>` : ""}${type ? ` · ${esc(type)}` : ""}</span></button>`;
 }
 
 // on the button to the Weather tab
 function weather(state) {
-  const w = state.weather;
-  if (!w) return "Weather and runways ›";
-  const words = [w.temp_c == null ? null : degF(w.temp_c), w.wind_words].filter(Boolean).join(", ");
-  return `${esc(words)}${w.category ? ` <b class="cat-${esc(w.category)}">${esc(w.category)}</b>` : ""} ›`;
+  return state.weather ? `${weatherHtml(state.weather)} ›` : "Weather and runways ›";
 }

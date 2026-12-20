@@ -39,17 +39,19 @@ html.phone .chips > .chip:not([hidden]) ~ .chip:not([hidden]):not(.em-chip) { pa
 html.phone .chip { font-size: var(--fs-s); }
 html.phone .em-chip { padding: .35rem .7rem; }
 
-/* auto columns: equal ones let "Weather VFR" run into "Logbook" */
-html.phone nav { display: grid; grid-template-columns: repeat(5, auto); justify-content: space-between; gap: 0;
+/* the phone's four tabs: Look up, Around, Logbook, Scanner (Board and Weather are reached from Around) */
+html:not(.phone) nav :is([data-view="look"], [data-view="around"]) { display: none; }
+html.phone nav :is([data-view="now"], [data-view="board"], [data-view="wx"]) { display: none; }
+html.phone nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0;
   padding: 0 max(.5rem, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(.5rem, env(safe-area-inset-left)); }
 html.phone nav button { padding: .95rem .35rem 1rem; font-size: var(--fs-s); white-space: nowrap; }
 html.phone nav button span { margin-left: .3rem; }
 @media (max-width: 379px) { html.phone nav button span { display: none; } }
 
 html.phone:not(.land) body { display: block; height: auto; min-height: 100vh; min-height: 100dvh; overflow-x: hidden; overflow-y: visible; }
-html.phone:not(.land) body > header { position: sticky; top: 0; z-index: 20; background-color: inherit; box-shadow: 0 1px 0 var(--rule); margin-bottom: .75rem; }
+html.phone:not(.land) body > header { position: sticky; top: 0; z-index: 20; background-color: inherit; box-shadow: 0 1px 0 var(--rule); margin-bottom: var(--head-gap); }
 html.phone:not(.land) nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background-color: inherit; box-shadow: 0 -1px 0 var(--rule); }
-html.phone:not(.land) main { padding: 0 max(.75rem, env(safe-area-inset-right)) calc(4.6rem + env(safe-area-inset-bottom)) max(.75rem, env(safe-area-inset-left)); }
+html.phone:not(.land) main { padding: 0 max(.75rem, env(safe-area-inset-right)) var(--nav-h, calc(4.6rem + env(safe-area-inset-bottom))) max(.75rem, env(safe-area-inset-left)); }
 html.phone:not(.land) .view { height: auto; }
 html.phone:not(.land) .view.active { display: flex; flex-direction: column; gap: .75rem; }
 html.phone:not(.land) .panel { flex: none; }
@@ -60,7 +62,7 @@ html.phone.land body { height: 100vh; height: 100dvh; }
 html.phone.land body > header { padding-top: max(.3rem, env(safe-area-inset-top)); padding-bottom: .3rem; }
 html.phone.land main { padding: 0 max(.75rem, env(safe-area-inset-right)) 0 max(.75rem, env(safe-area-inset-left)); }
 html.phone.land .hero-card > * { flex: none; }
-html.phone.land nav { grid-template-columns: repeat(5, minmax(0, 9rem)); justify-content: center; }
+html.phone.land nav { grid-template-columns: repeat(4, minmax(0, 9rem)); justify-content: center; }
 html.phone.land nav button { padding: .5rem .1rem .6rem; }
 html.phone.land .brand { flex: none; }
 html.phone.land .chips { order: 0; flex: 1 1 0; flex-wrap: nowrap; }
@@ -93,27 +95,23 @@ html.phone.land .metric .v { font-size: min(1.5rem, 5.4cqi); }
 @container (max-width: 400px) { html.phone.land .h-bottom { grid-template-columns: minmax(0, 1fr); } }
 
 
-html.phone #scope { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
-  grid-template-areas: "mode attrib" "radar radar" "tools tools"; align-items: center; gap: .55rem; padding: 0; }
+/* on a phone the radar is Around's (app.js moves it there), as large as the room left: its buttons in a row above */
+html.phone #scope { flex: 1; min-height: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "mode tools" "radar radar"; align-items: center; gap: .4rem; padding: 0; }
 html.phone #scope.atc { padding: .55rem; }
 html.phone #scope-seg { position: static; grid-area: mode; justify-self: start; }
 html.phone #scope > .key-seg { display: none; }
-html.phone #scope-attrib { position: static; grid-area: attrib; max-width: none; font-size: .56rem; }
-html.phone .scope-tools { position: static; grid-area: tools; flex-wrap: wrap; row-gap: .4rem; }
+html.phone #scope-attrib { position: absolute; right: 0; bottom: 0; max-width: 45%; text-align: right; font-size: .56rem; }
+html.phone .scope-tools { position: static; grid-area: tools; justify-content: flex-end; flex-wrap: wrap; row-gap: .4rem; }
+html.phone .scope-tools #range-seg { margin-left: 0; }
 html.phone .heat-wrap { display: contents; } html.phone .heat-wrap > .heat-by { position: static; box-shadow: none; }
-html.phone #radar { grid-area: radar; justify-self: center; }
-html.phone:not(.land) #radar { width: 100%; height: auto; aspect-ratio: 1; }
-html.phone.land #radar { width: 100%; height: 100%; min-height: 0; }
-html.phone.land #scope { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr);
-  grid-template-areas: "radar mode" "radar tools"; align-items: start; column-gap: .4rem; }
-html.phone.land .scope-tools { flex-direction: column; align-items: stretch; align-self: end; }
-html.phone.land .seg { flex-direction: column; }
-html.phone.land :is(.seg button + button, .seg .seg-unit) { border-left: 0; border-top: 1px solid var(--rule); }
-html.phone.land .seg button { padding: .5rem .55rem; }
-html.phone.land .seg .seg-unit { display: none; }
-html.phone.land #scope-attrib { position: absolute; left: 0; top: auto; bottom: 0; max-width: 32%; text-align: left; font-size: .5rem; }
+html.phone #radar { grid-area: radar; justify-self: center; width: auto; height: 100%; max-width: 100%; aspect-ratio: 1; min-height: 0; overflow: hidden; }
 html.phone .seg button { font-size: var(--fs-xs); padding: .72rem .78rem; }
 html.phone .seg .seg-unit { font-size: var(--fs-xs); padding: .72rem .5rem; }
+html.phone #scope .seg button { padding: .6rem .7rem; }
+html.phone #scope .seg .seg-unit { display: none; }
+/* a car has no compass to turn with: its sky turns with the way it's going */
+html.car.phone #scope.sky .compass-btn { display: none; }
 html.phone #radar .tag { font-size: 6.6px; stroke-width: 1.9px; }
 html.phone #radar .tag-sub { font-size: 5.6px; stroke-width: 1.7px; }
 html.phone #radar .compass { font-size: 7px; }
@@ -129,7 +127,6 @@ html.phone #scope.atc #radar :is(.ssa, .heard-note) { font-size: 4.8px; }
 html.phone #scope.atc #radar .bearing { font-size: 3.9px; }
 html.phone #scope.atc #radar :is(.airspace-label, .navaid-label, .field-label) { font-size: 3.7px; }
 html.phone #scope.atc #radar .tfr-label { font-size: 4.4px; }
-html.phone .photo .credit { font-size: .62rem; padding: .15rem 0 0 .4rem; }
 
 .pboard { display: flex; flex-direction: column; }
 .pb-row { display: grid; grid-template-columns: 1.4rem 5.4rem minmax(0, 1fr) auto; grid-template-areas: "k id rt when" "k l2 l2 l2";

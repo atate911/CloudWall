@@ -14,10 +14,11 @@ weather from aviationweather.gov. Python standard library only.
   `?mode=phone|desktop|kiosk|car` forces a layout, `?place=` a place, `?density=simple|detailed` the
   detail.
 - Tabs: Overhead (flight card beside a Radar / Map / Sky view), Board, Weather, Logbook, and
-  Scanner with the radio. A phone has Look up instead (the aircraft you're most likely looking at:
-  where along the horizon, its photo, type and journey; swipe for the others in view, scroll for
-  its flight data) and Around (the radar, what's landing and worth a look, with the board and
-  weather a tap away); each fits the screen without scrolling. Aircraft are coloured arriving (blue), departing (green), local (orange),
+  Scanner with the radio. A phone has Look up, Around, Logbook and Scanner. Look up opens on the
+  aircraft you're most likely looking at: where along the horizon, its photo, type and journey on the
+  first screen, its flight data below it; swipe for the others in view. Around fits one screen: the
+  radar, what's landing and worth a look, with the board and weather a tap away. Aircraft are
+  coloured arriving (blue), departing (green), local (orange),
   passing (slate). Simple shows what someone in the house wants; Detailed adds labels, tracks, the
   traffic list and the side view.
 - Tap a row or blip to follow that flight on this screen only; tap the card to release. Pinch
@@ -25,7 +26,7 @@ weather from aviationweather.gov. Python standard library only.
 - Night chart after sunset; the settings button by the clock forces it and turns on sound.
 - 7500/7600/7700 held for two updates turns the screen red.
 - Positions over 20 s old fade and stop the countdowns; at a minute the screen clears.
-- A car's screen (a Tesla's browser, or `?mode=car`) gets the phone's tabs sideways and larger.
+- A car's screen (a Tesla's browser, or `?mode=car`) gets the phone's tabs, larger.
   Moving, where to look is said from the way it's going ("On your left, about 10° up"), and the Look
   up strip and Sky view turn with it.
 - `/screen.html` shows what a device's browser says of itself (size, location, compass): open it on

@@ -1,17 +1,16 @@
-/* The phone's tabs: Look up (what's that flight?) and Around (the sky near you). Elsewhere Overhead has both. */
-html:not(.phone) nav :is([data-view="look"], [data-view="around"]) { display: none; }
-html.phone nav :is([data-view="now"], [data-view="board"], [data-view="wx"]) { display: none; }
-html.phone nav { grid-template-columns: repeat(4, minmax(0, 1fr)); justify-content: stretch; }
-html.phone.land nav { grid-template-columns: repeat(4, minmax(0, 9rem)); justify-content: center; }
-html.phone #dens-seg { display: none; }
+/* The phone's Look up (what's that flight?) and Around (the sky near you). Elsewhere Overhead has both. */
 
-/* what the bars leave of the screen (app.js measures them); Look up's first screen leaves the
-   "Flight data" heading showing, to say there's more below */
-html.phone { --room: calc(100dvh - var(--head-h, 3.4rem) - var(--nav-h, 3.6rem) - .75rem); }
+/* what the bars leave of the screen (app.js measures them), with the browser's own bars showing, so
+   nothing moves as Safari's bars shrink and grow. --peek: Look up's first screen leaves the "Flight data"
+   heading showing, to say there's more below. */
+html.phone { --head-gap: .75rem; --peek: 2.6rem; --room: calc(100vh - var(--head-h, 3.4rem) - var(--nav-h, 3.6rem) - var(--head-gap)); }
+@supports (height: 100svh) { html.phone { --room: calc(100svh - var(--head-h, 3.4rem) - var(--nav-h, 3.6rem) - var(--head-gap)); } }
+html.phone.land { --peek: 2.2rem; }
 html.phone:not(.land) #view-look.active { gap: 0; }
-html.phone:not(.land) main { padding-bottom: var(--nav-h, calc(4.6rem + env(safe-area-inset-bottom))); }
 
-.lk-first { display: flex; flex-direction: column; gap: .6rem; height: calc(var(--room) - 2.6rem); min-height: 24rem; }
+/* at least the room left, longer when the words need it; the photo takes what they leave. pan-y: a
+   sideways swipe is the page's (lookup.js), not the browser's */
+.lk-first { display: flex; flex-direction: column; gap: .6rem; min-height: max(calc(var(--room) - var(--peek)), 24rem); touch-action: pan-y; }
 .lk-first[hidden], .lk-none[hidden], .lk-more[hidden] { display: none; }
 .lk-first.enter > * { animation: fade .4s ease-out backwards; }
 
@@ -38,11 +37,11 @@ html.phone:not(.land) main { padding-bottom: var(--nav-h, calc(4.6rem + env(safe
 .lk-facing { fill: var(--ink); }
 .lk-compass { flex: none; height: 2.4rem; font: var(--fs-s) var(--sans); color: var(--slate); border: 1px solid var(--rule); background: var(--sheet); padding: 0 .7rem; }
 /* a car has no compass to turn with: its strip turns with the way it's going */
-html.car :is(.lk-compass, #scope .compass-btn) { display: none; }
+html.car .lk-compass { display: none; }
 .lk-compass[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); }
 
 /* this airframe's photo, so the livery matches what's above; its drawing until it loads, or without one */
-.lk-photo { position: relative; flex: 1 1 auto; min-height: 7rem; margin: 0; overflow: hidden; border: 1px solid var(--rule); background: var(--sheet); }
+.lk-photo { position: relative; flex: 1 1 0; min-height: 9rem; margin: 0; overflow: hidden; border: 1px solid var(--rule); background: var(--sheet); }
 .lk-photo > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .lk-photo.has-photo .lk-plate { visibility: hidden; }
 .lk-photo .credit { position: absolute; right: 0; bottom: 0; max-width: 100%; padding: .15rem .1rem 0 .4rem;
@@ -69,6 +68,12 @@ html.car :is(.lk-compass, #scope .compass-btn) { display: none; }
 .lk-arrow { color: var(--slate); }
 .lk-doing { font: var(--fs-m)/1.35 var(--sans); color: var(--ink-2); }
 
+/* an emergency's code and meaning where the route would be, so Hide is on the first screen */
+.lk-em { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; padding: .5rem .7rem; border-left: 3px solid var(--red);
+  background: color-mix(in srgb, var(--red) 8%, transparent); font: var(--fs-m)/1.35 var(--sans); }
+.lk-em b { font-size: var(--fs-l); color: var(--red); }
+.lk-em-hide { margin-top: .2rem; padding: .5rem .8rem; border: 1px solid var(--rule); background: var(--sheet); font: var(--fs-s) var(--sans); color: var(--ink); }
+
 .lk-where { flex: none; font: var(--fs-m)/1.4 var(--sans); }
 .lk-look b { font-size: var(--fs-l); }
 .lk-moving { color: var(--ink-2); }
@@ -86,7 +91,7 @@ html.car :is(.lk-compass, #scope .compass-btn) { display: none; }
 .lk-dot.on::before { background: var(--magenta); }
 .lk-count { flex: 1; text-align: center; font: var(--fs-s) var(--sans); color: var(--slate); }
 
-.lk-none { display: flex; flex-direction: column; justify-content: center; gap: .6rem; min-height: calc(var(--room) - 1rem); padding: 0 .4rem; }
+.lk-none { display: flex; flex-direction: column; justify-content: center; gap: .6rem; min-height: var(--room); padding: 0 .4rem; }
 .lk-none h1 { font: 700 var(--fs-3xl)/1.15 var(--sans); }
 .lk-none p { font: var(--fs-1)/1.45 var(--sans); color: var(--ink-2); }
 
@@ -101,16 +106,7 @@ html.phone:not(.land) #view-around.active { height: var(--room); gap: .5rem; }
 .ar-head h1 { font-size: var(--fs-xl); }
 /* one line: situation.js shortens, then drops, the last phrases */
 .ar-head .pic { font-size: var(--fs-m); margin-top: .15rem; white-space: nowrap; overflow: hidden; }
-.ar-radar { flex: 1 1 auto; min-height: 12rem; display: flex; }
-/* its buttons in one row above it */
-html.phone #ar-radar > #scope { flex: 1; min-height: 0; padding: 0; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
-  grid-template-areas: "mode tools" "radar radar"; gap: .4rem; }
-html.phone #ar-radar #radar { width: auto; height: 100%; max-width: 100%; aspect-ratio: 1; min-height: 0; overflow: hidden; }
-html.phone #ar-radar .scope-tools { justify-content: flex-end; flex-wrap: nowrap; }
-html.phone #ar-radar .scope-tools #range-seg { margin-left: 0; }
-html.phone #ar-radar .seg .seg-unit { display: none; }
-html.phone #ar-radar #scope-attrib { position: absolute; right: 0; bottom: 0; max-width: 45%; text-align: right; }
-html.phone #ar-radar .seg button { padding: .6rem .7rem; }
+.ar-radar { position: relative; flex: 1 1 auto; min-height: 12rem; display: flex; }
 .ar-list { flex: none; display: flex; flex-direction: column; }
 .ar-line { display: flex; align-items: baseline; gap: .5rem; padding: .4rem 0; border-top: 1px solid var(--rule);
   font: var(--fs-m)/1.35 var(--sans); text-align: left; color: var(--ink); }
@@ -128,7 +124,7 @@ button.ar-line { width: 100%; }
 
 /* sideways: Look up's photo beside its words, Around's radar beside its lines */
 html.phone.land #view-look.active { display: block; overflow-y: auto; }
-html.phone.land .lk-first { display: grid; height: calc(var(--room) - 2.2rem); min-height: 14rem; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+html.phone.land .lk-first { display: grid; min-height: max(calc(var(--room) - var(--peek)), 14rem); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-rows: auto auto auto 1fr auto; grid-template-areas: "photo sky" "photo who" "photo trip" "photo where" "photo tools"; gap: .4rem .9rem; }
 html.phone.land .lk-photo { grid-area: photo; }
 html.phone.land .lk-sky { grid-area: sky; height: 3.6rem; }

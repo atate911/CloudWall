@@ -1,21 +1,20 @@
 // The phone's Look up: the aircraft someone outside is most likely looking at, its photo, type and journey.
-// The server orders what can be seen and says where to look (state.look); the flight card under it
-// (app.js moves #hero into #lk-more) has the rest.
-import { $, esc, num, mmss, ident, clamp, since, tidyName, store } from "./util.js";
-import { showLogo, badges, localWords } from "./parts.js";
+// The server orders what can be seen and says where to look (state.look), and sends the one shown whole
+// (state.shown, asked for with show=); the flight card under it (app.js moves #hero into #lk-more) has the rest.
+import { $, esc, num, mmss, ident, clamp, since, POINTS, fromWords } from "./util.js";
+import { showLogo, cardBadges, typeWords, operatorWords, credit, routeNote } from "./parts.js";
 import { plate, typeInfo, kindPlate } from "./plate.js";
-import { hospitalLine, nowLine } from "./situation.js";
-import { compass, facing, startCompass, stopCompass } from "./compass.js";
+import { nowLine, noRoute } from "./situation.js";
+import { compass, facing } from "./compass.js";
 import { travelling } from "./here.js";
 import { sky } from "./sky.js";
-import { typeWords, credit, routeNote } from "./hero.js";
 
 const SPAN = 180;         // degrees of the horizon the strip shows
 const SWIPE_PX = 50;
 
 let pick = null;          // hex swiped to, kept while it can be seen
 let pan = null;           // where the strip was dragged to (degrees), with no compass
-let last = null, hooks = {};
+let last = null, hooks = {}, alarms = [];      // alarms: the emergencies not put aside
 let shown = { hex: null, photo: null, logo: null, plate: null };
 
 const SKELETON = `
@@ -33,30 +32,34 @@ const SKELETON = `
 </div>
 <div class="lk-none" id="lk-none" hidden></div>`;
 
-const byHex = (state, hex) => state.aircraft.find((a) => a.hex === hex) || (state.hero && state.hero.hex === hex ? state.hero : null);
+// the fullest record of it there is: the card's, the one shown, then the plain one
+const byHex = (state, hex) => [state.hero, state.shown].find((a) => a && a.hex === hex)
+  || state.aircraft.find((a) => a.hex === hex) || (state.beyond || []).find((a) => a.hex === hex) || null;
 
-// a flight followed from the board or the radar; an emergency; one swiped to; the likeliest
-export function lookChoice(state) {
+// a flight followed from the board or the radar; an emergency not put aside; one swiped to; the likeliest
+function choice(state) {
   const list = state.look || [];
+  if (alarms.length) return alarms[0];
   if (state.pinned && state.hero) return state.hero;
-  if (state.emergency && state.emergency.length) return state.emergency[0];
   if (pick && !list.some((l) => l.hex === pick)) pick = null;
   const hex = pick || (list[0] && list[0].hex);
   return hex ? byHex(state, hex) : null;
 }
-// sent as first=: kept first unless another becomes much likelier
+// sent as first=: kept first unless another becomes much likelier; as show=: the one on screen
 export const lookFirst = () => (last && last.look && last.look[0] ? last.look[0].hex : null);
-export function lookAt(hex) { pick = hex || null; }
+export const lookShown = () => shown.hex;
 
+// opts: emergencies (not put aside), unpin(), hide() (puts them aside), compass(), changed()
 export function renderLook(el, state, opts = {}) {
   hooks = opts;
+  alarms = opts.emergencies || [];
   last = state;
   if (!el.querySelector("#lk-first")) { el.innerHTML = SKELETON; listen(el); shown = { hex: null, photo: null, logo: null, plate: null }; }
-  const a = lookChoice(state), entry = a && (state.look || []).find((l) => l.hex === a.hex);
+  const a = choice(state), entry = a && (state.look || []).find((l) => l.hex === a.hex);
   $("lk-first").hidden = !a;
   $("lk-more").hidden = !a;
   $("lk-none").hidden = !!a;
-  if (!a) { noneHtml(state); drawStrip(); return null; }
+  if (!a) { shown.hex = null; noneHtml(state); drawStrip(); return null; }
   if (shown.hex !== a.hex) { shown.hex = a.hex; $("lk-first").classList.remove("enter"); void $("lk-first").offsetWidth; $("lk-first").classList.add("enter"); }
   who(a, state);
   photo(a);
@@ -71,10 +74,9 @@ function set(id, html) { const e = $(id); if (e._html !== html) e.innerHTML = e.
 
 function who(a, state) {
   $("lk-flight").textContent = ident(a);
-  const b = badges(a.medical ? ["MEDICAL", ...(a.badges || []).filter((x) => x !== "MEDICAL")] : a.badges);
+  const b = cardBadges(a);
   if ($("lk-badges").innerHTML !== b) $("lk-badges").innerHTML = b;
-  const type = typeWords(a.type_name) || a.type || "Type not known";
-  const by = a.airline || (a.route && a.route.airline) || (a.owner && a.owner !== "Private" ? tidyName(a.owner) : a.sector || (a.military ? "Military" : ""));
+  const type = typeWords(a.type_name) || a.type || "Type not known", by = operatorWords(a);
   set("lk-type", `<span>${esc(type)}</span>${by ? `<span class="lk-by">${esc(by)}</span>` : ""}`);
   const logo = `${a.hex}|${a.airline_iata || ""}`;
   if (shown.logo !== logo) { shown.logo = logo; showLogo($("lk-logo"), $("lk-logo-img"), state, a.airline_iata); }
@@ -103,23 +105,26 @@ function photo(a) {
 }
 
 function tripHtml(a, state) {
+  if (a.emergency && alarms.some((x) => x.hex === a.hex)) {
+    return `<div class="lk-em"><b>Squawk ${esc(a.emergency_code)}: ${esc(a.emergency_title)}</b><span>${esc(a.emergency_meaning)}</span>` +
+      `<button class="lk-em-hide" data-em-hide>Hide for this flight</button></div>`;
+  }
   const r = a.route && a.route.plausible ? a.route : null, doing = nowLine(a, state);
   if (r) {
     const end = (p) => `<b>${esc(p.city || p.name || p.iata || "?")}</b> <small>${esc(p.iata || "")}</small>`;
     return `<div class="lk-route">${end(r.origin)}<span class="lk-arrow" aria-label="to">→</span>${end(r.dest)}</div><div class="lk-doing">${esc(doing || routeNote(r))}</div>`;
   }
-  const what = a.hospital ? hospitalLine(a.hospital, state) : a.local ? localWords(a, state) : a.medical ? "Medical flight, no flight plan filed"
-    : a.squawk === "1200" ? "Flying visually, with no flight plan" : "No flight plan on file";
+  const [what] = noRoute(a, state);
   return `<div class="lk-route plain"><b>${esc(what)}</b></div>${doing && doing !== what ? `<div class="lk-doing">${esc(doing)}</div>` : ""}`;
 }
 
+// where to look: the server's words for one in view, else how far off and which way
 function whereHtml(a, entry, state) {
-  const where = entry ? entry.where : `${a.dist.toFixed(1)} nm ${a.compass}${a.elev != null ? `, about ${Math.round(a.elev)}° up` : ""}`;
-  const moving = entry && entry.moving ? ` <span class="lk-moving">${esc(entry.moving)}</span>` : "";
-  const v = a.vrate || 0, phase = v > 300 ? "climbing" : v < -300 ? "descending" : "level";
-  const facts = [a.alt == null ? null : `${num(a.alt)} ft, ${phase}`, `${a.dist.toFixed(1)} nm away`, a.gs ? `${num(a.gs)} kt` : null].filter(Boolean).join(" · ");
+  const where = entry ? entry.where : `${a.dist.toFixed(1)} nm ${a.compass} ${fromWords(state).of}${a.elev != null && a.elev > 0 ? `, about ${Math.round(a.elev)}° up` : ""}`;
+  const moving = entry && entry.moving ? `, <span class="lk-moving">${esc(entry.moving)}</span>` : "";
+  const facts = [a.alt == null || a.on_ground ? null : `${num(a.alt)} ft, ${a.phase}`, `${a.dist.toFixed(1)} nm away`, a.gs ? `${num(a.gs)} kt` : null].filter(Boolean).join(" · ");
   const sound = entry && entry.sound ? `<div class="lk-sound">${esc(entry.sound.words)}</div>` : "";
-  const coming = a.due && a.cpa_s - since(state) > 5 ? `<div class="lk-due">Overhead in <b>${mmss(a.cpa_s - since(state))}</b></div>` : "";
+  const t = since(state), coming = a.due && a.cpa_s - t > 5 ? `<div class="lk-due">${fromWords(state).over === "overhead" ? "Overhead" : "Over the house"} in <b data-oh="${a.cpa_s}">${mmss(a.cpa_s - t)}</b></div>` : "";
   return `<div class="lk-look"><b>${esc(where)}</b>${moving}</div><div class="lk-facts">${esc(facts)}</div>${coming}${sound}`;
 }
 
@@ -127,9 +132,11 @@ function pagerHtml(state, a) {
   const list = state.look || [], i = list.findIndex((l) => l.hex === a.hex);
   if (list.length < 2 && i >= 0) return "";
   const dots = list.map((l, j) => `<button class="lk-dot${j === i ? " on" : ""}" data-look="${esc(l.hex)}" aria-label="${esc(ident(byHex(state, l.hex) || { hex: l.hex }))}"></button>`).join("");
-  const words = i < 0 ? (state.pinned ? "Followed from the list" : "Not in view") : `${i + 1} of ${list.length} in view`;
-  return `<button class="lk-step" data-step="-1" aria-label="Previous"${i <= 0 ? " disabled" : ""}>‹</button><span class="lk-dots">${dots}</span>` +
-    `<span class="lk-count">${words}</span><button class="lk-step" data-step="1" aria-label="Next"${i >= list.length - 1 ? " disabled" : ""}>›</button>`;
+  // an emergency stays first until a swipe or Hide puts it aside
+  const alarm = alarms.length > 0;
+  const words = alarm ? (list.length ? "Emergency: swipe for the rest" : "Emergency") : i < 0 ? "Followed" : `${i + 1} of ${list.length} in view`;
+  return `<button class="lk-step" data-step="-1" aria-label="Previous"${alarm || i <= 0 ? " disabled" : ""}>‹</button><span class="lk-dots">${dots}</span>` +
+    `<span class="lk-count">${words}</span><button class="lk-step" data-step="1" aria-label="Next"${(alarm ? !list.length : i >= list.length - 1) ? " disabled" : ""}>›</button>`;
 }
 
 function noneHtml(state) {
@@ -137,7 +144,7 @@ function noneHtml(state) {
   const blind = !n && !state.status.ok && !!state.status.source;
   set("lk-none", `<h1>${blind ? "No flight data" : "Nothing you'd see right now"}</h1>` +
     `<p>${blind ? "Aircraft show here again as soon as positions arrive." : n ? `${n} aircraft within ${state.tracking.radius_nm} nm, all too low or too far off to see.` : `No aircraft within ${state.tracking.radius_nm} nm.`}</p>` +
-    (next ? `<p class="lk-next">Next overhead: <b>${esc(ident(next))}</b>${next.type_name ? `, ${esc(typeWords(next.type_name))}` : ""}, in <b>${mmss(Math.max(0, next.cpa_s - t))}</b>${next.passes ? `, passing ${esc(next.passes)}` : ""}.</p>` : ""));
+    (next ? `<p class="lk-next">Next ${fromWords(state).over}: <b>${esc(ident(next))}</b>${next.type_name ? `, ${esc(typeWords(next.type_name))}` : ""}, in <b data-oh="${next.cpa_s}">${mmss(Math.max(0, next.cpa_s - t))}</b>${next.passes ? `, passing ${esc(next.passes)}` : ""}.</p>` : ""));
 }
 
 // along the horizon: across is direction (SPAN degrees), up is height above it
@@ -146,7 +153,7 @@ export function drawStrip() {
   if (!svg || !state || !svg.clientWidth) return;
   const W = svg.clientWidth, H = svg.clientHeight, base = H - 14;
   // the way the phone faces, else (in a car, from the server's words too) the way it's going
-  const a = lookChoice(state), heading = facing() ?? (state.observer && state.observer.from === "you" ? travelling() : null);
+  const a = choice(state), heading = facing() ?? (state.observer && state.observer.from === "you" ? travelling() : null);
   const centre = heading != null ? heading : pan != null ? pan : a ? a.brg : 180;
   const x = (b) => W / 2 + (((b - centre + 540) % 360) - 180) / SPAN * W;
   const y = (e) => base - (base - 10) * Math.pow(clamp(e, 0, 90) / 90, 0.6);
@@ -156,7 +163,7 @@ export function drawStrip() {
   for (let b = 0; b < 360; b += 45) {
     const px = x(b);
     if (px < 8 || px > W - 8) continue;
-    parts.push(`<text class="lk-pt${b % 90 ? "" : " main"}" x="${px.toFixed(1)}" y="${H - 2}">${["N", "NE", "E", "SE", "S", "SW", "W", "NW"][b / 45]}</text>`);
+    parts.push(`<text class="lk-pt${b % 90 ? "" : " main"}" x="${px.toFixed(1)}" y="${H - 2}">${POINTS[b / 22.5]}</text>`);
   }
   const sun = sky.sun;
   if (sun && sun.el > -1 && Math.abs(x(sun.az) - W / 2) < W / 2) parts.push(`<circle class="lk-sun" cx="${x(sun.az).toFixed(1)}" cy="${y(sun.el).toFixed(1)}" r="7"/>`);
@@ -200,7 +207,8 @@ export function drawStrip() {
 function step(d) {
   const state = last, list = (state && state.look) || [];
   if (!list.length) return;
-  const a = lookChoice(state), i = list.findIndex((l) => l.hex === (a && a.hex));
+  if (alarms.length) { pick = null; if (hooks.hide) hooks.hide(); return; }
+  const a = choice(state), i = list.findIndex((l) => l.hex === (a && a.hex));
   const j = clamp(i + d, 0, list.length - 1);
   if (i >= 0 && j === i) return;
   choose(list[j].hex);
@@ -218,11 +226,9 @@ function listen(el) {
     const s = e.target.closest("[data-step]");
     if (s) return step(+s.dataset.step);
     const d = e.target.closest("[data-look]");
-    if (d) return choose(d.dataset.look);
-    if (e.target.closest("#lk-compass")) {
-      if (compass.on) { stopCompass(); store("skyCompass", "off"); drawStrip(); return; }
-      startCompass().then((ok) => { if (ok) store("skyCompass", "on"); drawStrip(); });
-    }
+    if (d) { if (alarms.length && hooks.hide) hooks.hide(); return choose(d.dataset.look); }
+    if (e.target.closest("[data-em-hide]") && hooks.hide) return hooks.hide();
+    if (e.target.closest("#lk-compass") && hooks.compass) return hooks.compass();
   });
   // a swipe across the card steps through what's in view; a drag along the strip turns it
   let down = null;
@@ -233,7 +239,7 @@ function listen(el) {
   });
   el.addEventListener("pointermove", (e) => {
     if (!down || !down.strip || facing() != null || travelling() != null) return;
-    const svg = $("lk-strip"), a = lookChoice(last);
+    const svg = $("lk-strip"), a = choice(last);
     const from = down.from != null ? down.from : a ? a.brg : 180;
     if (Math.abs(e.clientX - down.x) > 4) down.moved = true;
     pan = (from - ((e.clientX - down.x) / svg.clientWidth) * SPAN + 360) % 360;

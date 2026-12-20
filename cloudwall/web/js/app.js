@@ -1,5 +1,5 @@
 "use strict";
-import { $, esc, clamp, store, phone, fromYou, api, runwayList, degF, since, dataAge, COUNT_STOP_S, logoFailed, setZone, timeOf, minutesOf, placeChoice, placeGiven, placeByHand } from "./util.js";
+import { $, esc, clamp, store, phone, fromYou, api, runwayList, since, dataAge, COUNT_STOP_S, logoFailed, setZone, timeOf, minutesOf, placeChoice, placeGiven, placeByHand } from "./util.js";
 import { updateSky } from "./sky.js";
 import { drawScope, mapReach, radarReach, flashCraft } from "./scope.js";
 import { keyHtml } from "./key.js";
@@ -19,8 +19,9 @@ import { openAbout, aboutContext } from "./about.js";
 import { renderPlace, placeMenu } from "./places.js";
 import { refresh, latest } from "./fresh.js";
 import { stripHtml, sideHtml, notesHtml, renderInto, tickCounts, picture, notables, keepFocus, flightName, fitPhrases } from "./situation.js";
+import { weatherHtml } from "./parts.js";
 import { lineHtml, axisHtml, tickTimeline } from "./timeline.js";
-import { renderLook, preloadLook, lookFirst, drawStrip } from "./lookup.js";
+import { renderLook, preloadLook, lookFirst, lookShown, drawStrip } from "./lookup.js";
 import { renderAround } from "./around.js";
 import { isCar } from "./car.js";
 
@@ -71,12 +72,14 @@ function applyPhone() {
   const on = !KIOSK && MODE !== "desktop" && (MODE === "phone" || CAR || phoneQ.matches);
   const was = phone(), cl = document.documentElement.classList;
   cl.toggle("phone", on);
-  cl.toggle("land", on && (CAR || landQ.matches));
+  cl.toggle("land", on && landQ.matches);
   cl.toggle("car", CAR);
   if (phone() === was) return;
   placePanels();
   const v = fitView(view);
-  if (v !== view) { view = v; paintView(); if (state) address(); }
+  view = v;
+  paintView();
+  if (state) address();
   followHere();
   forgetHero();
   scopeLabel = "";
@@ -140,13 +143,13 @@ function radarPrefs() {
   const range = +(pick("range", KIOSK ? k.range_nm : store("range"), (v) => v != null && zoomSteps(ranges).includes(+v)) || ranges[0]);
   return { style, tracks, range };
 }
-// nm: a pinch zooms through these as well as the server's ranges; all are inside the tracking radius
+// nm: a pinch zooms through those inside the tracking radius (the server's first range) as well as the server's ranges
 const CLOSE = [2, 3, 5, 10];
-const zoomSteps = (ranges) => [...new Set([...CLOSE, ...ranges])].sort((a, b) => a - b);
-const densKey = () => (phone() ? "densityPhone" : "density");
+const zoomSteps = (ranges) => [...new Set([...CLOSE.filter((r) => r < ranges[0]), ...ranges])].sort((a, b) => a - b);
+// a phone has no Detailed: its Overhead tab is Look up and Around
 function density() {
   const ok = (v) => v === "simple" || v === "detailed", k = (KIOSK && state && state.kiosk) || {};
-  return [qs.get("density"), KIOSK ? k.density : store(densKey())].find(ok) || (KIOSK || phone() ? "simple" : "detailed");
+  return [qs.get("density"), KIOSK ? k.density : phone() ? null : store("density")].find(ok) || (KIOSK || phone() ? "simple" : "detailed");
 }
 const simple = () => density() === "simple";
 const quietSky = () => !!state && !state.hero && !state.next && !picture(state).groups.arr.length && !notables(state).some((n) => n.a);
@@ -238,15 +241,17 @@ function followPlace(s) {
   return true;
 }
 const hereMoved = () => { lively(); poll(); };
+// a car asks the GPS at once: a quick network fix says nothing of speed or heading
+const hereOpts = { precise: CAR };
 // started without a tap: a refusal is said only once someone presses the button
 function followHere() {
-  if (herePref() && !here.on) startHere(hereMoved).then((ok) => { if (!ok) here.failed = ""; });
+  if (herePref() && !here.on) startHere(hereMoved, hereOpts).then((ok) => { if (!ok) here.failed = ""; });
   else if (!herePref() && here.on) { stopHere(); hereMoved(); }
 }
 $("btn-here").addEventListener("click", async () => {
   if (here.on) { stopHere(); store(hereKey(), "off"); here.failed = ""; return hereMoved(); }
   store(hereKey(), "on");
-  if (await startHere(hereMoved)) return;
+  if (await startHere(hereMoved, hereOpts)) return;
   store(hereKey(), "off");
   setTimeout(() => { here.failed = ""; }, 6000);
 });
@@ -258,11 +263,14 @@ function compassStatus(mode) {
   const text = compass.failed || (waiting ? "No reading from the compass yet: move the phone in a figure of eight" : "");
   if ($("compass-note").textContent !== text) $("compass-note").textContent = text;
 }
-$("btn-compass").addEventListener("click", async () => {
-  if (compass.on) { stopCompass(); compass.failed = ""; store("skyCompass", "off"); return; }
+// Around's Sky view and Look up's strip: a refusal is said for 6 s
+async function toggleCompass() {
+  if (compass.on) { stopCompass(); compass.failed = ""; store("skyCompass", "off"); render(); return; }
   if (await startCompass()) store("skyCompass", "on");
-  else setTimeout(() => { compass.failed = ""; }, 6000);
-});
+  else setTimeout(() => { compass.failed = ""; render(); }, 6000);
+  render();
+}
+$("btn-compass").addEventListener("click", toggleCompass);
 // Android allows it without a tap, iOS doesn't. Called after applyPhone().
 const resumeCompass = () => { if (phone() && store("skyCompass") === "on") startCompass().then((ok) => { if (!ok) compass.failed = ""; }); };
 
@@ -406,7 +414,7 @@ function render() {
   if (f) $("flow").innerHTML = `${esc(state.airport.iata)} landing ${esc(f.dir)}, runways ${esc(runwayList(f.runways))}`;
   $("wx").hidden = !w;
   if (w) {
-    $("wx").innerHTML = `${w.temp_c == null ? "" : `${degF(w.temp_c)}, `}${esc(w.wind_words || "")} <b class="cat-${esc(w.category)}">${esc(w.category || "")}</b>`;
+    $("wx").innerHTML = weatherHtml(w);
     $("wx").classList.toggle("old", !!w.stale);
     $("wx").title = w.stale ? "The airport's last report is hours old: no newer one has come" : "";
   }
@@ -448,11 +456,18 @@ function render() {
 }
 
 // the card under Look up follows the aircraft it shows, not the one overhead
+let lookA = null;
+// said over the photo: where distances are from, or why the compass won't start
+function lookNote() {
+  const note = $("lk-note"), words = compass.failed || hereWords();
+  if (note && note.textContent !== words) note.textContent = words;
+}
+const hideEmergencies = () => { emergencies().forEach((a) => hidden.add(emKey(a))); render(); };
 function renderLookView(em) {
-  const a = renderLook($("look"), state, { unpin: () => pin(null), changed: render });
-  const note = $("lk-note"), words = hereWords();
+  const a = lookA = renderLook($("look"), state, { emergencies: em, unpin: () => pin(null), hide: hideEmergencies, compass: toggleCompass, changed: render });
+  const note = $("lk-note");
   if (!note._on) { note._on = true; note.addEventListener("click", hideNote); }
-  if (note.textContent !== words) note.textContent = words;
+  lookNote();
   preloadLook(state);
   if (em.length) renderEmergency($("hero"), state, em, true);
   else if (a) renderHero($("hero"), { ...state, hero: a, pinned: state.pinned === a.hex ? state.pinned : null });
@@ -561,6 +576,8 @@ function dropStale() {
 }
 
 let pollSeq = 0, shownSeq = 0, serverStarted = null, lastSaid = null;
+// Look up's: what it shows first, kept there; what it shows, sent back whole
+const lookParams = () => (phone() ? `${lookFirst() ? `&first=${lookFirst()}` : ""}${view === "look" && lookShown() ? `&show=${encodeURIComponent(lookShown())}` : ""}` : "");
 async function poll() {
   if (document.hidden) return;          // a hidden tab doesn't count as an open screen
   const seq = ++pollSeq, asked = myPin;
@@ -571,7 +588,7 @@ async function poll() {
       : shown === "radar" ? `&reach=${(radarReach() * off).toFixed(2)}`
       : shown === "map" ? `&reach=${(mapReach() * off).toFixed(2)}` : off > 1 ? `&reach=${off.toFixed(2)}` : "";
     const text = await (await api(`api/state?range=${shown && shown !== "sky" ? prefs.range : 0}${far}` +
-      (asked ? `&pin=${encodeURIComponent(asked)}` : "") + atParam() + (phone() && lookFirst() ? `&first=${lookFirst()}` : ""))).text();
+      (asked ? `&pin=${encodeURIComponent(asked)}` : "") + atParam() + lookParams())).text();
     // answers can cross: keep the newest, and drop one asked for a flight no longer followed
     if (seq < shownSeq || asked !== myPin) return;
     // an answer often repeats the last but for the time: nothing is redrawn
@@ -631,7 +648,7 @@ document.addEventListener("click", (e) => {
   if (go) { setView(go.dataset.view); return; }
   const d = e.target.closest("button[data-dens]");
   if (d) {      // a button wins over the address
-    qs.delete("density"); store(densKey(), d.dataset.dens);
+    qs.delete("density"); store("density", d.dataset.dens);
     forgetHero(); forgetKiosk(); scopeLabel = ""; allOpen = false;
     render();
   }
@@ -661,9 +678,9 @@ $("hero").addEventListener("click", (e) => {
   if (pic) { setPicture(pic.dataset.pic); return; }
   const med = e.target.closest("[data-media]");
   if (med) { setMedia(med.dataset.media); return; }
-  const ab = !KIOSK && state.hero && e.target.closest("[data-about]");
-  if (ab) { openAbout(ab.dataset.about, aboutContext(state.hero)); return; }
-  if (e.target.closest("#em-hide")) { emergencies().forEach((a) => hidden.add(emKey(a))); render(); return; }
+  const ab = !KIOSK && e.target.closest("[data-about]"), of = view === "look" ? lookA : state.hero;
+  if (ab && of) { openAbout(ab.dataset.about, aboutContext(of)); return; }
+  if (e.target.closest("#em-hide")) { hideEmergencies(); return; }
   if (emergencies().length || view === "look") return;
   if (KIOSK) { if (myPin) pin(null); else if (!state.hero) { kioskNext(); render(); } return; }
   if (state.pinned) pin(null); else if (!state.hero) { nextSlide(); render(); }
@@ -675,6 +692,7 @@ $("style-seg").addEventListener("click", (e) => { const b = e.target.closest("bu
 $("heat-by").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { store("mapHeatBy", b.dataset.by); scopeLabel = ""; } });
 // two fingers (or a trackpad's pinch) zoom the radar and map from step to step
 function zoomTo(nm) {
+  if (KIOSK) return;          // the wall panel's range is the control board's
   const steps = zoomSteps((state && state.ranges) || [15, 20, 30]);
   const to = steps.reduce((b, x) => (Math.abs(Math.log(x / nm)) < Math.abs(Math.log(b / nm)) ? x : b), steps[0]);
   if (to === radarPrefs().range) return;
@@ -684,7 +702,7 @@ const fingers = new Map();
 let pinchFrom = null, wheelNm = null, wheelAt = 0;
 const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
 $("radar").addEventListener("pointerdown", (e) => {
-  if (e.pointerType !== "touch") return;
+  if (e.pointerType !== "touch" || KIOSK) return;
   fingers.set(e.pointerId, [e.clientX, e.clientY]);
   if (fingers.size === 2) pinchFrom = { d: spread(), nm: radarPrefs().range };
 });
@@ -697,7 +715,7 @@ for (const what of ["pointerup", "pointercancel", "pointerleave"]) $("radar").ad
 // Safari's own pinch would zoom the page
 $("radar").addEventListener("gesturestart", (e) => e.preventDefault());
 $("radar").addEventListener("wheel", (e) => {
-  if (!e.ctrlKey || scopeMode() === "sky") return;
+  if (!e.ctrlKey || KIOSK || scopeMode() === "sky") return;
   e.preventDefault();
   if (wheelNm == null || e.timeStamp - wheelAt > 400) wheelNm = radarPrefs().range;
   wheelAt = e.timeStamp;
@@ -731,7 +749,7 @@ setInterval(() => {
   dropStale();
   if (markStale() || !state) return;
   const elapsed = (Date.now() - stateAt) / 1000;
-  if (view === "look") { renderLookView(emergencies()); tickCounts($("view-look"), state); if (!emergencies().length) tickHero(elapsed); return; }
+  if (view === "look") { tickCounts($("view-look"), state); lookNote(); if (emergencies().length) renderEmergency($("hero"), state, emergencies(), true); else tickHero(elapsed); return; }
   if (view === "around") { tickCounts($("view-around"), state); return; }
   if (view !== "now") return;
   tickCounts($("view-now"), state);

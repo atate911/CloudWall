@@ -102,14 +102,16 @@ Layer ranks (`tests/test_layers.py`; equal ranks don't import each other): `core
 
 - `index.html`, `css/` (order: base, card, radar, tabs, desktop, kiosk, extras, weather, phone,
   look, picture, scanner), `js/` (entry `app.js`). Layout (desktop, phone, kiosk) is a class on `<html>`;
-  same modules for all. A phone's tabs are Look up and Around: `app.js` moves the flight card under
-  Look up and the radar into Around. `screen.html` is the device readout.
+  same modules for all. A phone's tabs are Look up, Around, Logbook and Scanner: `app.js` moves the
+  flight card under Look up and the radar into Around, and asks for the aircraft Look up shows whole
+  (`show=`). A car (`car.js`) gets the phone's tabs, larger. `look.css` is Look up and Around;
+  `phone.css` the rest of the phone layout. `screen.html` is the device readout.
 - `base.css` holds the palette (day/night), the type scale `--fs-xs`..`--fs-3xl` (all sizes but
   kiosk vh and radar SVG units), the segmented control and buttons. B612 for words, B612 Mono for
   codes (callsigns, airports, types, runways, raw reports); sentence case. `admin.css` reuses the hexes.
 - Module ranks: `app` → displays (`hero`, `kiosk`, `emergency`, `board`, `logbook`, `places`,
   `weather`, `scope`, `about`, `scanner`, `lookup`, `around`) → shared (`parts`, `plate`, `icons`, `map`, `fresh`,
-  `astro`, `sky`, `fx`, `divider`) → `silhouette`, `profiles`, `util`.
+  `astro`, `sky`, `fx`, `divider`, `here`, `compass`, `car`) → `silhouette`, `profiles`, `util`.
 - Non-obvious modules: `scope` radar + Map view + Sky view (static layer per update, one SVG group
   per aircraft moved every frame; `placeLabels` per update, `giveWay` per frame); `situation`
   (headline, groups, Simple's panel, `renderInto`/`keepFocus`); `profile` side view; `timeline`

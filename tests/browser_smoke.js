@@ -1,10 +1,11 @@
-// Run by tests/test_browser.py: node tests/browser_smoke.js http://127.0.0.1:5050; prints JSON facts and `errors` per scenario
+// Run by tests/test_browser.py: node tests/browser_smoke.js http://127.0.0.1:5050 [name,name]; prints JSON facts and
+// `errors` per scenario (each named one only, when some are named)
 const { chromium, devices } = require("playwright");
 
-const BASE = process.argv[2];
+const BASE = process.argv[2], ONLY = process.argv[3] ? process.argv[3].split(",") : null;
 const SIZES = { desktop: { viewport: { width: 1600, height: 950 } }, kiosk: { viewport: { width: 1024, height: 600 } }, panel: { viewport: { width: 1280, height: 400 }, hasTouch: true },
   wide: { viewport: { width: 2000, height: 730 } }, tall: { viewport: { width: 1600, height: 1050 } }, phone: { ...devices["iPhone 13"] },
-  phoneMax: { ...devices["iPhone 14 Pro Max"] }, phoneSE: { ...devices["iPhone SE (3rd gen)"] },
+  phoneMax: { ...devices["iPhone 14 Pro Max"] }, phoneSE: { ...devices["iPhone SE (3rd gen)"] }, phoneLand: { ...devices["iPhone 13 landscape"] },
   car: { viewport: { width: 1500, height: 850 }, hasTouch: true, userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Safari/537.36 Tesla/2024.44.25" } };
 
 function watch(page, errors) {
@@ -38,6 +39,25 @@ const fakeTiles = (seen) => (page) => page.route("**/tiles/**", (route) => { if 
 const count = (page, selector) => page.locator(selector).count();
 const text = async (page, selector) => ((await count(page, selector)) ? (await page.locator(selector).first().textContent()).trim() : null);
 const tab = async (page, name) => { await page.click(`nav button[data-view="${name}"]`); await page.waitForSelector(`#view-${name}.active`); };
+// at least n can be seen, whatever the demo's traffic is doing
+const seeable = (n) => (state) => {
+  for (const a of state.aircraft) {
+    if (state.look.length >= n) break;
+    if (!a.on_ground && !state.look.some((l) => l.hex === a.hex)) state.look.push({ hex: a.hex, where: "South, about 20° up", moving: null, sound: null });
+  }
+};
+// a finger dragged across the page, as the browser sees a real one
+async function swipe(page, selector, dx) {
+  const box = await page.locator(selector).boundingBox(), x = box.x + box.width / 2, y = box.y + box.height / 2;
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, pts) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([px, py], id) => ({ x: px, y: py, id })) });
+  await touch("touchStart", [[x, y]]);
+  for (let i = 1; i <= 8; i++) { await touch("touchMove", [[x + dx * i / 8, y + 2 * i / 8]]); await page.waitForTimeout(16); }
+  await touch("touchEnd", []);
+}
+// one of what can be seen, past the radius or not
+const lookedAt = (state, i) => state.look[i] && [...state.aircraft, ...state.beyond].find((x) => x.hex === state.look[i].hex);
+const shownDot = (page) => page.evaluate(() => [...document.querySelectorAll(".lk-dot")].findIndex((d) => d.classList.contains("on")));
 // clicked in the page: lists redraw every update, and a row can be replaced mid-click
 const clickFirst = (page, selector) => page.evaluate((s) => { const e = document.querySelector(s); if (e) e.click(); return !!e; }, selector);
 
@@ -555,7 +575,7 @@ const SCENARIOS = {
   // Look up first, each screen without scrolling; the board and weather from Around
   async phone(browser, errors) {
     const out = { fit: {} };
-    for (const size of ["phone", "phoneMax", "phoneSE"]) {
+    for (const size of ["phone", "phoneMax", "phoneSE", "phoneLand"]) {
       const page = await open(browser, size, "/", errors);
       await page.waitForTimeout(400);
       const look = await page.evaluate(() => ({ bottom: document.getElementById("lk-first").getBoundingClientRect().bottom,
@@ -568,16 +588,17 @@ const SCENARIOS = {
       out.fit[size] = { lookFits: look.bottom <= look.nav + 1, more: look.more, ...around };
       await page.close();
     }
-    const page = await open(browser, "phone", "/", errors);
+    const shows = [];
+    const page = await open(browser, "phone", "/", errors, seeable(2), (p) => p.on("request", (r) => {
+      if (r.url().includes("/api/state")) shows.push(new URL(r.url()).searchParams.get("show"));
+    }));
     out.layout = await page.evaluate(() => document.documentElement.className);
     out.tabs = await page.evaluate(() => [...document.querySelectorAll("nav button")].filter((b) => b.offsetParent).map((b) => b.dataset.view));
     out.first = await page.evaluate(() => ({ view: document.querySelector("nav button.active").dataset.view, flight: document.getElementById("lk-flight").textContent,
       type: document.getElementById("lk-type").textContent, where: document.getElementById("lk-where").textContent, n: document.querySelectorAll(".lk-dot").length }));
-    if (out.first.n > 1) {
-      await page.click('.lk-step[data-step="1"]');
-      await page.waitForFunction((was) => document.getElementById("lk-flight").textContent !== was, out.first.flight);
-      out.stepped = await page.evaluate(() => ({ flight: document.getElementById("lk-flight").textContent, on: [...document.querySelectorAll(".lk-dot")].findIndex((d) => d.classList.contains("on")) }));
-    }
+    await page.click('.lk-step[data-step="1"]');
+    await page.waitForFunction((was) => document.getElementById("lk-flight").textContent !== was, out.first.flight);
+    out.stepped = { flight: await text(page, "#lk-flight"), on: await shownDot(page) };
     await tab(page, "around");
     await page.click("#ar-all");
     await page.waitForSelector("#view-board.active .pboard .pb-row[data-hex]");
@@ -587,7 +608,13 @@ const SCENARIOS = {
     await page.waitForSelector("#view-look.active");
     await page.waitForFunction(() => /Followed|in view/.test(document.getElementById("lk-pager").textContent) || !document.getElementById("lk-pager").textContent, null, { timeout: 8000 });
     await page.waitForFunction((h) => (document.getElementById("lk-flight").textContent || "") && new URLSearchParams(location.hash.slice(1)).get("flight") === h, hex, { timeout: 8000 });
+    // Look up asks for the one it shows whole: the one tapped
+    const asked = shows.length;
+    for (let i = 0; i < 40 && !shows.slice(asked).includes(hex); i++) await page.waitForTimeout(100);
     out.picked = await page.evaluate(() => ({ view: document.querySelector("nav button.active").dataset.view, hash: location.hash, card: document.getElementById("hero").offsetHeight }));
+    out.picked.shown = shows.slice(asked).includes(hex);
+    await tab(page, "around");
+    out.picked.around = await text(page, ".ar-next .label");
     await page.close();
     // nothing to see
     const none = await open(browser, "phone", "/", errors, (state) => { state.look = []; state.emergency = []; state.pinned = null; });
@@ -639,6 +666,113 @@ const SCENARIOS = {
     await tab(page, "around");
     await page.waitForFunction(() => /Facing E, 090°/.test((document.querySelector("#radar .legend") || {}).textContent || ""), null, { timeout: 15000 });
     out.sky = await page.evaluate(() => document.querySelector("#radar .legend tspan").textContent);
+    out.skyCompass = await page.isVisible("#btn-compass");
+    await page.close();
+    return out;
+  },
+
+  // Look up by touch: a swipe steps; an emergency comes first, a swipe or Hide puts it aside; the card's
+  // About opens the one shown; a slow logo isn't left on the next; long words push, never overlap
+  async lookUp(browser, errors) {
+    const out = {}, types = [];
+    let page = await open(browser, "phone", "/", errors, seeable(3), (p) => p.on("request", (r) => {
+      if (r.url().includes("/api/type")) types.push(new URL(r.url()).searchParams.get("hex"));
+    }));
+    const first = await text(page, "#lk-flight");
+    await swipe(page, "#lk-photo", -200);
+    await page.waitForFunction((was) => document.getElementById("lk-flight").textContent !== was, first, { timeout: 5000 }).catch(() => {});
+    out.swiped = { on: await shownDot(page), changed: (await text(page, "#lk-flight")) !== first };
+    await swipe(page, "#lk-where", 200);
+    await page.waitForFunction((was) => document.getElementById("lk-flight").textContent === was, first, { timeout: 5000 }).catch(() => {});
+    out.back = await shownDot(page);
+    await page.click('.lk-step[data-step="1"]');
+    const hex = await page.evaluate(() => document.querySelector(".lk-dot.on").dataset.look);
+    await page.waitForSelector("#lk-more .about-btn");
+    await page.evaluate(() => document.querySelector("#lk-more .about-btn").click());
+    for (let i = 0; i < 30 && !types.length; i++) await page.waitForTimeout(100);
+    out.about = { asked: types[0] || null, shown: hex };
+    await page.close();
+
+    const squawk = (state) => {
+      seeable(3)(state);
+      const a = lookedAt(state, 1);
+      if (!a) return;
+      Object.assign(a, { squawk: "7700", emergency: "EMERGENCY 7700", emergency_code: "7700", emergency_title: "Emergency",
+        emergency_meaning: "The crew has declared an emergency.", emergency_since: state.now - 75 });
+      state.emergency = [a];
+    };
+    page = await open(browser, "phone", "/", errors, squawk);
+    await page.waitForSelector("#lk-trip .lk-em");
+    out.emergency = { words: await text(page, "#lk-trip .lk-em b"), pager: await text(page, ".lk-count"), card: await count(page, "#lk-more #hero.em-card") };
+    await page.click('.lk-step[data-step="1"]');
+    await page.waitForFunction(() => !document.querySelector("#lk-trip .lk-em"));
+    out.emergency.aside = { pager: await text(page, ".lk-count"), red: await page.evaluate(() => document.body.classList.contains("emergency")) };
+    await page.click('.lk-step[data-step="1"]');
+    await page.waitForTimeout(300);
+    out.emergency.aside.on = await shownDot(page);
+    await page.click("#em-chip");
+    await page.waitForSelector("#lk-trip .lk-em");
+    await page.click("#lk-trip [data-em-hide]");
+    await page.waitForFunction(() => !document.querySelector("#lk-trip .lk-em"));
+    out.emergency.hidden = !(await count(page, "#lk-more #hero.em-card"));
+    await page.close();
+
+    // the first has a logo that is slow to come; the second has none
+    const noLogo = (state) => { seeable(2)(state); const b = lookedAt(state, 1); if (b) Object.assign(b, { airline_iata: null, callsign: "N123AB" }); };
+    page = await open(browser, "phone", "/", errors, noLogo, (p) => p.route("**/logos/**", async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); }));
+    await page.click('.lk-step[data-step="1"]');
+    await page.waitForTimeout(2500);
+    out.logo = await page.evaluate(() => document.getElementById("lk-logo").hidden);
+    await page.close();
+
+    const wordy = (state) => {
+      seeable(1)(state);
+      const a = lookedAt(state, 0);
+      if (!a) return;
+      Object.assign(a, { badges: ["RARE", "NEW TYPE", "NEW AIRLINE", "MILITARY", "HEAVY"], type_name: "Boeing 747-8 Intercontinental Advanced Freighter Conversion",
+        airline: "Very Long Name International Air Cargo Holdings", route: { plausible: true, airline: null, flown_nm: 3000, left_nm: 20,
+          origin: { iata: "AMS", city: "Amsterdam-Schiphol International Gateway" }, dest: { iata: "PDX", city: "Portland International Airport Terminal" } } });
+      state.look[0].sound = { late_s: 14, gap_deg: 20, brg: 180, elev: 10, words: "Its sound takes 14 s to reach you: look about 20° ahead of where you hear it." };
+    };
+    page = await open(browser, "phoneSE", "/", errors, wordy);
+    await page.waitForTimeout(500);
+    out.long = await page.evaluate(() => ({ first: document.getElementById("lk-first").getBoundingClientRect().bottom,
+      more: document.querySelector("#lk-more h2").getBoundingClientRect().top, photo: document.getElementById("lk-photo").getBoundingClientRect().height }));
+    await page.close();
+    return out;
+  },
+
+  // the wall panel keeps the range it was given: two fingers don't zoom it
+  async kioskPinch(browser, errors) {
+    const asked = [];
+    const page = await open(browser, "panel", "/kiosk?view=radar&range=30", errors, null, (p) => p.on("request", (r) => { if (r.url().includes("/api/state")) asked.push(r.url()); }));
+    await page.waitForTimeout(500);
+    const box = await page.locator("#radar").boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, pts) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+    const before = asked.length;
+    await touch("touchStart", [[cx - 20, cy], [cx + 20, cy]]);
+    for (let i = 1; i <= 10; i++) { const d = 20 + 9 * i; await touch("touchMove", [[cx - d, cy], [cx + d, cy]]); await page.waitForTimeout(25); }
+    await touch("touchEnd", []);
+    await page.waitForTimeout(400);
+    const out = await page.evaluate(() => ({ stored: localStorage.getItem("cloudwall.range"), address: new URLSearchParams(location.search).get("range") }));
+    out.asked = asked.length - before;
+    await page.close();
+    return out;
+  },
+
+  // turned from a desktop window to a phone's and back, on the Board: the tab shown lit is the one in use
+  async resizeTabs(browser, errors) {
+    const page = await open(browser, "desktop", "/", errors), lit = () => page.evaluate(() =>
+      [...document.querySelectorAll("nav button.active")].filter((b) => getComputedStyle(b).display !== "none").map((b) => b.dataset.view));
+    await tab(page, "board");
+    const out = { desktop: await lit() };
+    await page.setViewportSize({ width: 390, height: 664 });
+    await page.waitForFunction(() => document.documentElement.classList.contains("phone"));
+    out.phone = await lit();
+    await page.setViewportSize({ width: 1600, height: 950 });
+    await page.waitForFunction(() => !document.documentElement.classList.contains("phone"));
+    out.back = await lit();
     await page.close();
     return out;
   },
@@ -1212,7 +1346,7 @@ const SCENARIOS = {
 
 (async () => {
   const browser = await chromium.launch(), report = {};
-  await Promise.all(Object.entries(SCENARIOS).map(async ([name, run]) => {
+  await Promise.all(Object.entries(SCENARIOS).filter(([name]) => !ONLY || ONLY.includes(name)).map(async ([name, run]) => {
     const errors = [];
     try {
       report[name] = { ...(await run(browser, errors)), errors };

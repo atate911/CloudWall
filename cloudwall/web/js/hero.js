@@ -6,10 +6,10 @@ import { flap, roll } from "./fx.js";
 import { map, tileLayout, runwaysFor } from "./map.js";
 import { weatherSlide } from "./weather.js";
 import { heatImage, heatLegend, hex3 } from "./heat.js";
-import { showLogo, badges, localPlace, localWords, recordsHtml, heardGroups, shortType } from "./parts.js";
+import { showLogo, badges, cardBadges, localPlace, localWords, recordsHtml, heardGroups, shortType, typeWords, operatorWords, credit, routeNote } from "./parts.js";
 import { latest, refresh } from "./fresh.js";
 import { mappable, drawRouteMap, moveRouteMap, routeScale, routeHeight } from "./routemap.js";
-import { medIcon, hospitalLine, skyLook, nowLine, cardLabel } from "./situation.js";
+import { medIcon, skyLook, nowLine, cardLabel, noRoute } from "./situation.js";
 
 function enter(el) {
   el.classList.add("enter");
@@ -87,11 +87,12 @@ function routeHtml(a, state) {
     return `<div class="noroute pending">Looking up route…<small>Asking ${esc(prov)} where this flight is going</small></div>`;
   }
   if (a.medical && (!r || !r.plausible)) {
-    return `<div class="noroute med">${medIcon(28)}<span>${esc(a.hospital ? hospitalLine(a.hospital, state) : `${a.icon === "heli" || a.icon === "tandem" ? "Medical helicopter" : "Air ambulance"}, no flight plan filed`)}` +
-      `${a.hospital ? `<small>${a.icon === "heli" || a.icon === "tandem" ? "Medical helicopter" : "Air ambulance"}</small>` : ""}</span></div>`;
+    const [what, more] = noRoute(a, state);
+    return `<div class="noroute med">${medIcon(28)}<span>${esc(what)}${more ? `<small>${esc(more)}</small>` : ""}</span></div>`;
   }
   if (a.local === "local") {
-    return `<div class="noroute">${esc(localWords(a, state))}<small>Low over the field: training or sightseeing, most likely</small></div>`;
+    const [what, more] = noRoute(a, state);
+    return `<div class="noroute">${esc(what)}<small>${esc(more)}</small></div>`;
   }
   if (a.local_inferred && (!r || !r.plausible)) {
     // the route database is wrong or silent, but it is clearly landing or leaving here
@@ -105,8 +106,7 @@ function routeHtml(a, state) {
     </div>`;
   }
   if (!r) {
-    const [what, more] = a.squawk === "1200" ? ["Flying visually", "No flight plan: squawk 1200, the code for visual flight"]
-      : a.callsign && a.callsign !== a.reg ? ["No published route", "Nothing on file for this flight"] : ["No flight plan on file", ""];
+    const [what, more] = noRoute(a, state);
     return `<div class="noroute quiet">${esc(what)}${more ? `<small>${esc(more)}</small>` : ""}</div>`;
   }
   const iata = state.airport.iata;
@@ -155,16 +155,6 @@ const worldLayer = (state) => {
   return w && w.enabled ? w : null;
 };
 
-export function routeNote(r) {
-  if (!r.plausible) return "Listed route doesn't match where it's flying";
-  if (r.flown_nm != null) return `${num(r.flown_nm)} nm flown, ${num(r.left_nm)} nm to go`;
-  if (r.left_nm != null) return `${num(r.left_nm)} nm to go`;
-  return "";
-}
-
-// "EMBRAER ERJ-170-200" -> "Embraer ERJ-170-200"
-export const typeWords = (n) => (n ? String(n).replace(/\b[A-Z]{4,}\b/g, (w) => w[0] + w.slice(1).toLowerCase()) : "");
-
 function showHero(el, a, state) {
   const fresh = cur.hex !== a.hex;
   if (fresh) {
@@ -184,9 +174,9 @@ function showHero(el, a, state) {
   }
   $("h-flight").hidden = !type;
   flap($("h-flight"), type ? id : "");
-  $("h-airline").textContent = a.airline || (r && r.airline) || (a.owner && a.owner !== "Private" ? tidyName(a.owner) : a.sector || "");
+  $("h-airline").textContent = operatorWords(a);
   $("h-sub").innerHTML = [a.operated_by ? `Operated by ${a.operated_by}` : null, saysMore(a.callsign, id) ? a.callsign : null].filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join("");
-  const bh = badges(a.medical ? ["MEDICAL", ...(a.badges || []).filter((b) => b !== "MEDICAL")] : a.badges);
+  const bh = cardBadges(a);
   if ($("h-badges").innerHTML !== bh) $("h-badges").innerHTML = bh;
   $("h-pin").hidden = !state.pinned;
   const doing = nowLine(a, state);
@@ -414,7 +404,6 @@ function placeMap(el, map, how) {
 }
 
 // as planespotters.net's terms ask
-export const credit = (link, by) => `<a class="credit" href="${esc(link)}" target="_blank" rel="noopener noreferrer">© ${esc(by)} · planespotters.net</a>`;
 
 function autopilotWords(modes) {
   if (!modes || !modes.length) return null;

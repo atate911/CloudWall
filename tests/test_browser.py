@@ -319,13 +319,15 @@ class BrowserTest(unittest.TestCase):
         first = p["first"]
         self.assertEqual(first["view"], "look")
         self.assertTrue(first["flight"] and first["type"] and first["where"], first)
-        if first["n"] > 1:
-            self.assertNotEqual(p["stepped"]["flight"], first["flight"])
-            self.assertEqual(p["stepped"]["on"], 1)
+        self.assertGreaterEqual(first["n"], 2)
+        self.assertNotEqual(p["stepped"]["flight"], first["flight"])
+        self.assertEqual(p["stepped"]["on"], 1)
         self.assertEqual(p["boardTab"], "around")                              # the board is reached from Around
         self.assertGreaterEqual(p["boardRows"], 1)
         self.assertEqual(p["picked"]["view"], "look")
+        self.assertTrue(p["picked"]["shown"], p["picked"])                     # Look up shows the one tapped
         self.assertGreater(p["picked"]["card"], 200)
+        self.assertEqual(p["picked"]["around"], "Following")
         self.assertEqual(p["none"], "Nothing you'd see right now")
 
     def test_a_pinch_zooms_a_phones_radar(self):
@@ -344,6 +346,31 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(c["ahead"], 1)
         self.assertFalse(c["compass"])
         self.assertEqual(c["sky"], "Facing E, 090°")
+        self.assertFalse(c["skyCompass"])                                     # nothing to turn with but the car
+
+    def test_look_up_by_touch_and_through_an_emergency(self):
+        u = self.scenario("lookUp")
+        self.assertEqual(u["swiped"], {"on": 1, "changed": True})
+        self.assertEqual(u["back"], 0)
+        self.assertEqual(u["about"]["asked"], u["about"]["shown"])            # About is of the one on screen
+        e = u["emergency"]
+        self.assertEqual((e["words"], e["pager"], e["card"]), ("Squawk 7700: Emergency", "Emergency: swipe for the rest", 1))
+        self.assertRegex(e["aside"]["pager"], r"^1 of \d+ in view$")
+        self.assertFalse(e["aside"]["red"])
+        self.assertEqual(e["aside"]["on"], 1)                                 # stepping works once it's aside
+        self.assertTrue(e["hidden"])
+        self.assertTrue(u["logo"])                                            # the first's slow logo isn't on the second
+        self.assertLessEqual(u["long"]["first"], u["long"]["more"] + 1, u["long"])
+        self.assertGreater(u["long"]["photo"], 100, u["long"])
+
+    def test_the_wall_panel_isnt_zoomed_by_two_fingers(self):
+        k = self.scenario("kioskPinch")
+        self.assertEqual((k["stored"], k["address"]), (None, "30"))
+        self.assertLessEqual(k["asked"], 2)
+
+    def test_the_tab_lit_after_a_window_turns_into_a_phones(self):
+        t = self.scenario("resizeTabs")
+        self.assertEqual((t["desktop"], t["phone"], t["back"]), (["board"], ["around"], ["board"]))
 
     def test_the_screen_readout(self):
         r = self.scenario("screen")
