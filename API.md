@@ -38,13 +38,13 @@ One place's board. Asking marks the place as watched.
 | `hero` | always | Card aircraft: the followed one, else overhead, else null; with its track. |
 | `overhead` | always | `hex` overhead regardless of pin, or null. |
 | `pinned` | always | The `pin` if within the tracking radius, else null (stop asking). |
-| `next` | always | With no `hero`: soonest due overhead, or null. |
+| `next` | always | With no `hero`: soonest due overhead within 10 min, judged at closest approach as a flyover is logged (within `overhead_nm`, at or below `max_overhead_alt_ft`, 2° up or more), or null. |
 | `emergency` | always | Squawking 7500/7600/7700 in two reports running, each a new fix, nearest first. |
-| `flow` | always | Landing direction from recent arrivals: `dir` ("west"), `label` ("West flow"), `runways` ("28L / 28R"). Null until seen, and after an hour without. |
+| `flow` | always | Landing direction from arrivals lined up on final (short of the threshold, within 1.5 nm of the centreline and 10 nm); a new one takes two sightings within 3 min, and more arrivals than any other way: `dir` ("west"), `label` ("West flow"), `runways` ("28L / 28R"). Null until seen, and after an hour without. |
 | `trail_s` | always | s between `trail` points, as the feed answers. |
 | `today` | always | Flyovers logged today. |
 | `seats_today` | always | Estimated seats on them. |
-| `weather` | always | Latest report in short, or null: `station`, `raw`, `time`, `stale` (over 2.5 h old), `category`, `temp_c`, `wind_dir`, `wind_kt`, `gust_kt`, `visibility`, `cover`, `clouds`. |
+| `weather` | always | Latest report in short, or null: `station`, `raw`, `time`, `stale` (over 2.5 h old), `category`, `temp_c`, `wind_dir`, `wind_kt`, `gust_kt`, `wind_words` ("wind 12G22 kt", "calm", "wind not reported"), `visibility`, `cover`, `clouds`. |
 | `tfrs` | always | [Restrictions](#a-flight-restriction) nearby. |
 | `heard` | always | Military heard with no position: [feed keys](#from-the-feed), `lat`/`lon` null, plus `rough_nm` (distance to the receiver that heard it). |
 | `contrails` | always | Short forecast or null: `summary`, `persistent` and `short` (each `[from_ft, to_ft]` or null), `at`, `source`. |
@@ -99,10 +99,12 @@ Every record has the first two groups.
 | `elev` | always | Elevation angle, degrees; null without altitude. |
 | `cpa_s` | always | s to closest approach on current track/speed; 0 when receding. |
 | `cpa_nm` | always | Closest approach distance. |
+| `cpa_at` | always | When closest: the positions' time plus `cpa_s`. |
+| `due` | always | Overhead within 10 min, judged as `next` is. |
 | `phase` | always | "ground", "climbing", "descending", "level". |
 | `cwt` | always | Wake category "A" (super) to "I" (small), or null. |
 | `flight_no` | always | Board-style ("AS512"), from the route else the callsign; or null. |
-| `ident` | always | Display name: `flight_no` spaced ("AS 512"), else callsign, reg or hex. |
+| `ident` | always | Display name: `flight_no` spaced ("AS 512"), else callsign or reg as sent (a registration such as N7123 is never spaced), else hex in upper case. |
 | `airline` | airline flight | Marketing airline's name (from the callsign until looked up). |
 | `emergency` | always | Badge for a trouble code ("EMERGENCY 7700"), or null. |
 | `spc` | with a trouble code | "7500", "7600" or "7700", by squawk or transponder status. |
@@ -124,10 +126,11 @@ keys. Lookups never block, so results arrive a few updates later.
 <!-- shape: aircraft.details -->
 | Key | Present | What it is |
 |---|---|---|
-| `shape` | always | Drawing shape: "piston", "heli", "turboprop", "bizjet", "regional", "narrow", "wide", "quad", "fighter". |
+| `shape` | always | Drawing shape, for a stand-in where the type has no drawing; not propulsion ("piston" is a light single): "piston", "heli", "turboprop", "bizjet", "regional", "narrow", "wide", "quad", "fighter". |
 | `length` | always | Type length, m. |
-| `known` | always | False when `shape`/`length` are guessed from the emitter category (or speed), not the type table. |
+| `known` | always | True only when `shape` and `length` are both the type table's own; false when either is a stand-in or a guess (from the type's icon, emitter category, wake category or speed). |
 | `airline_iata` | always | Logo code (`/logos/AS`), or null. |
+| `sector` | always | "General aviation" when no airline or military and flying under its registration (or an N-number callsign), for a private owner, or light (emitter category A1, A7, B1, B2, B4) with no callsign; else null. |
 | `seats` | always | Estimate `n`, `lo`, `hi`, `basis` ("airline", "type", "cargo"); or null. |
 | `local` | always | "arriving"/"departing" the airport or a small field, "local" (low over a small field), or null. Also set without a lookup, from how it flies. |
 | `local_inferred` | `local` not from route | True if inferred from flight; false if nothing to go on. |
@@ -161,6 +164,7 @@ keys. Lookups never block, so results arrive a few updates later.
 | `gap_s` | with `seq` | s after the one ahead lands; null for the first. |
 | `path` | on `hero` | Since in range: `[lat, lon, altitude in hundreds of ft]`, a point per 0.15 nm or 300 ft moved. |
 | `trail` | on `hero` | Last positions `[lat, lon, alt]` as `tail`, `trail_s` apart. |
+| `passes` | on `hero` and `next` | Where it passes nearest, climbing or descending as now: "straight overhead, at 2,100 ft" (within 0.3 nm) or "3.3 nm to the north, about 12° up, at 4,500 ft"; null once past. |
 
 ### A route
 
@@ -197,16 +201,18 @@ keys. Lookups never block, so results arrive a few updates later.
 | `id` | always | NOTAM number ("6/7769"). |
 | `name` | always | Name or place. |
 | `kind` | always | In words ("Security"). |
-| `dist_nm` | always | Nearest edge from home; 0 inside. |
-| `shapes` | always | Outlines, each a list of `[lat, lon]`. |
-| `active` | always | In force now (false: later). |
+| `dist_nm` | always | From home to the edge of the area shown (the nearest in force, else the nearest); 0 inside. |
+| `shapes` | always | Outlines, each a list of `[lat, lon]`: of every area in the same state as that one. |
+| `active` | always | In force now, as of the answer: true, false (later) or null (times not known, or only at set hours). Ended ones are left out. |
+| `when` | always | In words: "Active until 5 PM", "Sat 9 PM to Sun 4:59 AM", "At set hours until Thu 12:45 AM", "Times not known". |
 | `title` | always | FAA list title. |
 | `modified` | always | FAA's last change, as the FAA writes it. |
 | `code` | notice read | Regulation ("99.7", "91.137(a)(1)", "44812"). |
 | `drones_only` | notice read | Unmanned aircraft only. |
-| `start` | notice read | Or null. |
-| `end` | notice read | Or null. |
-| `floor` | notice read | `ft` and `text` ("the surface"); or null. |
+| `start` | notice read | Of the nearest active area, otherwise the nearest unexpired area (the notice's fields, else its text); or null. |
+| `end` | notice read | Likewise; null until further notice. |
+| `set_hours` | notice read | That area is in force only at hours of the day its text gives. |
+| `floor` | notice read | That area's: `ft` and `text` ("the surface"); or null. |
 | `ceiling` | notice read | Likewise. |
 | `text` | notice read | Full notice. |
 
@@ -230,7 +236,8 @@ Full airport weather. Marks the place as watched. Only the "always" keys before 
 | `landing` | after first report | As `flow` in the state, or null. |
 | `flow` | after first report | `seen` (arrivals over the last day) and `ahead` (forecast wind: runways hold until a period gives >4 kt tailwind and another way a headwind); each a list of `from`, `to`, `dir`, `runways`. Unseen gaps omitted. |
 | `pressure` | after first report | Altimeter change over ~3 h, or null: `change` (inHg, negative falling), `hours`, `words`. |
-| `runway_winds` | after first report | Per landing direction, most headwind first: `runway` ("28L/R"), `names`, `heading` (true), `head` (kt, negative tailwind), `cross`, `side` ("left"/"right"/null), `gust_head`, `gust_cross` (or null). |
+| `runway_winds` | after first report | Per landing direction, most headwind first: `runway` ("28L/R"), `names`, `heading` (true), `head` (kt, negative tailwind; 0 calm, null with no steady wind or none reported), `cross` (likewise), `side` ("left"/"right"/null), `gust_head`, `gust_cross` (or null). |
+| `runway_words` | after first report | Caption for them: "Straight down 28L/R.", "Variable at 9 kt: no steady crosswind to give.", "Wind not reported." |
 | `contrails` | always | Full forecast or null: as in the state plus `levels` (`hpa`, `ft`, `temp_c`, `rhi`, `threshold_c`, `state`). |
 | `tfrs` | always | As in the state. |
 | `airports` | always | Airports around, nearest first, or null (off / not fetched): `icao`, `name`, `lat`, `lon`, `nm`, `bearing`, `time`, `category`, `wind`, `visibility`, `visibility_plus`, `ceiling`, `weather`, `temp_c`, `dew_c`, `raw`, `summary`, `forecast` (periods' `from`, `to`, `category`, `change`, `probability`; null without a TAF). |
@@ -249,7 +256,7 @@ Full airport weather. Marks the place as watched. Only the "always" keys before 
 | `visibility` | always | Statute miles. |
 | `visibility_plus` | always | "More than". |
 | `clouds` | always | Layers: `cover` ("FEW".."OVC"), `base` ft, `oktas`. |
-| `ceiling` | always | Lowest BKN/OVC base, or null. |
+| `ceiling` | always | Lowest BKN/OVC base, or vertical visibility; or null. |
 | `cover` | always | Overall sky cover. |
 | `temp_c` | always | Null when the sensor is out. |
 | `dew_c` | always | |
@@ -259,7 +266,7 @@ Full airport weather. Marks the place as watched. Only the "always" keys before 
 | `density_alt` | always | At the field. |
 | `weather` | always | In words ("light rain, mist"); empty if none. |
 | `weather_raw` | always | Coded ("-RA BR"), or null. |
-| `words` | always | `summary`, `wind`, `sky`, `visibility`. |
+| `words` | always | `summary`, `wind`, `sky` ("Sky not reported" with no layers and no clear-sky code), `visibility`, `ceiling` ("2,500 ft"; "None" when the sky was reported without one; else null). |
 
 ## `GET /api/logbook`
 
@@ -276,7 +283,7 @@ Full airport weather. Marks the place as watched. Only the "always" keys before 
 | `types_today` | always | Today's, without `first`. |
 | `airlines` | always | `icao`, `name`, `n`. |
 | `hours` | always | Today by the place's hour: `hour`, `n`. |
-| `records_today` | always | `highest`, `lowest`, `fastest`, `closest`, `furthest_origin`: each `value`, `callsign`, `flight`, `type`, `origin`, `dest`, `ts`; or null. |
+| `records_today` | always | `highest`, `lowest`, `fastest`, `closest`, `furthest_origin`: each `value`, `callsign`, `flight`, `ident` (as a flyover's), `type`, `origin`, `dest`, `ts`; or null. |
 | `records_all` | always | Same, every flyover kept. |
 | `recent` | always | Last 40, newest first (by `ts`, then `id`): [flyovers](#a-flyover). |
 
@@ -310,7 +317,8 @@ One per pass overhead.
 | `model` | always | |
 | `airline_icao` | always | |
 | `airline` | always | |
-| `flight` | always | |
+| `flight` | always | The flight number the card showed ("AS2162", though Horizon's own is QX2162); null when there was none, or in old entries without a route. |
+| `ident` | always | Display name, as the board's: `flight` spaced ("AS 2162"), else callsign or reg, else hex in upper case. |
 | `origin` | always | Code, once a believable route is known. |
 | `dest` | always | |
 | `origin_nm` | always | Distance to the origin. |

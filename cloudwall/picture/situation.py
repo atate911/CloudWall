@@ -58,25 +58,29 @@ def landing_ways(airport, flow):
     return ways
 
 
+def off_final(a, way):
+    """(nm out from the threshold, negative past it; nm off the extended centreline) of a landing_ways way."""
+    _, lat, lon, hdg = way
+    ux, uy = math.sin(math.radians(hdg)), math.cos(math.radians(hdg))
+    px, py = geo.local_xy(lat, lon, a["lat"], a["lon"])
+    return -(px * ux + py * uy), abs(px * uy - py * ux)
+
+
 def _to_runway(a, ways):
     """(runway, nm to touchdown): along final if on it, else via its point FINAL_JOIN_NM out."""
     off = lambda x, y: abs((x - y + 180) % 360 - 180)
     best = None
-    for name, lat, lon, hdg in ways:
-        ux, uy = math.sin(math.radians(hdg)), math.cos(math.radians(hdg))
-        px, py = geo.local_xy(lat, lon, a["lat"], a["lon"])
-        along = -(px * ux + py * uy)                                          # nm out from the threshold
-        lateral = abs(px * uy - py * ux)
+    for way in ways:
+        along, lateral = off_final(a, way)
         track = a.get("track")
-        aligned = track is not None and off(track, hdg) < 40
+        aligned = track is not None and off(track, way[3]) < 40
         if along > 0 and lateral < FINAL_LATERAL_NM and aligned:
             cost, togo = lateral, along
         else:
-            jx, jy = -ux * FINAL_JOIN_NM, -uy * FINAL_JOIN_NM
-            to_join = math.hypot(px - jx, py - jy)
+            to_join = math.hypot(along - FINAL_JOIN_NM, lateral)
             cost, togo = 10 + to_join, to_join + FINAL_JOIN_NM
         if not best or cost < best[0]:
-            best = (cost, name, togo)
+            best = (cost, way[0], togo)
     return best[1], best[2]
 
 

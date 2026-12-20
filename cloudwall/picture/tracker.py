@@ -6,6 +6,7 @@ import time
 
 from ..core import geo
 from ..gather import contrails as contrail_mod
+from ..gather.weather_words import long_point
 from . import situation
 from ..reference import aircraft, airlines, placing
 from .details import Details, named
@@ -24,13 +25,16 @@ EMERGENCIES = {
 EMERGENCY_STATUS = {"general": "7700", "nordo": "7600", "unlawful": "7500"}
 EMERGENCY_CONFIRM = 2       # reports running, each of a new fix: one stray code isn't enough
 LOOKAHEAD_S = 10 * 60
+STRAIGHT_OVER_NM = 0.3      # passing closer than this is straight overhead
 STALE_SECONDS = 60
 RADAR_RANGES = (20, 30)     # nm
 HEAT_REACH = 2              # x tracking radius: heatmap reach, and how far the feed is asked
 RANGE_HOLD_S = 90
 PIN_HOLD_S = 15
 PIN_GRACE_S = 30
-FLOW_KEEP_S = 60 * 60
+FLOW_KEEP_S = 60 * 60       # not seen again this long, the landing direction lapses
+FLOW_SEEN_S = 3 * 60        # a new one needs two sightings within this: two arrivals, or one on two updates
+FINAL_OUT_NM, FINAL_WIDE_NM = 10, 1.5   # an arrival counts this far out at most, this close to the centreline
 FLOW_LOG_S = 30 * 3600      # the Weather tab shows a day
 LOW_FT, LOW_KT = 10_000, 250  # 14 CFR 91.117, indicated
 WIND_KT = 60                # tailwind allowed for: the feed gives only ground speed
@@ -53,6 +57,29 @@ def unidentified(a):
     category = a.get("category") or ""
     return not (a.get("type") or a.get("desc") or a.get("type_name") or a.get("airline") or a.get("icon")
                 or (category and not category.endswith("0")))
+
+
+def closest_alt(a):
+    """ft at closest approach, climbing or descending as now; None without an altitude."""
+    return None if a["alt"] is None else max(0, a["alt"] + (a.get("vrate") or 0) * a["cpa_s"] / 60)
+
+
+def pass_words(a, home):
+    """Where it passes nearest: "straight overhead, at 2,100 ft", "3.3 nm to the north, about 12° up, at
+    4,500 ft"; None once past."""
+    if a["cpa_s"] <= 0:
+        return None
+    alt = closest_alt(a)
+    if a["cpa_nm"] < STRAIGHT_OVER_NM:
+        where = "straight overhead"
+    else:
+        x, y = geo.local_xy(home["lat"], home["lon"], a["lat"], a["lon"])
+        nm, track = a["gs"] * a["cpa_s"] / 3600, math.radians(a["track"])
+        brg = math.degrees(math.atan2(x + nm * math.sin(track), y + nm * math.cos(track)))
+        where = f"{a['cpa_nm']:.1f} nm to the {long_point(brg)}"
+        if alt is not None:
+            where += f", about {round(geo.elevation_deg(a['cpa_nm'], alt, home.get('elevation_ft', 0)))}° up"
+    return where if alt is None else f"{where}, at {round(alt / 100) * 100:,} ft"
 
 
 MAX_PINS = 40
@@ -81,6 +108,7 @@ class Tracker:
         self.flow = None
         self.flow_at = 0.0
         self.flow_log = []        # [{time, dir, runways}]; dir None once it lapses
+        self.finals = []          # [(time, hex, (dir, runways))]: lined up on final, the last FLOW_SEEN_S
         self.complained = 0.0
         self.storage_said = 0.0
         self.storage_error = None
@@ -91,6 +119,8 @@ class Tracker:
         self._stored("the logbook", lambda: setattr(self, "today", self.logbook.today()))
         self.every = cfg["tracking"]["poll_seconds"]     # set by the place's loop
         self.status = {"source": None, "ok": False, "updated": 0, "error": None, "storage": None, "every": self.every}
+        self.paused = False       # the place's loop asks for nothing: no screen open
+        self.resumed = 0.0        # when it last asked again after a pause
         self.fixes = {}           # hex -> its last fix as reported: see _fixes
         self.emergency_seen = {}  # (hex, code) -> (reports running, first seen)
         self.fast_seen = {}       # hex -> when last too fast and low, unidentified
@@ -133,13 +163,18 @@ class Tracker:
         if code:
             a["spc"] = code
 
+    def _over(self, a, nm, alt):
+        """The one test of overhead: of the shown position for the card, of the fix as reported for the logbook,
+        of closest approach for what's next."""
+        t = self.cfg["tracking"]
+        return (not a["on_ground"] and alt is not None and nm <= t["overhead_nm"] and alt <= t["max_overhead_alt_ft"]
+                and geo.elevation_deg(nm, alt, self.home.get("elevation_ft", 0)) >= 2)
+
     def _soon(self, a):
-        return 0 < a["cpa_s"] <= LOOKAHEAD_S and a["cpa_nm"] <= self.cfg["tracking"]["overhead_nm"]
+        return 0 < a["cpa_s"] <= LOOKAHEAD_S and self._over(a, a["cpa_nm"], closest_alt(a))
 
     def _overhead(self, a):
-        t = self.cfg["tracking"]
-        return (not a["on_ground"] and a["alt"] is not None and a["dist"] <= t["overhead_nm"]
-                and a["alt"] <= t["max_overhead_alt_ft"] and (a["elev"] or 0) >= 2)
+        return self._over(a, a["dist"], a["alt"])
 
     def _pick_hero(self, by_hex):
         cands = [a for a in by_hex.values() if self._overhead(a)]
@@ -153,35 +188,48 @@ class Tracker:
         return best["hex"]
 
     def _update_flow(self, aircraft, now=None):
+        """An arrival counts only short of the threshold, lined up on final. A new direction needs two
+        sightings within FLOW_SEEN_S, and more arrivals then than any other way. aircraft: those with a new fix
+        this update; a fix given again, or a coasted copy, is no new sighting."""
         now = now or time.time()
         if self.flow and now - self.flow_at > FLOW_KEEP_S:
             self.flow = None
             self._log_flow(self.flow_at, None, None)
         ap = self.cfg["airport"]
-        ways = []          # (runway, landing direction deg true)
-        for w in ap.get("runways") or []:
-            (lat1, lon1), (lat2, lon2) = w["ends"]
-            first, second = w["name"].split("/")
-            h = geo.bearing_deg(lat1, lon1, lat2, lon2)       # landing on the first-named end
-            ways += [(first, h), (second, (h + 180) % 360)]
+        ways = situation.landing_ways(ap, None)
         if not ways:
             return
         off = lambda a, b: abs((a - b + 180) % 360 - 180)
         field = ap.get("elevation_ft") or 0
+        cur = self.flow and (self.flow["dir"], self.flow["runways"])
+        self.finals = [f for f in self.finals if now - f[0] <= FLOW_SEEN_S]
         for a in aircraft:
             if (a["on_ground"] or a["alt"] is None or a["alt"] - field > 4000 or a.get("track") is None
                     or (a.get("vrate") or 0) > -200 or (a.get("gs") or 0) < 110):
                 continue
-            if geo.haversine_nm(ap["lat"], ap["lon"], a["lat"], a["lon"]) > 12:
+            best = None
+            for w in ways:
+                along, lateral = situation.off_final(a, w)
+                if (off(a["track"], w[3]) < 25 and 0 < along <= FINAL_OUT_NM and lateral <= FINAL_WIDE_NM
+                        and (best is None or lateral < best[0])):
+                    best = (lateral, w[3])
+            if best is None:
                 continue
-            name, hdg = min(ways, key=lambda w: off(a["track"], w[1]))
-            if off(a["track"], hdg) >= 25:
-                continue
-            word = ("north", "east", "south", "west")[round(hdg / 90) % 4]
-            in_use = sorted(n for n, h in ways if off(h, hdg) < 10)      # parallels
-            if not self.flow or (self.flow["dir"], self.flow["runways"]) != (word, " / ".join(in_use)):
-                self._log_flow(now, word, " / ".join(in_use))
-            self.flow = {"dir": word, "label": f"{word.capitalize()} flow", "runways": " / ".join(in_use)}
+            word = ("north", "east", "south", "west")[round(best[1] / 90) % 4]
+            way = (word, " / ".join(sorted(w[0] for w in ways if off(w[3], best[1]) < 10)))      # parallels
+            self.finals.append((now, a["hex"], way))
+            if way == cur:
+                self.flow_at = now
+        count = {}                # way -> (arrivals, sightings)
+        for _, hexid, way in self.finals:
+            planes, n = count.get(way, (set(), 0))
+            count[way] = (planes | {hexid}, n + 1)
+        new = max(count, key=lambda w: (len(count[w][0]), count[w][1]), default=None)
+        if (new and new != cur and count[new][1] >= 2
+                and all(len(count[w][0]) < len(count[new][0]) for w in count if w != new)):
+            word, runways = new
+            self._log_flow(now, word, runways)
+            self.flow = {"dir": word, "label": f"{word.capitalize()} flow", "runways": runways}
             self.flow_at = now
 
     def _log_flow(self, t, word, runways):
@@ -317,7 +365,7 @@ class Tracker:
             self.hero_hex = self._pick_hero(by_hex)
             self._stored("the heatmap", lambda: self.tracks.remember(airborne, now, beyond, new))
             try:
-                self._update_flow(raw, now)
+                self._update_flow([a for a in raw if a["hex"] in new], now)
             except Exception as e:
                 self._left_out("the runways in use", {"hex": "-"}, e)
             self._describe(raw, beyond, now)       # before the logbook: sets its MEDICAL badge
@@ -340,10 +388,10 @@ class Tracker:
                            "every": self.every}
 
     def _describe(self, raw, beyond, now=None):
+        now = now or time.time()
         try:
             situation.describe(raw, self.cfg["airport"], self.flow, self.said)
             iata = self.cfg["airport"].get("iata")
-            now = now or time.time()
             for a in raw:
                 # the card's ETA is the landing order's time
                 if a.get("lands_s") is None:
@@ -358,6 +406,8 @@ class Tracker:
         except Exception as e:
             self._left_out("the traffic picture", {"hex": "-"}, e)
         for a in raw + beyond:
+            a["cpa_at"] = round(now + a["cpa_s"], 1)          # from these positions' time, not an answer's
+            a["due"] = self._soon(a)
             if not a["on_ground"]:
                 a["tail"] = situation.tail(self.tracks.trails.get(a["hex"], ()), self.trail_s)
 
@@ -412,6 +462,13 @@ class Tracker:
         self.emergency_seen = seen
         return sorted(out, key=lambda a: a["dist"])
 
+    def pause(self, on):
+        """Nothing is asked while paused, so no positions then is no fault: the quiet counts from its end."""
+        with self.lock:
+            if self.paused and not on:
+                self.resumed = time.time()
+            self.paused = on
+
     def failed(self, source, error):
         with self.lock:
             self.status.update(source=source, error=str(error))
@@ -429,22 +486,23 @@ class Tracker:
 
     def snapshot(self, pin=None):
         with self.lock:
-            status, quiet = self.status, time.time() - self.status["updated"]
-            # a feed gone quiet without failing (a stuck poller) is not an empty sky
-            if self.status["updated"] and quiet > STALE_SECONDS:
+            status, now = self.status, time.time()
+            if self.status["updated"] and now - self.status["updated"] > STALE_SECONDS:
                 self.aircraft, self.beyond, self.hero_hex = [], [], None
-                status = dict(status, ok=False, error=status["error"] or f"no positions for {quiet:.0f} s")
+                # a feed gone quiet without failing (a stuck poller) is not an empty sky
+                quiet = now - max(self.status["updated"], self.resumed)
+                if not self.paused and quiet > STALE_SECONDS:
+                    status = dict(status, ok=False, error=status["error"] or f"no positions for {quiet:.0f} s")
             overhead = next((a for a in self.aircraft if a["hex"] == self.hero_hex), None)
             chosen = next((a for a in self.aircraft if a["hex"] == pin), None) if pin else None
             hero = chosen or overhead
             if hero:
                 path, trail = self.tracks.of(hero["hex"])
-                hero = dict(hero, path=path, trail=trail)
+                hero = dict(hero, path=path, trail=trail, passes=pass_words(hero, self.home))
             nxt = None
             if not hero:
-                inbound = [a for a in self.aircraft if not a["on_ground"] and a["cpa_s"] > 0
-                           and a["cpa_nm"] <= self.cfg["tracking"]["overhead_nm"]]
-                nxt = min(inbound, key=lambda a: a["cpa_s"], default=None)
+                nxt = min((a for a in self.aircraft if self._soon(a)), key=lambda a: a["cpa_s"], default=None)
+                nxt = nxt and dict(nxt, passes=pass_words(nxt, self.home))
             today, seats_today = self.today
             return {
                 "now": time.time(), "home": self.home, "airport": self.cfg["airport"],

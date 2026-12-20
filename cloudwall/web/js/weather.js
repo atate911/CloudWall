@@ -1,4 +1,4 @@
-import { $, esc, num, offset, degF, timeOf, dateOf, minutesOf, store, POINTS } from "./util.js";
+import { $, esc, num, offset, degF, timeOf, dateOf, minutesOf, store } from "./util.js";
 import { runwaysFor } from "./map.js";
 import { skyToday, moonSvg } from "./astro.js";
 import { drawDays, readAt, passing } from "./wxtime.js";
@@ -12,7 +12,6 @@ const hoursAgo = (min) => (min < 90 ? `${min} min ago` : `${Math.round(min / 60)
 const RAD = Math.PI / 180;
 const clock = (t) => { const s = timeOf(t); return s === "12:00 AM" ? "midnight" : s === "12:00 PM" ? "noon" : s; };
 const hourLabel = (t) => timeOf(t, { hour: "numeric" });
-const compass = (d) => POINTS[Math.round(d / 22.5) % 16];
 const ARROW_PATH = { west: "M8 24 L22 13 V19.5 H40 V28.5 H22 V35 Z", east: "M40 24 L26 13 V19.5 H8 V28.5 H26 V35 Z",
   north: "M24 8 L13 22 H19.5 V40 H28.5 V22 H35 Z", south: "M24 40 L13 26 H19.5 V8 H28.5 V26 H35 Z" };
 
@@ -52,19 +51,19 @@ export function windRose(size, w, runways, label = "Wind") {
     labels += `<text class="rose-rwy-label" x="${cx - ux * (L + 18)}" y="${cy - uy * (L + 18) + 4}" text-anchor="middle">${esc(a)}</text>`;
     labels += `<text class="rose-rwy-label" x="${cx + ux * (L + 18)}" y="${cy + uy * (L + 18) + 4}" text-anchor="middle">${esc(b)}</text>`;
   }
-  s += planSock(cx, cy, R, w);
+  s += planSock(cx, cy, R, w, label);
   s += labels;
   return `<svg class="rose" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${esc(label)}">${s}</svg>`;
 }
 
-// seen from above; like an ICAO sock, five bands and fully out at 15 kt
+// seen from above; like an ICAO sock, five bands and fully out at 15 kt. label: the server's words for the wind
 let socks = 0;
-function planSock(cx, cy, R, w) {
+function planSock(cx, cy, R, w, label) {
   const speed = (w && w.speed) || 0;
   let s = "";
   if (!speed || w.variable || w.dir == null) {
-    s += `<circle class="sock-hoop calm" cx="${cx}" cy="${cy}" r="7.5"/>`;
-    s += `<text class="rose-calm" x="${cx}" y="${cy + 30}" text-anchor="middle">${speed ? `Variable, ${speed} kt` : "Calm"}</text>`;
+    if (w && w.speed != null) s += `<circle class="sock-hoop calm" cx="${cx}" cy="${cy}" r="7.5"/>`;
+    s += `<text class="rose-calm" x="${cx}" y="${cy + 30}" text-anchor="middle">${esc(label)}</text>`;
   } else {
     const n = ++socks, e = Math.min(1, speed / 15), L = R * 0.86 * (0.3 + 0.7 * e);
     const deg = (w.dir + 90) % 360;                 // +x turned to point downwind (from w.dir, toward w.dir + 180)
@@ -96,7 +95,8 @@ function planSock(cx, cy, R, w) {
 }
 
 function cloudView(width, height, n) {
-  const top = Math.max(10000, ...n.clouds.map((c) => Math.min(c.base + 2000, 25000)));
+  const layers = n.clouds.filter((c) => c.base != null);
+  const top = Math.max(10000, ...layers.map((c) => Math.min(c.base + 2000, 25000)));
   const padL = width < 320 ? 50 : 64, padR = 8, padT = 14, padB = 26, plotH = height - padT - padB, plotW = width - padL - padR;
   const y = (ft) => padT + plotH * (1 - Math.min(ft, top) / top);
   let s = "";
@@ -108,7 +108,7 @@ function cloudView(width, height, n) {
   s += `<line class="ground" x1="${padL}" x2="${width - padR}" y1="${y(0)}" y2="${y(0)}"/>`;
   const blocks = 8, gap = 3, bw = Math.max(4, Math.min(16, (plotW - 120 - gap * (blocks - 1)) / blocks));
   const beside = plotW - 6 - blocks * (bw + gap) - 8 >= 100;
-  n.clouds.forEach((c) => {
+  layers.forEach((c) => {
     const yy = y(c.base), ceil = c.base === n.ceiling;
     for (let i = 0; i < blocks; i++) {
       s += `<rect class="okta ${i < c.oktas ? "on" : ""} ${ceil ? "ceil" : ""}" x="${padL + 6 + i * (bw + gap)}" y="${yy - 7}" width="${bw}" height="14" rx="4"/>`;
@@ -116,7 +116,7 @@ function cloudView(width, height, n) {
     const lx = beside ? padL + 6 + blocks * (bw + gap) + 8 : padL + 6, ly = beside ? yy + 5 : yy - 12;
     s += `<text class="layer ${ceil ? "ceil" : ""}" x="${lx}" y="${ly}">${esc(COVER[c.cover] || c.cover)} ${num(c.base)}</text>${ceil && beside ? `<text class="layer-note" x="${lx}" y="${yy + 19}">ceiling</text>` : ""}`;
   });
-  if (!n.clouds.length) s += `<text class="layer" x="${padL + 10}" y="${y(top / 2)}">No clouds reported</text>`;
+  if (!layers.length) s += `<text class="layer" x="${padL + 10}" y="${y(top / 2)}">${esc(n.words ? n.words.sky : "")}</text>`;
   return `<svg class="clouds" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(n.words ? n.words.sky : "The cloud")}">${s}</svg>`;
 }
 
@@ -176,37 +176,25 @@ export function renderWeatherTab(el, W, state) {
   else drawReports(el, W, state);
 }
 
-function runwayWords(W) {
-  const using = W.landing ? W.landing.runways.split("/").map((r) => r.trim()) : [];
-  const winds = W.runway_winds || [], w = W.now.wind || {};
-  if (!w.speed) return "Calm.";
-  const mine = winds.find((r) => r.names.some((x) => using.includes(x)));
-  if (!mine) return winds[0] ? `Best into the wind: ${winds[0].runway}.` : "";
-  const head = Math.round(mine.head), cross = Math.round(mine.cross);
-  if (head < 0) return `A ${-head} kt tailwind on ${mine.runway}${cross ? `, ${cross} across` : ""}.`;
-  return cross <= 1 ? `Straight down ${mine.runway}.` : `${head} kt down ${mine.runway}, ${cross} across${mine.gust_cross ? ` (gusts ${Math.round(mine.gust_cross)})` : ""}.`;
-}
-
 function nowHtml(W) {
-  const n = W.now, w = n.wind || {};
+  const n = W.now, w = n.wind || {}, words = n.words || {};
   const metric = (label, v, unit, s) => `<div class="metric"><div class="label">${label}</div><div class="v">${v}${unit ? ` <small>${unit}</small>` : ""}</div><div class="s">${s}</div></div>`;
   const deg = (c) => (c == null ? "–" : Math.round((c * 9) / 5 + 32));
   const spread = n.temp_c == null || n.dew_c == null ? "" : n.temp_c - n.dew_c <= 2 ? "fog or low cloud likely" : `${Math.round((n.temp_c - n.dew_c) * 1.8)}° below the temperature`;
-  const layers = (n.clouds || []).filter((c) => c.base != null).map((c) => `${(COVER[c.cover] || c.cover).toLowerCase()} ${num(c.base)}`).join(", ");
   const vis = n.visibility == null ? "–" : n.visibility_plus || n.visibility >= 10 ? `${n.visibility >= 10 ? 10 : Math.round(n.visibility)}+` : n.visibility;
   const using = W.landing ? W.landing.runways.split("/").map((r) => r.trim()) : [];
   const rows = (W.runway_winds || []).map((r) => {
-    const use = r.names.some((x) => using.includes(x)), head = Math.round(r.head);
+    const use = r.names.some((x) => using.includes(x)), head = r.head == null ? null : Math.round(r.head);
     return `<tr class="${use ? "use" : ""}"><td><span class="use-dot${use ? "" : " off"}"></span><span class="mono">${esc(r.runway)}</span></td>
-      <td class="r${head < -2 ? " tail" : ""}">${head >= 0 ? `${head} head` : `${-head} tail`}</td><td class="r">${Math.round(r.cross)}${r.gust_cross ? `<span class="dim"> (${Math.round(r.gust_cross)})</span>` : ""}</td></tr>`;
+      <td class="r${head != null && head < -2 ? " tail" : ""}">${head == null ? "–" : head >= 0 ? `${head} head` : `${-head} tail`}</td><td class="r">${r.cross == null ? "–" : Math.round(r.cross)}${r.gust_cross ? `<span class="dim"> (${Math.round(r.gust_cross)})</span>` : ""}</td></tr>`;
   }).join("");
   const seen = ((W.flow || {}).seen || []).slice(-1)[0];
   const since = W.landing && seen && seen.dir === W.landing.dir && seen.to > Date.now() / 1000 - 3600 ? ` since ${dateOf(seen.from) === dateOf(Date.now() / 1000) ? "" : `${dateOf(seen.from, { weekday: "short" })} `}${clock(seen.from)}` : "";
   const tfrs = W.tfrs || [];
   return `<div class="wx-now-view">
     <div class="metrics wx-strip">
-      ${metric("Wind", w.speed ? w.speed : "Calm", w.speed ? "kt" : "", !w.speed ? "" : w.variable || w.dir == null ? `variable${w.gust ? `, gusting ${w.gust}` : ""}` : `from ${String(w.dir).padStart(3, "0")}° (${compass(w.dir)})${w.gust ? `, gusting ${w.gust}` : ""}`)}
-      ${metric("Cloud", n.ceiling == null ? "None" : num(n.ceiling), n.ceiling == null ? "" : "ft", esc(layers || "clear skies"))}
+      ${metric("Wind", w.speed ?? "–", w.speed == null ? "" : "kt", esc(words.wind || ""))}
+      ${metric("Ceiling", n.ceiling == null ? esc(words.ceiling || "–") : num(n.ceiling), n.ceiling == null ? "" : "ft", esc(words.sky || ""))}
       ${metric("Visibility", vis, "mi", `<span class="catchip"><i class="sw cat-${esc(n.category)}"></i>${esc(n.category || "–")}</span>`)}
       ${metric("Temperature", deg(n.temp_c), "°F", n.temp_c == null ? "" : `${Math.round(n.temp_c)} °C`)}
       ${metric("Dew point", deg(n.dew_c), "°F", spread)}
@@ -216,7 +204,7 @@ function nowHtml(W) {
     <div class="wx-grid">
       <section class="wx-runways">
         <figure class="wx-fig" id="fig-wind"><div class="wx-draw" id="wx-rose"></div>
-          <figcaption><p class="cap-main">${esc(runwayWords(W))}</p>
+          <figcaption><p class="cap-main">${esc(W.runway_words || "")}</p>
             ${rows ? `<table class="rw"><thead><tr><th>Runway</th><th class="r">Head or tail</th><th class="r">Across, kt</th></tr></thead><tbody>${rows}</tbody></table>` : ""}
             <p class="dim">${W.landing ? `Landing ${esc(W.landing.dir)}${since}.` : "No landings seen lately to tell the way the airport is landing."}</p></figcaption></figure>
       </section>
@@ -230,7 +218,7 @@ function nowHtml(W) {
         <div><h2>Sun and moon</h2>${sunAndMoon(last[2].home, W)}</div>
         ${tfrs.length ? `<div class="panel-tfr"><h2>Restrictions</h2>${tfrs.map((t) => `<article class="tfr-item${t.active ? " active" : ""}">
           <div class="tfr-top"><b>${esc(t.name || "Flight restriction")}</b>${t.active ? `<span class="tag on">Active</span>` : ""}</div>
-          <p>${esc(t.kind)}. ${esc(tfrAlt(t))}${t.dist_nm != null ? `, ${t.dist_nm < 0.5 ? "over the house" : `${t.dist_nm} nm away`}` : ""}. <span class="dim">${esc(tfrWhen(t))}.</span></p></article>`).join("")}</div>` : ""}
+          <p>${esc(t.kind)}. ${esc(tfrAlt(t))}${t.dist_nm != null ? `, ${t.dist_nm < 0.5 ? "over the house" : `${t.dist_nm} nm away`}` : ""}. <span class="dim">${esc(t.when)}.</span></p></article>`).join("")}</div>` : ""}
       </section>
     </div>
   </div>`;
@@ -288,16 +276,6 @@ export function sunMoonLine(home, short = false) {
   const moon = `${k.phaseName.toLowerCase()}${k.phaseName.endsWith("moon") ? "" : " moon"}`;
   if (short) return [sun, moon[0].toUpperCase() + moon.slice(1)].filter(Boolean).join("<br>");
   return [sun, `${moon}, ${Math.round(k.lit * 100)}% lit`].filter(Boolean).join(", ");
-}
-const dayClock = (ms) => {
-  const d = new Date(ms);
-  return dateOf(d) === dateOf(new Date()) ? timeOf(d) : `${dateOf(d, { weekday: "short" })} ${timeOf(d)}`;
-};
-
-export function tfrWhen(t) {
-  if (!t.start && !t.end) return "Until further notice";
-  if (t.active) return t.end ? `Active until ${dayClock(t.end * 1000)}` : "Active, until further notice";
-  return `${dayClock(t.start * 1000)}${t.end ? ` to ${dayClock(t.end * 1000)}` : ""}`;
 }
 export function tfrAlt(t) {
   if (!t.floor || !t.ceiling) return "";

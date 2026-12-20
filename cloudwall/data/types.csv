@@ -1,11 +1,13 @@
 # What CloudWall knows of each aircraft type, by its ICAO type designator.
 #   shape     its broad shape, which picks a stand-in drawing where the type has none of its own, and
-#             its icon on the radar: piston, heli, turboprop, bizjet, regional, narrow, wide, quad, fighter
+#             its icon on the radar: piston, heli, turboprop, bizjet, regional, narrow, wide, quad, fighter.
+#             A drawing, not propulsion: piston is a light single (a PC-12 too). Empty: from the icon
+#             where one fits (aircraft.SHAPE_OF_ICON)
 #   length_m  its overall length in metres, the scale of its drawing (empty: not measured)
 #   rare      1 for a type worth a "RARE TYPE" badge in the logbook
 #   icon      its icon on the radar where its shape doesn't say it: twin, tandem, tiltrotor, seaplane,
 #             balloon, airship, glider, ultralight, gyro, drone (and ICAO's catch-all codes: BALL, GLID, ...)
-# Read by cloudwall/aircraft.py; the drawings themselves are in cloudwall/web/js/profiles/ and the
+# Read by cloudwall/reference/aircraft.py; the drawings themselves are in cloudwall/web/js/profiles/ and the
 # icons in cloudwall/web/js/icons.js. Wake categories are in cwt.csv.
 type,shape,length_m,rare,icon
 C150,piston,7.3,,

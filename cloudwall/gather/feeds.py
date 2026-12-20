@@ -89,11 +89,11 @@ def ask(url, headers=None):
 
 
 class Resting(Exception):
-    """paced: spacing out its allowance, not refused."""
+    """paced: spacing out its allowance, not refused. until: unix time it is next asked."""
 
-    def __init__(self, said, paced=False):
+    def __init__(self, said, paced=False, until=None):
         super().__init__(said)
-        self.paced = paced
+        self.paced, self.until = paced, until
 
 
 class Relay:
@@ -236,6 +236,7 @@ class Feeds:
                           "ok_at": None, "error": None} for u in self.urls}
         self.moved_at = None
         self.last_placed = None
+        self.holding = None         # every feed resting: the first one's Resting, while its last answer is given again
         self.own = {u for u in self.urls if is_own(u)}
         self.has_own = bool(self.own)
 
@@ -244,14 +245,21 @@ class Feeds:
         return urlparse(url).hostname or url
 
     def fetch(self, lat, lon, radius_nm, own_only=False, clock=time.time):
-        """Fixes up to MAX_AGE_S old, each a copy: a held answer is given again."""
+        """Fixes up to MAX_AGE_S old, each a copy. An answer held while every feed rests is given again until
+        nothing in it is that fresh (an empty one: until it is that old); then a paced Resting says when the feed
+        is next asked."""
         placed = self.fetch_timed(lat, lon, radius_nm, clock=clock, own_only=own_only)
-        now = clock()
+        now, e = clock(), self.holding
+        if e and now - max((at for _, at in placed), default=self.last_placed[1]) > MAX_AGE_S:
+            raise Resting(f"{e}; nothing newer until it is next asked"
+                          + (f", in {max(0, e.until - now):.0f} s" if e.until else ""), paced=True, until=e.until)
         return [dict(n) for n, at in placed if now - at <= MAX_AGE_S]
 
     def fetch_timed(self, lat, lon, radius_nm, clock=time.time, own_only=False):
         """[(aircraft, unix time of its position)]. own_only: your own receivers alone (they cost nothing)."""
         now, last, failed = clock(), None, False
+        if own_only and not self.own:
+            raise LookupError("none of the position feeds is your own receiver")
         start = self.current
         if start and self.moved_at is not None and now - self.moved_at >= MAIN_RETRY_S:
             start, self.moved_at = 0, now
@@ -271,7 +279,7 @@ class Feeds:
                 continue
             except Exception as e:
                 self.state[self.urls[i]]["error"] = str(e)
-                if not self.quiet:
+                if not self.quiet and not own_only:         # own_only: the place's loop says when it stops answering
                     log.warning("feed %s failed: %s", self._host(self.urls[i]), e)
                 last, failed = e, True
                 continue
@@ -280,9 +288,10 @@ class Feeds:
                 self.moved_at = now if i else None
             self.current, self.name = i, self._host(self.urls[i])
             self.vitals.via = self.state[self.urls[i]]["via"]
-            self.last_placed = (placed, received)
+            self.last_placed, self.holding = (placed, received), None
             return placed
         if not failed and self.last_placed and now - self.last_placed[1] < LAST_HELD_S:
+            self.holding = last
             return self.last_placed[0]  # every feed paced: the last answer stands
         self.vitals.failed(last, clock())
         raise last
@@ -306,7 +315,7 @@ class Feeds:
                 st.update(refused=None, error=None, ok_at=now, why=None)
                 return doc
         if now < st["rest_until"]:
-            raise Resting(f"{host}: {st['why']}", paced=st["refused"] is None)
+            raise Resting(f"{host}: {st['why']}", paced=st["refused"] is None, until=st["rest_until"])
         st["via"] = None
         try:
             doc, allow = ask(url, self.keys.get(host))

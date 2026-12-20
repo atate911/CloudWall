@@ -5,8 +5,9 @@ import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 
-from ..core import geo
+from ..core import days, geo
 from ..core.http import get_json, get_text
+from .weather_words import clock
 
 log = logging.getLogger(__name__)
 
@@ -28,6 +29,8 @@ KINDS = {
 }
 DRONES_ONLY = {"44812"}
 REFS = {"HEI": "above ground", "ALT": "", "STD": ""}
+# the notice's period, closing its text (UTC, YYMMDDHHMM): many already in force have no start in the fields
+PERIOD = re.compile(r"\b(\d{10})-(\d{10}|PERM)\b")
 
 
 def _dist_to_ring(home, ring):
@@ -73,9 +76,28 @@ def _thin(ring, n=72):
 
 
 def _when(text):
+    text = (text or "").strip()
     if not text:
         return None
     return datetime.fromisoformat(text).replace(tzinfo=timezone.utc).timestamp()
+
+
+def _stamp(text):
+    """'2601051617' -> s; None if it isn't a time."""
+    try:
+        return datetime.strptime(text, "%y%m%d%H%M").replace(tzinfo=timezone.utc).timestamp()
+    except ValueError:
+        return None
+
+
+def _coord(text):
+    """'26.36436885N' -> 26.36436885, '080.2875W' -> -80.2875; None if unreadable."""
+    text = (text or "").strip()
+    try:
+        v = float(text[:-1])
+    except ValueError:
+        return None
+    return {"N": v, "E": v, "S": -v, "W": -v}.get(text[-1:])
 
 
 def _alt(ref, val, uom):
@@ -91,14 +113,28 @@ def _alt(ref, val, uom):
 
 
 def parse_detail(xml):
+    """Each area keeps its own limits, times and outline (ring: [lon, lat]), for a place to take the nearest."""
     root = ET.fromstring(xml)
     t = lambda path: (root.findtext(path) or "").strip() or None
-    lows, highs = [], []
-    for area in root.iter("aseTFRArea"):
-        lo = _alt(area.findtext("codeDistVerLower"), area.findtext("valDistVerLower"), area.findtext("uomDistVerLower"))
-        hi = _alt(area.findtext("codeDistVerUpper"), area.findtext("valDistVerUpper"), area.findtext("uomDistVerUpper"))
-        if lo: lows.append(lo)
-        if hi: highs.append(hi)
+    text = t(".//txtDescrUSNS")
+    period = PERIOD.findall(text or "")
+    first, last = period[-1] if period else (None, None)
+    start = _when(t(".//Not/dateEffective")) or (first and _stamp(first)) or None
+    end = _when(t(".//Not/dateExpire")) or (last and last != "PERM" and _stamp(last)) or None
+    areas = []
+    for group in root.iter("TFRAreaGroup"):
+        area = group.find("aseTFRArea")
+        if area is None:
+            continue
+        ring = [[_coord(v.findtext("geoLong")), _coord(v.findtext("geoLat"))] for v in group.findall("abdMergedArea/Avx")]
+        areas.append({
+            "floor": _alt(area.findtext("codeDistVerLower"), area.findtext("valDistVerLower"), area.findtext("uomDistVerLower")),
+            "ceiling": _alt(area.findtext("codeDistVerUpper"), area.findtext("valDistVerUpper"), area.findtext("uomDistVerUpper")),
+            "start": _when(area.findtext("ScheduleGroup/dateEffective")) or start,
+            "end": _when(area.findtext("ScheduleGroup/dateExpire")) or end,
+            "set_hours": area.findtext("isScheduledTfrArea") == "TRUE",           # only at the hours its text gives
+            "ring": [p for p in ring if None not in p],
+        })
     name = t(".//NotUid/txtLocalName") or ""
     name = NAME_PREFIX.sub("", name)
     code = t(".//TfrNot/codeType")
@@ -107,12 +143,80 @@ def parse_detail(xml):
         "kind": KINDS.get(_rule(code), "Flight restriction"),
         "code": code,
         "drones_only": "UAS ONLY" in name.upper() or "UAS-ONLY" in name.upper() or _rule(code) in DRONES_ONLY,
-        "start": _when(t(".//dateEffective")),
-        "end": _when(t(".//dateExpire")),
-        "floor": min(lows, key=lambda a: a["ft"]) if lows else None,
-        "ceiling": max(highs, key=lambda a: a["ft"]) if highs else None,
-        "text": t(".//txtDescrUSNS"),
+        "start": start,
+        "end": end,
+        "areas": areas,
+        "text": text,
     }
+
+
+def _areas(detail, home, radius_nm):
+    """Each area within radius_nm with its own limits and times, for current() to choose from on each read:
+    the nearest can end between FAA polls. With no outlines to tell them apart, the lowest floor to the
+    highest ceiling, over the notice's times."""
+    areas = detail["areas"]
+    limits = lambda a: {k: a[k] for k in ("floor", "ceiling", "start", "end", "set_hours")}
+    placed = [(a, _dist_to_ring(home, a["ring"])) for a in areas if len(a["ring"]) >= 3]
+    near = [(a, d) for a, d in placed if d <= radius_nm]
+    for a, d in near:
+        yield dict(limits(a), dist_nm=round(d, 1), shapes=[_thin(a["ring"])])
+    if near:
+        return
+    if placed or len(areas) == 1:
+        # the map's outline is in range though the notice's own aren't: its nearest area, on the map's outline
+        yield limits(min(placed, key=lambda p: p[1])[0] if placed else areas[0])
+        return
+    lows, highs = [a["floor"] for a in areas if a["floor"]], [a["ceiling"] for a in areas if a["ceiling"]]
+    yield {"floor": min(lows, key=lambda a: a["ft"]) if lows else None, "ceiling": max(highs, key=lambda a: a["ft"]) if highs else None,
+           "start": detail["start"], "end": detail["end"], "set_hours": any(a["set_hours"] for a in areas)}
+
+
+def _at(t, now, tz):
+    """'5 PM' today, 'Tue 5 PM' this week, else 'Dec 12' ('Jan 1, 2027' another year)."""
+    zone = days.zone(tz)
+    d, n = datetime.fromtimestamp(t, zone), datetime.fromtimestamp(now, zone)
+    ahead = (d.date() - n.date()).days
+    if ahead == 0:
+        return clock(t, tz)
+    if 0 < ahead < 7:
+        return f"{d.strftime('%a')} {clock(t, tz).replace('midnight', '12 AM')}"     # "Thu midnight" is ambiguous
+    return f"{d.strftime('%b')} {d.day}" + (f", {d.year}" if d.year != n.year else "")
+
+
+def _said(t, now, tz):
+    start, end = t.get("start"), t.get("end")
+    if start is None:
+        return "Times not known"
+    if t.get("set_hours"):
+        if start <= now:
+            return f"At set hours until {_at(end, now, tz)}" if end else "At set hours, until further notice"
+        return f"At set hours, {_at(start, now, tz)} to {_at(end, now, tz)}" if end else f"At set hours from {_at(start, now, tz)}"
+    if start <= now:
+        return f"Active until {_at(end, now, tz)}" if end else "Active until further notice"
+    return f"{_at(start, now, tz)} to {_at(end, now, tz)}" if end else f"From {_at(start, now, tz)}"
+
+
+def current(found, now=None, tz=None):
+    """As of now, worked out again whenever the board is read: those ended are left out. active: true, false
+    (later) or None (times not known, or in force only at set hours); when: in words."""
+    now = time.time() if now is None else now
+    groups = {}
+    for t in found:
+        start, end = t.get("start"), t.get("end")
+        if end is not None and end <= now:
+            continue
+        begun = start is not None and start <= now
+        active = None if start is None or (begun and t.get("set_hours")) else begun
+        groups.setdefault(t["id"], []).append(dict(t, active=active))
+    out = []
+    for areas in groups.values():
+        # the nearest active area's limits and times, with the outlines of every area in the same state
+        t = min(areas, key=lambda a: (a["active"] is not True, a["dist_nm"]))
+        if len(areas) > 1:
+            t["shapes"] = [ring for a in areas if a["active"] == t["active"] for ring in a["shapes"]]
+        out.append(dict(t, when=_said(t, now, tz)))
+    out.sort(key=lambda t: (t["active"] is not True, t["dist_nm"]))
+    return out
 
 
 class TFRs:
@@ -128,8 +232,11 @@ class TFRs:
             self.details = {nid: d for nid, d in list(self.details.items()) if nid in listed}
         return features
 
-    def near(self, features, home, radius_nm=30, now=None):
-        now = now or time.time()
+    def near(self, features, home, radius_nm=30, now=None, tz=None):
+        return current(self.candidates(features, home, radius_nm), now, tz)
+
+    def candidates(self, features, home, radius_nm):
+        """All nearby areas, with their own schedules, for current() on each read."""
         found = {}
         for f in features:
             p = f.get("properties") or {}
@@ -152,17 +259,16 @@ class TFRs:
                 try:
                     cached = self.details[nid] = (t["modified"], parse_detail(
                         self.fetch_text(DETAIL.format(id=nid.replace("/", "_")), timeout=20)))
-                except Exception as e:                       # shapes alone are still worth showing
+                except Exception as e:                       # shapes alone are still worth showing; no times
                     log.warning("TFR %s details failed: %s", nid, e)
                     cached = (None, {"name": title_place(t["title"]) or t["title"], "kind": "Flight restriction"})
-            t = dict(t, **cached[1])
+            t = dict(t, **{k: v for k, v in cached[1].items() if k != "areas"})
             if not t.get("name") or t["name"] == nid:      # many records are named only by their number
                 t["name"] = title_place(t["title"]) or t.get("name")
-            if t.get("end") and t["end"] < now:
-                continue
-            t["active"] = not t.get("start") or t["start"] <= now
-            out.append(t)
-        out.sort(key=lambda t: (not t["active"], t["dist_nm"]))
+            if "areas" in cached[1]:
+                out.extend(dict(t, **a) for a in _areas(cached[1], home, radius_nm))
+            else:
+                out.append(t)
         return out
 
 
@@ -172,7 +278,7 @@ def demo(home):
             for a in (i * math.pi / 18 for i in range(36))]
     now = time.time()
     return [{"id": "6/0001", "dist_nm": 5.2, "shapes": [ring], "name": "Stadium event, Portland (demo)",
-             "kind": KINDS["99.7"], "code": "99.7", "drones_only": False, "active": True,
+             "kind": KINDS["99.7"], "code": "99.7", "drones_only": False, "set_hours": False,
              "start": now - 3600, "end": now + 3 * 3600,
              "floor": {"ft": 0, "text": "the surface"}, "ceiling": {"ft": 3000, "text": "3,000 ft above ground"},
              "text": "DEMO. NO AIRCRAFT OPERATIONS WITHIN 3NM UP TO AND INCLUDING 3000FT AGL."}]

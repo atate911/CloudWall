@@ -4,7 +4,7 @@ import { sky } from "./sky.js";
 import { moonPosition, moonPhase, moonGlyph } from "./astro.js";
 import { map, tileLayout, runwaysFor } from "./map.js";
 import { iconFor } from "./icons.js";
-import { plainName, boardFlight } from "./parts.js";
+import { plainName } from "./parts.js";
 import { kind, MED_CROSS, hospitalShort } from "./situation.js";
 import { heatImage, heightImage } from "./heat.js";
 
@@ -312,10 +312,10 @@ function plainLine(a, state) {
 }
 
 function simpleLabel(a, isHero, close) {
-  if (isHero || a.notable === "emergency") return { text: boardFlight(ident(a)), sub: "" };
+  if (isHero || a.notable === "emergency") return { text: ident(a), sub: "" };
   if (a.activity === "arr" && a.seq) return { text: String(a.seq), sub: "", seq: true };
   if (a.notable) { const k = kind(a); return { text: k[0].toUpperCase() + k.slice(1), sub: a.hospital ? hospitalShort(a.hospital) : "" }; }
-  if (close) return { text: boardFlight(ident(a)), sub: "" };
+  if (close) return { text: ident(a), sub: "" };
   return { text: "", sub: "" };
 }
 function tailSegs(home, pts, k) {

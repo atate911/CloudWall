@@ -194,8 +194,8 @@ def fetch_all(icao):
     short = {"station": latest.get("icaoId"), "raw": latest.get("rawOb"), "time": latest.get("obsTime"),
              "category": decode_metar(latest, elev_ft)["category"],
              "temp_c": latest.get("temp"), "wind_dir": latest.get("wdir"), "wind_kt": latest.get("wspd"),
-             "gust_kt": latest.get("wgst"), "visibility": latest.get("visib"), "cover": latest.get("cover"),
-             "clouds": latest.get("clouds")}
+             "gust_kt": latest.get("wgst"), "wind_words": weather_words.wind_brief(_wind(latest)), "visibility": latest.get("visib"),
+             "cover": latest.get("cover"), "clouds": latest.get("clouds")}
     taf = None
     try:
         tafs = get_json(f"{BASE}/taf?ids={icao}&format=json") or []
@@ -253,7 +253,7 @@ def demo(icao="KPDX", name="Portland Intl, OR, US"):
     latest = metars[-1]
     elev_ft = 23
     short = {"station": icao, "raw": latest["rawOb"], "time": latest["obsTime"], "category": latest["fltCat"], "temp_c": latest["temp"],
-             "wind_dir": latest["wdir"], "wind_kt": latest["wspd"], "gust_kt": latest["wgst"],
+             "wind_dir": latest["wdir"], "wind_kt": latest["wspd"], "gust_kt": latest["wgst"], "wind_words": weather_words.wind_brief(_wind(latest)),
              "visibility": latest["visib"], "cover": "BKN", "clouds": latest["clouds"]}
     full = {"station": icao, "name": name, "elevation_ft": elev_ft, "fetched": time.time(),
             "now": decode_metar(latest, elev_ft), "history": [decode_metar(m, elev_ft) for m in metars],

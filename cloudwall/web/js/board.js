@@ -1,5 +1,5 @@
 import { $, esc, num, mmss, ident, altText, phone, since, hasLogo, store } from "./util.js";
-import { boardFlight, shortType, heardGroups } from "./parts.js";
+import { shortType, heardGroups } from "./parts.js";
 import { picture, stripHtml, listHtml, catIcon, kind, where, dir8, until, flightName, overheadSoon, keepFocus, medIcon, hospitalShort, arrivalsNote } from "./situation.js";
 import { profileHtml, profileFrom, defaultView, VIEWS } from "./profile.js";
 
@@ -77,7 +77,7 @@ function phoneBoardHtml(state) {
       : soon ? `<b data-oh="${a.cpa_s}">${mmss(Math.max(0, a.cpa_s - t))}</b><small> over</small>` : `${a.dist.toFixed(1)}<small> nm<span class="pb-cmp"> ${esc(a.compass)}</span></small>`;
     return `<button class="pb-row${a.hex === heroHex ? " hero" : ""}" data-hex="${esc(a.hex)}">
       <span class="pb-k">${a.activity === "arr" && a.seq ? `<span class="seq">${a.seq}</span>` : catIcon(a.activity || "pass", a, 18)}</span>
-      <span class="pb-id">${esc(boardFlight(ident(a)))}</span>
+      <span class="pb-id">${esc(ident(a))}</span>
       <span class="pb-rt">${a.medical ? medIcon(15) : ""}${r ? `${esc(r.origin.iata)} <span class="dim">to</span> ${esc(r.dest.iata)}` : `<span class="dim">${esc(a.activity === "loc" ? (a.hospital ? `${kind(a)[0].toUpperCase() + kind(a).slice(1)}, ${hospitalShort(a.hospital)}` : localWhat(a)) : a.activity === "arr" ? "Landing" : a.activity === "dep" ? "Just took off" : "")}</span>`}</span>
       <span class="pb-when${soon || a.seq ? " soon" : ""}">${when}</span>
       <span class="pb-l2"><span class="pb-sub">${logo}${name ? `<span class="pb-name">${esc(name)}</span>` : ""}${a.type ? `<span class="pb-type">${esc(a.type)}</span>` : ""}</span>

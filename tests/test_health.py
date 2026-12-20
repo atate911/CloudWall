@@ -192,6 +192,15 @@ class WatchTest(unittest.TestCase):
         self.assertIn("set aside as /var/lib/cloudwall/cloudwall-moved-20261214.db, and its logbook :memory: started again", found.summary)
         self.assertIn("location", schema.pages_of("place.moved", found.part))
 
+    def test_a_logbook_that_couldnt_be_set_aside_is_said(self):
+        place = FakePlace(self.clock)
+        w = watch([place], clock=self.clock)
+        self.assertNotIn("place.not-set-aside", self.codes(w))
+        place.unmoved = "Home: its logbook /var/lib/cloudwall/cloudwall.db holds the history of a home 900 nm away and couldn't be set aside"
+        [found] = [f for f in w.checks() if f.code == "place.not-set-aside"]
+        self.assertEqual(found.summary, place.unmoved)
+        self.assertEqual(schema.pages_of("place.not-set-aside", found.part), ["location", "backups"])
+
     def test_weather_that_stops_arriving_is_said(self):
         place = FakePlace(self.clock)
         place.weather = {"station": "KPDX", "time": self.clock()}

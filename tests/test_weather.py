@@ -95,6 +95,7 @@ class WeatherWordsTest(unittest.TestCase):
         self.assertEqual(WW.period(p), "100° 12 gusting 22 kt · 6+ miles in light rain showers · scattered 2,500, overcast 3,500")
         self.assertEqual(WW.period({"change": "TEMPO", "visibility": 3, "weather": "light rain", "clouds": []}),
                          "3 miles in light rain")                             # a passing group's silence isn't a clear sky
+        self.assertEqual(WW.period({"wind": {"dir": None, "speed": 8, "variable": False}, "clouds": []}), "8 kt, direction not reported · clear")
 
     def test_each_runways_share_of_the_wind(self):
         from cloudwall.gather import weather_words as WW
@@ -104,6 +105,74 @@ class WeatherWordsTest(unittest.TestCase):
         self.assertAlmostEqual(w[-1]["head"], -8.9, delta=0.2)
         self.assertTrue(w[0]["gust_head"] > w[0]["head"])
         self.assertEqual({e["head"] for e in WW.runway_winds({"dir": None, "speed": 0}, self.RUNWAYS)}, {0})
+
+    WINDS = {"calm": {"dir": None, "speed": 0, "gust": None, "variable": False},
+             "missing": {"dir": None, "speed": None, "gust": None, "variable": False},
+             "vrb3": {"dir": None, "speed": 3, "gust": None, "variable": True},
+             "vrb9": {"dir": None, "speed": 9, "gust": None, "variable": True},
+             "no direction": {"dir": None, "speed": 8, "gust": 14, "variable": False},
+             "fixed": {"dir": 300, "speed": 9, "gust": None, "variable": False},
+             "gusting": {"dir": 250, "speed": 12, "gust": 22, "variable": False}}
+
+    def test_the_wind_in_every_state(self):
+        from cloudwall.gather import weather_words as WW
+        west = {"dir": "west", "runways": "28L / 28R"}
+        said = {}
+        for name, w in self.WINDS.items():
+            winds = WW.runway_winds(w, self.RUNWAYS)
+            said[name] = (WW.runway_words(w, winds, west), WW.wind_brief(w), WW.report({"wind": w, "clouds": []})["wind"])
+            heads = {e["head"] for e in winds} | {e["cross"] for e in winds}
+            if name in ("missing", "vrb3", "vrb9", "no direction"):
+                self.assertEqual(heads, {None}, name)                # no steady wind: nothing to split
+            elif name == "calm":
+                self.assertEqual(heads, {0}, name)
+        self.assertEqual(said, {
+            "calm": ("Calm.", "calm", "Calm wind"),
+            "missing": ("Wind not reported.", "wind not reported", "Wind not reported"),
+            "vrb3": ("Variable at 3 kt: no steady crosswind to give.", "variable wind 3 kt", "Variable at 3 kt"),
+            "vrb9": ("Variable at 9 kt: no steady crosswind to give.", "variable wind 9 kt", "Variable at 9 kt"),
+            "no direction": ("Wind 8 kt, gusting 14, direction not reported: no crosswind to give.", "wind 8G14 kt, direction not reported",
+                             "Wind 8 kt, gusting 14, direction not reported"),
+            "fixed": ("Straight down 28L/R.", "wind 9 kt", "From 300° (WNW) at 9 kt"),
+            "gusting": ("8 kt down 28L/R, 9 across (gusts 17).", "wind 12G22 kt", "From 250° (WSW) at 12 kt, gusting 22")})
+        fixed = WW.runway_winds(self.WINDS["fixed"], self.RUNWAYS)
+        self.assertEqual(WW.runway_words(self.WINDS["fixed"], fixed, None), "Best into the wind: 28L/R.")     # no landings seen
+        self.assertEqual(WW.runway_words(self.WINDS["fixed"], fixed, {"dir": "east", "runways": "10L / 10R"}), "A 9 kt tailwind on 10L/R.")
+        self.assertEqual(WW.runway_words(self.WINDS["vrb9"], WW.runway_winds(self.WINDS["vrb9"], self.RUNWAYS), None),
+                         "Variable at 9 kt: no steady crosswind to give.")
+
+    def test_the_short_weather_says_the_wind_in_words(self):
+        from unittest import mock
+        from cloudwall.gather import weather as W
+        metar = {"icaoId": "KPDX", "obsTime": 100, "visib": "10+", "cover": "CLR", "clouds": [], "rawOb": "METAR KPDX ..."}
+        for wind, words in (({"wdir": None, "wspd": None}, "wind not reported"), ({"wdir": 0, "wspd": 0}, "calm"),
+                            ({"wdir": "VRB", "wspd": 3}, "variable wind 3 kt"), ({"wdir": 280, "wspd": 12, "wgst": 22}, "wind 12G22 kt"),
+                            ({"wspd": 8}, "wind 8 kt, direction not reported")):
+            with mock.patch.object(W, "get_json", side_effect=lambda url: [] if "/taf?" in url else [dict(metar, **wind)]):
+                short, full = W.fetch_all("KPDX")
+            self.assertEqual(short["wind_words"], words)
+        self.assertEqual(W.demo()[0]["wind_words"], "wind 6 kt")
+
+    def test_the_sky_in_every_state(self):
+        from cloudwall.gather import weather as W
+        from cloudwall.gather import weather_words as WW
+        reps = {"sct only": {"cover": "SCT", "clouds": [{"cover": "SCT", "base": 3500}]},
+                "vv": {"cover": "OVX", "vertVis": 1, "clouds": [{"cover": "OVX", "base": None}]},
+                "obscured, no height": {"cover": "OVX", "clouds": [{"cover": "OVX", "base": None}]},
+                "clr": {"cover": "CLR", "clouds": []},
+                "cavok": {"cover": "CAVOK", "clouds": []},
+                "absent": {"clouds": []}}
+        got = {name: (lambda d: (d["ceiling"], d["words"]["sky"], d["words"]["ceiling"]))(W.worded({"now": W.decode_metar(dict(m, visib="10+"), 0), "history": []})["now"])
+               for name, m in reps.items()}
+        self.assertEqual(got, {"sct only": (None, "Scattered at 3,500 ft", "None"),
+                               "vv": (100, "Sky obscured at 100 ft", "100 ft"),
+                               "obscured, no height": (None, "Sky obscured", None),
+                               "clr": (None, "Clear skies", "None"),
+                               "cavok": (None, "Clear skies", "None"),
+                               "absent": (None, "Sky not reported", None)})
+        self.assertEqual(WW.sky({"clouds": [{"cover": "NSC", "base": None}]}), "clear")     # a forecast's "no significant cloud"
+        self.assertEqual(WW.report({"clouds": [], "visibility": 10, "wind": self.WINDS["calm"]})["summary"],
+                         "Sky not reported, 10+ miles visibility, calm wind")
 
     def full(self, now, light=False):
         return {"now": self.rep(now - 600, "VFR", 6000, clouds=[{"cover": "SCT", "base": 3500}, {"cover": "BKN", "base": 6000}]),
@@ -243,8 +312,107 @@ class TFRTest(unittest.TestCase):
         self.assertEqual(d["name"], "Parade Portland, OR DHS - UAS Only")
         self.assertTrue(d["drones_only"])
         self.assertEqual(d["kind"], "Security")
-        self.assertEqual((d["floor"]["text"], d["ceiling"]["text"]), ("the surface", "400 ft above ground"))
+        self.assertEqual((d["areas"][0]["floor"]["text"], d["areas"][0]["ceiling"]["text"]), ("the surface", "400 ft above ground"))
         self.assertEqual(d["end"] - d["start"], 7 * 3600 + 59 * 60)
+
+    HOME = {"lat": 45.59, "lon": -122.47}
+    SQUARE = {"type": "Polygon", "coordinates": [[[-122.52, 45.54], [-122.42, 45.54], [-122.42, 45.64], [-122.52, 45.64], [-122.52, 45.54]]]}
+
+    def near(self, xml, now, home=None, fail=False):
+        from cloudwall.gather import tfr
+
+        def text(url, timeout):
+            if fail:
+                raise OSError("the FAA's site didn't answer")
+            return xml
+        t = tfr.TFRs(fetch_json=lambda url, timeout: {"features": [
+            {"properties": {"NOTAM_KEY": "6/1111-1-FDC-F", "TITLE": "Portland, OR", "LAST_MODIFICATION_DATETIME": "1"}, "geometry": self.SQUARE}]},
+            fetch_text=text)
+        return tfr.current(t.near(t.fetch(), home or self.HOME, 30, now=now), now, "UTC")
+
+    def test_times_not_known_are_not_called_active(self):
+        now = 1795000000                                                     # 2026-11-18
+        undated = self.XML.replace("<dateEffective>2026-11-21T21:00:00</dateEffective><dateExpire>2026-11-22T04:59:00</dateExpire>", "")
+        for why, xml, fail in (("the notice didn't come", self.XML, True), ("no times in it", undated, False)):
+            got = self.near(xml, now, fail=fail)
+            self.assertEqual([(t["active"], t["when"]) for t in got], [(None, "Times not known")], why)
+        # in force already: the FAA leaves the start out of the fields but not the text (UTC, YYMMDDHHMM)
+        begun = undated.replace("FULL TEXT", "FULL TEXT 2611050100-2701010559")
+        self.assertEqual([(t["active"], t["when"]) for t in self.near(begun, now)], [(True, "Active until Jan 1, 2027")])
+        perm = undated.replace("FULL TEXT", "FULL TEXT 2409032030-PERM")
+        self.assertEqual([(t["active"], t["when"]) for t in self.near(perm, now)], [(True, "Active until further notice")])
+        later = self.near(self.XML, now)[0]
+        self.assertEqual((later["active"], later["when"]), (False, "Sat 9 PM to Sun 4:59 AM"))
+
+    def test_the_state_is_worked_out_when_the_board_is_read(self):
+        from cloudwall.app.place import Place
+        from cloudwall.core import config
+        from cloudwall.gather import demo, tfr
+        from cloudwall.memory.store import Store
+        from cloudwall.reference import placing
+        found = self.near(self.XML, 1795000000)
+        start, end = found[0]["start"], found[0]["end"]
+        self.assertEqual([t["active"] for t in tfr.current(found, start + 60, "UTC")], [True])
+        self.assertEqual(tfr.current(found, end + 60, "UTC"), [])                       # ended between fetches: gone
+        place = Place(placing.places(config.load())[0], Store(":memory:"), demo.Demo(), demo=True)
+        now = time.time()
+        place.tfrs = [dict(found[0], start=now - 60, end=now + 3600), dict(found[0], id="6/2222", start=now - 7200, end=now - 60)]
+        for read in (place.state()["tfrs"], place.weather_report()["tfrs"]):
+            self.assertEqual([(t["id"], t["active"]) for t in read], [("6/1111", True)])
+        self.assertFalse(place.tfrs[0]["active"])                                     # as fetched, not changed in place
+
+    @staticmethod
+    def area(name, lower, upper, start, lat, lon, scheduled=False, r=0.05):
+        ring = "".join(f"<Avx><geoLat>{abs(y):.4f}{'N' if y >= 0 else 'S'}</geoLat><geoLong>{abs(x):08.4f}{'E' if x >= 0 else 'W'}</geoLong></Avx>"
+                       for y, x in ((lat - r, lon - r), (lat - r, lon + r), (lat + r, lon + r), (lat + r, lon - r)))
+        alt = lambda which, a: (f"<codeDistVer{which}>{a[0]}</codeDistVer{which}><valDistVer{which}>{a[1]}</valDistVer{which}>"
+                                f"<uomDistVer{which}>{a[2]}</uomDistVer{which}>")
+        return (f"<TFRAreaGroup><aseTFRArea><txtName>{name}</txtName>{alt('Upper', upper)}{alt('Lower', lower)}"
+                f"<isScheduledTfrArea>{'TRUE' if scheduled else 'FALSE'}</isScheduledTfrArea><ScheduleGroup><dateEffective>{start}</dateEffective>"
+                f"<dateExpire>2026-12-17T00:45:00</dateExpire></ScheduleGroup></aseTFRArea><abdMergedArea>{ring}</abdMergedArea></TFRAreaGroup>")
+
+    def test_each_area_has_its_own_limits_and_times(self):
+        areas = (self.area("Area A", ("HEI", 0, "FT"), ("ALT", 3000, "FT"), "2026-12-16T03:00:00", 45.59, -122.47)
+                 + self.area("Area B", ("HEI", 1000, "FT"), ("ALT", 430, "FL"), "2026-12-16T00:45:00", 45.59, -122.0, r=0.2))
+        xml = self.XML.replace('<TFRAreaGroup>', '').replace('</TFRAreaGroup>', '')
+        xml = xml[:xml.index("<aseTFRArea>")] + areas + xml[xml.index("</aseTFRArea>") + len("</aseTFRArea>"):]
+        now = 1795000000
+        here = self.near(xml, now)[0]
+        self.assertEqual((here["floor"]["text"], here["ceiling"]["text"], here["start"]), ("the surface", "3,000 ft", 1797390000))
+        there = self.near(xml, now, home={"lat": 45.59, "lon": -122.0})[0]
+        self.assertEqual((there["floor"]["text"], there["ceiling"]["text"], there["start"]), ("1,000 ft above ground", "FL430", 1797381900))
+
+    def test_active_area_survives_a_nearer_areas_start_and_expiry_between_polls(self):
+        from cloudwall.gather import tfr
+        a = self.area("A", ("HEI", 0, "FT"), ("ALT", 3000, "FT"), "2026-12-16T03:00:00", 45.59, -122.47)
+        b = self.area("B", ("HEI", 0, "FT"), ("ALT", 5000, "FT"), "2026-12-16T00:45:00", 45.59, -122.0)
+        xml = self.XML[:self.XML.index("<TFRAreaGroup>")] + a.replace("17T00:45", "16T03:05") + b + self.XML[self.XML.index("</TfrNot>"):]
+        feed = tfr.TFRs(fetch_text=lambda url, timeout: xml)
+        features = [{"properties": {"NOTAM_KEY": "6/1111-1-FDC-F"}, "geometry": self.SQUARE}]
+        found = feed.candidates(features, self.HOME, 30)
+        for offset, ceiling in [(-60, 5000), (0, 3000), (300, 5000)]:
+            [notice] = tfr.current(found, 1797390000 + offset, "UTC")
+            self.assertTrue(notice["active"])
+            self.assertEqual(notice["ceiling"]["ft"], ceiling)
+            self.assertEqual(notice["dist_nm"] == 0, ceiling == 3000)
+            self.assertEqual(len(notice["shapes"]), 2 if offset == 0 else 1)
+            self.assertEqual(notice["shapes"][0][0][1], -122.52 if ceiling == 3000 else -122.05)
+        self.assertEqual(tfr.current(found, 1797390000 + 86400, "UTC"), [])
+
+    def test_a_notice_on_the_map_stays_when_its_own_areas_are_just_out_of_range(self):
+        far = self.area("A", ("HEI", 0, "FT"), ("ALT", 3000, "FT"), "2026-12-16T03:00:00", 45.59, -121.0)
+        xml = self.XML[:self.XML.index("<TFRAreaGroup>")] + far + self.XML[self.XML.index("</TfrNot>"):]
+        [notice] = self.near(xml, 1795000000)
+        self.assertEqual((notice["ceiling"]["ft"], notice["start"], notice["dist_nm"]), (3000, 1797390000, 0))
+        self.assertEqual(notice["shapes"][0][0][1], -122.52)                      # the map's outline, which is in range
+
+    def test_an_area_in_force_at_set_hours_is_not_called_active(self):
+        xml = self.XML.replace('<TFRAreaGroup>', '').replace('</TFRAreaGroup>', '')
+        area = self.area("Area A", ("HEI", 0, "FT"), ("HEI", 7000, "FT"), "2026-12-12T13:00:00", 45.59, -122.47, scheduled=True)
+        xml = xml[:xml.index("<aseTFRArea>")] + area + xml[xml.index("</aseTFRArea>") + len("</aseTFRArea>"):]
+        during, before = 1797300000, 1795000000                              # 2026-12-15 and 2026-11-18
+        self.assertEqual([(t["active"], t["when"]) for t in self.near(xml, during)], [(None, "At set hours until Thu 12:45 AM")])
+        self.assertEqual([(t["active"], t["when"]) for t in self.near(xml, before)], [(False, "At set hours, Dec 12 to Dec 17")])
 
     def test_nearby_only_and_cached(self):
         from cloudwall.gather.tfr import TFRs

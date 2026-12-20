@@ -1,9 +1,7 @@
-import datetime
 import math
 import time
-import zoneinfo
 
-from ..core import geo
+from ..core import days, geo
 
 COVER = {"FEW": "few clouds", "SCT": "scattered", "BKN": "broken", "OVC": "overcast", "OVX": "obscured", "VV": "obscured"}
 NO_CLOUD = ("SKC", "CLR", "NSC", "NCD", "CAVOK")
@@ -40,8 +38,11 @@ def wind(w):
         return None
     if not w["speed"]:
         return "calm"
-    frm = "variable" if w.get("variable") or w.get("dir") is None else f"from {w['dir']:03d}° ({geo.compass(w['dir'])})"
-    return f"{frm} at {w['speed']} kt" + (f", gusting {w['gust']}" if w.get("gust") else "")
+    gust = f", gusting {w['gust']}" if w.get("gust") else ""
+    if w.get("dir") is None and not w.get("variable"):
+        return f"wind {w['speed']} kt{gust}, direction not reported"
+    frm = "variable" if w.get("variable") else f"from {w['dir']:03d}° ({geo.compass(w['dir'])})"
+    return f"{frm} at {w['speed']} kt{gust}"
 
 
 def wind_short(w):
@@ -49,14 +50,35 @@ def wind_short(w):
         return None
     if not w["speed"]:
         return "Calm"
-    frm = "Variable" if w.get("variable") or w.get("dir") is None else f"{w['dir']:03d}°"
     gust = f" gusting {w['gust']}" if w.get("gust") else ""
+    if w.get("dir") is None and not w.get("variable"):
+        return f"{w['speed']}{gust} kt, direction not reported"
+    frm = "Variable" if w.get("variable") else f"{w['dir']:03d}°"
     return f"{frm} {w['speed']}{gust} kt"
 
 
+def steady(w):
+    """The direction a wind holds to, or None: calm, variable or not reported."""
+    return None if not w or not w.get("speed") or w.get("variable") or w.get("dir") is None else w["dir"]
+
+
+def wind_brief(w):
+    """For the top bar: 'wind 12G22 kt'."""
+    if not w or w.get("speed") is None:
+        return "wind not reported"
+    if not w["speed"]:
+        return "calm"
+    gust = f"G{w['gust']}" if w.get("gust") else ""
+    if w.get("dir") is None and not w.get("variable"):
+        return f"wind {w['speed']}{gust} kt, direction not reported"
+    return f"{'variable wind' if w.get('variable') else 'wind'} {w['speed']}{gust} kt"
+
+
 def sky(rep):
-    """A ceiling with no layer at it is vertical visibility: 'sky obscured'."""
-    layers = [c for c in rep.get("clouds") or [] if c.get("base") is not None]
+    """A ceiling with no layer at it is vertical visibility: 'sky obscured'. No layers and no clear-sky
+    code ('CLR' and the like): nothing was said, so not 'clear'."""
+    clouds = rep.get("clouds") or []
+    layers = [c for c in clouds if c.get("base") is not None]
     ceil = rep.get("ceiling")
     deck = next((c for c in layers if c["base"] == ceil), None)
     if deck:
@@ -65,7 +87,10 @@ def sky(rep):
         return f"sky obscured at {num(ceil)} ft"
     if layers:
         return f"{COVER.get(layers[0]['cover'], layers[0]['cover'])} at {num(layers[0]['base'])} ft"
-    return "clear"
+    covers = {rep.get("cover")} | {c.get("cover") for c in clouds}
+    if covers & {"OVX", "VV"}:
+        return "sky obscured"
+    return "clear" if covers & set(NO_CLOUD) else "sky not reported"
 
 
 def visibility(v, plus=False):
@@ -77,10 +102,16 @@ def visibility(v, plus=False):
 
 
 def report(rep):
+    """ceiling: 'None' only when the sky was reported without one."""
     w, s, v = wind(rep.get("wind")), sky(rep), visibility(rep.get("visibility"), rep.get("visibility_plus"))
     parts = [rep.get("weather"), s if s != "clear" else "clear skies", v and f"{v} visibility", w if w != "calm" else "calm wind"]
-    return {"summary": cap(", ".join(p for p in parts if p)), "wind": cap(w or "wind not given") if w != "calm" else "Calm wind",
-            "sky": cap(s if s != "clear" else "clear skies"), "visibility": v and cap(f"{v} visibility")}
+    ceil = rep.get("ceiling")
+    if ceil is not None:
+        ceiling = f"{num(ceil)} ft"
+    else:
+        ceiling = None if s in ("sky not reported", "sky obscured") else "None"
+    return {"summary": cap(", ".join(p for p in parts if p)), "wind": cap(w or "wind not reported") if w != "calm" else "Calm wind",
+            "sky": cap(s if s != "clear" else "clear skies"), "visibility": v and cap(f"{v} visibility"), "ceiling": ceiling}
 
 
 def passing(p):
@@ -124,11 +155,12 @@ def joined(names):
 
 
 def runway_winds(w, runways):
-    """head < 0: tailwind."""
+    """head < 0: tailwind. Calm: 0; variable or not reported: None, there being nothing steady to split."""
     ways = directions(runways)
-    if not ways or not w or not w.get("speed") or w.get("variable") or w.get("dir") is None:
+    if not ways or steady(w) is None:
+        calm = 0 if w and w.get("speed") == 0 else None
         return [{"runway": joined(d["names"]), "names": sorted(d["names"]), "heading": round(d["heading"]),
-                 "head": 0, "cross": 0, "side": None, "gust_head": None, "gust_cross": None} for d in ways]
+                 "head": calm, "cross": calm, "side": None, "gust_head": None, "gust_cross": None} for d in ways]
     out = []
     for d in ways:
         diff = (w["dir"] - d["heading"] + 540) % 360 - 180
@@ -141,12 +173,37 @@ def runway_winds(w, runways):
     return sorted(out, key=lambda e: -e["head"])
 
 
+def kt(v):
+    """Rounded as the page rounds the table beside it (half up)."""
+    return math.floor(v + 0.5)
+
+
+def runway_words(w, winds, flow):
+    """The caption over the runways' table: 'Straight down 28L/R.'"""
+    if not w or w.get("speed") is None:
+        return "Wind not reported."
+    if not w["speed"]:
+        return "Calm."
+    if steady(w) is None:
+        gust = f", gusting {w['gust']}" if w.get("gust") else ""
+        if not w.get("variable"):
+            return f"Wind {w['speed']} kt{gust}, direction not reported: no crosswind to give."
+        return f"Variable at {w['speed']} kt{gust}: no steady crosswind to give."
+    using = _in_use(flow)
+    mine = next((r for r in winds if set(r["names"]) & set(using)), None)
+    if not mine:
+        return f"Best into the wind: {winds[0]['runway']}." if winds else ""
+    head, cross = kt(mine["head"]), kt(mine["cross"])
+    if head < 0:
+        return f"A {-head} kt tailwind on {mine['runway']}{f', {cross} across' if cross else ''}."
+    if cross <= 1:
+        return f"Straight down {mine['runway']}."
+    gusts = f" (gusts {kt(mine['gust_cross'])})" if mine["gust_cross"] else ""
+    return f"{head} kt down {mine['runway']}, {cross} across{gusts}."
+
+
 def clock(t, tz):
-    try:
-        zone = zoneinfo.ZoneInfo(tz) if tz else None
-    except (zoneinfo.ZoneInfoNotFoundError, ValueError):
-        zone = None
-    d = time.localtime(t) if zone is None else datetime.datetime.fromtimestamp(t, zone).timetuple()
+    d = days.local(t, tz)
     if d.tm_min == 0 and d.tm_hour in (0, 12):
         return "midnight" if d.tm_hour == 0 else "noon"
     return f"{(d.tm_hour % 12) or 12}{f':{d.tm_min:02d}' if d.tm_min else ''} {'AM' if d.tm_hour < 12 else 'PM'}"

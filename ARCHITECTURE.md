@@ -54,9 +54,13 @@ Layer ranks (`tests/test_layers.py`; equal ranks don't import each other): `core
 - Per place: poller, weather, extras. Per process: `Enricher`'s two workers, a thread per HTTP
   request, the health watcher, Flightradar24's hourly usage check. All daemon. Constructors start
   nothing and fetch nothing: `Place.start()`, `LiveProvider.start()` do; a removed place's threads end.
-- Two poll failures kept apart: feed not answering (warning; screens say offline after 30 s, or after 60 s
-  for one gone quiet without failing) vs
-  failing to build the board (logged with traceback). One bad aircraft record is dropped, not the update.
+- Two poll failures kept apart: feed not answering (a warning as it starts, a note when it answers
+  again; screens say offline after 30 s, or after 60 s for one gone quiet without failing, but not
+  for a pause while no screen is open) vs failing to build the board (logged with traceback). One
+  bad aircraft record is dropped, not the update.
+- Shutdown: SIGTERM (`systemctl stop`) becomes a KeyboardInterrupt in the main thread, so
+  `serve_forever` ends as for Ctrl-C; `main.close_up` then stops each place's threads (5 s in all)
+  and closes every database, leaving no -wal file holding flyovers a copy of the file would miss.
 - The store's lock is innermost: `Tracker.lock`, `Enricher.lock`, `LiveProvider.lock` may each be
   held while using the store, never the reverse, and none of the three while holding another.
   `Shared.once` locks per key around the fetch, so concurrent places wait for one answer.
@@ -86,7 +90,8 @@ Layer ranks (`tests/test_layers.py`; equal ranks don't import each other): `core
 |---|---|
 | `cloudwall.db` (first place) | Its `sightings` and heatmap; plus shared lookup cache and the paid provider's daily usage |
 | `cloudwall-<id>.db` | Each other place's logbook and heatmap. Each DB records its place (`claim`) and the zone its days are in. Named by `config.logbook_path`; `config.logbook_files` lists them all for backups, `cloudwall types` and the control board |
-| `<logbook>-moved-<date>.db` | A logbook claimed over the tracking radius from its place's home, copied aside whole at start (`place.take_logbook`) before its history is cleared |
+| `<logbook>-moved-<date>.db` | A logbook claimed over the tracking radius from its home, copied aside whole at start before its history is cleared (`place.take_logbook`) |
+| `<file>.before-restore` | What a restore replaced (a logbook with its -wal and -shm), kept until the next restore (`backup.restore`) |
 | `places.json` | Places added from a screen |
 | `health.db`, `stations.json`, `calls.db` + `calls/` | Incidents, stations, radio calls |
 | `tiles/`, `logos/` | Disk caches |

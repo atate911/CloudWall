@@ -108,7 +108,7 @@ CATALOGUE = {
         ["a power cut or a full disk while it was being written"],
         ["Restore the latest backup (`cloudwall restore <file> --yes`) to get the history back."]),
     "place.moved": _t(
-        "a place's logbook held another home's history, and was set aside",
+        "a place's logbook held another home's history: it was set aside and the logbook started again",
         "That place's flyovers, records and heatmap start again; the earlier history is kept whole in the file set aside, "
         "which backups include.",
         ["its home was moved further than the tracking radius", "a place was given the name of one removed before",
@@ -118,6 +118,12 @@ CATALOGUE = {
          "settings file for another place), stop CloudWall (`sudo systemctl stop cloudwall`), move the file set aside "
          "back over the logbook named (`sudo mv <file set aside> <logbook>`, and delete the logbook's -wal and -shm "
          "files if any are left), then start it (`sudo systemctl start cloudwall`)."]),
+    "place.not-set-aside": _t(
+        "a place's logbook holds another home's history and couldn't be set aside",
+        "That place's flyovers are added to the other home's history, so its records and counts mix the two.",
+        ["the disk is full", "the logbook's folder isn't the service's to write"],
+        ["Free some disk space, or give the logbook's folder back to the service (`sudo cloudwall doctor --fix`).",
+         "Then restart CloudWall (`sudo systemctl restart cloudwall`): the history is set aside as it starts."]),
 
     "feeds.no-positions": _t(
         "no positions are arriving",
