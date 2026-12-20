@@ -133,7 +133,6 @@ class Place:
     def stop(self):
         self.stopped.set()
         self.activity.touch()                       # wakes the poller if it's waiting for a screen
-
         self.tracker.flush_logbook()
 
     def retire(self):

@@ -135,7 +135,8 @@ def read_manifest(archive):
 
 
 def _settings_after(archive, manifest, config_path):
-    """The settings as they will be once restored: they say where the data folder is."""
+    """The settings as they will be once restored: they say where the data folder is. Falls back as
+    app/main.load_settings does, which this layer can't import."""
     names = {f["name"] for f in manifest["files"]}
     try:
         with tarfile.open(archive, "r:gz") as tar, tempfile.TemporaryDirectory() as tmp:
