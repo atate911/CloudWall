@@ -22,7 +22,8 @@ One place's board. Asking marks the place as watched.
 | `at` | Where this screen is, "lat,lon" (kept to 3 decimals, never stored). Within the tracking radius, the aircraft keys from `dist` to `due`, `hero`, `overhead`, `next` and `emergency` are measured from it, its ground taken to be as high as home's; past it, from home. See `observer`. |
 | `was` | With `at`: the `overhead` this screen showed last, kept unless another is 12° higher. |
 | `first` | The `hex` this screen shows first of `look`: kept first unless another scores half as high again. |
-| `course` | With `at`: the way this screen is travelling (degrees true), sent only while it moves; `look`'s `where` then says the side ("On your left, about 10° up"). |
+| `course` | With `at`, while measured from it: the way this screen is travelling (degrees true), sent only while it moves; `look`'s `where` then says the side ("On your left, about 10° up"). |
+| `show` | The `hex` this screen's Look up shows: sent back whole as `shown`. It and the next 3 of `look` are looked up (free sources only) while asked. |
 
 <!-- shape: state -->
 | Key | Present | What it is |
@@ -39,11 +40,12 @@ One place's board. Asking marks the place as watched.
 | `ranges` | always | Radar ranges, nm: tracking radius, then longer. |
 | `kiosk` | always | `[kiosk]` as saved (board changes arrive next poll): `place`, `view` (`card`, `radar`, `map`, `sky`), `radar`, `tracks`, `range_nm`, `density` (`simple`, `detailed`), `quiet` ("23:00-06:30" or ""). |
 | `aircraft` | always | Within the tracking radius, nearest first: [aircraft](#an-aircraft). |
-| `beyond` | always | Airborne past the tracking radius, only while asked (longer `range`, `square`, `reach`). Radar only; never looked up. |
+| `beyond` | always | Airborne past the tracking radius, as far as the feed is asked (twice the radius, farther while a longer `range`, `square` or `reach` asks). Looked up only while `show` asks. |
 | `hero` | always | Card aircraft: the followed one, else overhead, else null; with its track. |
 | `overhead` | always | `hex` overhead regardless of pin, or null. |
 | `pinned` | always | The `pin` if within the tracking radius, else null (stop asking). |
-| `look` | always | What someone at `at` (else home) can see, likeliest to be the one they're looking at first, up to 5: in the air, 3° or more up, ranked by how big it looks (length over slant range), less near the horizon. Each: `hex`, `where` ("Southwest, about 35° up", "Low in the east, about 5° up", "Nearly straight up"), `moving` ("moving left", "moving right", "moving away", "coming toward you", or "heading north" nearly straight up; null with no track), `sound` (null, or where its sound seems to come from when that is 10° or more from it: `late_s`, `gap_deg`, `brg`, `elev`, `words`). |
+| `shown` | always | With `show`: that one of `aircraft` or `beyond`, with its track as `hero` has; else, or once gone, null. |
+| `look` | always | What someone at `at` (else home) can see of `aircraft` and `beyond`, likeliest to be the one they're looking at first, up to 5: in the air, 3° or more up, ranked by how big it looks (length, or span for gliders and the like, over slant range), less below 15° up. Each: `hex`, `where` ("Southwest, about 35° up", "Low in the east, about 5° up", "Nearly straight up"), `moving` ("moving left", "moving right", "moving away", "coming toward you", or "heading north" nearly straight up; null with no track), `sound` (where its sound seems to come from: `late_s`, `gap_deg`, `brg`, `elev`, `words`; null when it takes under 3 s to arrive or comes from within 10° of it). |
 | `next` | always | With no `hero`: soonest due overhead within 10 min, judged at closest approach as a flyover is logged (within `overhead_nm`, at or below `max_overhead_alt_ft`, 2° up or more), or null. |
 | `emergency` | always | Squawking 7500/7600/7700 in two reports running, each a new fix, nearest first. |
 | `flow` | always | Landing direction from arrivals lined up on final (short of the threshold, within 1.5 nm of the centreline and 10 nm); a new one takes two sightings within 3 min, and more arrivals than any other way: `dir` ("west"), `label` ("West flow"), `runways` ("28L / 28R"). Null until seen, and after an hour without. |

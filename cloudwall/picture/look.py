@@ -17,6 +17,8 @@ SHOWN = 5              # as many as a screen swipes through
 SOUND_FT_S = 1125      # speed of sound near the ground
 SOUND_OFF_DEG = 10     # a smaller gap between the sound and the aircraft isn't worth saying
 KT_FT_S = geo.FT_PER_NM / 3600
+# m: how big these look from the ground (span or envelope), where the drawing's stand-in length would say airliner
+SEEN_M = {"glider": 16, "balloon": 18, "airship": 60, "ultralight": 8, "gyro": 7, "drone": 12}
 
 
 def _up_ft(a, ground_ft):
@@ -31,9 +33,10 @@ def score(a, ground_ft=0):
     """How likely this is the one being looked at, or 0 when it can't be seen."""
     if a.get("on_ground") or a.get("elev") is None or a["elev"] < LOW_DEG:
         return 0.0
-    length_m = a.get("length") or aircraft.shape(a.get("type"), a.get("category"))["length"]
+    drawn = aircraft.shape(a.get("type"), a.get("category"))
+    length_m = drawn["length"] if drawn["known"] else SEEN_M.get(a.get("icon")) or drawn["length"]
     size = length_m * 3.28084 / max(_slant_ft(a, ground_ft), 300)
-    return size * min(1.0, 0.1 + (a["elev"] - LOW_DEG) / (CLEAR_DEG - LOW_DEG))
+    return size * min(1.0, 0.1 + 0.9 * (a["elev"] - LOW_DEG) / (CLEAR_DEG - LOW_DEG))
 
 
 def _round5(deg):
@@ -50,7 +53,8 @@ def course(text):
         c = float(text)
     except (TypeError, ValueError):
         return None
-    return c % 360 if math.isfinite(c) else None
+    # twice: a tiny negative comes back from the first as 360.0
+    return c % 360 % 360 if math.isfinite(c) else None
 
 
 def where(a, travelling=None):
@@ -92,11 +96,13 @@ def _vector(a, ground_ft, back_s=0.0):
 
 
 def sound(a, ground_ft=0):
-    """Where its sound seems to come from: it left from where the aircraft was a few seconds ago. None while
-    that is too close to where it is now to matter."""
+    """Where its sound seems to come from: it left from where the aircraft was a few seconds ago, as far
+    back as that place is far off. None while that is too close to where it is now to matter."""
     if a.get("track") is None or not a.get("gs"):
         return None
     late = _slant_ft(a, ground_ft) / SOUND_FT_S
+    for _ in range(4):           # each pass moves it about gs/c as far as the last: a few are plenty
+        late = math.hypot(*_vector(a, ground_ft, late)) / SOUND_FT_S
     now, then = _vector(a, ground_ft), _vector(a, ground_ft, late)
     dot = sum(p * q for p, q in zip(now, then))
     size = math.hypot(*now) * math.hypot(*then)
@@ -114,8 +120,9 @@ def order(crafts, ground_ft=0, first=None, travelling=None):
     """The answer's `look`: up to SHOWN that can be seen, likeliest first. first: the one the screen shows
     first, kept there unless another scores KEEP times higher. travelling: as for where()."""
     seen = sorted(((score(a, ground_ft), a) for a in crafts), key=lambda s: -s[0])
-    seen = [(s, a) for s, a in seen if s > 0][:SHOWN]
+    seen = [(s, a) for s, a in seen if s > 0]
     held = next((i for i, (s, a) in enumerate(seen) if a["hex"] == first), None)
     if held and seen[held][0] * KEEP >= seen[0][0]:
         seen.insert(0, seen.pop(held))
+    seen = seen[:SHOWN]
     return [{"hex": a["hex"], "where": where(a, travelling), "moving": moving(a), "sound": sound(a, ground_ft)} for _, a in seen]

@@ -1,11 +1,12 @@
 import math
 import types
 import unittest
+from unittest import mock
 
 from cloudwall.core import config
 from cloudwall.gather import demo
 from cloudwall.memory.store import Store
-from cloudwall.picture import viewer
+from cloudwall.picture import look, viewer
 from cloudwall.picture.tracker import Tracker
 from cloudwall.reference import placing
 from cloudwall.app.place import Place
@@ -135,3 +136,56 @@ class PlaceStateTest(unittest.TestCase):
 
     def test_without_a_position_there_is_no_observer(self):
         self.assertIsNone(self.place.state()["observer"])
+
+
+class LookUpTest(unittest.TestCase):
+    """A phone's Look up through the place: what it can see, its card, and the way it's going."""
+
+    class Photos(StubEnricher):
+        def photo(self, hexid, reg=None, icao_type=None):
+            return {"src": f"https://t.plnspttrs.net/{hexid}.jpg", "link": "https://www.planespotters.net/", "by": "A. Spotter"}
+
+    def setUp(self):
+        pc = placing.places(config.load())[0]
+        self.place = Place(pc, Store(":memory:"), demo.Demo(), demo=True)
+        self.place.tracker = Tracker(pc, self.place.store, self.Photos())
+        self.place.heard, self.place.tfrs = [], []
+        far = pc["tracking"]["radius_nm"] + 5
+        self.traffic = [plane("a1", "ASA512", 1.0)] + [plane(f"n{i}", f"UAL{i}", 2.0 + i, alt=2000) for i in range(10)] + \
+            [plane("high", "DAL1", far, alt=37000)]
+        self.place.tracker.update([dict(a) for a in self.traffic], "test")
+
+    def test_a_high_jet_past_the_radius_can_be_seen_and_shown_whole(self):
+        s = self.place.state(show="high")
+        self.assertIn("high", [b["hex"] for b in s["beyond"]])
+        self.assertIn("high", [x["hex"] for x in s["look"]])
+        self.assertEqual(s["shown"]["hex"], "high")
+        self.assertTrue({"path", "trail", "passes"} <= set(s["shown"]))
+        self.assertIsNone(s["shown"].get("photo"))          # past the radius, not looked up until shown
+        self.place.tracker.update([dict(a) for a in self.traffic], "test")
+        self.assertEqual(self.place.state(show="high")["shown"]["photo"], "https://t.plnspttrs.net/high.jpg")
+
+    def test_the_card_and_the_next_few_are_looked_up_beyond_the_ten_nearest(self):
+        s = self.place.state(show="a1")
+        ahead = [x["hex"] for x in s["look"][:3]]
+        self.place.tracker.update([dict(a) for a in self.traffic], "test")
+        filled = {a["hex"] for a in self.place.state()["aircraft"] + self.place.state()["beyond"] if a.get("photo")}
+        self.assertTrue(set(ahead) <= filled, (ahead, filled))
+        self.assertNotIn("n9", filled)                       # neither near home nor about to be shown
+
+    def test_shown_is_null_unless_asked_or_once_gone(self):
+        self.assertIsNone(self.place.state()["shown"])
+        self.assertIsNone(self.place.state(show="gone")["shown"])
+
+    def test_the_way_a_screen_goes_says_the_side_only_while_measured_from_it(self):
+        # going west, a mile south of the line of traffic north of home: all of it on the right
+        moving = self.place.state(at=north(0.5), best=self.place, travelling=270)
+        self.assertEqual((moving["observer"]["from"], len(moving["look"])), ("you", 5))
+        self.assertTrue(all(x["where"].startswith(("On your right", "Nearly straight up")) for x in moving["look"]), moving["look"])
+        from_home = self.place.state(travelling=270)
+        self.assertFalse(any("your" in x["where"] for x in from_home["look"]))
+
+    def test_the_one_shown_first_reaches_the_order(self):
+        with mock.patch("cloudwall.app.place.look.order", wraps=look.order) as order:
+            self.place.state(first="n0")
+        self.assertEqual(order.call_args.args[2], "n0")

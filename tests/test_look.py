@@ -2,40 +2,64 @@ import unittest
 
 from cloudwall.core import geo
 from cloudwall.picture import look
+from cloudwall.reference import aircraft
 
 
-def craft(hex_, dist, brg, alt, length=None, track=None, gs=0, vrate=0, **more):
+def craft(hex_, dist, brg, alt, type="B738", category=None, track=None, gs=0, vrate=0, **more):
+    """As the tracker has it: the icon from type and category, no length (only those looked up have one)."""
     a = {"hex": hex_, "dist": dist, "brg": brg, "alt": alt, "track": track, "gs": gs, "vrate": vrate, "on_ground": False,
-         "elev": geo.elevation_deg(dist, alt), "length": length}
+         "elev": geo.elevation_deg(dist, alt), "type": type, "category": category}
+    a["icon"] = aircraft.icon(type, more.get("desc"), category)
     a.update(more)
     return a
 
 
 class LikeliestTest(unittest.TestCase):
     def test_a_near_jet_comes_before_a_light_single_further_off_and_a_heavy_on_the_horizon(self):
-        jet, single, heavy = craft("jet", 2, 200, 3000, 38), craft("single", 2.5, 90, 1500, 8), craft("heavy", 15, 300, 5000, 70)
+        jet, single, heavy = craft("jet", 2, 200, 3000), craft("single", 2.5, 90, 1500, "C172"), craft("heavy", 14, 300, 5000, "B77W")
         self.assertEqual([x["hex"] for x in look.order([single, heavy, jet])], ["jet", "single", "heavy"])
 
+    def test_a_glider_or_a_balloon_with_no_type_is_not_taken_for_an_airliner(self):
+        jet = craft("jet", 2, 0, 3000)
+        for category in ("B1", "B2", "B4", "B6"):
+            small = craft("small", 2, 90, 3000, type=None, category=category)
+            self.assertLess(look.score(small), look.score(jet) / 2, category)
+        # nothing known of it at all: an airliner, the likeliest
+        self.assertGreater(look.score(craft("x", 2, 0, 3000, type=None)), look.score(jet) * 0.8)
+
+    def test_its_climb_and_the_ground_it_is_seen_from_count(self):
+        a = craft("a", 3, 0, 5000)
+        self.assertGreater(look.score(a, ground_ft=2000), look.score(a))
+        self.assertEqual(look.score(craft("a", 3, 0, 5000, on_ground=True)), 0)
+
     def test_what_is_on_the_ground_or_below_the_trees_is_left_out(self):
-        low = craft("low", 10, 0, 1500, 40)                          # about 1.4° up
-        parked = craft("parked", 0.5, 0, 0, 40, on_ground=True)
+        low = craft("low", 10, 0, 1500)                              # about 1.4° up
+        parked = craft("parked", 0.5, 0, 0, on_ground=True)
         self.assertLess(low["elev"], look.LOW_DEG)
         self.assertEqual(look.order([low, parked]), [])
 
+    def test_from_15_degrees_up_nothing_is_in_the_way(self):
+        size = lambda elev: look.score(dict(craft("a", 2, 0, 3000), elev=elev))
+        self.assertEqual(size(15), size(40))
+        self.assertLess(size(14), size(15))
+        self.assertAlmostEqual(size(look.LOW_DEG) / size(15), 0.1, places=3)
+
     def test_no_more_than_a_screen_swipes_through(self):
-        many = [craft(f"a{i}", 1 + i, 10 * i, 4000, 30) for i in range(8)]
+        many = [craft(f"a{i}", 1 + i, 10 * i, 4000) for i in range(8)]
         self.assertEqual(len(look.order(many)), look.SHOWN)
 
     def test_the_one_shown_first_stays_first_until_another_looks_much_bigger(self):
-        a, b = craft("a", 2.0, 0, 3000, 36), craft("b", 2.2, 90, 3000, 36)
+        a, b = craft("a", 2.0, 0, 3000), craft("b", 2.2, 90, 3000)
         self.assertEqual(look.order([a, b])[0]["hex"], "a")
         self.assertEqual(look.order([a, b], first="b")[0]["hex"], "b")
-        far = craft("b", 5, 90, 3000, 36)
+        far = craft("b", 5, 90, 3000)
         self.assertEqual(look.order([a, far], first="b")[0]["hex"], "a")
 
-    def test_the_type_table_stands_in_for_a_length_not_looked_up(self):
-        a = craft("a", 2, 0, 3000, type="B738")
-        self.assertGreater(look.score(a), 0)
+    def test_the_one_shown_first_is_kept_even_from_below_the_fifth(self):
+        many = [craft(f"a{i}", 2 + 0.04 * i, 10 * i, 3000) for i in range(7)]
+        self.assertLess(look.score(many[0]), look.score(many[6]) * look.KEEP)
+        listed = look.order(many, first="a6")
+        self.assertEqual((listed[0]["hex"], len(listed)), ("a6", look.SHOWN))
 
 
 class WordsTest(unittest.TestCase):
@@ -54,12 +78,13 @@ class WordsTest(unittest.TestCase):
         self.assertEqual(east(275), "Behind you, about 30° up")
         self.assertEqual(look.where(craft("a", 8, 180, 4000), travelling=90), "On your right, low, about 5° up")
         self.assertEqual(look.where(craft("a", 0.1, 0, 3000), travelling=90), "Nearly straight up")
-        listed = look.order([craft("a", 2, 0, 7000, length=40)], travelling=90)
+        listed = look.order([craft("a", 2, 0, 7000)], travelling=90)
         self.assertEqual(listed[0]["where"], "On your left, about 30° up")
 
     def test_a_course_is_degrees_or_nothing(self):
         self.assertEqual(look.course("370"), 10)
         self.assertEqual(look.course("-90"), 270)
+        self.assertEqual(look.course("-1e-20"), 0)
         for bad in (None, "", "north", "nan", "inf"):
             self.assertIsNone(look.course(bad), bad)
 
@@ -73,12 +98,13 @@ class WordsTest(unittest.TestCase):
         self.assertIsNone(look.moving(craft("a", 3, 0, 5000)))
 
     def test_the_sound_lags_a_fast_aircraft_far_enough_to_say(self):
-        # 2.4 nm east at 3,000 ft, flying north at 250 kt: its sound is about 13 s old
+        # 2.4 nm east at 3,000 ft, flying north at 250 kt: 13 s off as sound goes, but what is heard now
+        # left it 14 s ago, when it was 2.6 nm off
         s = look.sound(craft("a", 2.4, 90, 3000, track=0, gs=250))
-        self.assertEqual(s["late_s"], 13)
+        self.assertEqual(s["late_s"], 14)
         self.assertGreaterEqual(s["gap_deg"], 15)
         self.assertGreater(s["brg"], 90)           # heard south of where it is: it has moved on north
-        self.assertRegex(s["words"], r"^Its sound takes 13 s to reach you: look about \d+° ahead of where you hear it\.$")
+        self.assertRegex(s["words"], r"^Its sound takes 14 s to reach you: look about \d+° ahead of where you hear it\.$")
 
     def test_a_slow_or_near_aircraft_is_heard_about_where_it_is(self):
         self.assertIsNone(look.sound(craft("a", 0.5, 90, 1000, track=0, gs=60)))

@@ -105,6 +105,7 @@ class Tracker:
         self.said = {}            # medical.py's hospital claims
         self.pins = {}            # hex -> when last asked
         self.pinned_now = set()
+        self.looks = {}           # hex -> when a phone's Look up last showed it, or had it next
         self.flow = None
         self.flow_at = 0.0
         self.flow_log = []        # [{time, dir, runways}]; dir None once it lapses
@@ -266,6 +267,14 @@ class Tracker:
                 return
             self.pins[hexid] = time.time()
 
+    def want_look(self, hexes):
+        """What phones show on Look up, or have next: looked up while asked (free sources only), wherever
+        they are, so a swipe finds the photo and route already there."""
+        now = time.time()
+        for h in hexes:
+            if isinstance(h, str) and re.fullmatch(r"[~0-9a-z]{1,10}", h) and (h in self.looks or len(self.looks) < MAX_PINS):
+                self.looks[h] = now
+
     def _pins_wanted(self, now):
         # a copy: server threads add to it meanwhile
         return {h for h, at in list(self.pins.items()) if now - at < PIN_HOLD_S}
@@ -333,8 +342,10 @@ class Tracker:
         fixes, new = self._fixes(placed, measured, now)
         emergency = self._emergencies(raw, now, new)
         followed = [a for a in raw if a["hex"] in self.pinned_now]
+        self.looks = {h: at for h, at in list(self.looks.items()) if now - at < PIN_HOLD_S}
+        looked = [a for a in airborne + beyond if a["hex"] in self.looks]
         done = set()
-        for a in airborne[:10] + soon + emergency + followed:
+        for a in airborne[:10] + soon + emergency + followed + looked:
             if a["hex"] not in done:
                 done.add(a["hex"])
                 try:
@@ -485,9 +496,15 @@ class Tracker:
         b["due"] = self._soon(b)
         return b
 
-    def snapshot(self, pin=None, at=None, was=None):
+    def _whole(self, a, origin):
+        """As a card shows it: with its track, and where it passes nearest origin."""
+        path, trail = self.tracks.of(a["hex"])
+        return dict(a, path=path, trail=trail, passes=pass_words(a, origin))
+
+    def snapshot(self, pin=None, at=None, was=None, show=None):
         """at: a screen's own position ({lat, lon}), for distances, times and what is overhead to be measured
-        from instead of home. was: the flight that screen last showed overhead."""
+        from instead of home. was: the flight that screen last showed overhead. show: the one a phone's Look
+        up shows, sent back whole as `shown`, as the card is."""
         with self.lock:
             status, now = self.status, time.time()
             if self.status["updated"] and now - self.status["updated"] > STALE_SECONDS:
@@ -508,9 +525,10 @@ class Tracker:
             overhead = next((a for a in crafts if a["hex"] == over), None)
             chosen = next((a for a in crafts if a["hex"] == pin), None) if pin else None
             hero = chosen or overhead
-            if hero:
-                path, trail = self.tracks.of(hero["hex"])
-                hero = dict(hero, path=path, trail=trail, passes=pass_words(hero, origin))
+            hero = hero and self._whole(hero, origin)
+            shown = None
+            if show:
+                shown = hero if hero and hero["hex"] == show else next((self._whole(a, origin) for a in crafts + beyond if a["hex"] == show), None)
             nxt = None
             if not hero:
                 nxt = min((a for a in crafts if self._soon(a)), key=lambda a: a["cpa_s"], default=None)
@@ -519,7 +537,7 @@ class Tracker:
             return {
                 "now": time.time(), "home": self.home, "airport": self.cfg["airport"],
                 "tracking": self.cfg["tracking"], "hero": hero, "pinned": chosen and chosen["hex"],
-                "overhead": overhead and overhead["hex"],
+                "overhead": overhead and overhead["hex"], "shown": shown,
                 "next": nxt, "aircraft": crafts, "flow": self.flow,
                 "beyond": beyond, "ranges": self.ranges(), "kiosk": self.cfg["kiosk"], "status": status,
                 "trail_s": round(self.trail_s or self.cfg["tracking"]["poll_seconds"], 2),

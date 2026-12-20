@@ -243,10 +243,15 @@ class ShapeTest(unittest.TestCase):
         self.assertEqual(set(state["places"][0]), set(re.findall(r"`(\w+)`", self._row("state", "places"))) - {"places"})
         seen = get("/api/state?at=45.6,-122.5")["observer"]
         self.assertEqual(set(seen), set(re.findall(r"`(\w+)`", self._row("state", "observer"))) - {"observer", "at"})
-        named = set(re.findall(r"`(\w+)`", self._row("state", "look")))
+        named = set(re.findall(r"`(\w+)`", self._row("state", "look"))) - {"look", "at", "aircraft", "beyond"}
+        sent = set()
+        self.assertTrue(state["look"])
         for one in state["look"]:
-            self.assertEqual(set(one) - named, set(), "look: a key API.md doesn't name")
-            self.assertEqual(set(one["sound"] or {}) - named, set(), "look's sound: a key API.md doesn't name")
+            sent |= set(one) | set(one["sound"] or {})
+        self.assertEqual(sent, named, "look: API.md and what is sent differ")
+        shown = get("/api/state?show=a1")["shown"]
+        self.assertEqual(shown["hex"], "a1")
+        self.assertTrue({"path", "trail", "passes"} <= set(shown))
 
     def test_the_weather(self):
         get = self.serve()
