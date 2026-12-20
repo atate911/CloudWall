@@ -74,7 +74,7 @@ function drawFlyovers() {
   for (const s of list) {
     const d = dayWords(s.ts);
     if (d !== day) { out += `<h3 class="rec-day">${esc(d)}</h3>`; day = d; }
-    out += `<div class="rec"><span><b>${esc(s.flight || s.callsign || s.reg || s.hex)}</b> <span class="dim">${esc(s.type || "")} ${s.origin ? esc(s.origin) + " → " + esc(s.dest) : ""}</span> ${badges(s.badges)}</span>
+    out += `<div class="rec"><span><b>${esc(s.ident)}</b> <span class="dim">${esc(s.type || "")} ${s.origin ? esc(s.origin) + " → " + esc(s.dest) : ""}</span> ${badges(s.badges)}</span>
       <span class="dim">${timeOf(s.ts)}, ${num(s.alt_ft)} ft, ${s.min_dist_nm.toFixed(1)} nm from home</span></div>`;
   }
   box.innerHTML = (out || '<p class="dim">No flyovers yet.</p>') +

@@ -41,15 +41,18 @@ class ServerTest(unittest.TestCase):
 
     def test_a_type_must_be_a_type(self):
         import urllib.error
-        base, places = self.serve(config.load())
+        base, _ = self.serve(config.load())
         self.assertEqual(json.loads(self.get(base + "/api/type?type=e75l&hex=NOT-HEX"))["airframe"], None)
-        places.first.store.add_sighting(ts=1e9, day="2001-09-09", hex="~abc123", min_dist_nm=1, alt_ft=3000)
-        self.assertEqual([json.loads(self.get(base + f"/api/type?type=e75l&hex={h}"))["airframe"]["n"] for h in ("~abc123", "abc123")],
-                         [1, 0])
         for bad in ("", "?type=", "?type=B7%27;--", "?type=TOOLONG"):
             with self.assertRaises(urllib.error.HTTPError) as e:
                 self.get(base + "/api/type" + bad)
             self.assertEqual(e.exception.code, 400)
+
+    def test_an_address_marked_with_a_tilde_is_counted_apart_from_the_icao_one(self):
+        base, places = self.serve(config.load())
+        places.first.store.add_sighting(ts=1e9, day="2001-09-09", hex="~abc123", min_dist_nm=1, alt_ft=3000)
+        self.assertEqual([json.loads(self.get(base + f"/api/type?type=e75l&hex={h}"))["airframe"]["n"] for h in ("~abc123", "abc123")],
+                         [1, 0])
 
     def test_kiosk_and_desktop_serve_the_same_page(self):
         base, _ = self.serve(config.load())

@@ -13,10 +13,12 @@ from ..core import config, geo
 from ..core.activity import Activity
 from ..gather.enrich import Enricher
 from ..gather.shared import Shared
+from ..memory.store import PLACE_KINDS
 from ..picture import atc
 from ..picture.tracker import Tracker
 
 log = logging.getLogger("cloudwall")
+OWN_DOWN_S = 60             # no screen open: your receiver, once it fails, asked again this often
 
 
 class Place:
@@ -37,6 +39,7 @@ class Place:
         self.restarts = []                          # times a thread tripped and restarted
         self.added = False                          # set up from a screen, not the config file
         self.moved = None                           # where take_logbook set its logbook's earlier history aside
+        self.unmoved = None                         # or why it couldn't
         self.weather = None
         self.weather_full = None    # the Weather tab's
         self.tfrs = []
@@ -59,7 +62,7 @@ class Place:
         self.tracker.want_pin(pin)
         live = getattr(self.shared.enricher, "live", None)
         w = self.weather and dict(self.weather, stale=weather.is_stale(self.weather.get("time")))
-        return dict(self.tracker.snapshot(pin), place=self.id, weather=w, heard=self.heard, tfrs=self.tfrs,
+        return dict(self.tracker.snapshot(pin), place=self.id, weather=w, heard=self.heard, tfrs=self.restrictions(),
                     contrails={k: v for k, v in self.contrails.items() if k != "levels"} if self.contrails else None,
                     live_routes=live.status() if live else None)
 
@@ -67,19 +70,24 @@ class Place:
         self.activity.touch()
         full = self.weather_full or {}
         stale = weather.is_stale((full.get("now") or {}).get("time")) if full else None
-        out = dict(full, stale=stale, contrails=self.contrails, tfrs=self.tfrs)
+        out = dict(full, stale=stale, contrails=self.contrails, tfrs=self.restrictions())
         if full.get("now"):
             # here: the landing direction is the tracker's, the runways and time zone the place's
             ap, flow = self.cfg["airport"], self.tracker.flow
+            winds = weather_words.runway_winds(full["now"].get("wind"), ap.get("runways"))
             out.update(headline=weather_words.headline(full, ap.get("runways"), flow, ap.get("tz"), ap.get("iata") or ap["icao"]),
-                       notes=weather_words.notes(full), landing=flow,
-                       runway_winds=weather_words.runway_winds(full["now"].get("wind"), ap.get("runways")),
+                       notes=weather_words.notes(full), landing=flow, runway_winds=winds,
+                       runway_words=weather_words.runway_words(full["now"].get("wind"), winds, flow),
                        flow={"seen": weather_words.flow_seen(self.tracker.flow_log), "ahead": weather_words.flow_ahead(full, ap.get("runways"), flow)},
                        pressure=weather_words.pressure(full.get("history")))
         ex = self.cfg["extras"]
         out["airports"] = self.airports if ex["airports"] else None
         out["temps"] = self.temps if ex["forecast_temps"] else None
         return out
+
+    def restrictions(self):
+        """As of now, not as of the last fetch: ended ones gone, each one's state and words worked out again."""
+        return tfr.current(self.tfrs, tz=self.cfg["airport"].get("tz"))
 
     def explain(self, text):
         self.activity.touch()
@@ -176,6 +184,7 @@ class Place:
     def _poll(self):
         home, trk, activity, tracker = self.cfg["home"], self.cfg["tracking"], self.activity, self.tracker
         paused = False
+        down = None                 # "paced" or "failing" while no positions come: logged as it changes
         while not self.stopped.is_set():
             self.beat = time.monotonic()        # the watcher's sign this loop still turns
             idle = activity.idle()
@@ -185,8 +194,10 @@ class Place:
                 if not paused:
                     log.info("%sno screen open: pausing data requests until one asks again", self.tag)
                     paused = True
+                tracker.pause(True)
                 activity.sleep(60)
                 continue
+            tracker.pause(False)
             if own_only != paused:
                 log.info("%s%s", self.tag, "no screen open: asking only your receiver until one asks again" if own_only
                          else "screen open: asking the public feeds again")
@@ -195,9 +206,18 @@ class Place:
                 raw = self.source.fetch(home["lat"], home["lon"], tracker.fetch_radius(), own_only=True) if own_only \
                     else self.source.fetch(home["lat"], home["lon"], tracker.fetch_radius())
             except Exception as e:
-                log.warning("%sno position feed is answering (last error: %s)", self.tag, e)
+                now_down = "paced" if getattr(e, "paced", False) else "failing"
+                if now_down != down:
+                    if now_down == "paced":
+                        log.info("%sno fresh positions for now: %s", self.tag, e)
+                    else:
+                        log.warning("%sno position feed is answering (last error: %s)", self.tag, e)
+                down = now_down
                 tracker.failed(self.source.name, e)
             else:
+                if down == "failing":
+                    log.info("%sthe position feed is answering again", self.tag)
+                down = None
                 try:
                     tracker.update(raw, self.source.name, idle=idle, contrails=self.contrails)
                 except Exception as e:      # CloudWall's own fault, not the feed's
@@ -205,7 +225,13 @@ class Place:
                     tracker.failed(self.source.name, e)
             every = getattr(self.source, "every", None) or trk["poll_seconds"]
             tracker.every = every
-            activity.sleep(1 if self.demo else trk["poll_seconds"] if own_only else max(trk["poll_seconds"], 15) if idle else every)
+            if self.demo:
+                wait = 1
+            elif own_only:      # a receiver switched off isn't asked every few seconds all night
+                wait = max(trk["poll_seconds"], OWN_DOWN_S) if down else trk["poll_seconds"]
+            else:
+                wait = max(trk["poll_seconds"], 15) if idle else every
+            activity.sleep(wait)
 
         tracker.flush_logbook()     # an update could still have been in flight at stop()
 
@@ -255,30 +281,35 @@ def _placeholder(home):
 def take_logbook(store, pc):
     """Claims store's logbook for the place pc as it starts. One claimed before over the tracking radius
     from pc's home, or at the example's placeholder, holds another place's history: the whole file is
-    copied aside first (<name>-moved-<date>.db beside it) and the history cleared from it. While pc's home
-    is the placeholder, another claim is kept: the settings are unfinished or lost, not moved. Returns the
-    copy's path, or None."""
+    copied aside first (<name>-moved-<date>.db beside it) and the history cleared from it; with no flyovers
+    in it, only its heatmap and claim are cleared. While pc's home is the placeholder, another claim is
+    kept: the settings are unfinished or lost, not moved. Returns (the copy's path, or None; why it
+    couldn't be set aside, or None)."""
     home, was, aside = pc["home"], store.claimed(), None
     if was and _placeholder(home):
-        return None
+        return None, None
     far = was and geo.haversine_nm(was["lat"], was["lon"], home["lat"], home["lon"])
     if was and store.path != ":memory:" and (_placeholder(was) or far > pc["tracking"]["radius_nm"]):
-        p, stamp, n = Path(store.path), time.strftime("%Y%m%d"), 1
-        aside = p.with_name(f"{p.stem}-moved-{stamp}{p.suffix or '.db'}")
-        while aside.exists():
-            n += 1
-            aside = p.with_name(f"{p.stem}-moved-{stamp}-{n}{p.suffix or '.db'}")
-        try:
-            store.set_aside(str(aside))
-        except (sqlite3.Error, OSError) as e:
-            # left unclaimed, so the next start tries again
-            log.error("%s: its logbook %s holds another home's history and couldn't be set aside (%s): "
-                      "this place's flyovers are added to it until it can", pc["place"]["name"], p, e)
-            return None
-        log.warning("%s: its logbook %s held the history of a home %.0f nm away: set aside as %s, and a new one started",
-                    pc["place"]["name"], p, far, aside)
+        if not store.count("1"):
+            store.forget(PLACE_KINDS)
+        else:
+            p, stamp, n = Path(store.path), time.strftime("%Y%m%d"), 1
+            aside = p.with_name(f"{p.stem}-moved-{stamp}{p.suffix or '.db'}")
+            while aside.exists():
+                n += 1
+                aside = p.with_name(f"{p.stem}-moved-{stamp}-{n}{p.suffix or '.db'}")
+            try:
+                store.set_aside(str(aside))
+            except (sqlite3.Error, OSError) as e:
+                # left unclaimed, so the next start tries again
+                why = (f"{pc['place']['name']}: its logbook {p} holds the history of a home {far:.0f} nm away and couldn't "
+                       f"be set aside ({e}): this place's flyovers are added to it until it can")
+                log.error("%s", why)
+                return None, why
+            log.warning("%s: its logbook %s held the history of a home %.0f nm away: set aside as %s, and a new one started",
+                        pc["place"]["name"], p, far, aside)
     store.claim(home)
-    return str(aside) if aside else None
+    return (str(aside) if aside else None), None
 
 
 class Places:

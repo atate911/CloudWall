@@ -124,6 +124,24 @@ class BrowserTest(unittest.TestCase):
         self.assertTrue(d["scanner"]["button"])
         self.assertEqual(d["scanner"]["band"], 1)
 
+    def test_the_weather_page_says_what_the_server_says(self):
+        w = self.scenario("weatherWords")
+        self.assertEqual(w["caption"], "Variable at 9 kt: no steady crosswind to give.")
+        self.assertNotIn("Straight down", w["figure"])
+        self.assertTrue(w["cells"] and set(w["cells"]) == {"–"}, w["cells"])          # no steady wind: no head or cross to give
+        self.assertEqual(w["wind"], ["9 kt", "Variable at 9 kt"])
+        self.assertEqual(w["ceiling"], ["–", "Sky not reported"])
+        self.assertIn("wind not reported", w["header"])
+        self.assertNotIn("calm", w["header"])
+        self.assertIn("Times not known", w["tfr"])
+        self.assertEqual((w["active"], w["chip"]), (0, True))
+        self.assertEqual(w["from"], "–")                                     # a speed with no direction isn't "Variable"
+
+    def test_a_wind_with_no_direction_is_said_as_the_server_says(self):
+        words = self.scenario("windUnsaid")["words"]
+        self.assertIn("wind 8 kt, direction not reported", words)
+        self.assertNotIn("from the", words)
+
     def test_following_a_flight_and_letting_it_go(self):
         f = self.scenario("follow")
         self.assertEqual((f["view"], f["followed"], f["released"]), ("now", f["picked"], True))
@@ -196,6 +214,12 @@ class BrowserTest(unittest.TestCase):
         self.assertTrue(set(d["regions"]) & {"JAPAN", "CANADA", "UNITED STATES"}, d["regions"])
         self.assertRegex(d["scale"], r"^[\d,]+ nm[\d,]+ mi$")
         self.assertTrue(d["arrowAt"] and d["turned"])
+
+    def test_the_cards_print_the_servers_words(self):
+        c = self.scenario("cardWords")
+        self.assertEqual(c["next"], "Passes 3.3 nm to the east, about 17° up, at 6,000 ft and level")
+        self.assertRegex(c["overhead"], r"^at \d{1,2}:\d\d( [AP]M)?, straight overhead, at 2,100 ft$")
+        self.assertEqual(c["line"], "General aviation")
 
     def test_the_cards_head_its_airports_and_its_switch(self):
         c = self.scenario("cardHead")
@@ -338,7 +362,9 @@ class BrowserTest(unittest.TestCase):
         s = self.scenario("scannerCatchUp")
         self.assertEqual(s["caughtUp"], 100)                   # a full page starts the list again
         self.assertEqual(s["missing"], 0)                      # "Show earlier calls" pages down through the rest
-        self.assertAlmostEqual(s["dateLine"], 1.2, places=3)
+
+    def test_an_offset_across_the_date_line_goes_the_short_way(self):
+        self.assertAlmostEqual(self.scenario("dateLine")["x"], 1.2, places=3)
 
     def test_the_page_says_when_the_server_is_gone(self):
         o = self.scenario("offline")

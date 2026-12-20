@@ -7,6 +7,7 @@ from pathlib import Path
 
 from ..core import days
 from ..core.db import Database
+from ..reference import airlines
 
 COMPACT_AFTER = 1000
 PLACE_KINDS = ("place", "heat-paths")      # cached about the place itself: its claim and calendar, its heatmap
@@ -40,9 +41,8 @@ def _sightings_v2(db):
 
 
 def _sightings_v3(db):
-    """A type or registration learned after an entry started was lost: taken from the same airframe's
-    newest other entry that has one (callsigns can't be). The type index gains the time, for each
-    type's newest name."""
+    """Fills a missing type or registration from the same airframe's newest other entry that has one
+    (callsigns can't be); the type index gains the time, for each type's newest name."""
     for col in ("type", "reg"):
         db.execute(f"UPDATE sightings SET {col} = (SELECT o.{col} FROM sightings o WHERE o.hex = sightings.hex "
                    f"AND o.{col} IS NOT NULL ORDER BY o.ts DESC, o.id DESC LIMIT 1) WHERE {col} IS NULL")
@@ -54,6 +54,12 @@ def _sightings_v4(db):
     """The time each flyover was last seen, so a restart part way through a long pass carries it on."""
     if "last_ts" not in {r["name"] for r in db.execute("PRAGMA table_info(sightings)")}:
         db.execute("ALTER TABLE sightings ADD COLUMN last_ts REAL")
+
+
+def _shown(row):
+    """A flyover row as sent: badges a list, and ident, the name to show (the card's)."""
+    row["badges"] = json.loads(row["badges"] or "[]")
+    row["ident"] = airlines.ident(row["flight"], row["callsign"], row["reg"], row["hex"])
 
 
 class Store(Database):
@@ -102,9 +108,8 @@ class Store(Database):
         return gone
 
     def days_in(self, tz):
-        """Each flyover's day in the place's calendar (its zone tz, or this machine's): worked out again from
-        its time, once, when the zone the days were worked out in isn't that (before it was kept, this
-        machine's, whichever that was). Returns how many changed."""
+        """Each flyover's day put in the place's calendar (zone tz, or this machine's) when the zone recorded
+        in the file differs (none recorded: this machine's). Returns how many changed."""
         zone = days.in_use(tz)
         with self.lock:
             row = self.db.execute("SELECT json FROM cache WHERE kind='place' AND key='zone'").fetchone()
@@ -180,15 +185,19 @@ class Store(Database):
             ("ts < ? OR (ts = ? AND id < ?)", (before, before, before_id))
         rows = self.query(f"SELECT * FROM sightings WHERE {where} ORDER BY ts DESC, id DESC LIMIT ?", (*args, limit + 1))
         for r in rows:
-            r["badges"] = json.loads(r["badges"] or "[]")
+            _shown(r)
         return rows[:limit], len(rows) > limit
 
     def _logbook(self, day, tz):
         def rec(col, order, where="1"):
             rows = self.query(
-                f"SELECT callsign, flight, type, origin, dest, {col} AS value, ts FROM sightings "
+                f"SELECT callsign, flight, reg, hex, type, origin, dest, {col} AS value, ts FROM sightings "
                 f"WHERE {col} IS NOT NULL AND {where} ORDER BY {col} {order} LIMIT 1")
-            return rows[0] if rows else None
+            if not rows:
+                return None
+            r = rows[0]
+            r["ident"] = airlines.ident(r["flight"], r["callsign"], r.pop("reg"), r.pop("hex"))
+            return r
 
         def records(where):
             return {"highest": rec("alt_ft", "DESC", where), "lowest": rec("alt_ft", "ASC", where),
@@ -206,7 +215,7 @@ class Store(Database):
 
         recent = self.query("SELECT * FROM sightings ORDER BY ts DESC, id DESC LIMIT 40")
         for r in recent:
-            r["badges"] = json.loads(r["badges"] or "[]")
+            _shown(r)
         today = f"day='{day}'"
         return {
             "today": self.count("day=?", (day,)),

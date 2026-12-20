@@ -2,9 +2,8 @@ import calendar
 import datetime
 import re
 import time
-import zoneinfo
 
-from ..core import geo
+from ..core import days, geo
 from ..reference import airports
 from .weather_words import clock, num
 
@@ -42,11 +41,7 @@ def _stamp(dd, hh, mm, now):
 
 
 def _when(s, tz):
-    try:
-        zone = zoneinfo.ZoneInfo(tz) if tz else None
-    except (zoneinfo.ZoneInfoNotFoundError, ValueError):
-        zone = None
-    d = datetime.datetime.fromtimestamp(s, zone) if zone else datetime.datetime.fromtimestamp(s)
+    d = datetime.datetime.fromtimestamp(s, days.zone(tz))
     return f"{d.strftime('%a')} {clock(s, tz).replace('midnight', '12 AM')}"  # "Mon midnight" is ambiguous
 
 

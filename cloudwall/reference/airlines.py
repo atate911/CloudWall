@@ -12,6 +12,7 @@ CALLSIGN = re.compile(r"^([A-Z]{3})\d")
 SCHEDULED = re.compile(r"^[A-Z]{3}\d[0-9A-Z]{0,4}$")       # the only kind a route can be looked up for
 NUMBER = re.compile(r"^([A-Z]{3})0*(\d{1,4}[A-Z]?)$")
 IATA = re.compile(r"^[A-Z0-9]{2}$")
+BOARD = re.compile(r"([A-Z0-9]{2})(\d{1,4}[A-Z]?)")       # a flight number: IATA code, number
 SAME_AS = {"QX": "AS"}      # IATA: brands with no logo of their own
 # ICAO: airlines that only ever fly as another (unlike SkyWest, flying for several)
 FLIES_AS = {"QXE": "ASA"}
@@ -66,6 +67,15 @@ def iata_for(callsign, route_iata=None):
         found = route_iata if icao else None
     found = SAME_AS.get(found or "", found)
     return found if found and IATA.match(found) else None
+
+
+def ident(flight, callsign=None, reg=None, hexid=""):
+    """The name to show: a flight number spaced as on a departure board ("AS 512"), else the callsign,
+    registration or address as sent. Only a flight number is spaced: N7123 and JA8089 are registrations."""
+    m = BOARD.fullmatch(flight or "")
+    if m and re.search("[A-Z]", m[1]):
+        return f"{m[1]} {m[2]}"
+    return flight or (callsign or "").strip() or reg or (hexid or "").upper()
 
 
 def flight_number(callsign):

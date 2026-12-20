@@ -3,6 +3,7 @@ import math
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from cloudwall.core import config
 from cloudwall.gather import demo
@@ -377,6 +378,17 @@ class ReferenceTablesTest(unittest.TestCase):
         # not in the table, A6 by mistake: by wake category
         self.assertEqual(aircraft.shape("SW3", "A6"), {"shape": "bizjet", "length": 16, "known": False})
         self.assertEqual(aircraft.shape("CONC")["known"], False)       # known only as rare: no shape of its own
+        # a drawing shape, not propulsion: "piston" is the light single drawn for a turboprop PC-12 too
+        self.assertEqual(aircraft.shape("PC12"), {"shape": "piston", "length": 14.4, "known": True})
+        # no shape in the table: one from its icon; no length: a typical one, never a measurement
+        self.assertEqual(aircraft.shape("G21"), {"shape": "piston", "length": 9, "known": False})          # seaplane
+        self.assertEqual(aircraft.shape("G21", "A1"), {"shape": "piston", "length": 8, "known": False})
+        self.assertEqual(aircraft.shape("BE55"), {"shape": "piston", "length": 9, "known": False})         # twin
+        with mock.patch.dict(aircraft._table(), {"ZZ1": {"type": "ZZ1", "shape": "", "length_m": "11.5", "icon": "seaplane"}}):
+            self.assertEqual(aircraft.shape("ZZ1"), {"shape": "piston", "length": 11.5, "known": False})     # measured, a stand-in drawing
+        self.assertEqual(aircraft.shape("V22"), {"shape": "turboprop", "length": 22, "known": False})      # tiltrotor
+        self.assertEqual(aircraft.shape("H46"), {"shape": "heli", "length": 12, "known": False})           # tandem
+        self.assertEqual(aircraft.shape("B06T"), {"shape": "heli", "length": 12, "known": False})          # shape, no length
         self.assertEqual([aircraft.rare(t) for t in ("A388", "CONC", "B738", None)], [True, True, False, False])
 
     def test_each_record_the_display_draws_carries_them(self):

@@ -2,7 +2,7 @@
 import { esc, num, mmss, since, runwayList, offset, ident, azEl, projected, clamp, hasLogo } from "./util.js";
 import { iconFor } from "./icons.js";
 import { map } from "./map.js";
-import { boardFlight, shortType, heardGroups } from "./parts.js";
+import { shortType, heardGroups } from "./parts.js";
 import { plate, typeInfo } from "./plate.js";
 import { flap } from "./fx.js";
 
@@ -20,7 +20,7 @@ const article = (w) => (/^[aeiou]/i.test(w) && !/^(one|uni|use|eu)/i.test(w) ? "
 const words = (list) => (list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}` : list.join(""));
 const plausible = (a) => (a.route && a.route.plausible ? a.route : null);
 const city = (p) => (p && (p.city || p.name || p.iata)) || "";
-export const flightName = (a) => boardFlight(ident(a));
+export const flightName = (a) => ident(a);
 export const until = (s) => (s < 12 ? "now" : mmss(s));
 // "35 seconds", "2½ minutes"
 function gapWords(s) {
@@ -38,7 +38,7 @@ function spacing(arr) {
   return `${unit(l).startsWith("minute") && unit(h).startsWith("minute") ? l.split(" ")[0] : l} to ${h} apart`;
 }
 // moving: not a drifting balloon
-export const overheadSoon = (a, state) => a.cpa_s > 0 && a.cpa_s < 600 && a.cpa_nm <= state.tracking.overhead_nm && (a.gs || 0) > 40;
+export const overheadSoon = (a) => !!a.due && (a.gs || 0) > 40;
 
 // worked out once per server answer
 const pictures = new WeakMap();
@@ -276,7 +276,7 @@ function overHtml(state, { compact = false } = {}) {
     return `<section class="ss-over quiet"><div class="label">Over the house</div><p class="so-what">Nothing is heading over the house right now.</p>` +
       (near ? `<p class="so-sub">The nearest is ${esc(flightName(near))}, ${esc(withArticle(kind(near)))} ${esc(where(near, state))}.</p>` : `<p class="so-sub">${state.today ? `${num(state.today)} flyover${state.today === 1 ? "" : "s"} so far today.` : "The sky is quiet."}</p>`) + `</section>`;
   }
-  const coming = a.cpa_s > 0 && a.cpa_nm <= state.tracking.overhead_nm && a.cpa_s - t > 5;
+  const coming = a.due && a.cpa_s - t > 5;
   const label = state.pinned ? "Selected" : coming ? "Over the house next" : a.dist < 1 ? "Overhead now" : a.cpa_s - t <= 5 ? "Just passed" : "Nearest now";
   const h = a.hospital, toHosp = !coming && h && h.state !== "left" && h.eta_s != null;
   const first = coming ? `<div><b data-oh="${a.cpa_s}">${mmss(Math.max(0, a.cpa_s - t))}</b><span>overhead in</span></div>`

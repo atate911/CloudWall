@@ -1,7 +1,6 @@
 // Heights linear to TOP (so an approach is a straight line), log-compressed above it to CEIL.
 import { esc, num, clamp, offset, ident } from "./util.js";
 import { drawing } from "./silhouette.js";
-import { boardFlight } from "./parts.js";
 import { picture } from "./situation.js";
 
 const RAD = Math.PI / 180;
@@ -155,7 +154,7 @@ export function profileHtml(state, W, H, { range = state.tracking.radius_nm, fs 
   }
   const rank = (p) => (p.sel ? 0 : p.a.seq ? p.a.seq : p.a.activity === "dep" ? 50 : 99);
   for (const p of placed.slice().sort((q, r) => rank(q) - rank(r))) {
-    const { a, x, y, w, sv } = p, id = p.sel || !a.seq ? boardFlight(ident(a)) : "", seqW = a.seq ? 14 * fs : 0;
+    const { a, x, y, w, sv } = p, id = p.sel || !a.seq ? ident(a) : "", seqW = a.seq ? 14 * fs : 0;
     const tw = seqW + id.length * 6.3 * fs + 6, th = 12 * fs;
     const tries = [[x - tw / 2, y - sv.up - 4 * fs], [x + w / 2 + 3, y - 2], [x - w / 2 - 3 - tw, y - 2], [x - tw / 2, y + sv.h * 0.5 + th]];
     let at = null;

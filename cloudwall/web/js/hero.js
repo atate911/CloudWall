@@ -1,12 +1,12 @@
 // The flight card, or the idle slides when no aircraft is selected.
-import { $, esc, num, mmss, ident, offset, clamp, tidyName, projected, azEl, POINTS, seatWords, phone, since, dataAge, runwayList, store, timeOf, dateOf, api } from "./util.js";
+import { $, esc, num, mmss, ident, offset, clamp, tidyName, POINTS, seatWords, phone, since, dataAge, runwayList, store, timeOf, dateOf, api } from "./util.js";
 import { plate, kindPlate, renderLineup, todaysFleet, drawn, typeInfo } from "./plate.js";
 import { drawing } from "./silhouette.js";
 import { flap, roll } from "./fx.js";
 import { map, tileLayout, runwaysFor } from "./map.js";
 import { weatherSlide } from "./weather.js";
 import { heatImage, heatLegend, hex3 } from "./heat.js";
-import { showLogo, badges, boardFlight, localPlace, localWords, recordsHtml, heardGroups, shortType } from "./parts.js";
+import { showLogo, badges, localPlace, localWords, recordsHtml, heardGroups, shortType } from "./parts.js";
 import { latest, refresh } from "./fresh.js";
 import { mappable, drawRouteMap, moveRouteMap, routeScale, routeHeight } from "./routemap.js";
 import { medIcon, hospitalLine, skyLook, nowLine } from "./situation.js";
@@ -177,23 +177,21 @@ function showHero(el, a, state) {
   }
   const r = a.route;
   const id = ident(a), info = typeInfo(a);
-  const called = a.flight_no ? boardFlight(id) : id;
-  const type = typeWords(a.type_name) || a.type || "", head = $("h-type"), headed = `${a.type || ""}|${type || called}`;
+  const type = typeWords(a.type_name) || a.type || "", head = $("h-type"), headed = `${a.type || ""}|${type || id}`;
   if (head.dataset.is !== headed) {
     head.dataset.is = headed;
-    head.innerHTML = type ? aboutLink(a, type) : esc(called);
+    head.innerHTML = type ? aboutLink(a, type) : esc(id);
   }
   $("h-flight").hidden = !type;
-  flap($("h-flight"), type ? called : "");
-  const ga = info.shape === "piston" || info.shape === "heli" || /^N\d/.test(a.callsign || "");
-  $("h-airline").textContent = a.airline || (r && r.airline) || (a.owner && a.owner !== "Private" ? tidyName(a.owner) : ga ? "General aviation" : "");
+  flap($("h-flight"), type ? id : "");
+  $("h-airline").textContent = a.airline || (r && r.airline) || (a.owner && a.owner !== "Private" ? tidyName(a.owner) : a.sector || "");
   $("h-sub").innerHTML = [a.operated_by ? `Operated by ${a.operated_by}` : null, saysMore(a.callsign, id) ? a.callsign : null].filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join("");
   const bh = badges(a.medical ? ["MEDICAL", ...(a.badges || []).filter((b) => b !== "MEDICAL")] : a.badges);
   if ($("h-badges").innerHTML !== bh) $("h-badges").innerHTML = bh;
   $("h-pin").hidden = !state.pinned;
   const doing = nowLine(a, state);
   if ($("h-doing").textContent !== doing) $("h-doing").textContent = doing;
-  const t0 = since(state), coming = a.cpa_s > 0 && a.cpa_nm <= state.tracking.overhead_nm && a.cpa_s - t0 > 5;
+  const t0 = since(state), coming = a.due && a.cpa_s - t0 > 5;
   // a selected flight's Back to overhead button says it
   $("h-why").textContent = state.pinned ? "" : coming ? "Over the house next" : a.dist < 1 ? "Overhead now" : a.cpa_s - t0 <= 5 ? "Just passed" : "Nearest now";
   $("h-why").hidden = !!state.pinned;
@@ -434,8 +432,7 @@ function renderFacts(a, state, elapsed = 0) {
   // a drifting balloon or circling glider: no time worth giving
   const slow = (a.gs || 0) <= 40 || left > 1800;
   // clock time, not a countdown: the strip's timeline counts down
-  const at = clock(state.now + a.cpa_s), over = a.cpa_nm <= state.tracking.overhead_nm;
-  if (left > 5 || state.pinned) rows.push(["Overhead", left > 5 ? (slow ? `not for a while; ${a.cpa_nm.toFixed(1)} nm away at the closest` : over ? `at ${at}, right over the house` : `closest at ${at}, ${a.cpa_nm.toFixed(1)} nm away`)
+  if (left > 5 || state.pinned) rows.push(["Overhead", left > 5 ? (slow ? `not for a while; ${a.cpa_nm.toFixed(1)} nm away at the closest` : `at ${clock(a.cpa_at)}, ${a.passes}`)
     : a.dist < 1.5 ? "now" : "passed, heading away"]);
   if (a.contrail) rows.push(["Contrail", a.contrail === "persistent" ? "Likely, long-lasting" : "Likely, short-lived"]);
   const seats = seatWords(a.seats);
@@ -461,7 +458,8 @@ function weatherWords(w) {
   if (deck) parts.push(`${COVER_WORDS[deck.cover] || deck.cover} at ${num(deck.base)} ft`);
   else if (["CLR", "SKC", "CAVOK", "NCD"].includes(w.cover)) parts.push("Clear skies");
   if (w.visibility != null) parts.push(`visibility ${w.visibility} mi`);
-  if (!w.wind_kt) parts.push("calm wind");
+  if (w.wind_kt == null || (w.wind_kt && w.wind_dir == null)) parts.push(w.wind_words || "wind not reported");
+  else if (!w.wind_kt) parts.push("calm wind");
   else parts.push(`wind ${w.wind_dir === "VRB" ? "variable" : "from the " + POINTS[Math.round(w.wind_dir / 22.5) % 16]} at ${w.wind_kt}${w.gust_kt ? `, gusting ${w.gust_kt}` : ""} kt`);
   if (w.temp_c != null) parts.push(`${Math.round((w.temp_c * 9) / 5 + 32)}°F`);
   return parts.join(", ");
@@ -471,14 +469,6 @@ function todayLine(state) {
   const bits = [`<b>${state.today}</b> flyover${state.today === 1 ? "" : "s"} logged today${state.seats_today ? `, about <b>${num(state.seats_today)}</b> seats` : ""}`];
   if (state.flow) bits.push(`${esc(state.airport.iata)} landing <b>${esc(state.flow.dir)}</b> on runways ${esc(runwayList(state.flow.runways))}`);
   return bits.join('<span class="sep"></span>');
-}
-
-function passText(state, n) {
-  const t = Math.max(0, n.cpa_s), at = projected(n, t), alt = Math.max(0, (n.alt || 0) + ((n.vrate || 0) * t) / 60);
-  const p = azEl(state.home, at, alt);
-  const where = p.dist < 0.3 ? "straight overhead" : `${p.dist.toFixed(1)} nm to the ${POINTS[Math.round(p.az / 22.5) % 16]}, about ${Math.round(p.el)}° up`;
-  const v = n.vrate || 0, doing = v > 300 ? "climbing" : v < -300 ? "descending" : "level";
-  return `Passes ${where}, at ${num(Math.round(alt / 100) * 100)} ft and ${doing}`;
 }
 
 const NEXT_SKELETON = `
@@ -494,7 +484,7 @@ const NEXT_SKELETON = `
 
 let nextCpa0 = 0;
 function fillNext(state, n) {
-  flap($("nu-flight"), boardFlight(ident(n)));
+  flap($("nu-flight"), ident(n));
   const r = n.route && n.route.plausible ? n.route : null;
   const logoShown = !$("nu-logo").hidden;
   $("nu-sub").textContent = [logoShown ? null : (r && r.airline) || n.airline, n.type_name || n.type].filter(Boolean).join(", ") || "Unknown aircraft";
@@ -506,7 +496,7 @@ function fillNext(state, n) {
     pl.innerHTML = drawn(info) ? plate(info) : "";
     pl.hidden = !drawn(info);
   }
-  $("nu-look").textContent = passText(state, n);
+  $("nu-look").textContent = `Passes ${n.passes} and ${n.phase}`;
   const left = n.cpa_s - since(state);
   nextCpa0 = Math.max(nextCpa0, n.cpa_s, 60);
   $("nu-ring").setAttribute("stroke-dasharray", `${clamp((left / nextCpa0) * 100, 0, 100)} 100`);
@@ -550,7 +540,7 @@ function quietSlide(el, state, dots, changed) {
 }
 
 function inRange(state) {
-  return state.aircraft.filter((a) => !a.on_ground).map((a) => ({ info: typeInfo(a), n: 1, lines: [shortType(tidyName(a.type_name || "")) || a.type || "", boardFlight(ident(a))] }))
+  return state.aircraft.filter((a) => !a.on_ground).map((a) => ({ info: typeInfo(a), n: 1, lines: [shortType(tidyName(a.type_name || "")) || a.type || "", ident(a)] }))
     .filter((t) => drawn(t.info)).slice(0, 24);
 }
 const shapes = new Map();
@@ -561,7 +551,7 @@ const typeShape = (t) => {
 
 function lastSlide(s) {
   const when = timeOf(s.ts);
-  return `<div class="dim">Last flyover, ${when}</div><h1>${esc(s.flight || s.callsign || s.reg || s.hex)}</h1>
+  return `<div class="dim">Last flyover, ${when}</div><h1>${esc(s.ident)}</h1>
     <div class="next">${esc([s.airline, s.type_name || s.type].filter(Boolean).join(", "))}</div>
     <div>${s.origin ? `${esc(s.origin)} to ${esc(s.dest)}, ` : ""}${num(s.alt_ft)} ft, ${s.min_dist_nm.toFixed(1)} nm from home</div>
     <div class="badges">${badges(s.badges)}</div>`;

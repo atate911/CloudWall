@@ -617,6 +617,7 @@ const SCENARIOS = {
       Object.assign(a, { local: null, local_inferred: false, route_pending: false, medical: false, hospital: null, type: "B738", type_name: "Boeing 737-800",
         flight_no: "DL178", ident: "DL 178", callsign: "DAL178", reg: "N3765", operated_by: null, badges: [], airline: "Delta Air Lines", airline_iata: "DL", owner: null,
         seats: null, modes: [], contrail: null, year: 2014, age: 12, photo: null, coasting: null, gs: 300, dist: 5, cpa_s: 100, cpa_nm: 1,
+        cpa_at: state.now + 100, passes: "1.0 nm to the north, about 26° up, at 3,000 ft",
         route: { flight: "DL178", airline: "Delta", plausible: true, progress: 0.4, origin, dest, flown_nm: 300, left_nm: 400 } }, more);
       state.hero = a;
     };
@@ -666,6 +667,35 @@ const SCENARIOS = {
     out.panel = await page.evaluate(() => ({ title: document.getElementById("ab-title").textContent.trim(),
       heads: [...document.querySelectorAll("#about .ab-here h3")].map((h) => h.textContent), lines: document.querySelectorAll("#about .ab-here p").length,
       now: [...document.querySelectorAll("#about .ab-now dt")].map((d) => d.textContent) }));
+    await page.close();
+    return out;
+  },
+
+  // the server's words, as they come: where the next one passes, when, and a private flight's line
+  async cardWords(browser, errors) {
+    const out = {};
+    const next = (state) => {
+      const a = state.aircraft.find((x) => !x.on_ground) || state.aircraft[0];
+      Object.assign(state, { hero: null, overhead: null, pinned: null, heard: [], emergency: [],
+        next: { ...a, cpa_s: 120, cpa_at: state.now + 120, phase: "level", passes: "3.3 nm to the east, about 17° up, at 6,000 ft" } });
+    };
+    const card = (state) => {
+      const a = state.hero || state.aircraft.find((x) => !x.on_ground) || state.aircraft[0];
+      state.hero = Object.assign(a, { gs: 300, cpa_s: 100, cpa_nm: 0.2, cpa_at: state.now + 100, passes: "straight overhead, at 2,100 ft",
+        airline: null, owner: null, route: null, route_pending: false, shape: "narrow", callsign: "GABCD", sector: "General aviation" });
+      state.emergency = [];
+    };
+    let page = await open(browser, "desktop", "/?density=detailed", errors, next);
+    await page.waitForSelector("#nu-look");
+    out.next = await text(page, "#nu-look");
+    await page.close();
+    page = await open(browser, "desktop", "/?density=detailed", errors, card);
+    await page.waitForSelector("#h-facts dt");
+    out.overhead = await page.evaluate(() => {
+      const row = [...document.querySelectorAll("#h-facts > div")].find((r) => r.querySelector("dt").textContent === "Overhead");
+      return row ? row.querySelector("dd").textContent : null;
+    });
+    out.line = await text(page, "#h-airline");
     await page.close();
     return out;
   },
@@ -824,9 +854,16 @@ const SCENARIOS = {
     }
     const ids = await shown();
     out.missing = Array.from({ length: n }, (_, i) => i + 1).filter((id) => !ids.includes(id)).length;
-    out.dateLine = await page.evaluate(async () => (await import("./js/util.js")).offset({ lat: 0, lon: 179.99 }, { lat: 0, lon: -179.99 }).x);
     await page.close();
     return out;
+  },
+
+  // nm east between two points either side of the date line: the short way round
+  async dateLine(browser, errors) {
+    const page = await open(browser, "desktop", "/", errors);
+    const x = await page.evaluate(async () => (await import("./js/util.js")).offset({ lat: 0, lon: 179.99 }, { lat: 0, lon: -179.99 }).x);
+    await page.close();
+    return { x };
   },
 
   async offline(browser, errors) {
@@ -891,7 +928,7 @@ const SCENARIOS = {
         let failing = false;
         const page = await open(browser, "kiosk", "/kiosk", mine, (s) => {
           none(s); s.status = failing ? { ...s.status, ok: false, source: "adsb.fi", error: "timed out", updated: s.now - 90 } : { ...s.status, ok: true }; });
-        await page.waitForTimeout(1500);
+        await page.waitForFunction(() => document.getElementById("k-cap").textContent.includes("Nothing on the radar"), null, { timeout: 8000 });
         const empty = { ...(await look(page)), slides: await slides(page) };
         failing = true;
         await page.waitForFunction(() => !document.getElementById("stale-note").hidden, null, { timeout: 8000 });
@@ -930,7 +967,7 @@ const SCENARIOS = {
     let page = watch(await (await browser.newContext({ ...SIZES.desktop, timezoneId: "Asia/Tokyo" })).newPage(), errors);
     await page.route(/\/api\/logbook(\?|$)/, async (route) => {
       const answer = await route.fetch(), L = await answer.json();
-      L.recent.unshift({ id: 1e9, ts, flight: "DL178", type: "A339", alt_ft: 3000, min_dist_nm: 0.5, badges: [] });
+      L.recent.unshift({ id: 1e9, ts, flight: "DL178", ident: "DL 178", type: "A339", alt_ft: 3000, min_dist_nm: 0.5, badges: [] });
       await route.fulfill({ response: answer, body: JSON.stringify(L) });
     });
     let late = true;              // the first state answered after the logbook
@@ -946,6 +983,58 @@ const SCENARIOS = {
     await page.evaluate(() => { location.hash = "board"; });
     await page.waitForSelector("#view-board.active", { timeout: 8000 });
     out.malformed = await page.evaluate(() => document.querySelector("nav button.active").dataset.view);
+    await page.close();
+    return out;
+  },
+
+  // the server's words: a variable wind makes no runway claim, an unreported one isn't calm, unknown times aren't "active"
+  async weatherWords(browser, errors) {
+    const unknown = { id: "6/9999", name: "Somewhere", kind: "Security", dist_nm: 2, shapes: [], active: null, when: "Times not known", title: "Somewhere", modified: "1" };
+    const page = await open(browser, "desktop", "/", errors, (state) => {
+      if (state.weather) Object.assign(state.weather, { wind_dir: null, wind_kt: null, gust_kt: null, wind_words: "wind not reported" });
+      state.tfrs = [unknown];
+    }, (p) => p.route(/\/api\/weather(\?|$)/, async (route) => {
+      const answer = await route.fetch(), W = await answer.json();
+      if (W.now) {
+        Object.assign(W.now, { wind: { dir: null, variable: true, speed: 9, gust: null }, clouds: [], ceiling: null, cover: null });
+        W.now.words = { ...W.now.words, wind: "Variable at 9 kt", sky: "Sky not reported", ceiling: null };
+        W.runway_winds = W.runway_winds.map((r) => ({ ...r, head: null, cross: null, side: null, gust_head: null, gust_cross: null }));
+        W.runway_words = "Variable at 9 kt: no steady crosswind to give.";
+        W.landing = { dir: "west", runways: "28L / 28R" };
+      }
+      const last = (W.history || []).at(-1);
+      if (last) last.wind = { dir: null, variable: false, speed: 8, gust: null };
+      W.tfrs = [unknown];
+      await route.fulfill({ response: answer, body: JSON.stringify(W) });
+    }));
+    await tab(page, "wx");
+    await page.waitForSelector("#fig-wind .cap-main");
+    await page.waitForFunction(() => (document.querySelector('.wx-days [data-v="dir"]') || {}).textContent);
+    const out = await page.evaluate(() => {
+      const metric = (label) => { const m = [...document.querySelectorAll(".wx-strip .metric")].find((x) => x.querySelector(".label").textContent === label);
+        return m && [m.querySelector(".v").textContent.trim(), m.querySelector(".s").textContent.trim()]; };
+      const item = document.querySelector(".tfr-item");
+      return { caption: document.querySelector("#fig-wind .cap-main").textContent, figure: document.getElementById("fig-wind").textContent,
+        cells: [...document.querySelectorAll("#fig-wind table.rw td.r")].map((c) => c.textContent.trim()), wind: metric("Wind"), ceiling: metric("Ceiling"),
+        header: document.getElementById("wx").textContent, tfr: item && item.textContent, active: document.querySelectorAll(".tfr-item .tag.on").length,
+        chip: document.getElementById("tfr-chip").hidden, from: document.querySelector('.wx-days [data-v="dir"]').textContent };
+    });
+    await page.close();
+    return out;
+  },
+
+  // a wind given a speed but no direction is neither from the north nor variable
+  async windUnsaid(browser, errors) {
+    const page = watch(await (await browser.newContext(SIZES.desktop)).newPage(), errors);
+    await page.route("**/api/state*", async (route) => {
+      const answer = await route.fetch(), state = await answer.json();
+      Object.assign(state, { aircraft: [], beyond: [], hero: null, next: null, overhead: null, pinned: null, emergency: [], heard: [] });
+      state.weather = { ...(state.weather || {}), wind_dir: null, wind_kt: 8, gust_kt: null, wind_words: "wind 8 kt, direction not reported" };
+      await route.fulfill({ response: answer, body: JSON.stringify(state) });
+    });
+    await page.goto(BASE + "/");
+    await page.waitForFunction(() => (document.querySelector("#hero .idle.quiet .wx") || {}).textContent, null, { timeout: 15000 });
+    const out = { words: await page.evaluate(() => document.querySelector("#hero .idle.quiet .wx").textContent) };
     await page.close();
     return out;
   },

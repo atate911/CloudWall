@@ -353,8 +353,7 @@ function render() {
   if (f) $("flow").innerHTML = `${esc(state.airport.iata)} landing ${esc(f.dir)}, runways ${esc(runwayList(f.runways))}`;
   $("wx").hidden = !w;
   if (w) {
-    const wind = !w.wind_kt ? "calm" : `wind ${w.wind_kt}${w.gust_kt ? `G${w.gust_kt}` : ""} kt`;
-    $("wx").innerHTML = `${w.temp_c == null ? "" : `${degF(w.temp_c)}, `}${wind} <b class="cat-${esc(w.category)}">${esc(w.category || "")}</b>`;
+    $("wx").innerHTML = `${w.temp_c == null ? "" : `${degF(w.temp_c)}, `}${esc(w.wind_words || "")} <b class="cat-${esc(w.category)}">${esc(w.category || "")}</b>`;
     $("wx").classList.toggle("old", !!w.stale);
     $("wx").title = w.stale ? "The airport's last report is hours old: no newer one has come" : "";
   }

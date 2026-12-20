@@ -20,11 +20,6 @@ const tagWords = (b) => b.charAt(0) + b.slice(1).toLowerCase();
 const MED_GLYPH = `<svg viewBox="-2 -2 4 4" aria-hidden="true"><path d="M-.5,-1.75H.5V-.5H1.75V.5H.5V1.75H-.5V.5H-1.75V-.5H-.5Z"/></svg>`;
 export const badges = (list) => (list || []).map((b) => `<span class="badge ${badgeClass(b)}">${b === "MEDICAL" ? MED_GLYPH : ""}${esc(tagWords(b))}</span>`).join("");
 
-export function boardFlight(f) {
-  const m = /^([A-Z0-9]{2})(\d{1,4}[A-Z]?)$/.exec(f || "");
-  return m && /[A-Z]/.test(m[1]) ? `${m[1]} ${m[2]}` : f;
-}
-
 export function localPlace(a, state) {
   const f = a.local_field;
   return f ? { iata: f.code, city: f.name, name: f.name } : { iata: state.airport.iata, city: state.airport.city, name: state.airport.iata };
@@ -45,7 +40,7 @@ const REC = [["highest", "Highest", (v) => num(v) + " ft"], ["lowest", "Lowest",
 export function recordsHtml(title, r) {
   return (title ? `<h2>${title}</h2>` : "") + REC.map(([k, label, f]) => {
     const x = r[k];
-    return `<div class="rec"><span>${label}</span><span>${x ? `<b>${f(x.value)}</b> <span class="dim">${esc(x.flight || x.callsign || "")} ${esc(k === "furthest_origin" ? x.origin : x.type || "")}</span>` : '<span class="dim">—</span>'}</span></div>`;
+    return `<div class="rec"><span>${label}</span><span>${x ? `<b>${f(x.value)}</b> <span class="dim">${esc(x.ident || "")} ${esc(k === "furthest_origin" ? x.origin : x.type || "")}</span>` : '<span class="dim">—</span>'}</span></div>`;
   }).join("");
 }
 
