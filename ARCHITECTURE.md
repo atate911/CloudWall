@@ -16,7 +16,7 @@ Layer ranks (`tests/test_layers.py`; equal ranks don't import each other): `core
 | `sense/` | `station.py`: a receiver Pi's own checks |
 | `gather/` | `feeds` (`Feeds` with failover and rate spacing, `Merged` receiver + public, `Relay` via the station, `normalise()`, military heard), `demo`, `enrich` (`Enricher`), `live` + `flightradar24`/`flightaware` (paid routes; `LiveProvider` holds key, budget, back-off), `shared` (`Shared.once(key, max_age, fetch)`), `weather`, `weather_words` (the Weather tab's words), `explain` (METAR/TAF by group), `tfr`, `contrails`, `area` (airports around), `outlook` (GFS temps), `tiles`/`charts`/`logos` (disk-cached proxies), `feedcheck`, `frequencies` (airband frequencies near home) |
 | `memory/` | `store` (`sightings`, logbook queries), `logbook` (which passes are logged, badges), `tracks` (trails, paths, heatmap; kept to 2× tracking radius), `incidents` (`health.db`), `stations` (register of stations), `calls` (radio calls: `calls.db`, `calls/`) |
-| `picture/` | `tracker` (feed → board), `details` (airframe, photo, route checked against position, seats, local), `situation` (activity, landing order, notable), `medical` (incl. hospital helipads), `atc` (`/api/type`'s `now`, US rules), `viewer` (which point a screen is measured from, and the place that watches it) |
+| `picture/` | `tracker` (feed → board), `details` (airframe, photo, route checked against position, seats, local), `situation` (activity, landing order, notable), `medical` (incl. hospital helipads), `atc` (`/api/type`'s `now`, US rules), `viewer` (which point a screen is measured from, and the place that watches it), `look` (what a phone's Look up shows: what can be seen, likeliest first, and where to look) |
 | `radio/` | Airband: `plan`, `airband` (rtl_airband config), `channels`, station side `receive`/`listen`/`segment`, `predict`; its README has the plan |
 | `serve/` | `server` (`ThreadingHTTPServer`: API, tile/logo proxies, static page; `API` version), `access` (private link), `auth` (owner sign-in) |
 | `operate/` | `cli`; `install`/`system` (idempotent, through a `System` over the real machine or a pretend root: tests, `--root`, `--dry-run`); `upgrade`, `backup`; `doctor`, `survey`, `repair`, `guide` (`doctor --fix`); `privatelink`, `caddy`; `helper` (root helper); `fleet` (`cloudwall types`) |
@@ -101,13 +101,14 @@ Layer ranks (`tests/test_layers.py`; equal ranks don't import each other): `core
 ## Page (`cloudwall/web/`)
 
 - `index.html`, `css/` (order: base, card, radar, tabs, desktop, kiosk, extras, weather, phone,
-  picture, scanner), `js/` (entry `app.js`). Layout (desktop, phone, kiosk) is a class on `<html>`;
-  same modules for all.
+  look, picture, scanner), `js/` (entry `app.js`). Layout (desktop, phone, kiosk) is a class on `<html>`;
+  same modules for all. A phone's tabs are Look up and Around: `app.js` moves the flight card under
+  Look up and the radar into Around. `screen.html` is the device readout.
 - `base.css` holds the palette (day/night), the type scale `--fs-xs`..`--fs-3xl` (all sizes but
   kiosk vh and radar SVG units), the segmented control and buttons. B612 for words, B612 Mono for
   codes (callsigns, airports, types, runways, raw reports); sentence case. `admin.css` reuses the hexes.
 - Module ranks: `app` → displays (`hero`, `kiosk`, `emergency`, `board`, `logbook`, `places`,
-  `weather`, `scope`, `about`, `scanner`) → shared (`parts`, `plate`, `icons`, `map`, `fresh`,
+  `weather`, `scope`, `about`, `scanner`, `lookup`, `around`) → shared (`parts`, `plate`, `icons`, `map`, `fresh`,
   `astro`, `sky`, `fx`, `divider`) → `silhouette`, `profiles`, `util`.
 - Non-obvious modules: `scope` radar + Map view + Sky view (static layer per update, one SVG group
   per aircraft moved every frame; `placeLabels` per update, `giveWay` per frame); `situation`

@@ -1,10 +1,10 @@
 "use strict";
-import { $, esc, store, phone, fromYou, api, runwayList, degF, since, dataAge, COUNT_STOP_S, logoFailed, setZone, timeOf, minutesOf, placeChoice, placeGiven, placeByHand } from "./util.js";
+import { $, esc, clamp, store, phone, fromYou, api, runwayList, degF, since, dataAge, COUNT_STOP_S, logoFailed, setZone, timeOf, minutesOf, placeChoice, placeGiven, placeByHand } from "./util.js";
 import { updateSky } from "./sky.js";
 import { drawScope, mapReach, radarReach, flashCraft } from "./scope.js";
 import { keyHtml } from "./key.js";
 import { compass, startCompass, stopCompass, facing } from "./compass.js";
-import { here, startHere, stopHere } from "./here.js";
+import { here, startHere, stopHere, travelling } from "./here.js";
 import { loadMap } from "./map.js";
 import { renderHero, tickHero, nextSlide, forgetHero, heroResized, setPicture, setMedia } from "./hero.js";
 import { renderEmergency } from "./emergency.js";
@@ -20,6 +20,9 @@ import { renderPlace, placeMenu } from "./places.js";
 import { refresh, latest } from "./fresh.js";
 import { stripHtml, sideHtml, notesHtml, renderInto, tickCounts, picture, notables, keepFocus, flightName, fitPhrases } from "./situation.js";
 import { lineHtml, axisHtml, tickTimeline } from "./timeline.js";
+import { renderLook, preloadLook, lookFirst, drawStrip } from "./lookup.js";
+import { renderAround } from "./around.js";
+import { isCar } from "./car.js";
 
 const KIOSK = /\/kiosk\/?$/.test(location.pathname) || new URLSearchParams(location.search).get("mode") === "kiosk";
 document.documentElement.classList.add(KIOSK ? "kiosk" : "desk");
@@ -41,10 +44,14 @@ function pin(hex) {
   return poll();
 }
 
-const VIEWS = ["now", "board", "wx", "log", "scan"];
+// a phone opens on Look up, with the radar on Around; elsewhere both are on Overhead
+const VIEWS = ["now", "look", "around", "board", "wx", "log", "scan"];
+const homeView = () => (phone() ? "look" : "now");
+const radarView = () => (phone() ? "around" : "now");
+const fitView = (v) => (phone() ? (v === "now" ? "look" : v) : v === "look" || v === "around" ? "now" : v);
 function address() {
   if (KIOSK) return;
-  const h = view === "now" ? (myPin ? `#flight=${myPin}` : "") : `#${view}`;
+  const h = view === homeView() ? (myPin ? `#flight=${myPin}` : "") : `#${view}`;
   if (location.hash !== h) history.replaceState(null, "", h || location.pathname + location.search);
 }
 function fromAddress() {
@@ -52,18 +59,24 @@ function fromAddress() {
   try { h = decodeURIComponent(location.hash.slice(1)); } catch (e) { /* malformed ("#%"): as if there were none */ }
   const m = /^flight=(~?[0-9a-f]{6})$/i.exec(h);
   lastTouch = Date.now();          // not taken back by the next aircraft overhead
-  if (m) { setView("now"); pin(m[1].toLowerCase()); } else if (VIEWS.includes(h)) setView(h);
+  if (m) { setView(homeView()); pin(m[1].toLowerCase()); } else if (VIEWS.includes(h)) setView(fitView(h));
 }
 
 const MODE = new URLSearchParams(location.search).get("mode");
+// a car's screen has the phone's tabs, sideways and larger, read at a glance
+const CAR = !KIOSK && MODE !== "desktop" && MODE !== "phone" && isCar();
 const phoneQ = matchMedia("(max-width: 700px), (max-height: 500px) and (orientation: landscape)");
 const landQ = matchMedia("(orientation: landscape)");
 function applyPhone() {
-  const on = !KIOSK && MODE !== "desktop" && (MODE === "phone" || phoneQ.matches);
+  const on = !KIOSK && MODE !== "desktop" && (MODE === "phone" || CAR || phoneQ.matches);
   const was = phone(), cl = document.documentElement.classList;
   cl.toggle("phone", on);
-  cl.toggle("land", on && landQ.matches);
+  cl.toggle("land", on && (CAR || landQ.matches));
+  cl.toggle("car", CAR);
   if (phone() === was) return;
+  placePanels();
+  const v = fitView(view);
+  if (v !== view) { view = v; paintView(); if (state) address(); }
   followHere();
   forgetHero();
   scopeLabel = "";
@@ -73,15 +86,20 @@ function applyPhone() {
 phoneQ.addEventListener("change", applyPhone);
 landQ.addEventListener("change", applyPhone);
 
-// upright on a phone the radar is under the card: browsers without scroll anchoring (Safari) scroll by what it grew
-const anchors = CSS.supports("overflow-anchor", "auto");
-function keepPlace(draw) {
-  if (anchors || phone() !== "stack") return draw();
-  const hero = $("hero"), h0 = hero.offsetHeight, above = hero.getBoundingClientRect().bottom < innerHeight / 2;
-  draw();
-  const d = hero.offsetHeight - h0;
-  if (d && above) scrollBy(0, d);
+// on a phone the card is Look up's flight data and the radar is Around's
+const heroHome = $("hero").nextElementSibling, scopeHome = $("scope").nextElementSibling;
+function placePanels() {
+  const ph = !!phone();
+  if (ph) { $("lk-more").append($("hero")); $("ar-radar").append($("scope")); } else { heroHome.before($("hero")); scopeHome.before($("scope")); }
 }
+// Look up's first screen fills what the bars leave
+const bars = new ResizeObserver(() => {
+  const r = document.documentElement.style;
+  r.setProperty("--head-h", `${document.querySelector("body > header").offsetHeight}px`);
+  r.setProperty("--nav-h", `${document.querySelector("nav").offsetHeight}px`);
+});
+bars.observe(document.querySelector("body > header"));
+bars.observe(document.querySelector("nav"));
 
 const themeMeta = document.querySelector('meta[name="theme-color"]');
 function paintTheme() {
@@ -103,7 +121,8 @@ placeMenu(() => state);
 const kioskView = () => { const v = qs.get("view") || (state && state.kiosk && state.kiosk.view); return ["radar", "map", "sky"].includes(v) ? v : "card"; };
 const cardOnly = () => KIOSK && kioskView() === "card";
 function scopePref() {
-  const v = KIOSK ? kioskView() : store("scope");
+  // a car's sky view turns with the way it's going
+  const v = KIOSK ? kioskView() : store("scope") || (CAR ? "sky" : "");
   return v === "map" || v === "sky" ? v : "radar";
 }
 const scopeMode = () => (emergencies().length ? "radar" : scopePref());
@@ -118,9 +137,12 @@ function radarPrefs() {
   const pick = (name, saved, ok) => [qs.get(name), saved].find(ok);
   const style = pick("radar", KIOSK ? k.radar : store("radarStyle"), (v) => v === "chart" || v === "atc") || "chart";
   const tracks = pick("tracks", KIOSK ? (k.tracks === false ? "off" : "on") : store("tracks"), (v) => v === "on" || v === "off") !== "off";
-  const range = +(pick("range", KIOSK ? k.range_nm : store("range"), (v) => v != null && ranges.includes(+v)) || ranges[0]);
+  const range = +(pick("range", KIOSK ? k.range_nm : store("range"), (v) => v != null && zoomSteps(ranges).includes(+v)) || ranges[0]);
   return { style, tracks, range };
 }
+// nm: a pinch zooms through these as well as the server's ranges; all are inside the tracking radius
+const CLOSE = [2, 3, 5, 10];
+const zoomSteps = (ranges) => [...new Set([...CLOSE, ...ranges])].sort((a, b) => a - b);
 const densKey = () => (phone() ? "densityPhone" : "density");
 function density() {
   const ok = (v) => v === "simple" || v === "detailed", k = (KIOSK && state && state.kiosk) || {};
@@ -132,7 +154,7 @@ const cardShown = () => KIOSK || !simple() || quietSky();
 let scopeLabel = "";
 function drawScopeNow(now = performance.now()) {
   // the kiosk's card alone draws no radar, except as the quiet sky's slide
-  if (!state || view !== "now" || (cardOnly() && !document.body.classList.contains("radar-slide"))) return;
+  if (!state || view !== radarView() || (cardOnly() && !document.body.classList.contains("radar-slide"))) return;
   const mode = scopeMode(), pref = scopePref(), { style, tracks, range } = radarPrefs();
   const atc = mode === "radar" && style === "atc";
   const charts = state.charts || { map: state.basemap }, layers = charts.layers || {}, ms = mapStyle(layers);
@@ -156,14 +178,15 @@ function drawScopeNow(now = performance.now()) {
     $("btn-heat").setAttribute("aria-pressed", String(heat));
     $("btn-tracks").classList.toggle("on", tracks);
     $("btn-tracks").setAttribute("aria-pressed", String(tracks));
-    $("range-seg").innerHTML = (state.ranges || []).map((r) => `<button data-range="${r}"${r === range ? ' class="on"' : ""}>${r}</button>`).join("") +
+    $("range-seg").innerHTML = zoomSteps(state.ranges || []).filter((r) => r === range || (state.ranges || []).includes(r)).map((r) => `<button data-range="${r}"${r === range ? ' class="on"' : ""}>${r}</button>`).join("") +
       `<span class="seg-unit">nm</span>`;
     $("scope").classList.toggle("atc", atc);
     $("scope").classList.toggle("map", mode === "map");
     $("scope").classList.toggle("sky", mode === "sky");
     $("scope-attrib").textContent = credit;
   }
-  const heading = mode === "sky" && phone() ? facing() : null;
+  // the sky turns with the phone's compass, else (in a car) with the way it's going
+  const heading = mode === "sky" ? (phone() ? facing() : null) ?? (centred() ? travelling() : null) : null;
   const centre = centred();
   drawScope($("radar"), state, now, stateAtPerf, mode, { atc, tracks, range, mapStyle: ms, simple: dens === "simple", wall: KIOSK, heading, centre, talking: KIOSK ? null : talkingNow(), heat: heat ? latest("api/heat") : null, heatBy: heatBy() });
   // redrawn with each update, not every frame
@@ -177,22 +200,27 @@ const hereKey = () => (phone() ? "centrePhone" : "centre");
 const herePref = () => !KIOSK && (store(hereKey()) || (phone() ? "on" : "off")) === "on";
 const hereFrom = () => (state && state.observer ? state.observer.from_home_nm : null);
 const centred = () => (fromYou(state) && here.on ? state.observer : null);
-const atParam = () => (here.on && here.pos ? `&at=${here.pos.lat.toFixed(3)},${here.pos.lon.toFixed(3)}${state && state.overhead ? `&was=${state.overhead}` : ""}` : "");
+const atParam = () => (here.on && here.pos ? `&at=${here.pos.lat.toFixed(3)},${here.pos.lon.toFixed(3)}${state && state.overhead ? `&was=${state.overhead}` : ""}` +
+  (travelling() != null ? `&course=${Math.round(travelling())}` : "") : "");
 // s: how long a device may take to find itself before the note says distances are from home
 const FIND_S = 30;
 let noteHidden = "";
+function hereWords() {
+  const on = here.on, waited = on && !here.pos ? (Date.now() - here.since) / 1000 : 0;
+  const lost = waited > FIND_S ? (here.rough ? "This device can only tell roughly where it is, so distances here are from home."
+    : "This device hasn't said where it is, so distances here are from home.") : "";
+  const text = here.failed || lost || (waited > 3 ? "Finding where you are…" : on && here.pos && state.observer ? state.observer.words || "" : "");
+  return text === noteHidden ? "" : text;
+}
 function hereStatus() {
   const btn = $("btn-here"), on = here.on;
   if (btn.getAttribute("aria-pressed") !== String(on)) { btn.setAttribute("aria-pressed", String(on)); btn.classList.toggle("on", on); }
-  const waited = on && !here.pos ? (Date.now() - here.since) / 1000 : 0;
-  const lost = waited > FIND_S ? (here.rough ? "This device can only tell roughly where it is, so distances here are from home."
-    : "This device hasn't said where it is, so distances here are from home.") : "";
-  let text = here.failed || lost || (waited > 3 ? "Finding where you are…" : on && here.pos && state.observer ? state.observer.words || "" : "");
-  if (text === noteHidden) text = "";
+  const text = hereWords();
   if ($("here-note").textContent !== text) $("here-note").textContent = text;
 }
 // a tap hides the note until it says something else
-$("here-note").addEventListener("click", () => { noteHidden = $("here-note").textContent; $("here-note").textContent = ""; });
+const hideNote = (e) => { noteHidden = e.currentTarget.textContent; e.currentTarget.textContent = ""; };
+$("here-note").addEventListener("click", hideNote);
 
 // on to the place that watches where this device is, unless one was chosen in the menu or the address. Once a
 // page: at once on the first answer with a position, later only when the screen has been left alone.
@@ -201,7 +229,7 @@ function followPlace(s) {
   const best = s.observer && s.observer.place, first = !observed;
   if (s.observer) observed = true;
   if (KIOSK || followed || !best || best === s.place || placeGiven || placeByHand()) return false;
-  if (!first && (Date.now() - lastTouch < 60000 || $("loc-dialog").open || !$("place-menu").hidden)) return false;
+  if (!first && (Date.now() - lastTouch < 60000 || travelling() != null || $("loc-dialog").open || !$("place-menu").hidden)) return false;
   store("place", best);
   if (store("place") !== best) return false;          // storage refused: the reload would come back here
   store("placeBy", "auto");
@@ -246,6 +274,10 @@ new IntersectionObserver((es) => { scopeSeen = es[es.length - 1].isIntersecting;
 for (const what of ["pointerdown", "pointermove", "wheel"]) $("scope").addEventListener(what, lively, { passive: true });
 function frame(now) {
   requestAnimationFrame(frame);
+  if (view === "look") {      // Look up's strip turns with the phone; the radar is out of sight
+    if (compass.on && !document.hidden && now - lastDraw >= 48) { lastDraw = now; drawStrip(); }
+    return;
+  }
   const turning = compass.on && scopeMode() === "sky";
   if (document.hidden || !scopeSeen || now - lastDraw < (turning || now < livelyUntil ? 48 : 200)) return;
   lastDraw = now;
@@ -292,17 +324,22 @@ const panelsResized = new ResizeObserver((entries) => {
 ["hero", "side", "scope", "mini-board"].forEach((id) => panelsResized.observe($(id)));
 setInterval(() => { if (!document.hidden) loadWeather(view === "wx"); }, 60000);
 
-function setView(v) {
-  view = v;
+// on a phone the board and the weather are reached from Around, whose tab stays lit
+function paintView() {
+  const v = view, tab = phone() && (v === "board" || v === "wx") ? "around" : v;
   document.querySelectorAll(".view").forEach((e) => e.classList.toggle("active", e.id === "view-" + v));
   document.querySelectorAll("nav button").forEach((b) => {
-    b.classList.toggle("active", b.dataset.view === v);
-    if (b.dataset.view === v) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+    b.classList.toggle("active", b.dataset.view === tab);
+    if (b.dataset.view === tab) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   });
+}
+function setView(v) {
+  view = v;
+  paintView();
   if (v === "log" && state) loadLog(state).catch(() => {});      // its times in the place's zone: not before the first state
   if (v === "wx") loadWeather(true);
   if (v === "scan") loadScanner();
-  if (phone() === "stack") scrollTo(0, 0);
+  if (phone()) scrollTo(0, 0);
   address();
   render();
 }
@@ -332,7 +369,7 @@ function showSettings(open) {
 }
 let allOpen = false;
 function renderPicture(dens) {
-  const easy = dens === "simple", ph = phone();
+  const easy = dens === "simple";
   if (KIOSK) {
     renderInto($("next-line"), lineHtml(state, 2, { skip: state.hero && state.hero.hex, short: true }));
     // a small panel: the wordmark gives way before the next flight is cut short
@@ -342,19 +379,15 @@ function renderPicture(dens) {
     renderInto($("k-cap"), kioskCaption(state, !!kioskTrouble()));
     return;
   }
-  renderInto($("strip"), stripHtml(state, { short: easy, after: easy ? lineHtml(state, 3, { skip: (state.hero || state.next || {}).hex, lands: false }) : axisHtml(state) }) + (ph ? densSeg(dens) : "")); tickTimeline($("strip"), state);
+  renderInto($("strip"), stripHtml(state, { short: easy, after: easy ? lineHtml(state, 3, { skip: (state.hero || state.next || {}).hex, lands: false }) : axisHtml(state) })); tickTimeline($("strip"), state);
   fitPhrases($("strip"));
-  if (easy && ph === "side") renderInto($("side"), sideHtml(state, { compact: true }));
-  else if (easy && ph) { renderInto($("side"), sideHtml(state, { compact: true, notes: 0 })); renderInto($("notes"), notesHtml(state)); }
-  else if (easy && WIDE.matches) { renderInto($("side"), sideHtml(state, { notes: 0 })); renderInto($("notes"), notesHtml(state)); }
+  if (easy && WIDE.matches) { renderInto($("side"), sideHtml(state, { notes: 0 })); renderInto($("notes"), notesHtml(state)); }
   else if (easy) { renderInto($("side"), sideHtml(state)); renderInto($("notes"), ""); }
   const n = picture(state).air.length;
   $("show-all").innerHTML = `${allOpen ? "Hide the list" : `Show all ${n} aircraft, grouped`}<span aria-hidden="true">${allOpen ? "⌃" : "⌄"}</span>`;
   $("show-all").setAttribute("aria-expanded", String(allOpen));
   $("view-now").classList.toggle("all-open", allOpen);
 }
-const densSeg = (dens) => `<div class="seg dens mini" role="group" aria-label="How much to show">${["simple", "detailed"].map((d) =>
-  `<button data-dens="${d}" class="${d === dens ? "on" : ""}" aria-pressed="${d === dens}">${d === "simple" ? "Simple" : "Detailed"}</button>`).join("")}</div>`;
 function render() {
   if (!state) return;
   lively();
@@ -392,26 +425,37 @@ function render() {
   if (all.length) $("em-chip").textContent = `${all[0].emergency_code} ${all[0].emergency_title}${all.length > 1 ? ` +${all.length - 1}` : ""}`;
   const key = em.map(emKey).join(",");
   if (key !== emShown) {
-    if (em.length && em.some((a) => !emShown.includes(emKey(a)))) { chime("alert"); if (view !== "now") setView("now"); }
+    if (em.length && em.some((a) => !emShown.includes(emKey(a)))) { chime("alert"); if (view !== homeView()) setView(homeView()); }
     if (!em.length) { forgetHero(); forgetKiosk(); }
     emShown = key;
   }
   if (em.length) state.hero = em[0];            // the radar highlights it
   if (!KIOSK) setScannerHero(state.hero, state.aircraft);
   if (view === "now") {
-    keepPlace(() => {
-      if (em.length) renderEmergency($("hero"), state, em, !KIOSK);
-      else if (KIOSK) renderKiosk($("hero"), state, { radar: cardOnly(), offline: !!kioskTrouble() });
-      else if (cardShown()) renderHero($("hero"), state);
-      renderPicture(dens);
-    });
+    if (em.length) renderEmergency($("hero"), state, em, !KIOSK);
+    else if (KIOSK) renderKiosk($("hero"), state, { radar: cardOnly(), offline: !!kioskTrouble() });
+    else if (cardShown()) renderHero($("hero"), state);
+    renderPicture(dens);
     drawScopeNow(); if (!KIOSK) renderMiniBoard(state);
   }
+  if (view === "look") renderLookView(em);
+  if (view === "around") { renderAround(state); drawScopeNow(); }
   if (view === "board") { keepFocus($("board"), () => { $("board").innerHTML = boardHtml(state); }); fitPhrases($("board")); }
   noticeNew();
   applyFresh();
   markStale();
   if (KIOSK) hush();
+}
+
+// the card under Look up follows the aircraft it shows, not the one overhead
+function renderLookView(em) {
+  const a = renderLook($("look"), state, { unpin: () => pin(null), changed: render });
+  const note = $("lk-note"), words = hereWords();
+  if (!note._on) { note._on = true; note.addEventListener("click", hideNote); }
+  if (note.textContent !== words) note.textContent = words;
+  preloadLook(state);
+  if (em.length) renderEmergency($("hero"), state, em, true);
+  else if (a) renderHero($("hero"), { ...state, hero: a, pinned: state.pinned === a.hex ? state.pinned : null });
 }
 
 function markStale() {
@@ -521,13 +565,13 @@ async function poll() {
   if (document.hidden) return;          // a hidden tab doesn't count as an open screen
   const seq = ++pollSeq, asked = myPin;
   try {
-    const shown = state && view === "now" ? scopeMode() : null, prefs = radarPrefs();
+    const shown = state && view === radarView() ? scopeMode() : null, prefs = radarPrefs();
     const off = centred() ? 1 + hereFrom() / prefs.range : 1;
     const far = shown === "radar" && prefs.style === "atc" ? `&square=1${off > 1 ? `&reach=${(Math.SQRT2 * off).toFixed(2)}` : ""}`
       : shown === "radar" ? `&reach=${(radarReach() * off).toFixed(2)}`
       : shown === "map" ? `&reach=${(mapReach() * off).toFixed(2)}` : off > 1 ? `&reach=${off.toFixed(2)}` : "";
     const text = await (await api(`api/state?range=${shown && shown !== "sky" ? prefs.range : 0}${far}` +
-      (asked ? `&pin=${encodeURIComponent(asked)}` : "") + atParam())).text();
+      (asked ? `&pin=${encodeURIComponent(asked)}` : "") + atParam() + (phone() && lookFirst() ? `&first=${lookFirst()}` : ""))).text();
     // answers can cross: keep the newest, and drop one asked for a flight no longer followed
     if (seq < shownSeq || asked !== myPin) return;
     // an answer often repeats the last but for the time: nothing is redrawn
@@ -562,7 +606,7 @@ async function poll() {
       const a = state.aircraft.find((x) => x.hex === over);
       chime(/RARE|MILITARY|EMERGENCY|HIJACK|RADIO/.test(((a && a.badges) || []).join(" ")) ? "rare" : "arrival");
       if (a && !KIOSK) $("said").textContent = `Overhead now: ${flightName(a)}${a.type_name ? `, ${a.type_name}` : ""}${a.route && a.route.plausible ? ` from ${a.route.origin.city || a.route.origin.iata} to ${a.route.dest.city || a.route.dest.iata}` : ""}.`;
-      if (view !== "now" && Date.now() - lastTouch > 45000) setView("now");
+      if (view !== homeView() && Date.now() - lastTouch > 45000) setView(homeView());
     }
     lastOverhead = over;
     render();
@@ -580,7 +624,11 @@ document.addEventListener("error", (e) => {
 document.addEventListener("click", (e) => { if (document.body.classList.contains("hush")) { e.stopImmediatePropagation(); e.preventDefault(); wake(); } }, true);
 document.addEventListener("click", (e) => {
   const b = e.target.closest(".tr[data-hex], .q-row[data-hex], .n-row[data-hex], .pf-craft[data-hex]");
-  if (b && !b.closest("#board")) { pin(b.dataset.hex); return; }
+  if (b && !b.closest("#board")) { pin(b.dataset.hex); if (view === "around") setView("look"); return; }
+  const nx = e.target.closest(".ar-next[data-hex]");
+  if (nx) { pin(nx.dataset.hex); setView("look"); return; }
+  const go = e.target.closest(".ar-links [data-view]");
+  if (go) { setView(go.dataset.view); return; }
   const d = e.target.closest("button[data-dens]");
   if (d) {      // a button wins over the address
     qs.delete("density"); store(densKey(), d.dataset.dens);
@@ -593,17 +641,17 @@ $("show-all").addEventListener("click", () => { allOpen = !allOpen; render(); })
 
 document.addEventListener("pointerdown", () => { lastTouch = Date.now(); });
 document.querySelector("nav").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setView(b.dataset.view); });
-$("board").addEventListener("click", (e) => { const r = e.target.closest("[data-hex]"); if (r) { pin(r.dataset.hex); setView("now"); } });
+$("board").addEventListener("click", (e) => { const r = e.target.closest("[data-hex]"); if (r) { pin(r.dataset.hex); setView(homeView()); } });
 $("board").addEventListener("keydown", (e) => {
   const r = (e.key === "Enter" || e.key === " ") && e.target.closest("tr[data-hex]");
-  if (r) { e.preventDefault(); pin(r.dataset.hex); setView("now"); }
+  if (r) { e.preventDefault(); pin(r.dataset.hex); setView(homeView()); }
 });
 // a target past the tracking radius has no flight card
 $("radar").addEventListener("click", (e) => {
   const g = e.target.closest("g[data-hex]");
   if (g && state && state.aircraft.some((a) => a.hex === g.dataset.hex)) {
     pin(g.dataset.hex);
-    if (phone() === "stack") $(simple() ? "side" : "hero").scrollIntoView({ behavior: "smooth", block: "start" });
+    if (phone()) setView("look");
   }
 });
 $("hero").addEventListener("click", (e) => {
@@ -616,7 +664,7 @@ $("hero").addEventListener("click", (e) => {
   const ab = !KIOSK && state.hero && e.target.closest("[data-about]");
   if (ab) { openAbout(ab.dataset.about, aboutContext(state.hero)); return; }
   if (e.target.closest("#em-hide")) { emergencies().forEach((a) => hidden.add(emKey(a))); render(); return; }
-  if (emergencies().length) return;
+  if (emergencies().length || view === "look") return;
   if (KIOSK) { if (myPin) pin(null); else if (!state.hero) { kioskNext(); render(); } return; }
   if (state.pinned) pin(null); else if (!state.hero) { nextSlide(); render(); }
 });
@@ -625,6 +673,37 @@ $("scope-seg").addEventListener("click", (e) => { const b = e.target.closest("bu
 $("mapstyle-seg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { store("mapStyle", b.dataset.map); scopeLabel = ""; } });
 $("style-seg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { qs.delete("radar"); store("radarStyle", b.dataset.style); scopeLabel = ""; } });
 $("heat-by").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { store("mapHeatBy", b.dataset.by); scopeLabel = ""; } });
+// two fingers (or a trackpad's pinch) zoom the radar and map from step to step
+function zoomTo(nm) {
+  const steps = zoomSteps((state && state.ranges) || [15, 20, 30]);
+  const to = steps.reduce((b, x) => (Math.abs(Math.log(x / nm)) < Math.abs(Math.log(b / nm)) ? x : b), steps[0]);
+  if (to === radarPrefs().range) return;
+  qs.delete("range"); store("range", String(to)); scopeLabel = ""; lively(); drawScopeNow(); poll();
+}
+const fingers = new Map();
+let pinchFrom = null, wheelNm = null, wheelAt = 0;
+const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+$("radar").addEventListener("pointerdown", (e) => {
+  if (e.pointerType !== "touch") return;
+  fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (fingers.size === 2) pinchFrom = { d: spread(), nm: radarPrefs().range };
+});
+$("radar").addEventListener("pointermove", (e) => {
+  if (!fingers.has(e.pointerId)) return;
+  fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pinchFrom && fingers.size === 2 && scopeMode() !== "sky") zoomTo(pinchFrom.nm * pinchFrom.d / Math.max(10, spread()));
+});
+for (const what of ["pointerup", "pointercancel", "pointerleave"]) $("radar").addEventListener(what, (e) => { fingers.delete(e.pointerId); if (fingers.size < 2) pinchFrom = null; });
+// Safari's own pinch would zoom the page
+$("radar").addEventListener("gesturestart", (e) => e.preventDefault());
+$("radar").addEventListener("wheel", (e) => {
+  if (!e.ctrlKey || scopeMode() === "sky") return;
+  e.preventDefault();
+  if (wheelNm == null || e.timeStamp - wheelAt > 400) wheelNm = radarPrefs().range;
+  wheelAt = e.timeStamp;
+  wheelNm = clamp(wheelNm * Math.exp(e.deltaY * 0.01), 1, 60);
+  zoomTo(wheelNm);
+}, { passive: false });
 const showKey = (on) => { $("scope-key").hidden = !on; $("btn-key").setAttribute("aria-expanded", String(on)); $("btn-key").classList.toggle("on", on); keyAt = null; };
 $("btn-key").addEventListener("click", () => showKey($("scope-key").hidden));
 $("scope-key").addEventListener("click", (e) => { if (e.target.closest("[data-key-close]")) showKey(false); });
@@ -651,14 +730,16 @@ setInterval(() => {
   if (KIOSK && myPin && Date.now() - lastTouch > KIOSK_PIN_S * 1000) pin(null);
   dropStale();
   if (markStale() || !state) return;
+  const elapsed = (Date.now() - stateAt) / 1000;
+  if (view === "look") { renderLookView(emergencies()); tickCounts($("view-look"), state); if (!emergencies().length) tickHero(elapsed); return; }
+  if (view === "around") { tickCounts($("view-around"), state); return; }
   if (view !== "now") return;
   tickCounts($("view-now"), state);
   if (KIOSK) { tickCounts($("next-line"), state); hush(); } else tickTimeline($("strip"), state);
   if (emergencies().length) { renderEmergency($("hero"), state, emergencies(), !KIOSK); return; }
   if (!cardShown()) return;
-  const elapsed = (Date.now() - stateAt) / 1000;
   if (KIOSK) tickKiosk(elapsed, state.hero ? null : state);
-  else if (state.hero) tickHero(elapsed); else keepPlace(() => renderHero($("hero"), state));
+  else if (state.hero) tickHero(elapsed); else renderHero($("hero"), state);
 }, 1000);
 setInterval(() => { if (state && view === "board" && !document.hidden) tickCounts($("board"), state); }, 1000);
 setInterval(() => { if (state && view === "log" && !document.hidden) loadLog(state).catch(() => {}); }, 30000);
@@ -673,5 +754,5 @@ if (!KIOSK) { addEventListener("hashchange", fromAddress); if (location.hash) fr
 // opened at #wx or #log, the tab waits for the first state
 poll().then(() => { loadWeather(view === "wx"); if (view === "log" && state) loadLog(state).catch(() => {}); });
 if (!KIOSK) startScanner();
-$("em-chip").addEventListener("click", () => { hidden.clear(); emShown = ""; setView("now"); render(); });
+$("em-chip").addEventListener("click", () => { hidden.clear(); emShown = ""; setView(homeView()); render(); });
 $("tfr-chip").addEventListener("click", () => setView("wx"));

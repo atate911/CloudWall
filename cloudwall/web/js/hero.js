@@ -155,7 +155,7 @@ const worldLayer = (state) => {
   return w && w.enabled ? w : null;
 };
 
-function routeNote(r) {
+export function routeNote(r) {
   if (!r.plausible) return "Listed route doesn't match where it's flying";
   if (r.flown_nm != null) return `${num(r.flown_nm)} nm flown, ${num(r.left_nm)} nm to go`;
   if (r.left_nm != null) return `${num(r.left_nm)} nm to go`;
@@ -163,7 +163,7 @@ function routeNote(r) {
 }
 
 // "EMBRAER ERJ-170-200" -> "Embraer ERJ-170-200"
-const typeWords = (n) => (n ? String(n).replace(/\b[A-Z]{4,}\b/g, (w) => w[0] + w.slice(1).toLowerCase()) : "");
+export const typeWords = (n) => (n ? String(n).replace(/\b[A-Z]{4,}\b/g, (w) => w[0] + w.slice(1).toLowerCase()) : "");
 
 function showHero(el, a, state) {
   const fresh = cur.hex !== a.hex;
@@ -414,7 +414,7 @@ function placeMap(el, map, how) {
 }
 
 // as planespotters.net's terms ask
-const credit = (link, by) => `<a class="credit" href="${esc(link)}" target="_blank" rel="noopener noreferrer">© ${esc(by)} · planespotters.net</a>`;
+export const credit = (link, by) => `<a class="credit" href="${esc(link)}" target="_blank" rel="noopener noreferrer">© ${esc(by)} · planespotters.net</a>`;
 
 function autopilotWords(modes) {
   if (!modes || !modes.length) return null;
@@ -432,7 +432,7 @@ function renderFacts(a, state, elapsed = 0) {
   // a drifting balloon or circling glider: no time worth giving
   const slow = (a.gs || 0) <= 40 || left > 1800;
   // clock time, not a countdown: the strip's timeline counts down
-  if (left > 5 || state.pinned) rows.push(["Overhead", left > 5 ? (slow ? `not for a while; ${a.cpa_nm.toFixed(1)} nm away at the closest` : `at ${clock(a.cpa_at)}, ${a.passes}`)
+  if (left > 5 || state.pinned) rows.push(["Overhead", left > 5 ? (slow ? `not for a while; ${a.cpa_nm.toFixed(1)} nm away at the closest` : `at ${clock(a.cpa_at)}${a.passes ? `, ${a.passes}` : ""}`)
     : a.dist < 1.5 ? "now" : "passed, heading away"]);
   if (a.contrail) rows.push(["Contrail", a.contrail === "persistent" ? "Likely, long-lasting" : "Likely, short-lived"]);
   const seats = seatWords(a.seats);

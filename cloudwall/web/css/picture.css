@@ -256,42 +256,12 @@ html.desk:not(.phone) body.d-simple:is(.emergency, .sky-quiet) #side { display: 
   html.desk:not(.phone) #view-now > #scope { grid-row: 3; }
 }
 
-html.phone :is(#strip, .board-strip) { display: flex; flex-direction: column; align-items: stretch; gap: .55rem; }
+html.phone .board-strip { display: flex; flex-direction: column; align-items: stretch; gap: .55rem; }
 .pb-when.soon { color: var(--ink); }
 html.phone header .seg.dens { display: none; }
-html.phone .seg.dens.mini { align-self: flex-start; }
-html.phone .seg.dens.mini button { padding: .5rem .8rem; }
 html.phone .sit h1 { font-size: var(--fs-xl); }
-html.phone .ss { padding: 1rem; gap: 1rem; }
-html.phone .so-flight { font-size: var(--fs-4xl); }
-html.phone .so-what { font-size: var(--fs-1); }
-html.phone .so-nums b { font-size: var(--fs-2xl); }
-html.phone .so-look .sky { height: 1.9rem; width: 2.2rem; }
 html.phone .q-row { font-size: var(--fs-m); }
 html.phone .gn { display: none; }
-html.phone body.d-detailed #mini-board { display: block; }
-html.phone:not(.land) #view-now > #strip { order: 0; } html.phone:not(.land) #view-now > #hero { order: 1; }
-html.phone:not(.land) #view-now > #side { order: 1; } html.phone:not(.land) #view-now > #scope { order: 2; }
-html.phone:not(.land) #view-now > #notes { order: 3; } html.phone:not(.land) #view-now > .show-all { order: 4; }
-html.phone:not(.land) #view-now > #mini-board { order: 5; }
-html.phone body.d-simple #hero { display: none; }
-html.phone body.d-simple #side { display: flex; }
-html.phone:not(.land) body.d-simple #notes:not(:empty) { display: flex; }
-html.phone:not(.land) body.d-simple .show-all { display: flex; }
-html.phone body.d-simple #mini-board { display: none; }
-html.phone:not(.land) body.d-simple #view-now.all-open #mini-board { display: block; }
-html.phone body.d-simple:is(.emergency, .sky-quiet) #hero { display: block; }
-html.phone body.d-simple:is(.emergency, .sky-quiet) #side { display: none; }
-html.phone.land #view-now { grid-template-rows: auto minmax(0, 1fr); }
-html.phone.land #strip { grid-column: 1 / -1; flex-direction: row; align-items: center; }
-html.phone.land #strip .sit { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 1.2rem; }
-html.phone.land #strip .sit h1 { font-size: var(--fs-1); }
-html.phone.land #strip .pic { font-size: var(--fs-m); margin: 0; }
-html.phone.land #view-now > :not(#strip) { grid-row: 2; }
-html.phone.land body.d-simple #side { overflow-y: auto; }
-html.phone.land body.d-detailed #mini-board { display: none; }
-html.phone.land .seg.dens.mini { flex-direction: row; }
-html.phone.land .seg.dens.mini button + button { border-top: 0; border-left: 1px solid var(--rule); }
 .pb-k { grid-area: k; align-self: center; display: grid; place-items: center; }
 .pb-h { margin-top: 1rem; } .pb-h b { color: var(--ink); }
 .pb-h .ci { margin-right: -.3rem; }

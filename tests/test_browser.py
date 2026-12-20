@@ -311,9 +311,44 @@ class BrowserTest(unittest.TestCase):
     def test_a_phone(self):
         p = self.scenario("phone")
         self.assertIn("phone", p["layout"])
+        self.assertEqual(p["tabs"], ["look", "around", "log", "scan"])
+        for size, f in p["fit"].items():
+            self.assertTrue(f["lookFits"] and f["more"], (size, f))
+            self.assertLessEqual(f["over"], 1, (size, f))                      # Around without scrolling
+            self.assertGreaterEqual(f["radar"], 200, (size, f))
+        first = p["first"]
+        self.assertEqual(first["view"], "look")
+        self.assertTrue(first["flight"] and first["type"] and first["where"], first)
+        if first["n"] > 1:
+            self.assertNotEqual(p["stepped"]["flight"], first["flight"])
+            self.assertEqual(p["stepped"]["on"], 1)
+        self.assertEqual(p["boardTab"], "around")                              # the board is reached from Around
         self.assertGreaterEqual(p["boardRows"], 1)
-        self.assertEqual(p["view"], "now")
-        self.assertGreaterEqual(p["queue"], 1)
+        self.assertEqual(p["picked"]["view"], "look")
+        self.assertGreater(p["picked"]["card"], 200)
+        self.assertEqual(p["none"], "Nothing you'd see right now")
+
+    def test_a_pinch_zooms_a_phones_radar(self):
+        z = self.scenario("pinch")
+        self.assertEqual((z["in"]["range"], z["in"]["on"]), ("3", "3"))
+        self.assertEqual(z["in"]["rings"], 3)                                 # 1, 2 and 3 nm
+        self.assertEqual(z["out"]["range"], "15")
+        self.assertEqual((z["in"]["scale"], z["out"]["scale"]), (1, 1))
+
+    def test_a_cars_screen_says_where_to_look_from_the_way_it_is_going(self):
+        c = self.scenario("car")
+        self.assertIn("car", c["layout"].split())
+        self.assertIn("land", c["layout"].split())
+        self.assertIn("90", c["course"])
+        self.assertRegex(c["where"], r"^(Ahead|On your (left|right)|Ahead on your (left|right)|Behind you( on the (left|right))?|Nearly straight up)")
+        self.assertEqual(c["ahead"], 1)
+        self.assertFalse(c["compass"])
+        self.assertEqual(c["sky"], "Facing E, 090°")
+
+    def test_the_screen_readout(self):
+        r = self.scenario("screen")
+        self.assertEqual(r["heads"], ["Screen", "Browser", "Location", "Compass"])
+        self.assertTrue(r["car"])
 
     def test_the_sky_view_turns_with_a_phones_compass(self):
         c = self.scenario("compass")
@@ -353,7 +388,6 @@ class BrowserTest(unittest.TestCase):
         for case in ("kept", "blocked"):
             self.assertNotIn("Vancouver", f[case]["station"], case)
             self.assertEqual(f[case]["loads"], 1, case)
-        self.assertEqual(f["quiet"], "Nothing is heading over you right now.")
         self.assertEqual(f["rough"], "This device can only tell roughly where it is, so distances here are from home.")
         self.assertEqual(f["tapped"], "")
 

@@ -54,14 +54,11 @@ html.phone:not(.land) .view { height: auto; }
 html.phone:not(.land) .view.active { display: flex; flex-direction: column; gap: .75rem; }
 html.phone:not(.land) .panel { flex: none; }
 html.phone:not(.land) .scroll { padding: 1rem; }
-html.phone:not(.land) #hero { scroll-margin-top: 4.5rem; }
-html.phone:not(.land) :is(.hero-card, .idle) > * { flex: none; }
+html.phone:not(.land) .hero-card > * { flex: none; }
 
 html.phone.land body { height: 100vh; height: 100dvh; }
 html.phone.land body > header { padding-top: max(.3rem, env(safe-area-inset-top)); padding-bottom: .3rem; }
 html.phone.land main { padding: 0 max(.75rem, env(safe-area-inset-right)) 0 max(.75rem, env(safe-area-inset-left)); }
-html.phone.land #view-now { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: .75rem; }
-html.phone.land #hero { overflow-y: auto; scrollbar-width: none; }
 html.phone.land .hero-card > * { flex: none; }
 html.phone.land nav { grid-template-columns: repeat(5, minmax(0, 9rem)); justify-content: center; }
 html.phone.land nav button { padding: .5rem .1rem .6rem; }
@@ -95,27 +92,6 @@ html.phone:not(.land) .h-bottom { grid-template-columns: minmax(0, 1fr); gap: 1r
 html.phone.land .metric .v { font-size: min(1.5rem, 5.4cqi); }
 @container (max-width: 400px) { html.phone.land .h-bottom { grid-template-columns: minmax(0, 1fr); } }
 
-html.phone .idle-card { padding: 1.1rem 1rem 2.4rem; }
-/* a fixed height, so the radar below doesn't jump between slides */
-html.phone:not(.land) #hero.idle-card { min-height: 27rem; display: flex; flex-direction: column; justify-content: center; }
-html.phone:not(.land) .idle { height: auto; }
-html.phone .idle h1 { font-size: var(--fs-3xl); }
-/* safe: overflow runs off the foot, where the sheet scrolls */
-html.phone .idle { justify-content: safe center; }
-html.phone .fleet-head h1 { font-size: var(--fs-2xl); }
-html.phone .idle .next, html.phone .nu-look { font-size: var(--fs-1); }
-html.phone .nu-row { gap: 1rem; }
-html.phone .nu-flight { font-size: var(--fs-4xl); }
-html.phone .nu-sub { font-size: var(--fs-1); }
-html.phone .countdown.big { width: 5.2rem; height: 5.2rem; }
-html.phone .countdown.big b { font-size: var(--fs-xl); }
-html.phone .nu-route { font-size: var(--fs-2xl); }
-html.phone .nu-plate { height: 4rem; }
-html.phone .heat-text { font-size: var(--fs-m); }
-html.phone:not(.land) .idle.last { flex-direction: column; align-items: stretch; gap: 1rem; }
-html.phone:not(.land) .idle.last :is(.photo, .last-plate) { width: 100%; }
-html.phone:not(.land) .fleet-box { height: 15rem; }
-html.phone:not(.land) .wx-slide .fig-clouds { display: none; }
 
 html.phone #scope { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas: "mode attrib" "radar radar" "tools tools"; align-items: center; gap: .55rem; padding: 0; }

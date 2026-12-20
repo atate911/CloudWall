@@ -3,7 +3,9 @@ const { chromium, devices } = require("playwright");
 
 const BASE = process.argv[2];
 const SIZES = { desktop: { viewport: { width: 1600, height: 950 } }, kiosk: { viewport: { width: 1024, height: 600 } }, panel: { viewport: { width: 1280, height: 400 }, hasTouch: true },
-  wide: { viewport: { width: 2000, height: 730 } }, tall: { viewport: { width: 1600, height: 1050 } }, phone: { ...devices["iPhone 13"] } };
+  wide: { viewport: { width: 2000, height: 730 } }, tall: { viewport: { width: 1600, height: 1050 } }, phone: { ...devices["iPhone 13"] },
+  phoneMax: { ...devices["iPhone 14 Pro Max"] }, phoneSE: { ...devices["iPhone SE (3rd gen)"] },
+  car: { viewport: { width: 1500, height: 850 }, hasTouch: true, userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Safari/537.36 Tesla/2024.44.25" } };
 
 function watch(page, errors) {
   page.on("console", (m) => { if (m.type() === "error") errors.push(`console: ${m.text()}`); });
@@ -24,9 +26,10 @@ async function open(browser, size, path, errors, tamper, before) {
     });
   }
   await page.goto(BASE + path);
-  // an aircraft on the scope, or the card drawn (card-only wall panel)
+  // an aircraft on the scope, the card drawn (card-only wall panel), or a phone's Look up
   await page.waitForFunction(() => document.querySelector("#s-craft g.craft")
-    || (document.body.classList.contains("card-only") && document.querySelector("#hero > .k-body > *, #hero.em-card")), null, { timeout: 15000 });
+    || (document.body.classList.contains("card-only") && document.querySelector("#hero > .k-body > *, #hero.em-card"))
+    || document.querySelector("#view-look.active :is(#lk-first:not([hidden]) #lk-flight:not(:empty), #lk-none:not([hidden]))"), null, { timeout: 15000 });
   return page;
 }
 // stand-in tile: nothing fetched from the map provider
@@ -406,7 +409,7 @@ const SCENARIOS = {
   },
 
   async compass(browser, errors) {
-    const page = await open(browser, "phone", "/", errors, null, (p) => p.addInitScript(() => localStorage.setItem("cloudwall.scope", "sky"))), out = {};
+    const page = await open(browser, "phone", "/#around", errors, null, (p) => p.addInitScript(() => localStorage.setItem("cloudwall.scope", "sky"))), out = {};
     await page.context().grantPermissions(["accelerometer", "gyroscope", "magnetometer"]);
     await page.$eval("#scope", (e) => e.scrollIntoView());
     await page.waitForSelector("#radar .ring.horizon", { state: "attached" });
@@ -430,7 +433,7 @@ const SCENARIOS = {
   async centre(browser, errors) {
     const home = (await (await fetch(BASE + "/api/state")).json()).home, out = {};
     const at = (nmEast) => ({ latitude: home.lat, longitude: home.lon + nmEast / (60 * Math.cos(home.lat * Math.PI / 180)) });
-    const page = await open(browser, "phone", "/", errors, null, async (p) => {
+    const page = await open(browser, "phone", "/#around", errors, null, async (p) => {
       await p.context().grantPermissions(["geolocation"]);
       await p.context().setGeolocation(at(3));
     });
@@ -438,7 +441,7 @@ const SCENARIOS = {
     out.pressed = await page.getAttribute("#btn-here", "aria-pressed");
     out.legend = await page.evaluate(() => document.querySelector("#radar .legend").textContent);
     out.homeX = await page.evaluate(() => { const t = document.querySelector("#radar .home-label"); return t ? +t.getAttribute("x") : null; });
-    out.words = await page.evaluate(() => document.getElementById("view-now").innerText.replace(/\s+/g, " "));
+    out.words = await page.evaluate(() => document.getElementById("view-around").innerText.replace(/\s+/g, " "));
     await page.tap("#btn-here");
     await page.waitForFunction(() => !document.querySelector("#radar .me-mark"));
     out.offLegend = await page.evaluate(() => (document.querySelector("#radar .legend") || {}).textContent || "");
@@ -457,7 +460,7 @@ const SCENARIOS = {
     const places = (await (await fetch(BASE + "/api/state")).json()).places, out = { asked: [] };
     const van = places.find((p) => p.id === "vancouver"), home = places.find((p) => p.id !== "vancouver");
     let seen = null;
-    const page = await open(browser, "phone", "/", errors, null, async (p) => {
+    const page = await open(browser, "phone", "/#around", errors, null, async (p) => {
       await p.context().grantPermissions(["geolocation"]);
       await p.context().setGeolocation({ latitude: van.lat + 8 / 60, longitude: van.lon });     // inside Vancouver's, at home's edge
       p.on("request", (r) => { if (r.url().includes("/api/state")) out.asked.push(new URL(r.url()).searchParams.get("at")); });
@@ -497,18 +500,13 @@ const SCENARIOS = {
       ["blocked", (p) => p.addInitScript(() => { Storage.prototype.setItem = () => { throw new Error("blocked"); }; })],
     ]) {
       let n = null;
-      const page = await open(browser, "phone", "/", errors, null, async (p) => { await setup(p); await at(p, inVan); n = loads(p); });
+      const page = await open(browser, "phone", "/#around", errors, null, async (p) => { await setup(p); await at(p, inVan); n = loads(p); });
       await watching(page);
       await page.waitForTimeout(2500);
       out[name] = { station: await text(page, "#station"), loads: n.loads };
       await page.close();
     }
-    const empty = (state) => { state.hero = null; state.overhead = null; state.pinned = null; };
-    let page = await open(browser, "phone", "/", errors, empty, (p) => at(p, home));
-    await page.waitForFunction(() => document.querySelector(".ss-over.quiet"), null, { timeout: 15000 });
-    out.quiet = await text(page, ".ss-over.quiet .so-what");
-    await page.close();
-    page = await open(browser, "phone", "/", errors, null, async (p) => { await p.clock.install(); await at(p, home, 5000); });
+    const page = await open(browser, "phone", "/#around", errors, null, async (p) => { await p.clock.install(); await at(p, home, 5000); });
     await page.clock.fastForward(31000);
     await page.waitForFunction(() => document.getElementById("here-note").textContent, null, { timeout: 15000 });
     out.rough = await text(page, "#here-note");
@@ -554,16 +552,103 @@ const SCENARIOS = {
     return out;
   },
 
+  // Look up first, each screen without scrolling; the board and weather from Around
   async phone(browser, errors) {
-    const page = await open(browser, "phone", "/", errors), out = {};
+    const out = { fit: {} };
+    for (const size of ["phone", "phoneMax", "phoneSE"]) {
+      const page = await open(browser, size, "/", errors);
+      await page.waitForTimeout(400);
+      const look = await page.evaluate(() => ({ bottom: document.getElementById("lk-first").getBoundingClientRect().bottom,
+        nav: document.querySelector("nav").getBoundingClientRect().top, more: !!document.querySelector("#lk-more #hero") }));
+      await tab(page, "around");
+      await page.waitForSelector("#ar-radar #s-craft g.craft", { state: "attached" });
+      await page.waitForTimeout(400);
+      const around = await page.evaluate(() => ({ over: document.documentElement.scrollHeight - innerHeight,
+        radar: Math.round(document.getElementById("radar").getBoundingClientRect().height) }));
+      out.fit[size] = { lookFits: look.bottom <= look.nav + 1, more: look.more, ...around };
+      await page.close();
+    }
+    const page = await open(browser, "phone", "/", errors);
     out.layout = await page.evaluate(() => document.documentElement.className);
-    await tab(page, "board");
-    await page.waitForSelector(".pboard .pb-row[data-hex]");
+    out.tabs = await page.evaluate(() => [...document.querySelectorAll("nav button")].filter((b) => b.offsetParent).map((b) => b.dataset.view));
+    out.first = await page.evaluate(() => ({ view: document.querySelector("nav button.active").dataset.view, flight: document.getElementById("lk-flight").textContent,
+      type: document.getElementById("lk-type").textContent, where: document.getElementById("lk-where").textContent, n: document.querySelectorAll(".lk-dot").length }));
+    if (out.first.n > 1) {
+      await page.click('.lk-step[data-step="1"]');
+      await page.waitForFunction((was) => document.getElementById("lk-flight").textContent !== was, out.first.flight);
+      out.stepped = await page.evaluate(() => ({ flight: document.getElementById("lk-flight").textContent, on: [...document.querySelectorAll(".lk-dot")].findIndex((d) => d.classList.contains("on")) }));
+    }
+    await tab(page, "around");
+    await page.click("#ar-all");
+    await page.waitForSelector("#view-board.active .pboard .pb-row[data-hex]");
+    out.boardTab = await page.evaluate(() => document.querySelector("nav button.active").dataset.view);
     out.boardRows = await count(page, ".pboard .pb-row[data-hex]");
-    await clickFirst(page, ".pboard .pb-row[data-hex]");
-    await page.waitForFunction(() => /Selected/.test((document.querySelector("#side .so-head") || {}).textContent || ""), null, { timeout: 8000 });
-    out.view = await page.evaluate(() => document.querySelector("nav button.active").dataset.view);
-    out.queue = await count(page, "#side .q-row, #side .ss-over");
+    const hex = await page.evaluate(() => { const r = [...document.querySelectorAll(".pboard .pb-row[data-hex]")].pop(); r.click(); return r.dataset.hex; });
+    await page.waitForSelector("#view-look.active");
+    await page.waitForFunction(() => /Followed|in view/.test(document.getElementById("lk-pager").textContent) || !document.getElementById("lk-pager").textContent, null, { timeout: 8000 });
+    await page.waitForFunction((h) => (document.getElementById("lk-flight").textContent || "") && new URLSearchParams(location.hash.slice(1)).get("flight") === h, hex, { timeout: 8000 });
+    out.picked = await page.evaluate(() => ({ view: document.querySelector("nav button.active").dataset.view, hash: location.hash, card: document.getElementById("hero").offsetHeight }));
+    await page.close();
+    // nothing to see
+    const none = await open(browser, "phone", "/", errors, (state) => { state.look = []; state.emergency = []; state.pinned = null; });
+    await none.waitForSelector("#lk-none:not([hidden])");
+    out.none = await text(none, "#lk-none h1");
+    await none.close();
+    return out;
+  },
+
+  // two fingers zoom the radar closer than the tracking radius, and back; the page itself doesn't zoom
+  async pinch(browser, errors) {
+    const page = await open(browser, "phone", "/#around", errors), out = {};
+    await page.waitForSelector("#ar-radar #radar .ring", { state: "attached" });
+    const box = await page.locator("#radar").boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, pts) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+    const pinch = async (from, to) => {
+      await touch("touchStart", [[cx - from, cy], [cx + from, cy]]);
+      for (let i = 1; i <= 8; i++) { const d = from + (to - from) * i / 8; await touch("touchMove", [[cx - d, cy], [cx + d, cy]]); await page.waitForTimeout(25); }
+      await touch("touchEnd", []);
+      await page.waitForTimeout(400);
+      return page.evaluate(() => ({ range: localStorage.getItem("cloudwall.range"), on: document.querySelector("#range-seg button.on").textContent,
+        rings: [...document.querySelectorAll("#radar .ring:not(.oh)")].length, scale: visualViewport.scale }));
+    };
+    out.in = await pinch(20, 110);
+    out.out = await pinch(110, 22);
+    await page.close();
+    return out;
+  },
+
+  // a car's screen, driving east: where to look is said from the way it's going, and the sky turns with it
+  async car(browser, errors) {
+    const home = (await (await fetch(BASE + "/api/state")).json()).home, out = { course: [] };
+    const page = await open(browser, "car", "/", errors, null, async (p) => {
+      await p.context().grantPermissions(["geolocation"]);
+      await p.context().setGeolocation({ latitude: home.lat + 0.02, longitude: home.lon });
+      await p.addInitScript(() => {
+        const real = navigator.geolocation.watchPosition.bind(navigator.geolocation);
+        navigator.geolocation.watchPosition = (ok, bad, o) => real((at) => ok({ timestamp: Date.now(),
+          coords: { latitude: at.coords.latitude, longitude: at.coords.longitude, accuracy: 10, speed: 25, heading: 90 } }), bad, o);
+      });
+      p.on("request", (r) => { if (r.url().includes("/api/state")) out.course.push(new URL(r.url()).searchParams.get("course")); });
+    });
+    await page.waitForFunction(() => /your (left|right)|^Ahead|Behind you|straight up/m.test(document.getElementById("lk-where").innerText), null, { timeout: 15000 });
+    out.layout = await page.evaluate(() => document.documentElement.className);
+    out.where = await page.evaluate(() => document.querySelector("#lk-where .lk-look b").textContent);
+    out.ahead = await count(page, "#lk-strip .lk-facing");
+    out.compass = await page.isVisible("#lk-compass");
+    await tab(page, "around");
+    await page.waitForFunction(() => /Facing E, 090°/.test((document.querySelector("#radar .legend") || {}).textContent || ""), null, { timeout: 15000 });
+    out.sky = await page.evaluate(() => document.querySelector("#radar .legend tspan").textContent);
+    await page.close();
+    return out;
+  },
+
+  // what a device's browser says of itself
+  async screen(browser, errors) {
+    const page = watch(await (await browser.newContext(SIZES.phoneMax)).newPage(), errors);
+    await page.goto(BASE + "/screen.html");
+    await page.waitForFunction(() => /\d+ × \d+/.test(document.body.innerText));
+    const out = await page.evaluate(() => ({ heads: [...document.querySelectorAll("h2")].map((h) => h.textContent), car: document.body.innerText.includes("A car's browser") }));
     await page.close();
     return out;
   },
@@ -771,17 +856,18 @@ const SCENARIOS = {
     const apt = (iata, lat, lon) => ({ iata, city: iata, lat, lon });
     const SEA = apt("SEA", 47.45, -122.31), LAX = apt("LAX", 33.94, -118.41), PDX = apt("PDX", 45.59, -122.6), JFK = apt("JFK", 40.64, -73.78), DEN = apt("DEN", 39.86, -104.67);
     const BOI = apt("BOI", 43.56, -116.22);
-    const pin = (origin, dest) => (state) => {
+    const pin = (origin, dest, followed) => (state) => {
       state.charts.layers.world = { enabled: true, style: "satellite", attribution: "Test imagery", zooms: [0, 6], layer: "world" };
       state.emergency = [];
       const a = state.hero || state.aircraft.find((x) => !x.on_ground) || state.aircraft[0];
       Object.assign(a, { local: null, local_inferred: false, route_pending: false, medical: false, hospital: null,
         route: { flight: "XX1", airline: "Test", plausible: true, progress: 0.4, origin, dest, flown_nm: 300, left_nm: 400 } });
       state.hero = a;
+      if (followed) state.pinned = a.hex;
     };
     const out = {};
     for (const [name, size, o, d] of [["north", "desktop", SEA, LAX], ["east", "desktop", PDX, JFK], ["phoneNorth", "phone", SEA, LAX], ["phoneEast", "phone", DEN, PDX], ["boise", "desktop", BOI, PDX]]) {
-      const page = await open(browser, size, "/?density=detailed", errors, pin(o, d), fakeTiles());
+      const page = await open(browser, size, "/?density=detailed", errors, pin(o, d, size === "phone"), fakeTiles());
       await page.waitForSelector("#h-map svg.rm .rm-border", { state: "attached" });
       await page.waitForTimeout(600);
       out[name] = await page.evaluate(() => {

@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="css/extras.css">
 <link rel="stylesheet" href="css/weather.css">
 <link rel="stylesheet" href="css/phone.css">
+<link rel="stylesheet" href="css/look.css">
 <link rel="stylesheet" href="css/picture.css">
 <link rel="stylesheet" href="css/scanner.css">
 </head>
@@ -106,12 +107,17 @@
     <div class="panel scroll" id="mini-board"></div>
     <button class="show-all" id="show-all" aria-controls="mini-board" aria-expanded="false"></button>
   </section>
+  <section id="view-look" class="view"><div class="look" id="look"></div><div class="lk-more" id="lk-more" hidden><h2>Flight data</h2></div></section>
+  <section id="view-around" class="view"><div class="ar-head" id="ar-head"></div><div class="ar-radar" id="ar-radar"></div><div class="ar-list" id="ar-list"></div>
+    <div class="ar-links"><button data-view="board" id="ar-all">All aircraft ›</button><button data-view="wx" id="ar-wx">Weather and runways ›</button></div></section>
   <section id="view-board" class="view"><div class="panel scroll" id="board"></div></section>
   <section id="view-wx" class="view"><div class="panel scroll" id="wx-tab"></div></section>
   <section id="view-log" class="view"><div class="panel scroll" id="log"></div></section>
   <section id="view-scan" class="view"><div class="panel scroll" id="scan"></div></section>
 </main>
 <nav>
+  <button data-view="look">Look up</button>
+  <button data-view="around">Around</button>
   <button data-view="now" class="active" aria-current="page">Overhead</button>
   <button data-view="board">Board <span id="n-board"></span></button>
   <button data-view="wx">Weather <span id="n-wx"></span></button>

@@ -1,5 +1,5 @@
-// rough: only fixes too coarse to measure from have come
-export const here = { on: false, pos: null, failed: "", since: 0, rough: false };
+// rough: only fixes too coarse to measure from have come; heading: degrees true it is travelling, while moving
+export const here = { on: false, pos: null, failed: "", since: 0, rough: false, heading: null, headingAt: 0 };
 let watch = null, precise = false, moved = () => {}, hiddenAt = 0;
 
 // m: GPS wanders, and each move redraws the map
@@ -8,6 +8,10 @@ const STILL_M = 50;
 const COARSE_M = 2000;
 // s: hidden longer, the device may have moved: its last position isn't used again
 const STALE_S = 120;
+// m/s (about 9 mph): slower, the GPS's heading wanders
+const MOVING_MS = 4;
+// s: a heading this old is no longer the way it's going
+const HEADING_S = 15;
 const apartM = (a, b) => Math.hypot((b.lat - a.lat) * 111195, (b.lon - a.lon) * 111195 * Math.cos(a.lat * Math.PI / 180));
 
 // the quick, low-power fix first (Wi-Fi: tens of metres); only while the page is in view
@@ -21,6 +25,9 @@ function look(resolve) {
       if (!precise) { precise = true; navigator.geolocation.clearWatch(watch); look(); }
       return done(true);
     }
+    const c = p.coords;
+    if (c.speed != null && c.speed >= MOVING_MS && c.heading != null && Number.isFinite(c.heading)) { here.heading = c.heading; here.headingAt = Date.now(); }
+    else if (c.speed != null && c.speed < MOVING_MS) here.heading = null;
     if (!here.pos || apartM(here.pos, at) > STILL_M) { here.pos = at; moved(); }
     done(true);
   }, (err) => {
@@ -32,6 +39,9 @@ function look(resolve) {
     done(false);
   }, { enableHighAccuracy: precise, timeout: 20000, maximumAge: 60000 });
 }
+
+// the way this device is travelling, or null while it's still (or it hasn't said)
+export const travelling = () => (here.on && here.heading != null && Date.now() - here.headingAt < HEADING_S * 1000 ? here.heading : null);
 
 export function startHere(onMove) {
   here.failed = "";
@@ -51,6 +61,7 @@ export function stopHere() {
   precise = false;
   here.on = false;
   here.pos = null;
+  here.heading = null;
 }
 
 document.addEventListener("visibilitychange", () => {
