@@ -344,6 +344,7 @@ class BrowserTest(unittest.TestCase):
         self.assertIn("car", c["layout"].split())
         self.assertIn("land", c["layout"].split())
         self.assertIn("90", c["course"])
+        self.assertEqual(c["expiry"], {"cached": None, "lost": True, "recovered": True})
         self.assertRegex(c["where"], r"^(Ahead|On your (left|right)|Ahead on your (left|right)|Behind you( on the (left|right))?|Nearly straight up)")
         self.assertEqual(c["ahead"], 1)
         self.assertFalse(c["compass"])
@@ -370,7 +371,7 @@ class BrowserTest(unittest.TestCase):
     def test_the_wall_panel_isnt_zoomed_by_two_fingers(self):
         k = self.scenario("kioskPinch")
         self.assertEqual((k["stored"], k["address"]), (None, "30"))
-        self.assertLessEqual(k["asked"], 2)
+        self.assertEqual(set(k["ranges"]), {"30"})
 
     def test_the_tab_lit_after_a_window_turns_into_a_phones(self):
         t = self.scenario("resizeTabs")
@@ -412,6 +413,7 @@ class BrowserTest(unittest.TestCase):
         self.assertRegex(f["byHand"]["note"], r"^You're 1[34] nm from Home, near the edge of the 15 nm it watches, so aircraft past you to the "
                                              r"north(west)? may be missing\. Vancouver watches where you are")
         self.assertEqual(f["again"], "Vancouver · KPDX")
+        self.assertEqual(f["auto"], "auto")
 
     def test_a_phone_follows_only_when_it_safely_can(self):
         f = self.scenario("followEdges")

@@ -46,7 +46,7 @@ $("place-menu").addEventListener("click", async (e) => {
   const state = current();
   if (e.target.closest("#pm-follow")) {
     const best = state.observer && state.observer.place;
-    if (best && best !== state.place) return showPlace(best, "auto");
+    if (placeGiven || (best && best !== state.place)) return showPlace(best || state.place, "auto");
     store("placeBy", "auto");
     return closePlaceMenu();
   }

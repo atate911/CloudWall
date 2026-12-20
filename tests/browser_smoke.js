@@ -517,6 +517,13 @@ const SCENARIOS = {
     await page.click("#pm-follow");
     await page.waitForFunction(() => /Vancouver/.test(document.getElementById("station").textContent), null, { timeout: 15000 });
     out.again = await station();
+    await page.goto(BASE + "/?place=vancouver#around");
+    await page.waitForSelector("#radar .me-mark", { state: "attached" });
+    await page.click("#station");
+    await page.click("#pm-follow");
+    await page.waitForURL((url) => !url.searchParams.has("place"));
+    await page.waitForSelector("#radar .me-mark", { state: "attached" });
+    out.auto = await page.evaluate(() => localStorage.getItem("cloudwall.placeBy"));
     await page.close();
     return out;
   },
@@ -691,6 +698,26 @@ const SCENARIOS = {
     await page.waitForFunction(() => /Facing E, 090°/.test((document.querySelector("#radar .legend") || {}).textContent || ""), null, { timeout: 15000 });
     out.sky = await page.evaluate(() => document.querySelector("#radar .legend tspan").textContent);
     out.skyCompass = await page.isVisible("#btn-compass");
+    out.expiry = await page.evaluate(async () => {
+      const { here, travelling, startHere, expireHere, stopHere } = await import("./js/here.js");
+      let send, fail;
+      navigator.geolocation.watchPosition = (ok, bad) => { send = ok; fail = bad; return 99; };
+      const started = startHere(() => {}, { precise: true });
+      const now = Date.now(), coords = { latitude: 45, longitude: -122, accuracy: 20, speed: 25, heading: 90 };
+      send({ timestamp: now - 55000, coords });
+      await started;
+      const cached = travelling();
+      fail({ code: 2, PERMISSION_DENIED: 1 });
+      send({ timestamp: now, coords: { ...coords, accuracy: 5000 } });
+      const real = Date.now;
+      try {
+        Date.now = () => now + 70000;
+        expireHere();
+        const lost = !here.pos && here.failed.includes("from home");
+        send({ timestamp: Date.now(), coords });
+        return { cached, lost, recovered: !!here.pos && !here.failed && travelling() === 90 };
+      } finally { Date.now = real; stopHere(); }
+    });
     await page.close();
     return out;
   },
@@ -751,22 +778,27 @@ const SCENARIOS = {
     const slowLogo = (state) => {
       two(state);
       state.logos = true;
-      const a = lookedAt(state, 0), b = lookedAt(state, 1);
-      if (a) a.airline_iata = "AS";
-      if (b) Object.assign(b, { airline_iata: null, callsign: "N123AB" });
+      for (const a of [...state.aircraft, ...state.beyond, state.hero, state.shown]) {
+        if (a && a.hex === state.look[0].hex) a.airline_iata = "AS";
+        if (a && a.hex === state.look[1].hex) Object.assign(a, { airline_iata: null, callsign: "N123AB" });
+      }
     };
     let release;
     const held = new Promise((r) => { release = r; });
     page = await open(browser, "phone", "/", errors, slowLogo, (p) => p.route("**/logos/**", async (route) => {
       await held;
-      await route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>' });
+      await route.fulfill({ contentType: "image/png", body: PNG });
     }));
+    await page.waitForFunction(() => document.getElementById("lk-logo-img").getAttribute("src") === "logos/AS");
     await page.click('.lk-step[data-step="1"]');
-    const came = page.waitForResponse("**/logos/**");
+    // Removing src can cancel the request. Deliver the late event even if Chromium cancelled it.
+    out.logo = await page.evaluate(() => {
+      const img = document.getElementById("lk-logo-img");
+      img.dispatchEvent(new Event("load"));
+      return document.querySelector(".lk-dot.on") === document.querySelectorAll(".lk-dot")[1]
+        && !img.hasAttribute("src") && document.getElementById("lk-logo").hidden;
+    });
     release();
-    await came;
-    await page.waitForTimeout(200);          // its onload, had it been left
-    out.logo = await page.evaluate(() => document.getElementById("lk-logo").hidden);
     await page.close();
 
     const one = seeable(1);
@@ -798,7 +830,9 @@ const SCENARIOS = {
     await touch("touchEnd", []);
     await page.waitForTimeout(400);
     const out = await page.evaluate(() => ({ stored: localStorage.getItem("cloudwall.range"), address: new URLSearchParams(location.search).get("range") }));
-    out.asked = asked.length - before;
+    // Regular polls continue through a slow gesture on CI. Check their range, not their number.
+    await page.waitForRequest((r) => r.url().includes("/api/state"));
+    out.ranges = asked.slice(before).map((url) => new URL(url).searchParams.get("range"));
     await page.close();
     return out;
   },
@@ -1415,7 +1449,9 @@ const SCENARIOS = {
 
 (async () => {
   const browser = await chromium.launch(), report = {};
-  await Promise.all(Object.entries(SCENARIOS).filter(([name]) => !ONLY || ONLY.includes(name)).map(async ([name, run]) => {
+  // Dozens of active radars at once can starve the browser's input and timer callbacks on CI.
+  const queue = Object.entries(SCENARIOS).filter(([name]) => !ONLY || ONLY.includes(name));
+  async function scenario([name, run]) {
     const errors = [];
     try {
       report[name] = { ...(await run(browser, errors)), errors };
@@ -1425,6 +1461,9 @@ const SCENARIOS = {
       const waits = said.filter((l) => /^\s+- /.test(l)).slice(0, 2).map((l) => l.trim().slice(2));
       report[name] = { errors: [...errors, `the scenario stopped${at ? ` at line ${at}` : ""}: ${said[0]}${waits.length ? ` (${waits.join("; ")})` : ""}`] };
     }
+  }
+  await Promise.all(Array.from({ length: Math.min(3, queue.length) }, async () => {
+    while (queue.length) await scenario(queue.shift());
   }));
   await browser.close();
   console.log(JSON.stringify(report));

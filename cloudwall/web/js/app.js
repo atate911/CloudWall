@@ -4,7 +4,7 @@ import { updateSky } from "./sky.js";
 import { drawScope, mapReach, radarReach, flashCraft } from "./scope.js";
 import { keyHtml } from "./key.js";
 import { compass, startCompass, stopCompass, facing } from "./compass.js";
-import { here, startHere, stopHere, travelling } from "./here.js";
+import { here, startHere, stopHere, travelling, expireHere } from "./here.js";
 import { loadMap } from "./map.js";
 import { renderHero, tickHero, nextSlide, forgetHero, heroResized, setPicture, setMedia } from "./hero.js";
 import { renderEmergency } from "./emergency.js";
@@ -579,6 +579,7 @@ let pollSeq = 0, shownSeq = 0, serverStarted = null, lastSaid = null;
 const lookParams = () => (phone() ? `${lookFirst() ? `&first=${lookFirst()}` : ""}${view === "look" && lookShown() ? `&show=${encodeURIComponent(lookShown())}` : ""}` : "");
 async function poll() {
   if (document.hidden) return;          // a hidden tab doesn't count as an open screen
+  expireHere();
   const seq = ++pollSeq, asked = myPin;
   try {
     const shown = state && view === radarView() ? scopeMode() : null, prefs = radarPrefs();
