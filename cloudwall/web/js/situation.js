@@ -1,16 +1,14 @@
 // The traffic picture in words, from the server's marking of each aircraft (picture/situation.py).
-import { esc, num, mmss, since, runwayList, offset, ident, azEl, projected, clamp, hasLogo } from "./util.js";
+import { esc, num, mmss, since, runwayList, offset, ident, azEl, projected, clamp, hasLogo, fromYou, viewpoint, fromWords, comingOver, ohIn } from "./util.js";
 import { iconFor } from "./icons.js";
 import { map } from "./map.js";
-import { shortType, heardGroups } from "./parts.js";
+import { shortType, heardGroups, localWords } from "./parts.js";
 import { plate, typeInfo } from "./plate.js";
 import { flap } from "./fx.js";
 
 const RAD = Math.PI / 180;
 const DIR8 = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
 export const dir8 = (deg) => DIR8[Math.round((((deg || 0) % 360) + 360) % 360 / 45) % 8];
-const SHORT8 = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-const short8 = (deg) => SHORT8[Math.round((((deg || 0) % 360) + 360) % 360 / 45) % 8];
 const FROM = { west: "east", east: "west", north: "south", south: "north" };     // landing west, arrivals come from the east
 const NUMS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 const n2w = (n) => NUMS[n] || String(n);
@@ -22,6 +20,13 @@ const plausible = (a) => (a.route && a.route.plausible ? a.route : null);
 const city = (p) => (p && (p.city || p.name || p.iata)) || "";
 export const flightName = (a) => ident(a);
 export const until = (s) => (s < 12 ? "now" : mmss(s));
+// the card's kicker: why this aircraft; t, s since the state's time
+export function cardLabel(a, state, t) {
+  if (a.emergency) return "Emergency";
+  if (state.pinned === a.hex) return "Following";
+  if (comingOver(a, t)) return `${fromWords(state).Over} next`;
+  return a.dist < 1 ? "Overhead now" : a.cpa_s - t <= 5 ? "Just passed" : "Nearest now";
+}
 // "35 seconds", "2½ minutes"
 function gapWords(s) {
   if (s < 90) return `${Math.max(5, Math.round(s / 5) * 5)} seconds`;
@@ -102,27 +107,26 @@ export function where(a, state, { town = false } = {}) {
     if (!best || d < best.d) best = { name: p.name, d };
   }
   if (best && best.d < 4) return `${best.d < 1.5 ? (a.alt != null && a.alt < 2500 ? "low over" : "over") : "near"} ${best.name}`;
-  return town ? "" : `${a.dist.toFixed(a.dist < 10 ? 1 : 0)} nm ${dir8(a.brg)} of home`;
+  return town ? "" : `${a.dist.toFixed(a.dist < 10 ? 1 : 0)} nm ${dir8(a.brg)} ${fromWords(state).of}`;
 }
 const trend = (a) => ((a.vrate || 0) > 300 ? "climbing" : (a.vrate || 0) < -300 ? "descending" : "level");
 
 export function skyLook(a, state) {
   if (!a || a.lat == null || a.alt == null || a.on_ground || !state.home) return null;
-  const t = since(state), p = azEl(state.home, projected(a, t), Math.max(0, a.alt + ((a.vrate || 0) * t) / 60));
+  const t = since(state), p = azEl(viewpoint(state), projected(a, t), Math.max(0, a.alt + ((a.vrate || 0) * t) / 60));
   const el = clamp(p.el, 0, 90), R = 17, e = Math.max(el, 3) * RAD, x = R * Math.cos(e), y = -R * Math.sin(e);
   const high = el >= 75 ? "straight up" : el >= 55 ? "high up" : el >= 30 ? "halfway up" : el >= 10 ? "low" : "very low";
   const words = el >= 75 ? "look straight up" : `look ${dir8(p.az)}, ${high}`;
-  const brief = el >= 75 ? "straight up" : `${short8(p.az)}, ${high}`;        // for a phone's width
   const svg = `<svg class="sky" viewBox="-5 -20 27 23" role="img" aria-label="${esc(words)}"><title>How far up to look: ${Math.round(el)}° above the horizon</title>` +
     `<path class="sk-arc" d="M${R},0A${R},${R} 0 0 0 0,${-R}"/><path class="sk-gnd" d="M-5,0H22"/>` +
     `<path class="sk-sight" d="M0,-2.5L${x.toFixed(2)},${y.toFixed(2)}"/><path class="sk-house" d="M-2.6,0V-3L0,-5.4L2.6,-3V0Z"/>` +
     `<circle class="sk-dot" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="1.9"/></svg>`;
-  return { svg, words, brief, el, az: p.az };
+  return { svg, words, el, az: p.az };
 }
 
 // notes: true, or how many "Worth a look" rows show: heard aircraft are left to them (phrase marked covered)
 export function situation(state, { short = false, notes = short } = {}) {
-  const p = picture(state), g = p.groups, n = p.air.length, R = state.tracking.radius_nm, out = [];
+  const p = picture(state), g = p.groups, out = [];
   const add = (cat, count, text, covered = false) => out.push({ cat, n: count, text, covered });
   if (g.arr.length) {
     const from = state.flow && FROM[state.flow.dir] ? ` from the ${FROM[state.flow.dir]}` : "";
@@ -147,10 +151,7 @@ export function situation(state, { short = false, notes = short } = {}) {
       : short ? "military aircraft heard" : `heard, with no position: ${words(hg.map((h) => (h.n > 1 ? `${n2w(h.n)} ${h.type}s` : withArticle(h.type))))}`,
       notables(state).slice(0, shown).some((x) => x.heard));
   }
-  const em = (state.emergency || [])[0];
-  const head = em ? `${flightName(em)} is squawking ${em.emergency_code}: ${String(em.emergency_title || "emergency").toLowerCase()}`
-    : n === 0 ? `Nothing on the radar within ${R} nm` : n <= 4 ? `A quiet spell: ${n2w(n)} aircraft within ${R} nm` : `${n} aircraft within ${R} nm`;
-  return { head, phrases: out };
+  return { head: state.headline, phrases: out };
 }
 
 export function catIcon(cat, a = null, size = 16) {
@@ -163,9 +164,18 @@ export const medIcon = (size = 16) => `<svg class="ci med" width="${size}" heigh
 export function hospitalWords(h, { short = false } = {}) {
   return `${h.state === "landing" ? "landing at" : h.state === "left" ? "just lifted off from" : "heading for"} ${short ? h.short : h.name}`;
 }
-export function hospitalLine(h, state) {
+function hospitalLine(h, state) {
   const w = hospitalWords(h), soon = h.state !== "left" ? arrival(h, state) : "";
   return w[0].toUpperCase() + w.slice(1) + (soon ? `${h.state === "landing" ? "" : ", there"} ${soon}` : "");
+}
+// with no route to show: what it's doing instead, and a line more ("" for none)
+export function noRoute(a, state) {
+  const kind = a.icon === "heli" || a.icon === "tandem" ? "Medical helicopter" : "Air ambulance";
+  if (a.medical) return a.hospital ? [hospitalLine(a.hospital, state), kind] : [`${kind}, no flight plan filed`, ""];
+  const near = a.local ? localWords(a, state) : "";
+  if (near) return [near, a.local === "local" ? "Low over the field: training or sightseeing, most likely" : ""];
+  if (a.squawk === "1200") return ["Flying visually", "No flight plan: squawk 1200, the code for visual flight"];
+  return a.callsign && a.callsign !== a.reg ? ["No published route", "Nothing on file for this flight"] : ["No flight plan on file", ""];
 }
 export const hospitalShort = (h) => `${h.state === "landing" ? "landing at" : h.state === "left" ? "left" : "to"} ${h.short}`;
 export function arrival(h, state) {
@@ -218,12 +228,12 @@ function rowHtml(a, state, heroHex, multi, times = true) {
     detail = `${r ? `to ${esc(r.dest.iata || city(r.dest))}` : "just took off"}${ty}`;
     right = `<span class="alt">${num(a.alt)}${arr}</span>${where}`;
   } else {
-    const soon = times && overheadSoon(a, state);
+    const soon = times && overheadSoon(a);
     lead = catIcon(a.activity || "pass", a);
     detail = a.activity === "loc" ? `${a.medical ? medIcon(16) : ""}${esc(a.hospital ? cap(hospitalShort(a.hospital)) : cap(kind(a)))}`
       : `${a.medical ? medIcon(16) : ""}${r ? `${esc(r.origin.iata || city(r.origin))}–${esc(r.dest.iata || city(r.dest))}` : "en route"}${ty}`;
     right = `<span class="alt">${num(a.alt)}${arr}</span>` +
-      (soon ? `<span class="when soon"><b data-oh="${a.cpa_s}">${mmss(Math.max(0, a.cpa_s - since(state)))}</b><small>overhead</small></span>` : where);
+      (soon ? `<span class="when soon">${ohIn(a, since(state))}<small>overhead</small></span>` : where);
   }
   return `<button class="tr${a.hex === heroHex ? " sel" : ""}" data-hex="${esc(a.hex)}"><span class="lead">${lead}</span><span class="fl">${esc(flightName(a))}</span><span class="det">${detail}</span>${right}</button>`;
 }
@@ -269,25 +279,25 @@ export function nowLine(a, state) {
   }
   return town ? `Passing ${(a.alt || 0) >= 18000 ? "high " : ""}over, ${town}` : "";
 }
-function overHtml(state, { compact = false } = {}) {
+function overHtml(state) {
   const a = state.hero || state.next, t = since(state);
   if (!a) {
     const p = picture(state), near = p.air[0];
-    return `<section class="ss-over quiet"><div class="label">Over the house</div><p class="so-what">Nothing is heading over the house right now.</p>` +
+    const you = fromYou(state);
+    return `<section class="ss-over quiet"><div class="label">${fromWords(state).Over}</div><p class="so-what">Nothing is heading over ${you ? "you" : "the house"} right now.</p>` +
       (near ? `<p class="so-sub">The nearest is ${esc(flightName(near))}, ${esc(withArticle(kind(near)))} ${esc(where(near, state))}.</p>` : `<p class="so-sub">${state.today ? `${num(state.today)} flyover${state.today === 1 ? "" : "s"} so far today.` : "The sky is quiet."}</p>`) + `</section>`;
   }
-  const coming = a.due && a.cpa_s - t > 5;
-  const label = state.pinned ? "Selected" : coming ? "Over the house next" : a.dist < 1 ? "Overhead now" : a.cpa_s - t <= 5 ? "Just passed" : "Nearest now";
+  const coming = comingOver(a, t), label = cardLabel(a, state, t);
   const h = a.hospital, toHosp = !coming && h && h.state !== "left" && h.eta_s != null;
-  const first = coming ? `<div><b data-oh="${a.cpa_s}">${mmss(Math.max(0, a.cpa_s - t))}</b><span>overhead in</span></div>`
+  const first = coming ? `<div>${ohIn(a, t)}<span>overhead in</span></div>`
     : toHosp ? `<div><b data-until="${h.eta_s}">${until(h.eta_s - t)}</b><span>to ${esc(h.short)}</span></div>`
     : `<div><b>${a.dist.toFixed(1)}<small> nm</small></b><span>${a.dist < 0.3 ? "right overhead" : `to the ${dir8(a.brg)}`}</span></div>`;
   const look = skyLook(a, state);
-  return `<section class="ss-over${compact ? " compact" : ""}"><div class="so-head"><span class="label">${label}</span>${state.pinned ? '<button class="so-let" data-let>Back to overhead</button>' : ""}</div>
+  return `<section class="ss-over"><div class="so-head"><span class="label">${label}</span>${state.pinned ? '<button class="so-let" data-let>Back to overhead</button>' : ""}</div>
     <div class="so-id"><div class="flaps so-flight" data-hex="${esc(a.hex)}" data-flight="${esc(flightName(a))}"></div>${state.logos && hasLogo(a.airline_iata) ? `<span class="logo-tile"><img class="logo" src="logos/${esc(a.airline_iata)}" alt="${esc(a.airline || "")}"></span>` : ""}</div>
     <p class="so-what">${a.medical ? medIcon(18) : ""}${esc(doing(a, state))}</p>
-    <div class="so-row">${compact || !a.known ? "" : `<div class="so-plate sil-box">${plate(typeInfo(a), { share: 0.98, dim: false })}</div>`}
-      <div class="so-nums">${first}<div><b>${a.alt == null ? "–" : num(a.alt)}<small> ft</small></b><span>${trend(a)}</span></div>${look ? `<div class="so-look">${look.svg}<span class="sl-w">${esc(look.words)}</span><span class="sl-b">${esc(look.brief)}</span></div>` : ""}</div></div></section>`;
+    <div class="so-row">${!a.known ? "" : `<div class="so-plate sil-box">${plate(typeInfo(a), { share: 0.98, dim: false })}</div>`}
+      <div class="so-nums">${first}<div><b>${a.alt == null ? "–" : num(a.alt)}<small> ft</small></b><span>${trend(a)}</span></div>${look ? `<div class="so-look">${look.svg}<span class="sl-w">${esc(look.words)}</span></div>` : ""}</div></div></section>`;
 }
 function queueHtml(state, max = 4) {
   const p = picture(state), arr = p.groups.arr.filter((a) => a.seq), t = since(state);
@@ -330,8 +340,8 @@ export function notesHtml(state, max = 3) {
   return `<section class="ss-note"><div class="label">Worth a look</div>${n.map((x) => `<${x.a ? `button data-hex="${esc(x.a.hex)}"` : "div"} class="n-row${x.heard ? " heard" : ""}">` +
     `${x.heard ? heardIcon(18) : x.medical ? medIcon(18) : catIcon(x.a.activity || "pass", x.a, 18)}<span><b>${esc(x.text)}</b><small>${esc(x.sub)}</small></span></${x.a ? "button" : "div"}>`).join("")}</section>`;
 }
-export function sideHtml(state, { compact = false, queue = 4, notes = 3 } = {}) {
-  return overHtml(state, { compact }) + queueHtml(state, queue) + (notes ? notesHtml(state, notes) : "");
+export function sideHtml(state, { queue = 4, notes = 3 } = {}) {
+  return overHtml(state) + queueHtml(state, queue) + (notes ? notesHtml(state, notes) : "");
 }
 
 export function keepFocus(el, draw) {

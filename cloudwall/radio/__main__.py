@@ -16,6 +16,7 @@ import threading
 import time
 from pathlib import Path
 
+from ..core import files
 from . import airband, channels, plan
 
 
@@ -72,8 +73,7 @@ def main(argv=None):
     if args.cmd == "plan":
         print(plan.describe(p))
         if args.config:
-            Path(args.config).write_text(airband.config(p, gain=args.gain, correction=args.ppm,
-                                                        base_port=args.port))
+            files.write_whole(args.config, airband.config(p, gain=args.gain, correction=args.ppm, base_port=args.port))
             print(f"\nWrote {args.config}")
         return
 
@@ -86,7 +86,7 @@ def main(argv=None):
         line = f"{stamp}  {tx.channel.mhz}  {tx.channel.name:<28} {tx.duration:5.1f} s  {tx.level_db:6.1f} dB"
         if save:
             f = save / f"{time.strftime('%Y%m%d-%H%M%S', time.localtime(tx.start))}-{tx.channel.mhz}.wav"
-            f.write_bytes(tx.wav())
+            files.write_whole(f, tx.wav(), sync=False)
             line += f"  {f.name}"
         print(line, flush=True)
 

@@ -1,6 +1,7 @@
 import array
 import io
 import math
+import os
 import socket
 import threading
 import time
@@ -517,7 +518,6 @@ class KeptWhole(unittest.TestCase):
         return calls.add("Pi", freq, "Tower", "tower", start, start + 2, -20, audio)
 
     def test_audio_that_cant_be_written_leaves_no_call(self):
-        from pathlib import Path
         from unittest import mock
         (self.dir / "full").write_text("")                # a file where the folder should be: like a full or read-only disk
         calls = self.calls(folder=self.dir / "full" / "calls")
@@ -526,12 +526,9 @@ class KeptWhole(unittest.TestCase):
                 self.add(calls, self.now[0])
         self.assertEqual((calls.recent(), calls.size()), ([], 0))
         calls.folder = self.dir / "calls"
-        real = Path.write_bytes
-
-        def half(path, data):
-            real(path, data[:4])
+        def full(fd):                               # written, but not onto the disk
             raise OSError(28, "No space left on device")
-        with mock.patch.object(Path, "write_bytes", half), self.assertRaises(OSError):
+        with mock.patch.object(os, "fsync", full), self.assertRaises(OSError):
             self.add(calls, self.now[0])
         self.assertEqual(calls.recent(), [])
         self.assertEqual([p for p in calls.folder.rglob("*") if p.is_file()], [])
@@ -601,15 +598,14 @@ class Outbox(unittest.TestCase):
         self.addCleanup(shutil.rmtree, d)
         box, seen = Box(d / "out"), []
         (d / "scan.mp3").write_bytes(b"ID3mp3")
-        real = Path.write_text
+        real = os.replace
 
-        def slow(path, data, *a, **k):              # the sender looks between the file's opening and its writing
-            with path.open("w") as f:
+        def slow(*a):                               # the sender looks once the note is written, before it's named
+            if not seen:
                 seen.append(box.pending())
-                return f.write(data)
-        with mock.patch.object(Path, "write_text", slow):
+            return real(*a)
+        with mock.patch.object(os, "replace", slow):
             box.take(d / "scan.mp3", {"freq": 119_000_000, "start": 1.0, "end": 2.0})
-        self.assertIs(Path.write_text, real)
         self.assertEqual(seen, [[]])
         (meta, audio, _), = box.pending()
         self.assertEqual((meta["type"], audio.read_bytes()), ("mp3", b"ID3mp3"))

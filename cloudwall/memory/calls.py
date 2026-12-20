@@ -3,6 +3,7 @@ import re
 import time
 from pathlib import Path
 
+from ..core import files
 from ..core.db import Database
 
 MAX_BYTES = 2 * 1024 ** 3
@@ -105,8 +106,7 @@ class Calls(Database):
                     day = time.strftime("%Y%m%d", time.localtime(start))
                     rel = f"{day}/{cid}.{fmt}"
                     path = self.folder / rel
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    path.write_bytes(audio)
+                    files.write_whole(path, audio)
                     self.db.execute("UPDATE calls SET file=? WHERE id=?", (rel, cid))
             except Exception:
                 if path is not None:

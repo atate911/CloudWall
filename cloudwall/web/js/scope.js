@@ -410,7 +410,8 @@ function starsStatic(state) {
   placeBoxes = [];
   const status = ssa(state);                   // first, so the map's labels keep clear of it
   let s = `<g clip-path="url(#scope-clip)">${mapLayer(state.home, k)}${airspaceLayer(state, k)}${runwayLayer(state, k)}${tfrLayer(state, k)}${fieldsLayer(state, k)}${navaidLayer(state, k)}`;
-  for (let r = 5; r * k < SQ * Math.SQRT2; r += 5) s += `<circle class="ring" r="${(r * k).toFixed(2)}"/>`;
+  const every = opt.range <= 5 ? 1 : 5;
+  for (let r = every; r * k < SQ * Math.SQRT2; r += every) s += `<circle class="ring" r="${(r * k).toFixed(2)}"/>`;
   return s + `</g>${STARS_COMPASS}${status}${heardNote(state)}`;
 }
 
@@ -418,7 +419,7 @@ function radarStatic(state) {
   if (opt.atc) return starsStatic(state);
   const R = opt.range, k = K(), home = state.home;
   placeBoxes = [];
-  const step = R <= 20 ? 5 : 10, rings = [];
+  const step = R <= 5 ? 1 : R <= 20 ? 5 : 10, rings = [];
   for (let r = step; r < R - 0.01; r += step) rings.push(r);
   rings.push(R);
   const bm = (state.charts && state.charts.map) || state.basemap, based = !!(bm && bm.enabled);

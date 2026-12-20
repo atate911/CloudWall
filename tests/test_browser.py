@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -310,9 +311,77 @@ class BrowserTest(unittest.TestCase):
     def test_a_phone(self):
         p = self.scenario("phone")
         self.assertIn("phone", p["layout"])
+        self.assertEqual(p["tabs"], ["look", "around", "log", "scan"])
+        for size, f in p["fit"].items():
+            self.assertTrue(f["lookFits"] and f["more"], (size, f))
+            self.assertLessEqual(f["over"], 1, (size, f))                      # Around without scrolling
+            self.assertGreaterEqual(f["radar"], 200, (size, f))
+        first = p["first"]
+        self.assertEqual(first["view"], "look")
+        self.assertTrue(first["flight"] and first["type"] and first["where"], first)
+        self.assertGreaterEqual(first["n"], 2)
+        self.assertNotEqual(p["stepped"]["flight"], first["flight"])
+        self.assertEqual(p["stepped"]["on"], 1)
+        self.assertEqual(p["boardTab"], "around")                              # the board is reached from Around
         self.assertGreaterEqual(p["boardRows"], 1)
-        self.assertEqual(p["view"], "now")
-        self.assertGreaterEqual(p["queue"], 1)
+        self.assertEqual(p["picked"]["view"], "look")
+        self.assertTrue(p["picked"]["shown"], p["picked"])                     # Look up shows the one tapped
+        self.assertGreater(p["picked"]["card"], 200)
+        self.assertEqual(p["picked"]["around"], "Following")
+        self.assertEqual(p["none"], "Nothing you'd see right now")
+
+    def test_a_pinch_zooms_a_phones_radar(self):
+        z = self.scenario("pinch")
+        self.assertEqual((z["in"]["range"], z["in"]["on"]), ("3", "3"))
+        self.assertEqual(z["in"]["rings"], 3)                                 # 1, 2 and 3 nm
+        self.assertEqual(z["out"]["range"], "15")
+        self.assertEqual((z["in"]["scale"], z["out"]["scale"]), (1, 1))
+        self.assertGreater(z["redrawn"], 0)
+        self.assertEqual(z["after"]["range"], "3")                            # fingers lifted off a redrawn radar aren't kept
+
+    def test_a_cars_screen_says_where_to_look_from_the_way_it_is_going(self):
+        c = self.scenario("car")
+        self.assertIn("car", c["layout"].split())
+        self.assertIn("land", c["layout"].split())
+        self.assertIn("90", c["course"])
+        self.assertEqual(c["expiry"], {"cached": None, "quiet": {"asked": 2, "placed": True}, "soon": {"asked": 2, "placed": True},
+                                       "lost": {"asked": 3, "placed": False}, "finding": True, "recovered": True})
+        self.assertRegex(c["where"], r"^(Ahead|On your (left|right)|Ahead on your (left|right)|Behind you( on the (left|right))?|Nearly straight up)")
+        self.assertEqual(c["ahead"], 1)
+        self.assertFalse(c["compass"])
+        self.assertEqual(c["sky"], "Facing E, 090°")
+        self.assertFalse(c["skyCompass"])                                     # nothing to turn with but the car
+
+    def test_look_up_by_touch_and_through_an_emergency(self):
+        u = self.scenario("lookUp")
+        self.assertEqual(u["swiped"], {"on": 1, "changed": True})
+        self.assertEqual(u["back"], 0)
+        self.assertEqual(u["redrawn"], 1)                                     # redrawn under the finger, the swipe still counts
+        self.assertEqual(u["about"]["asked"], u["about"]["shown"])            # About is of the one on screen
+        e = u["emergency"]
+        self.assertEqual((e["words"], e["pager"]), ("Squawk 7700: Emergency", "Emergency: swipe for the rest"))
+        self.assertEqual(e["card"], {"emergency": 0, "flight": 1, "hides": 1})     # said once; below it, its flight data
+        self.assertRegex(e["aside"]["pager"], r"^1 of \d+ in view$")
+        self.assertFalse(e["aside"]["red"])
+        self.assertEqual(e["aside"]["on"], 1)                                 # stepping works once it's aside
+        self.assertTrue(e["hidden"])
+        self.assertTrue(u["logo"])                                            # the first's slow logo isn't on the second
+        self.assertLessEqual(u["long"]["first"], u["long"]["more"] + 1, u["long"])
+        self.assertGreater(u["long"]["photo"], 100, u["long"])
+
+    def test_the_wall_panel_isnt_zoomed_by_two_fingers(self):
+        k = self.scenario("kioskPinch")
+        self.assertEqual((k["stored"], k["address"]), (None, "30"))
+        self.assertEqual(set(k["ranges"]), {"30"})
+
+    def test_the_tab_lit_after_a_window_turns_into_a_phones(self):
+        t = self.scenario("resizeTabs")
+        self.assertEqual((t["desktop"], t["phone"], t["back"]), (["board"], ["around"], ["board"]))
+
+    def test_the_screen_readout(self):
+        r = self.scenario("screen")
+        self.assertEqual(r["heads"], ["Screen", "Browser", "Location", "Compass"])
+        self.assertEqual(r["car"], "no")                                     # a phone isn't taken for a car
 
     def test_the_sky_view_turns_with_a_phones_compass(self):
         c = self.scenario("compass")
@@ -326,10 +395,35 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(c["pressed"], "true")
         self.assertRegex(c["legend"], r"nm around you")
         self.assertAlmostEqual(c["homeX"], -20, delta=0.2)                   # home, 3 nm west at 15 nm a side
+        self.assertNotRegex(c["words"], r"(?i)over the house|of home")       # measured from the phone, said so
         self.assertNotRegex(c["offLegend"], r"around you")
         self.assertEqual(c["offPressed"], "false")
-        self.assertRegex(c["far"]["note"], r"^You're 500 nm from home, .*Use my location")
+        self.assertRegex(c["far"]["note"], r"^You're 500 nm from Home, past the 15 nm it watches, so this is Home's sky\. .*Add a place here")
         self.assertFalse(c["far"]["me"])
+
+    def test_a_phone_follows_the_place_that_watches_where_it_is(self):
+        f = self.scenario("followPlace")
+        self.assertTrue(f["asked"] and all(a is None or re.fullmatch(r"-?\d+\.\d{3},-?\d+\.\d{3}", a) for a in f["asked"]), f["asked"])
+        self.assertEqual(f["followed"]["station"], "Vancouver · KPDX")
+        self.assertEqual(f["followed"]["by"], "auto")
+        self.assertEqual((f["followed"]["seen"]["from"], f["followed"]["seen"]["words"], f["followed"]["seen"]["place"]), ("you", None, "vancouver"))
+        self.assertEqual(f["menu"], {"follow": "true", "checked": 1})
+        # chosen by hand, it stays, and says which place watches here
+        self.assertNotIn("Vancouver", f["byHand"]["station"])
+        self.assertEqual(f["byHand"]["by"], "hand")
+        self.assertRegex(f["byHand"]["note"], r"^You're 1[34] nm from Home, near the edge of the 15 nm it watches, so aircraft past you to the "
+                                             r"north(west)? may be missing\. Vancouver watches where you are")
+        self.assertEqual(f["again"], "Vancouver · KPDX")
+        self.assertEqual(f["auto"], "auto")
+
+    def test_a_phone_follows_only_when_it_safely_can(self):
+        f = self.scenario("followEdges")
+        # a place kept from before is taken as chosen; storage that refuses the switch doesn't reload over and over
+        for case in ("kept", "blocked"):
+            self.assertNotIn("Vancouver", f[case]["station"], case)
+            self.assertEqual(f[case]["loads"], 1, case)
+        self.assertEqual(f["rough"], "This device can only tell roughly where it is, so distances here are from home.")
+        self.assertEqual(f["tapped"], "")
 
     def test_the_owners_password_is_asked_for_in_the_dialog(self):
         o = self.scenario("ownerPlace")
@@ -386,6 +480,11 @@ class BrowserTest(unittest.TestCase):
         self.assertIsNone(e["note"])
         self.assertIn("Nothing on the radar", e["caption"])
         self.assertIn("Quiet skies", e["slides"])
+
+    def test_every_screen_says_when_no_flight_data_comes(self):
+        n = self.scenario("noFlightData")
+        for screen in ("desktop", "look", "around", "board"):
+            self.assertEqual(n[screen], "No flight data", screen)
 
     def test_changing_place_from_a_tab_and_losing_one(self):
         p = self.scenario("places")
