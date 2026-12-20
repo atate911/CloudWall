@@ -88,10 +88,12 @@ class Calls(Database):
         with self.lock:
             try:
                 with self.db:
-                    same = self.db.execute("SELECT id FROM calls WHERE ts=? AND freq=? AND bytes=?",
-                                           (float(start), int(freq), len(audio))).fetchone()
-                    if same:
-                        return same[0]
+                    candidates = self.db.execute(
+                        "SELECT id, file, fmt FROM calls WHERE ts=? AND freq=? AND bytes=? AND station=? AND fmt=?",
+                        (float(start), int(freq), len(audio), str(station)[:40], fmt))
+                    for row in candidates:
+                        if self._audio(row["id"], row) == (audio, TYPES[fmt]):
+                            return row["id"]
                     cid = self.db.execute(
                         "INSERT INTO calls(ts, end, station, freq, channel, kind, level, bytes, fmt, peaks) VALUES(?,?,?,?,?,?,?,?,?,?)",
                         (float(start), float(end), str(station)[:40], int(freq), str(channel)[:60], str(kind)[:20],
@@ -182,6 +184,9 @@ class Calls(Database):
     def audio(self, cid):
         with self.lock:
             row = self.db.execute("SELECT file, fmt FROM calls WHERE id=?", (int(cid),)).fetchone()
+        return self._audio(cid, row)
+
+    def _audio(self, cid, row):
         if not row:
             return None
         ctype = TYPES.get(row["fmt"] or "wav", "audio/wav")

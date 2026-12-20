@@ -548,6 +548,14 @@ class KeptWhole(unittest.TestCase):
         self.assertNotEqual(self.add(calls, self.now[0], audio=b"RIFFlonger"), first)
         self.assertEqual(len(calls.recent()), 4)
 
+    def test_different_audio_or_station_with_same_time_frequency_and_length(self):
+        calls = self.calls()
+        first = self.add(calls, self.now[0])
+        second = self.add(calls, self.now[0], audio=b"RIFFother")
+        third = calls.add("Pi 2", 118_700_000, "Tower", "tower", self.now[0], self.now[0] + 2, -20, b"RIFFaudio")
+        self.assertEqual(len({first, second, third}), 3)
+        self.assertEqual(self.add(calls, self.now[0], audio=b"RIFFother"), second)
+
     def test_an_id_is_never_given_again(self):
         calls = self.calls()
         seen = max(self.add(calls, self.now[0] - 60 + i) for i in range(5))

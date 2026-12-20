@@ -436,7 +436,8 @@ class BadAnswerTest(unittest.TestCase):
         return [a["hex"] for a in f.fetch(45.6, -122.6, 15)], asked, f
 
     def test_an_error_or_a_list_of_something_else_fails_over(self):
-        for junk in ({"error": "quota exceeded"}, {"now": 1e9, "ac": {"abc123": self.GOOD}}, {"now": 1e9, "ac": None}):
+        for junk in ({"error": "quota exceeded"}, {"now": 1e9, "ac": {"abc123": self.GOOD}}, {"now": 1e9, "ac": None},
+                     {"aircraft": [None, "error"]}, {"ac": [{"error": "unavailable"}]}):
             got, asked, f = self.ask(junk)
             self.assertEqual((got, asked, f.name), (["abc123"], ["a", "b"], "b.example"), junk)
             self.assertIn("no aircraft list", f.state[self.A]["error"])

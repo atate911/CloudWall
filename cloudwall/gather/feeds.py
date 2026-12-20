@@ -388,7 +388,10 @@ def rows(data):
     if isinstance(data, dict):
         for key in ("ac", "aircraft"):
             if isinstance(data.get(key), list):
-                return [a for a in data[key] if isinstance(a, dict)]
+                records = [a for a in data[key] if isinstance(a, dict)]
+                # A receiver can hear an address before reporting its position.
+                if not data[key] or any(isinstance(a.get("hex"), str) and a["hex"].strip() for a in records):
+                    return records
     return None
 
 
