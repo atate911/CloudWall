@@ -65,7 +65,7 @@ Every record has the first two groups.
 <!-- shape: aircraft.feed -->
 | Key | Present | What it is |
 |---|---|---|
-| `hex` | always | ICAO 24-bit address, lower case; the id. |
+| `hex` | always | ICAO 24-bit address, lower case; the id. `~` first: an address that isn't ICAO's (TIS-B, anonymous), not the aircraft with those digits alone; no registry or photo for it. |
 | `callsign` | always | As transmitted, or null. |
 | `reg` | always | Registration (from the airframe lookup if the feed lacks it), or null. |
 | `type` | always | ICAO type designator, or null. |
@@ -266,16 +266,18 @@ Full airport weather. Marks the place as watched. Only the "always" keys before 
 <!-- shape: logbook -->
 | Key | Present | What it is |
 |---|---|---|
-| `today` | always | Flyovers today. |
-| `total` | always | All time. |
+| `today` | always | Flyovers today (the place's day, in its airport's time zone). |
+| `total` | always | Every flyover kept. |
+| `kept_since` | always | When the oldest kept flyover was (s), or null if none. |
+| `keep_days` | always | Days flyovers are kept (`[storage] keep_days`); 0: all of them. |
 | `seats_today` | always | `seats` (sum), `known` (flyovers covered), `flights`. |
-| `seats_total` | always | Same, all time. |
+| `seats_total` | always | Same, every flyover kept. |
 | `types` | always | Each type logged, most first: `type`, `name`, `model` (both from its newest flyover with either), `n`, `first`, `shape`, `length`, `known`. |
 | `types_today` | always | Today's, without `first`. |
 | `airlines` | always | `icao`, `name`, `n`. |
-| `hours` | always | Today by hour: `hour`, `n`. |
+| `hours` | always | Today by the place's hour: `hour`, `n`. |
 | `records_today` | always | `highest`, `lowest`, `fastest`, `closest`, `furthest_origin`: each `value`, `callsign`, `flight`, `type`, `origin`, `dest`, `ts`; or null. |
-| `records_all` | always | Same, all time. |
+| `records_all` | always | Same, every flyover kept. |
 | `recent` | always | Last 40, newest first (by `ts`, then `id`): [flyovers](#a-flyover). |
 
 ## `GET /api/logbook/flyovers`
@@ -298,7 +300,8 @@ One per pass overhead.
 |---|---|---|
 | `id` | always | |
 | `ts` | always | When overhead. |
-| `day` | always | Local date ("2026-11-19"). |
+| `last_ts` | always | When last seen, to the minute; null in old entries. |
+| `day` | always | The place's date ("2026-11-19"), in its airport's time zone. |
 | `hex` | always | |
 | `callsign` | always | |
 | `reg` | always | |

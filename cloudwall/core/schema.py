@@ -187,7 +187,8 @@ PAGES = (
     P("settings", "All settings", "upkeep", "list"),
 )
 # problems whose fix is on another page than their part's
-PROBLEM_PAGES = {"settings.placeholder": ("location",), "display.demo": ("feeds",), "receiver.same-serial": ("stations", "radio")}
+PROBLEM_PAGES = {"settings.placeholder": ("location",), "display.demo": ("feeds",), "receiver.same-serial": ("stations", "radio"),
+                 "place.moved": ("location", "backups")}
 
 
 def pages_of(code, part):

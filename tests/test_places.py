@@ -411,6 +411,92 @@ class HousekeepingTest(unittest.TestCase):
         self.assertNotIn(("aircraft", "0"), e.mem)
 
 
+class MovedHomeTest(unittest.TestCase):
+    """A logbook claimed over the tracking radius from its place's home holds another place's history: set
+    aside whole at start, and the place starts afresh; what the first place's file keeps for all stays."""
+    def setUp(self):
+        import tempfile
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.dir = Path(d.name)
+
+    def place(self, lat, lon):
+        cfg = config.load()
+        cfg["home"] = dict(cfg["home"], lat=lat, lon=lon)
+        return placing.places(cfg)[0]
+
+    def start(self, pc, name="cloudwall.db", flyover=None):
+        """As main.make_place does, then a flyover logged."""
+        from cloudwall.app.place import take_logbook
+        store = Store(str(self.dir / name))
+        moved = take_logbook(store, pc)
+        t = Tracker(pc, store, StubEnricher())
+        if flyover:
+            t.logbook.record(dict(plane(flyover, "ASA1", 0.5, home=pc["home"]), dist=0.5), time.time())
+        rows = [r["hex"] for r in store.query("SELECT hex FROM sightings ORDER BY ts")]
+        store.close()
+        return moved, rows
+
+    def history(self, path):
+        s = Store(str(path))
+        try:
+            return [r["hex"] for r in s.query("SELECT hex FROM sightings ORDER BY ts")], s.claimed(), \
+                s.cache_get("route", "ASA1", float("inf"))[1], s.cache_get("heat-paths", "2026-12-14", float("inf"))[0]
+        finally:
+            s.close()
+
+    def test_two_distant_homes_in_turn(self):
+        vancouver, florida = self.place(45.6, -122.6), self.place(28.54, -81.38)
+        self.assertEqual(self.start(vancouver, flyover="a1"), (None, ["a1"]))
+        s = Store(str(self.dir / "cloudwall.db"))
+        s.cache_put("route", "ASA1", {"flight": "AS1"})                      # a lookup every place shares
+        s.cache_put("heat-paths", "2026-12-14", {"paths": [[0, 0, 100, 100]]})
+        s.close()
+        moved, rows = self.start(florida, flyover="b2")
+        self.assertEqual(Path(moved).name, f"cloudwall-moved-{time.strftime('%Y%m%d')}.db")
+        self.assertEqual(rows, ["b2"])                                         # started afresh
+        self.assertEqual(self.history(moved), (["a1"], {"lat": 45.6, "lon": -122.6}, {"flight": "AS1"}, True))
+        self.assertEqual(self.history(self.dir / "cloudwall.db"), (["b2"], {"lat": 28.54, "lon": -81.38}, {"flight": "AS1"}, False))
+        self.assertEqual(self.start(florida, flyover="b3"), (None, ["b2", "b3"]))
+        nearby = self.place(28.54 + 0.15, -81.38)                             # 9 nm: the same place, a closer house
+        self.assertEqual(self.start(nearby), (None, ["b2", "b3"]))
+        again, rows = self.start(vancouver)
+        self.assertEqual((Path(again).name, rows), (Path(moved).name.replace(".db", "-2.db"), []))
+        self.assertEqual(self.history(again)[0], ["b2", "b3"])
+        self.assertEqual(sorted(f.name for f in config.logbook_files(self.dir / "cloudwall.db")),
+                         sorted(["cloudwall.db", Path(moved).name, Path(again).name]))      # backed up too
+
+    def test_another_places_file_and_the_placeholder(self):
+        cabin = dict(self.place(44.06, -121.31), place={"id": "cabin", "name": "Cabin"})
+        self.start(cabin, "cloudwall-cabin.db", flyover="c1")
+        moved, rows = self.start(dict(self.place(37.66, -122.40), place={"id": "cabin", "name": "Cabin"}), "cloudwall-cabin.db")
+        self.assertTrue(Path(moved).name.startswith("cloudwall-cabin-moved-"))
+        self.assertEqual((self.history(moved)[0], rows), (["c1"], []))
+        placeholder = self.place(config.DEFAULTS["home"]["lat"], config.DEFAULTS["home"]["lon"])
+        self.assertEqual(self.start(placeholder, flyover="p1"), (None, ["p1"]))
+        real = self.place(45.62, -122.65)                                     # the house, 8 nm from the example's
+        moved, rows = self.start(real)
+        self.assertEqual((self.history(moved)[0], rows), (["p1"], []))       # the example's sky, not the house's
+        self.start(real, flyover="h1")
+        self.assertEqual(self.start(placeholder), (None, ["h1"]))             # settings lost: the house's history stays,
+        self.assertEqual(self.history(self.dir / "cloudwall.db")[1], {"lat": 45.62, "lon": -122.65})   # and its claim
+
+    def test_a_copy_that_cant_be_made_changes_nothing(self):
+        import sqlite3
+        from unittest import mock
+        self.start(self.place(45.6, -122.6), flyover="a1")
+        full = sqlite3.OperationalError("database or disk is full")
+        with mock.patch.object(Store, "set_aside", side_effect=full), self.assertLogs("cloudwall", "ERROR"):
+            self.assertEqual(self.start(self.place(28.54, -81.38)), (None, ["a1"]))
+        self.assertEqual(self.history(self.dir / "cloudwall.db")[:2], (["a1"], {"lat": 45.6, "lon": -122.6}))    # tried again next start
+        self.assertEqual(sorted(f.name for f in self.dir.iterdir() if "moved" in f.name), [])
+        s = Store(str(self.dir / "cloudwall.db"))
+        with self.assertRaises(sqlite3.OperationalError):
+            s.set_aside(str(self.dir / "no such folder" / "aside.db"))
+        self.assertEqual(s.count("1"), 1)
+        s.close()
+
+
 class FaultToleranceTest(unittest.TestCase):
 
     def test_a_logbook_that_cant_be_written_doesnt_stop_the_board(self):

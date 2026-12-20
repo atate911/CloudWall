@@ -119,6 +119,7 @@ class BrowserTest(unittest.TestCase):
         self.assertGreaterEqual(rp["airports"], 3)
         self.assertEqual(rp["ladder"], 1)
         self.assertEqual((d["logbook"]["stats"], d["logbook"]["hours"]), (6, 24))
+        self.assertRegex(d["logbook"]["kept"][2], r"^Flyovers since \w")         # kept 365 days: not "all time"
         self.assertIn("No channels yet", d["scanner"]["said"])
         self.assertTrue(d["scanner"]["button"])
         self.assertEqual(d["scanner"]["band"], 1)

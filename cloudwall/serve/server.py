@@ -227,7 +227,7 @@ def make_server(cfg, places, charts=None, logos=None):
             if path == "/api/heat":
                 return self._send(200, place.heatmap())
             if path == "/api/logbook":
-                return self._send(200, place.logbook())
+                return self._send(200, dict(place.logbook(), keep_days=places.saved.section("storage").get("keep_days")))
             if path == "/api/logbook/flyovers":
                 try:
                     before = float(q["before"][0]) if q.get("before") else None
@@ -241,7 +241,7 @@ def make_server(cfg, places, charts=None, logos=None):
                 hexid = (q.get("hex") or [""])[0].strip().lower()
                 if not about.CODE.match(code):
                     return self._send(400, {"error": "type must be an ICAO type designator, such as B39M"})
-                return self._send(200, place.about_type(code, hexid if re.fullmatch(r"[0-9a-f]{1,8}", hexid) else None))
+                return self._send(200, place.about_type(code, hexid if re.fullmatch(r"~?[0-9a-f]{1,8}", hexid) else None))
             if path.startswith("/tiles/"):
                 return self._tile(path)
             if path.startswith("/logos/"):

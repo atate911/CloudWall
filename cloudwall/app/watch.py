@@ -167,6 +167,9 @@ class Watch:
             elif free < 1e9:
                 yield health.trouble("storage.low", f"{free / 1e9:.2f} GB free where the logbooks are")
         for place in list(self.places):
+            if getattr(place, "moved", None):
+                yield health.trouble("place.moved", f"{place.name}: the history logged for another home was set aside as "
+                                                    f"{place.moved}, and its logbook {place.store.path} started again")
             err = place.tracker.storage_error
             n = self.storage_failures[place.id] = self.storage_failures.get(place.id, 0) + 1 if err else 0
             if err:

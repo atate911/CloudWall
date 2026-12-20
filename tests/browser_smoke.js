@@ -109,7 +109,8 @@ const SCENARIOS = {
     await page.waitForSelector(".wx-days svg.wd");
     await tab(page, "log");
     await page.waitForSelector("#log .stats");
-    out.logbook = { stats: await count(page, "#log .stat"), hours: await count(page, "#log .hours i") };
+    out.logbook = { stats: await count(page, "#log .stat"), hours: await count(page, "#log .hours i"),
+      kept: await page.$$eval("#log .stat .label", (l) => l.map((x) => x.textContent)) };
     await tab(page, "scan");
     await page.waitForSelector("#scan .sc-state");
     out.scanner = { said: await text(page, "#scan .sc-state p"), button: await page.$eval("#btn-scan", (b) => b.hidden), band: await count(page, "#scan .sc-band") };

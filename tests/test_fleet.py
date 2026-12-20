@@ -20,9 +20,10 @@ setUpModule, tearDownModule = support.setUpModule, support.tearDownModule
 DAY = 86400
 
 
-def row(type_code, name=None, hexid="a1", airline=None, ts=0.0):
+def row(type_code, name=None, hexid="a1", airline=None, ts=0.0, day=None):
     return {"type": type_code, "type_name": name, "model": None, "hex": hexid,
-            "airline_icao": airline and airline[0], "airline": airline and airline[1], "ts": ts}
+            "airline_icao": airline and airline[0], "airline": airline and airline[1], "ts": ts,
+            "day": day or time.strftime("%Y-%m-%d", time.localtime(ts))}
 
 
 class ExportTest(unittest.TestCase):
@@ -48,6 +49,12 @@ class ExportTest(unittest.TestCase):
         self.assertEqual(got["types_missing"]["drawing"], ["ZZ9Q"])
         self.assertEqual(got["covered_percent"]["drawing"], round(100 * 8 / 9, 1))
         self.assertEqual(got["without_type"], [{"name": "Vans RV-15", "flyovers": 2}, {"name": "(nothing known)", "flyovers": 1}])
+
+    def test_dates_are_each_flyovers_own_day(self):
+        support.host_zone(self, "America/Los_Angeles")
+        ts = 1797139800.0                       # 00:30 on 13 December 2026 in Florida, the 12th here
+        got = fleet.export([("Florida", [row("B738", ts=ts, day="2026-12-13"), row("B738", ts=ts - DAY, day="2026-12-12")])])
+        self.assertEqual((got["seen"][0]["first"], got["seen"][0]["last"]), ("2026-12-12", "2026-12-13"))
 
     def test_an_empty_logbook(self):
         got = fleet.export([])

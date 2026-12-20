@@ -7,7 +7,7 @@ from ..core import config
 from ..reference import about, aircraft, drawings
 from ..reference.seats import seats
 
-ROWS = "SELECT type, type_name, model, hex, airline_icao, airline, ts FROM sightings"
+ROWS = "SELECT type, type_name, model, hex, airline_icao, airline, ts, day FROM sightings"
 ASPECTS = ("drawing", "measurements", "wake", "seats", "write_up")     # most important first
 
 
@@ -35,8 +35,7 @@ def known(code):
 
 
 def export(logbooks):
-    """logbooks: [(name, [flyover rows])]."""
-    day = lambda ts: time.strftime("%Y-%m-%d", time.localtime(ts)) if ts else None
+    """logbooks: [(name, [flyover rows])]. Dates are each flyover's day, in its place's calendar."""
     by, untyped = {}, Counter()
     total = 0
     for _, rows in logbooks:
@@ -46,13 +45,15 @@ def export(logbooks):
             if not code:
                 untyped[(r["type_name"] or r["model"] or "").strip() or "(nothing known)"] += 1
                 continue
-            t = by.setdefault(code, {"n": 0, "hexes": set(), "first": None, "last": None, "name": None, "seen": 0,
-                                     "airlines": Counter(), "airline_names": {}})
+            t = by.setdefault(code, {"n": 0, "hexes": set(), "first": None, "last": None, "first_day": None, "last_day": None,
+                                     "name": None, "seen": 0, "airlines": Counter(), "airline_names": {}})
             ts = r["ts"] or 0
             t["n"] += 1
             t["hexes"].add(r["hex"])
-            t["first"] = ts if t["first"] is None else min(t["first"], ts)
-            t["last"] = ts if t["last"] is None else max(t["last"], ts)
+            if t["first"] is None or ts < t["first"]:
+                t["first"], t["first_day"] = ts, r["day"]
+            if t["last"] is None or ts >= t["last"]:
+                t["last"], t["last_day"] = ts, r["day"]
             if (r["type_name"] or r["model"]) and ts >= t["seen"]:      # the name last logged under
                 t["name"], t["seen"] = r["type_name"] or r["model"], ts
             if r["airline_icao"]:
@@ -65,7 +66,7 @@ def export(logbooks):
         for k in missing:
             lacking[k] += t["n"]
         types.append({"type": code, "name": t["name"], "flyovers": t["n"], "percent": round(100 * t["n"] / typed, 2),
-                      "airframes": len(t["hexes"]), "first": day(t["first"]), "last": day(t["last"]),
+                      "airframes": len(t["hexes"]), "first": t["first_day"], "last": t["last_day"],
                       "airlines": [{"icao": a, "name": t["airline_names"].get(a), "flyovers": n}
                                    for a, n in t["airlines"].most_common(3)],
                       "cloudwall": has, "missing": missing})

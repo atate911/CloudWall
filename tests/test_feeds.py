@@ -2,6 +2,7 @@ import json
 import math
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from cloudwall.core import config, geo
@@ -74,6 +75,9 @@ class SourceTest(unittest.TestCase):
         self.assertEqual(by["UAL1953"]["alt"], 3625)
         self.assertTrue(by["ASA714"]["on_ground"])
         self.assertEqual(by["ASA714"]["alt"], 0)
+
+    def test_an_address_that_isnt_icao_keeps_its_mark(self):
+        self.assertEqual(feeds.normalise({"hex": "~ABC123"})["hex"], "~abc123")
 
 
 class FeedsTest(unittest.TestCase):
@@ -183,6 +187,7 @@ class MergedTest(unittest.TestCase):
         moved = geo.haversine_nm(45.0, -122.0, a["lat"], a["lon"])
         self.assertAlmostEqual(moved, 0.5, delta=0.01)
         self.assertGreater(a["lon"], -122.0)
+        self.assertEqual(a["measured"], (45.0, -122.0))
 
     def test_newer_public_position_beats_a_stale_receiver_one(self):
         self.answers = {"rx": [self.rec("ddd444", 45.0, -122.0, seen_pos=20)],
@@ -207,7 +212,14 @@ class MergedTest(unittest.TestCase):
         a = self.fetch()["fff666"]
         self.assertEqual((a["type"], a["reg"]), ("B39M", "N123AS"))
         self.assertTrue(a["military"])
-        self.assertEqual(set(a), set(feeds.normalise({"hex": "x"})) | {"heard_by"})
+        self.assertEqual(set(a), set(feeds.normalise({"hex": "x"})) | {"heard_by", "measured"})
+
+    def test_an_address_that_isnt_icao_is_another_aircraft(self):
+        self.answers = {"rx": [self.rec("abc123", 45.0, -122.0, t="B738")],
+                        "pub": [self.rec("~abc123", 45.5, -122.5, seen_pos=1)]}
+        got = self.fetch()
+        self.assertEqual(set(got), {"abc123", "~abc123"})
+        self.assertEqual((got["abc123"]["type"], got["~abc123"]["type"]), ("B738", None))
 
     def test_receiver_asked_often_the_public_feed_only_every_few_seconds(self):
         asked = []
@@ -266,6 +278,114 @@ class MergedTest(unittest.TestCase):
         self.assertRaises(ValueError, config.check, "source", {"merge": "yes"})
 
 
+def east(nm, north=0.0, **kw):
+    """A feed's record nm east and north of home, heading west at 480 kt."""
+    home = config.DEFAULTS["home"]
+    return dict({"hex": "abc123", "flight": "ASA1", "lat": home["lat"] + north / 60, "alt_baro": 3000, "gs": 480, "track": 270,
+                 "lon": home["lon"] + nm / (60 * math.cos(math.radians(home["lat"])))}, **kw)
+
+
+class BoardFromFeedTest(unittest.TestCase):
+    """The tracker fed by a feed: its clock (and the tracker's) at self.t."""
+
+    def setUp(self):
+        self.t = time.time()
+        self.rows = {"rx": [], "pub": []}
+
+        def fake(url, timeout=0):
+            return {"now": self.t, "aircraft": self.rows["rx"]} if url == RX else {"now": self.t * 1000, "ac": self.rows["pub"]}
+        real, feeds.ask = feeds.ask, support.answering(fake)
+        self.addCleanup(setattr, feeds, "ask", real)
+        self.store = Store(":memory:")
+        self.tracker = Tracker(config.load(), self.store, StubEnricher())
+
+    def update(self, source):
+        raw = source.fetch(45.6, -122.6, 15, clock=lambda: self.t) if isinstance(source, feeds.Feeds) \
+            else source.fetch(45.6, -122.6, 15)
+        with mock.patch("cloudwall.picture.tracker.time.time", return_value=self.t):
+            self.tracker.update(raw, "test")
+            return self.tracker.snapshot()
+
+    def logged(self):
+        return [(r["hex"], r["min_dist_nm"], json.loads(r["badges"]))
+                for r in self.store.query("SELECT hex, min_dist_nm, badges FROM sightings ORDER BY id")]
+
+
+class OldFixTest(BoardFromFeedTest):
+    """readsb lists a lost aircraft at its last fix for up to a minute, seen_pos growing as its clock moves on."""
+
+    def test_the_same_fix_again_is_no_new_observation_and_ages_out(self):
+        feed, fixed = feeds.Feeds([RX], quiet=True), self.t - 2
+        row = east(0, north=1.0, squawk="7700")
+
+        def answer(later):
+            self.t = fixed + 2 + later
+            self.rows["rx"] = [dict(row, seen_pos=self.t - fixed)]
+            return self.update(feed)
+        self.assertEqual([a["hex"] for a in answer(0)["aircraft"]], ["abc123"])
+        visit, line = self.tracker.logbook.active["abc123"]["ts"], self.tracker.tracks.heat_live["abc123"][1]
+        for later in (5, 30, 58):
+            s = answer(later)
+            self.assertEqual((self.tracker.logbook.active["abc123"]["ts"], self.tracker.tracks.heat_live["abc123"][1]),
+                             (visit, line), later)
+            self.assertEqual(s["emergency"], [])
+        self.assertEqual(answer(59)["aircraft"], [])                   # over a minute old
+
+
+class MeasuredFixTest(BoardFromFeedTest):
+    """Merged moves a lagging fix on to now, for display: the logbook, heatmap and emergency count take the fix."""
+
+    def setUp(self):
+        super().setUp()
+        self.m = feeds.Merged([RX, PUB], clock=lambda: self.t)
+        self.addCleanup(self.m.close)
+
+    def test_a_flight_that_turns_short_of_overhead_isnt_logged(self):
+        self.rows["pub"] = [east(5.0, seen_pos=12)]                     # 12 s at 480 kt: 1.6 nm on, inside 3.5 nm
+        [a] = self.update(self.m)["aircraft"]
+        self.assertAlmostEqual(a["dist"], 3.4, delta=0.02)
+        self.assertNotIn("measured", a)
+        self.t += 5
+        self.rows["pub"] = [east(4.4, north=0.3, track=0, seen_pos=12)]
+        self.update(self.m)
+        self.assertEqual(self.logged(), [])
+
+    def test_the_closest_logged_is_where_it_was_measured(self):
+        self.rows["pub"] = [east(2.0, seen_pos=10, gs=360)]             # 1 nm on, to 1 nm out
+        self.assertAlmostEqual(self.update(self.m)["aircraft"][0]["dist"], 1.0, delta=0.02)
+        [(_, closest, _)] = self.logged()
+        self.assertAlmostEqual(closest, 2.0, delta=0.01)
+        x, _, _ = self.tracker.tracks.heat_live["abc123"][0][-1]
+        self.assertAlmostEqual(x, 2.0, delta=0.01)
+
+    def test_a_fix_moved_on_again_is_no_second_report_of_an_emergency(self):
+        self.m.public_every = 10                                       # its answer kept between asks
+        self.rows["pub"] = [east(8.0, seen_pos=1, squawk="7700")]
+        for _ in range(3):
+            self.assertEqual(self.update(self.m)["emergency"], [])
+            self.t += 1
+        self.t += 10
+        self.rows["pub"] = [east(6.0, seen_pos=1, squawk="7700")]
+        self.assertEqual([a["hex"] for a in self.update(self.m)["emergency"]], ["abc123"])
+
+
+class NonIcaoAddressTest(BoardFromFeedTest):
+    """readsb marks an address that isn't ICAO's (TIS-B, anonymous) with "~": not the aircraft with those digits."""
+
+    def test_both_at_once_and_one_after_the_other(self):
+        feed = feeds.Feeds([RX], quiet=True)
+        self.rows["rx"] = [east(0, north=1.0, seen_pos=0), east(0, north=2.0, hex="~ABC123", flight=None, seen_pos=0)]
+        self.assertEqual({a["hex"] for a in self.update(feed)["aircraft"]}, {"abc123", "~abc123"})
+        self.assertEqual([(h, b) for h, _, b in self.logged()], [("abc123", ["NEW AIRLINE"]), ("~abc123", [])])
+        self.tracker.logbook.active.clear()
+        with self.store.db:
+            self.store.db.execute("UPDATE sightings SET ts = ts - 3600, last_ts = last_ts - 3600")
+        self.t += 5
+        self.rows["rx"] = [east(0, north=0.5, hex="~abc123", flight=None, seen_pos=0)]
+        self.update(feed)
+        self.assertEqual([(h, b) for h, _, b in self.logged()][2:], [("~abc123", ["2nd VISIT"])])
+
+
 class FeedExtrasTest(unittest.TestCase):
     def test_extra_fields(self):
         raw = {"hex": "ac32f2", "flight": "SWA4083 ", "r": "N8851Q", "t": "B38M", "desc": "BOEING 737 MAX 8", "year": "2023",
@@ -294,7 +414,7 @@ class FeedExtrasTest(unittest.TestCase):
         t.update([plane("a2", "N7RV", 1.0, typ="RV7", desc="Van's RV-7", category="A1")], "test")
         h = t.snapshot()["hero"]
         self.assertEqual((h["type_name"], h["model"]), ("Van's RV-7", "Vans RV-7A"))
-        L = t.store.logbook(time.strftime("%Y-%m-%d"))
+        L = t.store.logbook(t.logbook.day(time.time()))
         self.assertEqual([(x["type"], x["model"], x["n"]) for x in L["types_today"]], [("RV7", "Vans RV-7A", 1)])
         self.assertEqual(L["types"][0]["model"], "Vans RV-7A")
 
@@ -511,6 +631,17 @@ class PacedFeedsTest(unittest.TestCase):
         self.t += 5                                                     # airplanes.live's 10 s gap isn't up
         self.assertEqual(self.fetch(f), ["ccc333"])
         self.assertEqual(len(self.asked), 1)
+
+    def test_a_held_answer_comes_afresh_while_its_fixes_are_under_a_minute_old(self):
+        allow = {"limit": 500, "remaining": 319, "reset_s": 38859}     # asked every 2 min
+        self.replies = {"adsb.lol": lambda: (self.doc("aaa111"), allow)}
+        f = feeds.Feeds([ADSBLOL], quiet=True)
+        fetch = lambda: f.fetch(45.59, -122.47, 15, clock=lambda: self.t)
+        fetch()[0]["on_ground"] = True                                  # as the tracker may
+        self.t += 30
+        self.assertEqual([(a["hex"], a["on_ground"]) for a in fetch()], [("aaa111", False)])
+        self.t += 30                                                    # its fix 61 s old
+        self.assertEqual((fetch(), len(self.asked)), ([], 1))
 
     def test_a_key_goes_with_its_own_network_only(self):
         self.replies = {"adsb.lol": lambda: (self.doc("aaa111"), None)}

@@ -1,9 +1,11 @@
 import json
 import time
 
+from ..core import days
 from ..reference import aircraft, airlines
 
 RESIGHT_SECONDS = 30 * 60      # overhead again after this long is a new flyover
+SEEN_SAVE_S = 60               # the time last seen, written this often: enough for a restart, kind to an SD card
 IDENTITY = ("type", "callsign", "reg", "airline_icao")     # filled in once known, never changed, so they can't flap
 ORDER = ("MILITARY", "MEDICAL", "RARE TYPE", "HEAVY", "HELICOPTER", "NEW TYPE", "NEW AIRLINE")   # after emergencies; the visit last
 
@@ -36,14 +38,25 @@ def with_badge(badges, b):
 
 
 class Logbook:
-    def __init__(self, store):
-        self.store = store
-        self.active = {}          # hex -> the flyover in progress: {"id", "min", "ts", "badges", ...}
+    def __init__(self, store, tz=None):
+        """tz: the place's zone, whose calendar its days are in."""
+        self.store, self.tz = store, tz
+        self.active = {}          # hex -> the flyover in progress: {"id", "min", "ts" (last seen), "badges", ...}
         self.tidied = 0.0
 
+    def day(self, ts):
+        return days.day(ts, self.tz)
+
     def today(self):
-        day = time.strftime("%Y-%m-%d")
+        day = self.day(time.time())
         return self.store.count("day=?", (day,)), self.store.seat_total("day=?", (day,))["seats"]
+
+    def flush(self, overhead=()):
+        """Save the final partial minute when a pass ends or the service stops."""
+        for hexid, s in self.active.items():
+            if hexid not in overhead and s["ts"] > s["seen_saved"]:
+                self.store.update_sighting(s["id"], last_ts=s["ts"])
+                s["seen_saved"] = s["ts"]
 
     def tidy(self, now):
         if now - self.tidied > 60:
@@ -84,11 +97,13 @@ class Logbook:
         if not s or now - s["ts"] > RESIGHT_SECONDS:
             badges = self._badges(a, known["airline_icao"])
             sid = self.store.add_sighting(
-                ts=now, day=time.strftime("%Y-%m-%d", time.localtime(now)), hex=a["hex"],
+                ts=now, last_ts=now, day=self.day(now), hex=a["hex"],
                 badges=badges, seats=n, **known, **closest(a))
-            s = self.active[a["hex"]] = dict(known, id=sid, min=a["dist"], badges=badges, seats=n)
+            s = self.active[a["hex"]] = dict(known, id=sid, min=a["dist"], badges=badges, seats=n, seen_saved=now)
         s["ts"] = now
         upd, new = {}, {}         # the row's changes; the entry's, once they are saved
+        if now - s["seen_saved"] >= SEEN_SAVE_S:
+            new["seen_saved"] = upd["last_ts"] = now
         if a["dist"] < s["min"]:
             new["min"] = a["dist"]
             upd.update(closest(a))
@@ -140,15 +155,15 @@ class Logbook:
 
     def _resume(self, hexid, now):
         """After a restart, carry on a recent flyover rather than count it twice."""
-        rows = self.store.query("SELECT id, ts, min_dist_nm, badges, origin, dest, flight, origin_nm, type, callsign, reg, "
-                                "airline_icao, type_name, model, photo, seats "
-                                "FROM sightings WHERE hex=? AND ts>? ORDER BY ts DESC LIMIT 1",
+        rows = self.store.query("SELECT id, COALESCE(last_ts, ts) AS seen, min_dist_nm, badges, origin, dest, flight, origin_nm, "
+                                "type, callsign, reg, airline_icao, type_name, model, photo, seats "
+                                "FROM sightings WHERE hex=? AND COALESCE(last_ts, ts)>=? ORDER BY ts DESC LIMIT 1",
                                 (hexid, now - RESIGHT_SECONDS))
         if not rows:
             return None
         r = rows[0]
         s = {k: r[k] for k in IDENTITY}
-        s.update(id=r["id"], ts=r["ts"], min=r["min_dist_nm"], badges=json.loads(r["badges"] or "[]"), seats=r["seats"],
+        s.update(id=r["id"], ts=r["seen"], seen_saved=r["seen"], min=r["min_dist_nm"], badges=json.loads(r["badges"] or "[]"), seats=r["seats"],
                  named=bool(r["type_name"]), modeled=bool(r["model"]), photo=bool(r["photo"]))
         if r["origin"]:
             s.update(route=(r["flight"], r["origin"], r["dest"]), origin_nm=r["origin_nm"])

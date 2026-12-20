@@ -68,6 +68,22 @@ def plane(hexid, callsign, north_nm, alt=3000, typ="B738", home=None, **kw):
                  "category": "A3", "military": False}, **kw)
 
 
+def host_zone(test, tz):
+    """This machine's zone is tz until test ends."""
+    import os
+    old = os.environ.get("TZ")
+    os.environ["TZ"] = tz
+    time.tzset()
+
+    def back():
+        if old is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = old
+        time.tzset()
+    test.addCleanup(back)
+
+
 def iso(offset_s):
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + offset_s))
 

@@ -107,6 +107,17 @@ CATALOGUE = {
         "The logbook's history is in the file set aside, not on the screens.",
         ["a power cut or a full disk while it was being written"],
         ["Restore the latest backup (`cloudwall restore <file> --yes`) to get the history back."]),
+    "place.moved": _t(
+        "a place's logbook held another home's history, and was set aside",
+        "That place's flyovers, records and heatmap start again; the earlier history is kept whole in the file set aside, "
+        "which backups include.",
+        ["its home was moved further than the tracking radius", "a place was given the name of one removed before",
+         "the logbook was started at the example's position, before the house was placed"],
+        ["If the house really moved, nothing needs doing: the old history stays in that file.",
+         "If the home was changed by mistake, put it back: set the home back where it was (the Location page, or the "
+         "settings file for another place), stop CloudWall (`sudo systemctl stop cloudwall`), move the file set aside "
+         "back over the logbook named (`sudo mv <file set aside> <logbook>`, and delete the logbook's -wal and -shm "
+         "files if any are left), then start it (`sudo systemctl start cloudwall`)."]),
 
     "feeds.no-positions": _t(
         "no positions are arriving",
