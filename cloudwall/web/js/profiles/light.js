@@ -1639,11 +1639,11 @@ const tri = (n, a, tw) => (name) => (new RegExp(`RV[\\s-]?${n}\\s*-?A\\b`, "i").
 
 export const families = F;
 export const types = {
-  C150: "c150", C152: "c150", C172: "c172", C182: "c182", C206: "c206", C208: "c208b",
+  C150: "c150", C152: "c150", C172: "c172", C182: "c182", C82S: "c182", C206: "c206", T206: "c206", C208: "c208b",
   P28A: "pa28", P28B: "pa28b", PA46: "pa46", P46T: "p46t",
-  SR20: ["sr22", { eng: { kind: "none", nose: { s: 0.4, z: 0.61, d: 1.93, blades: 2 } } }], SR22: "sr22",
+  SR20: ["sr22", { eng: { kind: "none", nose: { s: 0.4, z: 0.61, d: 1.93, blades: 2 } } }], SR22: "sr22", S22T: "sr22",
   DA40: "da40", DA42: "da42", BE36: "be36", BE58: "be58", M20P: "m20",
-  CH7B: "ch7b", ST75: "st75", PC12: "pc12", TBM9: "tbm9",
+  CH7B: "ch7b", ST75: "st75", PC12: "pc12", TBM7: "tbm9", TBM8: "tbm9", TBM9: "tbm9",
   RV3: "rv3", RV4: "rv4", RV6: tri(6, "rv6a", "rv6"), RV7: tri(7, "rv7a", "rv7"), RV8: tri(8, "rv8a", "rv8"),
   RV9: tri(9, "rv9a", "rv9"), RV10: "rv10", RV12: "rv12", RV14: tri(14, "rv14a", "rv14"),
 };
