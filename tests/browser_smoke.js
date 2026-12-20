@@ -699,23 +699,25 @@ const SCENARIOS = {
     out.sky = await page.evaluate(() => document.querySelector("#radar .legend tspan").textContent);
     out.skyCompass = await page.isVisible("#btn-compass");
     out.expiry = await page.evaluate(async () => {
-      const { here, travelling, startHere, expireHere, stopHere } = await import("./js/here.js");
-      let send, fail;
-      navigator.geolocation.watchPosition = (ok, bad) => { send = ok; fail = bad; return 99; };
+      const { here, travelling, startHere, freshenHere, stopHere } = await import("./js/here.js");
+      let send, fail, asked = 0;
+      navigator.geolocation.watchPosition = (ok, bad) => { send = ok; fail = bad; asked += 1; return 99; };
       const started = startHere(() => {}, { precise: true });
-      const now = Date.now(), coords = { latitude: 45, longitude: -122, accuracy: 20, speed: 25, heading: 90 };
-      send({ timestamp: now - 55000, coords });
+      const now = Date.now(), coords = { latitude: 45, longitude: -122, accuracy: 20, speed: 25, heading: 90 }, real = Date.now;
+      send({ timestamp: now - 55000, coords });                  // kept by the browser: its heading is too old to use
       await started;
-      const cached = travelling();
-      fail({ code: 2, PERMISSION_DENIED: 1 });
-      send({ timestamp: now, coords: { ...coords, accuracy: 5000 } });
-      const real = Date.now;
+      const out = { cached: travelling() };
+      fail({ code: 2, PERMISSION_DENIED: 1 });                   // signal lost a while: the last place is kept
+      const at = (s) => { Date.now = () => now + s * 1000; freshenHere(); return { asked, placed: !!here.pos }; };
       try {
-        Date.now = () => now + 70000;
-        expireHere();
-        const lost = !here.pos && here.failed.includes("from home");
+        out.quiet = at(70);                                      // asked again, still placed
+        out.soon = at(80);                                       // not asked again so soon
+        send({ timestamp: now - 55000, coords });                // the same reading handed back isn't news
+        out.lost = at(130);                                      // two minutes with nothing new: from home, finding again
+        out.finding = here.since === Date.now() && here.failed === "";
         send({ timestamp: Date.now(), coords });
-        return { cached, lost, recovered: !!here.pos && !here.failed && travelling() === 90 };
+        out.recovered = !!here.pos && travelling() === 90;
+        return out;
       } finally { Date.now = real; stopHere(); }
     });
     await page.close();

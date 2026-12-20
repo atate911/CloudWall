@@ -1,13 +1,14 @@
 // rough: only fixes too coarse to measure from have come; heading: degrees true it is travelling, while moving
 export const here = { on: false, pos: null, failed: "", since: 0, rough: false, heading: null, headingAt: 0 };
-let watch = null, precise = false, moved = () => {}, fixAt = 0;
+// fixAt: when the last new precise reading arrived (this clock, not the reading's own stamp); stamp: its stamp
+let watch = null, precise = false, moved = () => {}, fixAt = 0, stamp = null, lookedAt = 0;
 
 // m: GPS wanders, and each move redraws the map
 const STILL_M = 50;
 // m: coarser is a guess from the mobile network; the GPS is asked then
 const COARSE_M = 2000;
-// s: a watch can go quiet even while the page stays visible
-const STALE_S = 120;
+// s: a watch can go quiet, the device still or not: asked again after this, its position dropped after twice this
+const QUIET_S = 60;
 // m/s (about 9 mph): slower, the GPS's heading wanders
 const MOVING_MS = 4;
 // s: a heading this old is no longer the way it's going
@@ -17,9 +18,9 @@ const apartM = (a, b) => Math.hypot((b.lat - a.lat) * 111195, (b.lon - a.lon) * 
 // the quick, low-power fix first (Wi-Fi: tens of metres); only while the page is in view
 function look(resolve) {
   let first = !!resolve;
+  lookedAt = Date.now();
   const done = (ok) => { if (first) { first = false; resolve(ok); } };
   watch = navigator.geolocation.watchPosition((p) => {
-    if (p.timestamp < fixAt || Date.now() - p.timestamp >= STALE_S * 1000) return;
     const at = { lat: p.coords.latitude, lon: p.coords.longitude };
     if (p.coords.accuracy > COARSE_M) {
       here.rough = true;
@@ -27,10 +28,12 @@ function look(resolve) {
       return done(true);
     }
     const c = p.coords;
-    fixAt = p.timestamp;
-    here.failed = "";
+    if (p.timestamp !== stamp) { stamp = p.timestamp; fixAt = Date.now(); }        // the same reading handed back isn't news
     here.rough = false;
-    if (c.speed != null && c.speed >= MOVING_MS && c.heading != null && Number.isFinite(c.heading)) { here.heading = c.heading; here.headingAt = fixAt; }
+    if (c.speed != null && c.speed >= MOVING_MS && c.heading != null && Number.isFinite(c.heading)) {
+      here.heading = c.heading;
+      here.headingAt = Math.min(p.timestamp, Date.now());     // a reading the browser kept may be from before a turn
+    }
     else if (c.speed != null && c.speed < MOVING_MS) here.heading = null;
     if (!here.pos || apartM(here.pos, at) > STILL_M) { here.pos = at; moved(); }
     done(true);
@@ -44,12 +47,12 @@ function look(resolve) {
   }, { enableHighAccuracy: precise, timeout: 20000, maximumAge: 60000 });
 }
 
-// Checked before each state request. A stationary watch may need restarting to get a fresh fix.
-export function expireHere() {
-  if (!here.pos || Date.now() - fixAt < STALE_S * 1000) return;
-  here.pos = here.heading = null;
-  here.failed = "No recent location. Distances are from home.";
-  if (watch != null) { navigator.geolocation.clearWatch(watch); look(); }
+// before each state request and on coming back to the page: a quiet watch is asked again, then let go of
+export function freshenHere() {
+  if (!here.on || !fixAt) return;
+  const now = Date.now(), quiet = now - fixAt;
+  if (here.pos && quiet >= 2 * QUIET_S * 1000) { here.pos = here.heading = null; here.since = now; }
+  if (watch != null && quiet >= QUIET_S * 1000 && now - lookedAt >= QUIET_S * 1000) { navigator.geolocation.clearWatch(watch); look(); }
 }
 
 // the way this device is travelling, or null while it's still (or it hasn't said)
@@ -74,6 +77,7 @@ export function stopHere() {
   watch = null;
   precise = false;
   fixAt = 0;
+  stamp = null;
   here.on = false;
   here.pos = null;
   here.heading = null;
@@ -85,6 +89,6 @@ document.addEventListener("visibilitychange", () => {
     if (watch != null) { navigator.geolocation.clearWatch(watch); watch = null; }
     return;
   }
-  expireHere();
+  freshenHere();
   if (watch == null) look();
 });
