@@ -17,7 +17,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .. import __version__
-from ..core import health
+from ..core import files, health
 from ..core.http import post_json
 from ..sense import station as sensed
 from .station_feeds import StationFeeds, decoder_reader
@@ -48,18 +48,14 @@ def write_conf(conf, path=None):
     text = ("# Written by `cloudwall station join`: this station's place on its wall. The key is its\n"
             "# password there: keep this file private (`sudo cloudwall station leave` takes it away).\n[station]\n"
             + "".join(f'{k} = "{str(conf[k]).replace(chr(34), "")}"\n' for k in ("wall", "id", "key", "name") if conf.get(k)))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
-    with os.fdopen(fd, "w") as f:
-        f.write(text)
+    owner = None
     if os.geteuid() == 0:                   # the service reads it as the cloudwall group
         try:
             import grp
-            os.chown(tmp, 0, grp.getgrnam("cloudwall").gr_gid)
+            owner = (0, grp.getgrnam("cloudwall").gr_gid)
         except KeyError:
             pass
-    os.replace(tmp, path)
+    files.write_whole(path, text, 0o640, owner=owner)
 
 
 def at_home(url):
@@ -133,9 +129,8 @@ def apply(desired, facts, state=None, radio=None):
                               squelch_snr=squelch if squelch > 0 else None, stats=stats)
         path = state / "rtl_airband.conf"
         try:
-            state.mkdir(parents=True, exist_ok=True)
             if not path.exists() or path.read_text() != text:
-                path.write_text(text)
+                files.write_whole(path, text)
             applied["radio"] = {"state": "ready, and off", "config": str(path), "heard": len(p.heard), "scanned": len(p.scan)}
             if radio.get("enabled") and runner is not None:
                 runner.set(path, airband.ports(p), chans, voice_filter=radio.get("voice_filter", True) is not False, stats=stats)
@@ -187,8 +182,7 @@ class Reporter:
             if self.saved is None and path.exists():
                 self.saved = path.read_text()
             if text != self.saved:              # SD card: written only when it changes
-                self.state.mkdir(parents=True, exist_ok=True)
-                path.write_text(text)
+                files.write_whole(path, text)
                 self.saved = text
         except OSError:
             pass

@@ -1,6 +1,8 @@
 .scope { --edge: 0px; display: flex; padding: 2.6rem 0; }
 #scope-seg { position: absolute; top: var(--edge); left: var(--edge); z-index: 3; }
 #scope > .key-seg { position: absolute; top: var(--edge); left: calc(var(--edge) + var(--seg-w, 11rem)); z-index: 3; }
+/* app.js zooms it on a pinch, not the page */
+#radar { touch-action: pan-x pan-y; }
 #radar .bezel { fill: none; stroke: var(--slate); stroke-width: .3; stroke-linecap: butt; opacity: .8; }
 #radar .bezel.major { stroke: var(--ink-2); stroke-width: .45; }
 #radar .bearing { font: 3.6px var(--sans); fill: var(--slate); }

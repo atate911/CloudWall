@@ -9,12 +9,12 @@ from pathlib import Path
 
 from ..gather import area, contrails, demo, explain, feeds, outlook, tfr, weather, weather_words
 from ..reference import about, aircraft, airports, placing, seats
-from ..core import config, geo
+from ..core import config, files, geo
 from ..core.activity import Activity
 from ..gather.enrich import Enricher
 from ..gather.shared import Shared
 from ..memory.store import PLACE_KINDS
-from ..picture import atc
+from ..picture import atc, look, viewer
 from ..picture.tracker import Tracker
 
 log = logging.getLogger("cloudwall")
@@ -55,14 +55,30 @@ class Place:
                 # enough for a screen's own location to match a place
                 "lat": round(self.cfg["home"]["lat"], 3), "lon": round(self.cfg["home"]["lon"], 3)}
 
-    def state(self, pin=None, range_nm=0, square=False, reach=1.0):
-        """pin: the flight this screen follows. range_nm, square, reach: how far its radar or map looks."""
+    def state(self, pin=None, range_nm=0, square=False, reach=1.0, at=None, was=None, best=None, first=None, travelling=None,
+              show=None):
+        """pin: the flight this screen follows. range_nm, square, reach: how far its radar or map looks.
+        at: where the screen is (viewer.point), was: what it last showed overhead, best: the place that
+        watches there best (viewer.best), first: what it shows first of what can be seen (look.order),
+        travelling: the way the screen is moving (look.course), used while measured from it; show: the
+        one its Look up shows."""
         self.activity.touch()
         self.tracker.want_range(range_nm, square, reach)
         self.tracker.want_pin(pin)
         live = getattr(self.shared.enricher, "live", None)
         w = self.weather and dict(self.weather, stale=weather.is_stale(self.weather.get("time")))
-        return dict(self.tracker.snapshot(pin), place=self.id, weather=w, heard=self.heard, tfrs=self.restrictions(),
+        seen = None
+        if at:
+            seen = viewer.observer(self.cfg, self.name, at, best.name if best and best is not self else None)
+            seen["place"] = best and best.id
+        mine = at if seen and seen["from"] == "you" else None
+        snap = self.tracker.snapshot(pin, mine, was, show)
+        # past the radius too: a jet 20 nm off at 35,000 ft is 15° up
+        seeable = look.order(snap["aircraft"] + snap["beyond"], self.tracker.home.get("elevation_ft", 0), first,
+                             travelling if mine else None)
+        if show:
+            self.tracker.want_look([show] + [s["hex"] for s in seeable])
+        return dict(snap, look=seeable, observer=seen, place=self.id, weather=w, heard=self.heard, tfrs=self.restrictions(),
                     contrails={k: v for k, v in self.contrails.items() if k != "levels"} if self.contrails else None,
                     live_routes=live.status() if live else None)
 
@@ -426,9 +442,7 @@ class Places:
     def _save(self, added=None):
         if not self.saved_path:
             return
-        tmp = self.saved_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(list((self.added if added is None else added).values()), indent=1))
-        tmp.replace(self.saved_path)
+        files.write_whole(self.saved_path, json.dumps(list((self.added if added is None else added).values()), indent=1))
 
 
 def _unsaved(e):

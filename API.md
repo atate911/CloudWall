@@ -19,6 +19,11 @@ One place's board. Asking marks the place as watched.
 | `square=1` | ATC square radar: corners reach 1.4×. |
 | `reach=` | Multiple of `range` the view reaches (1–3): Map view / chart radar corners, device-centred view. Extra aircraft go in `beyond`. |
 | `pin` | `hex` this screen follows: becomes `hero` for this request. |
+| `at` | Where this screen is, "lat,lon" (kept to 3 decimals, never stored). Within the tracking radius, the aircraft keys from `dist` to `due`, `hero`, `overhead`, `next` and `emergency` are measured from it, its ground taken to be as high as home's; past it, from home. See `observer`. |
+| `was` | With `at`: the `overhead` this screen showed last, kept unless another is 12° higher. |
+| `first` | The `hex` this screen shows first of `look`: kept first unless another scores half as high again. |
+| `course` | With `at`, while measured from it: the way this screen is travelling (degrees true), sent only while it moves; `look`'s `where` then says the side ("On your left, about 10° up"). |
+| `show` | The `hex` this screen's Look up shows: sent back whole as `shown`. It and the rest of `look` are looked up (free sources only) while asked. |
 
 <!-- shape: state -->
 | Key | Present | What it is |
@@ -27,6 +32,7 @@ One place's board. Asking marks the place as watched.
 | `now` | always | Server clock. |
 | `status` | always | Position feed: `source` (host), `ok` (false too once the last positions are over 60 s old: the board is cleared then), `updated` (last positions), `error` (last failure, "no positions for N s" for a feed gone quiet without one, or null), `storage` (why the logbook/heatmap save failed last update, or null), `every` (s between updates). |
 | `place` | always | This answer's place id. |
+| `observer` | always | With `at`, else null: `lat`, `lon` (as used), `from_home_nm`, `from` ("you" within the tracking radius, else "home": what this answer is measured from), `words` (a sentence when near the radius's edge or past it, else null), `place` (the id of the place that watches there best: inside before edge, then the nearest home, this one staying unless another's is 1 nm nearer; null when none does). |
 | `places` | always | Every place: `id`, `name`, `icao`, `iata`, `city`, `zip`, `lat` and `lon` (3 decimals), `added` (set up from a screen; removable). |
 | `home` | always | `name`, `lat`, `lon`, `elevation_ft`, `zip` (if set by one). |
 | `airport` | always | `icao`, `iata`, `name`, `city`, `lat`, `lon`, `elevation_ft`, `tz` (IANA; the screens' clock zone; or null); `runways` (`name`, `ends` as two `[lat, lon]`, `length_ft`); `others`, small fields (`code`, `icao`, `name`, `city`, `lat`, `lon`, `elevation_ft`, `runways`); `airspace`, class B/C/own D (`id`, `class`, `floor`, `ceiling`, `label`, `rings`); `navaids` (`ident`, `name`, `type`, `lat`, `lon`); `helipads`, hospital helipads past the longest range, US only (`code`, `name`, `short`, `city`, `lat`, `lon`, `elevation_ft`). |
@@ -34,10 +40,13 @@ One place's board. Asking marks the place as watched.
 | `ranges` | always | Radar ranges, nm: tracking radius, then longer. |
 | `kiosk` | always | `[kiosk]` as saved (board changes arrive next poll): `place`, `view` (`card`, `radar`, `map`, `sky`), `radar`, `tracks`, `range_nm`, `density` (`simple`, `detailed`), `quiet` ("23:00-06:30" or ""). |
 | `aircraft` | always | Within the tracking radius, nearest first: [aircraft](#an-aircraft). |
-| `beyond` | always | Airborne past the tracking radius, only while asked (longer `range`, `square`, `reach`). Radar only; never looked up. |
+| `beyond` | always | Airborne past the tracking radius, as far as the feed is asked (twice the radius, farther while a longer `range`, `square` or `reach` asks). Looked up only while `show` asks. |
 | `hero` | always | Card aircraft: the followed one, else overhead, else null; with its track. |
 | `overhead` | always | `hex` overhead regardless of pin, or null. |
 | `pinned` | always | The `pin` if within the tracking radius, else null (stop asking). |
+| `shown` | always | With `show`: that one of `aircraft` or `beyond`, with its track as `hero` has; else, or once gone, null. |
+| `headline` | always | The radar's summary line: "AS 512 is squawking 7700: emergency", else "No flight data" (the feed failing, nothing airborne in `aircraft`), "Nothing on the radar within 15 nm", "A quiet spell: three aircraft within 15 nm" (one to four in the air), or "12 aircraft within 15 nm". |
+| `look` | always | What can be seen, from where distances are measured, of `aircraft` and `beyond`, likeliest to be the one they're looking at first, up to 5: in the air, 3° or more up, ranked by how big it looks (length, or span for gliders and the like, over slant range), less below 15° up. Each: `hex`, `where` ("Southwest, about 35° up", "Low in the east, about 5° up", "Nearly straight up"), `moving` ("moving left", "moving right", "moving away", "coming toward you", or "heading north" nearly straight up; null with no track), `sound` (where its sound seems to come from: `brg`, `elev`, `words`; null when it takes under 3 s to arrive or comes from within 10° of it). |
 | `next` | always | With no `hero`: soonest due overhead within 10 min, judged at closest approach as a flyover is logged (within `overhead_nm`, at or below `max_overhead_alt_ft`, 2° up or more), or null. |
 | `emergency` | always | Squawking 7500/7600/7700 in two reports running, each a new fix, nearest first. |
 | `flow` | always | Landing direction from arrivals lined up on final (short of the threshold, within 1.5 nm of the centreline and 10 nm); a new one takes two sightings within 3 min, and more arrivals than any other way: `dir` ("west"), `label` ("West flow"), `runways` ("28L / 28R"). Null until seen, and after an hour without. |
@@ -93,8 +102,8 @@ Every record has the first two groups.
 <!-- shape: aircraft.derived -->
 | Key | Present | What it is |
 |---|---|---|
-| `dist` | always | From home. |
-| `brg` | always | Bearing from home. |
+| `dist` | always | From home, or from the screen's `at` (see `observer.from`). |
+| `brg` | always | Bearing, from the same point as `dist`. |
 | `compass` | always | 16-point ("NNW"). |
 | `elev` | always | Elevation angle, degrees; null without altitude. |
 | `cpa_s` | always | s to closest approach on current track/speed; 0 when receding. |

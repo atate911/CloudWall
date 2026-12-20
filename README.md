@@ -11,16 +11,25 @@ weather from aviationweather.gov. Python standard library only.
 
 - `http://<server>:5050/`: desktop, or the phone layout on screens up to 700 px wide (500 px tall
   sideways). `/kiosk`: the wall panel, sized from the screen's height, readable across a room.
-  `?mode=phone|desktop|kiosk` forces a layout, `?place=` a place, `?density=simple|detailed` the
+  `?mode=phone|desktop|kiosk|car` forces a layout, `?place=` a place, `?density=simple|detailed` the
   detail.
 - Tabs: Overhead (flight card beside a Radar / Map / Sky view), Board, Weather, Logbook, and
-  Scanner with the radio. Aircraft are coloured arriving (blue), departing (green), local (orange),
-  passing (slate). Simple shows what someone in the house wants; Detailed adds labels, tracks, the
-  traffic list and the side view.
-- Tap a row or blip to follow that flight on this screen only; tap the card to release.
+  Scanner with the radio. A phone has Look up, Around, Logbook and Scanner. Look up opens on the
+  aircraft you're most likely looking at: where along the horizon, its photo, type and journey on the
+  first screen, its flight data below it; swipe for the others in view. Around fits one screen: the
+  radar, what's landing and worth a look, with the board and weather a tap away. Aircraft are
+  coloured arriving (blue), departing (green), local (orange), passing (slate). Simple shows what
+  someone in the house wants; Detailed adds labels, tracks, the traffic list and the side view.
+- Tap a row or blip to follow that flight on this screen only; tap the card to release. Pinch
+  the radar or map (or a trackpad's pinch) to zoom, down to 2 nm.
 - Night chart after sunset; the settings button by the clock forces it and turns on sound.
 - 7500/7600/7700 held for two updates turns the screen red.
 - Positions over 20 s old fade and stop the countdowns; at a minute the screen clears.
+- A car's screen (a Tesla's browser, or `?mode=car`) gets the phone's tabs, larger. Moving (a car,
+  or a phone in one), where to look is said from the way it's going ("On your left, about 10° up"),
+  and the Look up strip and Sky view turn with it.
+- `/screen.html` shows what a device's browser says of itself (size, location, compass): open it on
+  a phone or a car's screen to see what CloudWall can use there.
 
 ## Install
 
@@ -131,8 +140,14 @@ sets each stick's job (ADS-B, VHF radio, spare).
 
 - On the desktop the airport code in the header opens the places menu: "Set a location…" (ZIP or
   coordinates) adds one, saved in `places.json` and removable there; a removed place's logbook
-  stays on disk and resumes if set up again. "Use my location…" needs HTTPS (or `localhost`).
+  stays on disk and resumes if set up again. "Add a place here…" needs HTTPS (or `localhost`).
   Each screen remembers its own place; the kiosk shows `[kiosk] place` (first when empty).
+- A phone measures from where it is (over HTTPS, or `localhost`; the position goes to the server
+  rounded to about 100 m and isn't stored): within a place's radius, distances, times and what is
+  overhead are its own; past it, the place's home, with a note. It moves to the place that watches
+  where it is unless one was picked in the menu ("Where I am" goes back), and only while the screen
+  is left alone. The radar's Me button turns it off; on the desktop it is off until pressed. The
+  logbook stays the place's.
 - A place is fetched for only while a screen shows it; a second place costs a second position
   feed, and shared lookups (routes, paid routes, airport weather, restrictions) happen once.
 - Moving a place's home further than its tracking radius starts its logbook afresh at the next

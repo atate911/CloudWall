@@ -4,7 +4,7 @@ import os
 import re
 import sys
 
-from ..core import config, health
+from ..core import config, files, health
 from . import backup as backups, doctor as doc, install as inst
 from .system import System
 
@@ -195,7 +195,7 @@ def types(args):
     if not args.to:
         sys.stdout.write(text)
         return
-    Path(args.to).write_text(text, encoding="utf-8")
+    files.write_whole(args.to, text)
     top = ", ".join(f"{t['type']} ({t['flyovers']})" for t in [t for t in got["seen"] if "drawing" in t["missing"]][:8])
     print(f"{got['flyovers']} flyovers of {got['types']} types, from {len(got['logbooks'])} logbook(s), written to "
           f"{args.to}." + (f" Seen most without a drawing of their own: {top}." if top else ""))

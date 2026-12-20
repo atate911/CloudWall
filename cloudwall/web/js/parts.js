@@ -1,8 +1,11 @@
-import { esc, num, ident } from "./util.js";
+import { esc, num, ident, tidyName, degF } from "./util.js";
 
 export function showLogo(tile, img, state, code, nameEl) {
   tile.hidden = true;
   if (nameEl) nameEl.hidden = false;
+  // a logo still loading for the aircraft before must not show on this one
+  img.onload = img.onerror = null;
+  img.removeAttribute("src");
   if (!state.logos || !code) return;
   img.onload = () => { tile.hidden = false; if (nameEl) nameEl.hidden = true; };
   img.onerror = () => { tile.hidden = true; if (nameEl) nameEl.hidden = false; };
@@ -19,6 +22,23 @@ function badgeClass(b) {
 const tagWords = (b) => b.charAt(0) + b.slice(1).toLowerCase();
 const MED_GLYPH = `<svg viewBox="-2 -2 4 4" aria-hidden="true"><path d="M-.5,-1.75H.5V-.5H1.75V.5H.5V1.75H-.5V.5H-1.75V-.5H-.5Z"/></svg>`;
 export const badges = (list) => (list || []).map((b) => `<span class="badge ${badgeClass(b)}">${b === "MEDICAL" ? MED_GLYPH : ""}${esc(tagWords(b))}</span>`).join("");
+// a flight card's: medical first
+export const cardBadges = (a) => badges(a.medical ? ["MEDICAL", ...(a.badges || []).filter((b) => b !== "MEDICAL")] : a.badges);
+
+// "EMBRAER ERJ-170-200" -> "Embraer ERJ-170-200"
+export const typeWords = (n) => (n ? String(n).replace(/\b[A-Z]{4,}\b/g, (w) => w[0] + w.slice(1).toLowerCase()) : "");
+// who flies it: the airline, else the owner (unless private), else what kind of flying it does
+export const operatorWords = (a) => a.airline || (a.route && a.route.airline) || (a.owner && a.owner !== "Private" ? tidyName(a.owner) : a.sector || "");
+// as planespotters.net's terms ask
+export const credit = (link, by) => `<a class="credit" href="${esc(link)}" target="_blank" rel="noopener noreferrer">© ${esc(by)} · planespotters.net</a>`;
+export function routeNote(r) {
+  if (!r.plausible) return "Listed route doesn't match where it's flying";
+  if (r.flown_nm != null) return `${num(r.flown_nm)} nm flown, ${num(r.left_nm)} nm to go`;
+  if (r.left_nm != null) return `${num(r.left_nm)} nm to go`;
+  return "";
+}
+// the header's, and Around's weather button: "54°F, west 8 kt VFR"
+export const weatherHtml = (w) => `${w.temp_c == null ? "" : `${degF(w.temp_c)}, `}${esc(w.wind_words || "")} <b class="cat-${esc(w.category)}">${esc(w.category || "")}</b>`;
 
 export function localPlace(a, state) {
   const f = a.local_field;

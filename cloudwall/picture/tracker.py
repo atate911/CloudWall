@@ -31,6 +31,7 @@ RADAR_RANGES = (20, 30)     # nm
 HEAT_REACH = 2              # x tracking radius: heatmap reach, and how far the feed is asked
 RANGE_HOLD_S = 90
 PIN_HOLD_S = 15
+HEX = re.compile(r"[~0-9a-z]{1,10}")    # as a screen sends one: ~ for an address the feed made up
 PIN_GRACE_S = 30
 FLOW_KEEP_S = 60 * 60       # not seen again this long, the landing direction lapses
 FLOW_SEEN_S = 3 * 60        # a new one needs two sightings within this: two arrivals, or one on two updates
@@ -97,7 +98,7 @@ class Tracker:
         self.tracks = Tracks(cfg["tracking"]["radius_nm"], store, heat_nm=cfg["tracking"]["radius_nm"] * HEAT_REACH, tz=tz)
         self.lock = threading.Lock()
         self.aircraft = []
-        self.beyond = []          # past the tracking radius: radar only
+        self.beyond = []          # past the tracking radius: radar and Look up
         self.range_wanted = {}    # nm -> when last asked
         self.updated_at = None
         self.trail_s = None       # s between trail samples, smoothed
@@ -105,6 +106,7 @@ class Tracker:
         self.said = {}            # medical.py's hospital claims
         self.pins = {}            # hex -> when last asked
         self.pinned_now = set()
+        self.looks = {}           # hex -> when a phone's Look up last showed it, or had it next
         self.flow = None
         self.flow_at = 0.0
         self.flow_log = []        # [{time, dir, runways}]; dir None once it lapses
@@ -137,13 +139,20 @@ class Tracker:
             return gs < 10 and alt < field + 100
         return gs < 45 and alt < field + 400
 
+    @staticmethod
+    def _measure(a, o):
+        """Distance, direction, angle above the horizon and closest approach, as seen from o."""
+        a["dist"] = geo.haversine_nm(o["lat"], o["lon"], a["lat"], a["lon"])
+        a["brg"] = geo.bearing_deg(o["lat"], o["lon"], a["lat"], a["lon"])
+        a["compass"] = geo.compass(a["brg"])
+        a["elev"] = (geo.elevation_deg(a["dist"], a["alt"], o.get("elevation_ft", 0))
+                     if a["alt"] is not None else None)
+        a["cpa_s"], a["cpa_nm"] = geo.cpa(o["lat"], o["lon"], a["lat"], a["lon"], a.get("track"), a.get("gs"))
+
     def _derive(self, a):
-        h = self.home
         if self._on_ground(a):
             a["on_ground"] = True
-        a["dist"] = geo.haversine_nm(h["lat"], h["lon"], a["lat"], a["lon"])
-        a["brg"] = geo.bearing_deg(h["lat"], h["lon"], a["lat"], a["lon"])
-        a["compass"] = geo.compass(a["brg"])
+        self._measure(a, self.home)
         a["cwt"] = aircraft.wake(a.get("type"))
         icon = aircraft.icon(a.get("type"), a.get("desc"), a.get("category"))
         if icon:
@@ -151,10 +160,6 @@ class Tracker:
         colors = airlines.colors(a.get("callsign"))
         if colors:
             a["colors"] = colors
-        a["elev"] = (geo.elevation_deg(a["dist"], a["alt"], h.get("elevation_ft", 0))
-                     if a["alt"] is not None else None)
-        a["cpa_s"], a["cpa_nm"] = geo.cpa(h["lat"], h["lon"], a["lat"], a["lon"],
-                                          a.get("track"), a.get("gs"))
         v = a.get("vrate") or 0
         a["phase"] = ("ground" if a["on_ground"] else
                       "climbing" if v > 300 else "descending" if v < -300 else "level")
@@ -176,13 +181,13 @@ class Tracker:
     def _overhead(self, a):
         return self._over(a, a["dist"], a["alt"])
 
-    def _pick_hero(self, by_hex):
+    def _pick_hero(self, by_hex, was):
+        """was: the one shown overhead last, kept unless another is well higher."""
         cands = [a for a in by_hex.values() if self._overhead(a)]
         if not cands:
             return None
         best = max(cands, key=lambda a: a["elev"])
-        cur = by_hex.get(self.hero_hex)
-        # hysteresis
+        cur = by_hex.get(was)
         if cur and self._overhead(cur) and best["elev"] < cur["elev"] + 12:
             return cur["hex"]
         return best["hex"]
@@ -257,10 +262,18 @@ class Tracker:
         return max([self.cfg["tracking"]["radius_nm"] * HEAT_REACH, *recent])
 
     def want_pin(self, hexid):
-        if isinstance(hexid, str) and re.fullmatch(r"[~0-9a-z]{1,10}", hexid):
+        if isinstance(hexid, str) and HEX.fullmatch(hexid):
             if hexid not in self.pins and len(self.pins) >= MAX_PINS:
                 return
             self.pins[hexid] = time.time()
+
+    def want_look(self, hexes):
+        """What phones show on Look up, or have next: looked up while asked (free sources only), wherever
+        they are, so a swipe finds the photo and route already there."""
+        now = time.time()
+        for h in hexes:
+            if isinstance(h, str) and HEX.fullmatch(h) and (h in self.looks or len(self.looks) < MAX_PINS):
+                self.looks[h] = now
 
     def _pins_wanted(self, now):
         # a copy: server threads add to it meanwhile
@@ -334,8 +347,10 @@ class Tracker:
         fixes, new = self._fixes(placed, measured, now, coasted)
         emergency = self._emergencies(raw, now, new)
         followed = [a for a in raw if a["hex"] in self.pinned_now]
+        self.looks = {h: at for h, at in list(self.looks.items()) if now - at < PIN_HOLD_S}
+        looked = [a for a in airborne + beyond if a["hex"] in self.looks]
         done = set()
-        for a in airborne[:10] + soon + emergency + followed:
+        for a in airborne[:10] + soon + emergency + followed + looked:
             if a["hex"] not in done:
                 done.add(a["hex"])
                 try:
@@ -362,7 +377,7 @@ class Tracker:
             v["closest_nm"] = near if v["closest_nm"] is None else min(v["closest_nm"], near)
         with self.lock:
             self.storage_error = None
-            self.hero_hex = self._pick_hero(by_hex)
+            self.hero_hex = self._pick_hero(by_hex, self.hero_hex)
             self._stored("the heatmap", lambda: self.tracks.remember(airborne, now, beyond, new))
             try:
                 self._update_flow([a for a in raw if a["hex"] in new], now)
@@ -484,7 +499,23 @@ class Tracker:
             a = next((a for a in self.aircraft if a["hex"] == hexid), None)
             return dict(a) if a else None
 
-    def snapshot(self, pin=None):
+    def _seen_from(self, a, o):
+        b = dict(a)
+        self._measure(b, o)
+        # the published positions' time (updated_at moves on before the next ones are published)
+        b["cpa_at"] = round(self.status["updated"] + b["cpa_s"], 1)
+        b["due"] = self._soon(b)
+        return b
+
+    def _whole(self, a, origin):
+        """As a card shows it: with its track, and where it passes nearest origin."""
+        path, trail = self.tracks.of(a["hex"])
+        return dict(a, path=path, trail=trail, passes=pass_words(a, origin))
+
+    def snapshot(self, pin=None, at=None, was=None, show=None):
+        """at: a screen's own position ({lat, lon}), for distances, times and what is overhead to be measured
+        from instead of home. was: the flight that screen last showed overhead. show: the one a phone's Look
+        up shows, sent back whole as `shown`, as the card is."""
         with self.lock:
             status, now = self.status, time.time()
             if self.status["updated"] and now - self.status["updated"] > STALE_SECONDS:
@@ -493,24 +524,36 @@ class Tracker:
                 quiet = now - max(self.status["updated"], self.resumed)
                 if not self.paused and quiet > STALE_SECONDS:
                     status = dict(status, ok=False, error=status["error"] or f"no positions for {quiet:.0f} s")
-            overhead = next((a for a in self.aircraft if a["hex"] == self.hero_hex), None)
-            chosen = next((a for a in self.aircraft if a["hex"] == pin), None) if pin else None
+            crafts, beyond, emergency, origin, over = self.aircraft, self.beyond, self.emergency, self.home, self.hero_hex
+            emergency = emergency if crafts else []
+            if at:
+                # the screen's ground taken to be as high as home's: the feed has no terrain
+                origin = dict(at, elevation_ft=self.home.get("elevation_ft", 0))
+                crafts = sorted((self._seen_from(a, origin) for a in crafts), key=lambda a: a["dist"])
+                beyond = [self._seen_from(a, origin) for a in beyond]
+                by_hex = {a["hex"]: a for a in crafts}
+                emergency = sorted((by_hex[a["hex"]] for a in emergency if a["hex"] in by_hex), key=lambda a: a["dist"])
+                over = self._pick_hero(by_hex, was)
+            overhead = next((a for a in crafts if a["hex"] == over), None)
+            chosen = next((a for a in crafts if a["hex"] == pin), None) if pin else None
             hero = chosen or overhead
-            if hero:
-                path, trail = self.tracks.of(hero["hex"])
-                hero = dict(hero, path=path, trail=trail, passes=pass_words(hero, self.home))
+            hero = hero and self._whole(hero, origin)
+            shown = None
+            if show:
+                shown = hero if hero and hero["hex"] == show else next((self._whole(a, origin) for a in crafts + beyond if a["hex"] == show), None)
             nxt = None
             if not hero:
-                nxt = min((a for a in self.aircraft if self._soon(a)), key=lambda a: a["cpa_s"], default=None)
-                nxt = nxt and dict(nxt, passes=pass_words(nxt, self.home))
+                nxt = min((a for a in crafts if self._soon(a)), key=lambda a: a["cpa_s"], default=None)
+                nxt = nxt and dict(nxt, passes=pass_words(nxt, origin))
             today, seats_today = self.today
             return {
                 "now": time.time(), "home": self.home, "airport": self.cfg["airport"],
                 "tracking": self.cfg["tracking"], "hero": hero, "pinned": chosen and chosen["hex"],
-                "overhead": overhead and overhead["hex"],
-                "next": nxt, "aircraft": self.aircraft, "flow": self.flow,
-                "beyond": self.beyond, "ranges": self.ranges(), "kiosk": self.cfg["kiosk"], "status": status,
+                "overhead": overhead and overhead["hex"], "shown": shown,
+                "next": nxt, "aircraft": crafts, "flow": self.flow,
+                "beyond": beyond, "ranges": self.ranges(), "kiosk": self.cfg["kiosk"], "status": status,
                 "trail_s": round(self.trail_s or self.cfg["tracking"]["poll_seconds"], 2),
                 "today": today, "seats_today": seats_today,
-                "emergency": self.emergency if self.aircraft else [],
+                "emergency": emergency,
+                "headline": situation.headline(crafts, emergency, self.cfg["tracking"]["radius_nm"], status),
             }

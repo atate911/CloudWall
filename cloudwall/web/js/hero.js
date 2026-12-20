@@ -1,15 +1,15 @@
 // The flight card, or the idle slides when no aircraft is selected.
-import { $, esc, num, mmss, ident, offset, clamp, tidyName, POINTS, seatWords, phone, since, dataAge, runwayList, store, timeOf, dateOf, api } from "./util.js";
+import { $, esc, num, mmss, ident, offset, clamp, tidyName, POINTS, seatWords, phone, since, dataAge, runwayList, store, timeOf, dateOf, api, fromWords } from "./util.js";
 import { plate, kindPlate, renderLineup, todaysFleet, drawn, typeInfo } from "./plate.js";
 import { drawing } from "./silhouette.js";
 import { flap, roll } from "./fx.js";
 import { map, tileLayout, runwaysFor } from "./map.js";
 import { weatherSlide } from "./weather.js";
 import { heatImage, heatLegend, hex3 } from "./heat.js";
-import { showLogo, badges, localPlace, localWords, recordsHtml, heardGroups, shortType } from "./parts.js";
+import { showLogo, badges, cardBadges, localPlace, localWords, recordsHtml, heardGroups, shortType, typeWords, operatorWords, credit, routeNote } from "./parts.js";
 import { latest, refresh } from "./fresh.js";
 import { mappable, drawRouteMap, moveRouteMap, routeScale, routeHeight } from "./routemap.js";
-import { medIcon, hospitalLine, skyLook, nowLine } from "./situation.js";
+import { medIcon, skyLook, nowLine, cardLabel, noRoute } from "./situation.js";
 
 function enter(el) {
   el.classList.add("enter");
@@ -87,11 +87,12 @@ function routeHtml(a, state) {
     return `<div class="noroute pending">Looking up route…<small>Asking ${esc(prov)} where this flight is going</small></div>`;
   }
   if (a.medical && (!r || !r.plausible)) {
-    return `<div class="noroute med">${medIcon(28)}<span>${esc(a.hospital ? hospitalLine(a.hospital, state) : `${a.icon === "heli" || a.icon === "tandem" ? "Medical helicopter" : "Air ambulance"}, no flight plan filed`)}` +
-      `${a.hospital ? `<small>${a.icon === "heli" || a.icon === "tandem" ? "Medical helicopter" : "Air ambulance"}</small>` : ""}</span></div>`;
+    const [what, more] = noRoute(a, state);
+    return `<div class="noroute med">${medIcon(28)}<span>${esc(what)}${more ? `<small>${esc(more)}</small>` : ""}</span></div>`;
   }
   if (a.local === "local") {
-    return `<div class="noroute">${esc(localWords(a, state))}<small>Low over the field: training or sightseeing, most likely</small></div>`;
+    const [what, more] = noRoute(a, state);
+    return `<div class="noroute">${esc(what)}<small>${esc(more)}</small></div>`;
   }
   if (a.local_inferred && (!r || !r.plausible)) {
     // the route database is wrong or silent, but it is clearly landing or leaving here
@@ -105,8 +106,7 @@ function routeHtml(a, state) {
     </div>`;
   }
   if (!r) {
-    const [what, more] = a.squawk === "1200" ? ["Flying visually", "No flight plan: squawk 1200, the code for visual flight"]
-      : a.callsign && a.callsign !== a.reg ? ["No published route", "Nothing on file for this flight"] : ["No flight plan on file", ""];
+    const [what, more] = noRoute(a, state);
     return `<div class="noroute quiet">${esc(what)}${more ? `<small>${esc(more)}</small>` : ""}</div>`;
   }
   const iata = state.airport.iata;
@@ -155,16 +155,6 @@ const worldLayer = (state) => {
   return w && w.enabled ? w : null;
 };
 
-function routeNote(r) {
-  if (!r.plausible) return "Listed route doesn't match where it's flying";
-  if (r.flown_nm != null) return `${num(r.flown_nm)} nm flown, ${num(r.left_nm)} nm to go`;
-  if (r.left_nm != null) return `${num(r.left_nm)} nm to go`;
-  return "";
-}
-
-// "EMBRAER ERJ-170-200" -> "Embraer ERJ-170-200"
-const typeWords = (n) => (n ? String(n).replace(/\b[A-Z]{4,}\b/g, (w) => w[0] + w.slice(1).toLowerCase()) : "");
-
 function showHero(el, a, state) {
   const fresh = cur.hex !== a.hex;
   if (fresh) {
@@ -184,16 +174,16 @@ function showHero(el, a, state) {
   }
   $("h-flight").hidden = !type;
   flap($("h-flight"), type ? id : "");
-  $("h-airline").textContent = a.airline || (r && r.airline) || (a.owner && a.owner !== "Private" ? tidyName(a.owner) : a.sector || "");
+  $("h-airline").textContent = operatorWords(a);
   $("h-sub").innerHTML = [a.operated_by ? `Operated by ${a.operated_by}` : null, saysMore(a.callsign, id) ? a.callsign : null].filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join("");
-  const bh = badges(a.medical ? ["MEDICAL", ...(a.badges || []).filter((b) => b !== "MEDICAL")] : a.badges);
+  const bh = cardBadges(a);
   if ($("h-badges").innerHTML !== bh) $("h-badges").innerHTML = bh;
   $("h-pin").hidden = !state.pinned;
   const doing = nowLine(a, state);
   if ($("h-doing").textContent !== doing) $("h-doing").textContent = doing;
-  const t0 = since(state), coming = a.due && a.cpa_s - t0 > 5;
+  const t0 = since(state);
   // a selected flight's Back to overhead button says it
-  $("h-why").textContent = state.pinned ? "" : coming ? "Over the house next" : a.dist < 1 ? "Overhead now" : a.cpa_s - t0 <= 5 ? "Just passed" : "Nearest now";
+  $("h-why").textContent = state.pinned ? "" : cardLabel(a, state, t0);
   $("h-why").hidden = !!state.pinned;
   // aged by the server's clock plus the time since it answered: this screen's clock may disagree
   const est = a.coasting ? Math.round((state.status.updated || state.now) - a.coasting + dataAge(state)) : null;
@@ -413,9 +403,6 @@ function placeMap(el, map, how) {
   if (map.parentElement !== home) home === bottom ? bottom.prepend(map) : route.append(map);
 }
 
-// as planespotters.net's terms ask
-const credit = (link, by) => `<a class="credit" href="${esc(link)}" target="_blank" rel="noopener noreferrer">© ${esc(by)} · planespotters.net</a>`;
-
 function autopilotWords(modes) {
   if (!modes || !modes.length) return null;
   const m = new Set(modes), on = m.has("autopilot");
@@ -432,7 +419,7 @@ function renderFacts(a, state, elapsed = 0) {
   // a drifting balloon or circling glider: no time worth giving
   const slow = (a.gs || 0) <= 40 || left > 1800;
   // clock time, not a countdown: the strip's timeline counts down
-  if (left > 5 || state.pinned) rows.push(["Overhead", left > 5 ? (slow ? `not for a while; ${a.cpa_nm.toFixed(1)} nm away at the closest` : `at ${clock(a.cpa_at)}, ${a.passes}`)
+  if (left > 5 || state.pinned) rows.push(["Overhead", left > 5 ? (slow ? `not for a while; ${a.cpa_nm.toFixed(1)} nm away at the closest` : `at ${clock(a.cpa_at)}${a.passes ? `, ${a.passes}` : ""}`)
     : a.dist < 1.5 ? "now" : "passed, heading away"]);
   if (a.contrail) rows.push(["Contrail", a.contrail === "persistent" ? "Likely, long-lasting" : "Likely, short-lived"]);
   const seats = seatWords(a.seats);
@@ -529,7 +516,7 @@ function quietSlide(el, state, dots, changed) {
   }
   const airborne = state.aircraft.filter((a) => !a.on_ground).length, around = inRange(state);
   const blind = !airborne && !state.status.ok && !!state.status.source;      // nothing came, not an empty sky
-  const html = `<div class="dim">Over the house</div><h1>${blind ? "No flight data" : "Quiet skies"}</h1>
+  const html = `<div class="dim">${fromWords(state).Over}</div><h1>${blind ? "No flight data" : "Quiet skies"}</h1>
     <div class="next">${blind ? "Aircraft show here again as soon as positions arrive." : airborne ? `${airborne} aircraft within ${state.tracking.radius_nm} nm, none heading this way yet.` : `No aircraft within ${state.tracking.radius_nm} nm right now.`}</div>
     ${around.length ? `<div class="dim idle-label">In range now, side by side at their true relative size</div><div class="fleet-box idle-fleet" id="quiet-fleet"></div>` : ""}
     <div class="nu-foot">${quietFoot(state)}</div>`;
@@ -562,9 +549,9 @@ let heatDrawn = null;
 // sized here: CSS can't keep a canvas square in a flex layout
 function heatSize(canvas) {
   const box = canvas.closest(".idle.heat"), fig = canvas.parentElement;
-  box.classList.toggle("stack", phone() === "stack" || box.clientWidth < box.clientHeight * 1.2);
+  box.classList.toggle("stack", box.clientWidth < box.clientHeight * 1.2);
   let w = fig.clientWidth, h = fig.clientHeight;
-  if (h < 160) { h = Math.min(w, 340); fig.style.minHeight = h + "px"; }     // a card that grows to fit (a phone's)
+  if (h < 160) { h = Math.min(w, 340); fig.style.minHeight = h + "px"; }     // a card that grows to fit
   return Math.max(120, Math.floor(Math.min(w, h)));
 }
 

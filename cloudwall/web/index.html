@@ -21,6 +21,7 @@
 <link rel="stylesheet" href="css/weather.css">
 <link rel="stylesheet" href="css/phone.css">
 <link rel="stylesheet" href="css/picture.css">
+<link rel="stylesheet" href="css/look.css">
 <link rel="stylesheet" href="css/scanner.css">
 </head>
 <body>
@@ -40,7 +41,7 @@
   <div class="next-line" id="next-line"></div>
   <p class="sr" id="said" aria-live="polite"></p>
   <div class="seg dens" id="dens-seg" role="group" aria-label="How much to show">
-    <button data-dens="simple" title="What's happening now: the next aircraft over the house, the landing queue, and anything worth a look">Simple</button>
+    <button data-dens="simple" title="What's happening now: the next aircraft overhead, the landing queue, and anything worth a look">Simple</button>
     <button data-dens="detailed" title="Every aircraft labelled, grouped by what it is doing, with the flight card and the side view">Detailed</button>
   </div>
   <div class="settings">
@@ -68,7 +69,7 @@
       <div class="seg" id="scope-seg" role="group" aria-label="Map view">
         <button data-mode="radar" title="The flights on a radar scope, as pilots and controllers see them">Radar</button>
         <button data-mode="map" title="The flights on an everyday map">Map</button>
-        <button data-mode="sky" title="Looking up from home: where the aircraft are in the sky, with the sun and moon">Sky</button>
+        <button data-mode="sky" title="Looking up: where the aircraft are in the sky, with the sun and moon">Sky</button>
       </div>
       <div class="seg key-seg"><button id="btn-key" aria-expanded="false" aria-controls="scope-key" title="What the marks on the map mean">Key</button></div>
       <button class="compass-btn" id="btn-compass" aria-pressed="false" title="Turn the sky with the phone: point it where you're looking">
@@ -87,7 +88,7 @@
           <button data-style="chart" title="Radar drawn as a chart">Chart</button>
           <button data-style="atc" title="Radar drawn like an air traffic control screen">ATC</button>
         </div>
-        <div class="seg here-seg"><button id="btn-here" aria-pressed="false" title="Centre on where this device is, rather than on home">
+        <div class="seg here-seg"><button id="btn-here" aria-pressed="false" title="Measure from where this device is, rather than from home">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17 3L3 9.2l6 1.8 1.8 6z"/></svg>Me</button></div>
         <div class="seg"><button id="btn-tracks" aria-pressed="true" title="The selected aircraft's track behind it (history dots in the ATC style) and lines to where aircraft will be in a minute">Tracks</button></div>
         <div class="seg" id="range-seg" role="group" aria-label="Radar range" title="How far out the radar shows"></div>
@@ -106,12 +107,17 @@
     <div class="panel scroll" id="mini-board"></div>
     <button class="show-all" id="show-all" aria-controls="mini-board" aria-expanded="false"></button>
   </section>
+  <section id="view-look" class="view"><div id="look"></div><div class="lk-more" id="lk-more" hidden><h2>Flight data</h2></div></section>
+  <section id="view-around" class="view"><div class="ar-head" id="ar-head"></div><div class="ar-radar" id="ar-radar"></div><div class="ar-list" id="ar-list"></div>
+    <div class="ar-links"><button data-view="board" id="ar-all">All aircraft ›</button><button data-view="wx" id="ar-wx">Weather and runways ›</button></div></section>
   <section id="view-board" class="view"><div class="panel scroll" id="board"></div></section>
   <section id="view-wx" class="view"><div class="panel scroll" id="wx-tab"></div></section>
   <section id="view-log" class="view"><div class="panel scroll" id="log"></div></section>
   <section id="view-scan" class="view"><div class="panel scroll" id="scan"></div></section>
 </main>
 <nav>
+  <button data-view="look">Look up</button>
+  <button data-view="around">Around</button>
   <button data-view="now" class="active" aria-current="page">Overhead</button>
   <button data-view="board">Board <span id="n-board"></span></button>
   <button data-view="wx">Weather <span id="n-wx"></span></button>

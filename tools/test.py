@@ -18,6 +18,8 @@ ROOT = Path(__file__).resolve().parent.parent
 TESTS = ROOT / "tests"
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "cloudwall" / "test-times.json"
 GUESS_S = 0.4      # per test never timed
+FAILED = re.compile(r"^(FAIL|ERROR): \S+ \((\S+)\)", re.M)     # unittest's line for each test that failed
+SHOWN = 6          # failed tests named on the last line
 
 
 def cases(suite):
@@ -109,8 +111,11 @@ def main():
         CACHE.write_text(json.dumps(times, indent=1, sort_keys=True))
     except OSError:
         pass
+    # the tests by name, so a failure seen once can be found again; a unit that stopped short, by its own
+    failed = [t for label, out in bad for t in ([m[1] for m in FAILED.findall(out)] or [label])]
+    said = ", ".join(failed[:SHOWN]) + (f" and {len(failed) - SHOWN} more" if len(failed) > SHOWN else "")
     print(f"\nRan {total} tests in {wall:.1f}s ({sum(spent.values()):.1f}s of work on {a.jobs} processes)"
-          + (f", {skipped} skipped" if skipped else "") + (f": {len(bad)} units FAILED" if bad else ": OK"))
+          + (f", {skipped} skipped" if skipped else "") + (f": FAILED: {said}" if bad else ": OK"))
     return 1 if bad else 0
 
 

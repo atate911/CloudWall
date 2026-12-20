@@ -7,6 +7,7 @@ import time
 import urllib.error
 from pathlib import Path
 
+from ..core import files
 from ..core.geo import haversine_nm
 from ..core.http import fetch
 
@@ -30,7 +31,7 @@ STYLES = {
 
 def sweep(root, max_bytes, now=None):
     now = now or time.time()
-    files, removed = [], 0
+    tiles, removed = [], 0
     for dirpath, _, names in os.walk(root):
         for name in names:
             p = os.path.join(dirpath, name)
@@ -45,10 +46,10 @@ def sweep(root, max_bytes, now=None):
                 except OSError:
                     pass
             else:
-                files.append((st.st_mtime, st.st_size, p))
-    total = sum(f[1] for f in files)
+                tiles.append((st.st_mtime, st.st_size, p))
+    total = sum(f[1] for f in tiles)
     if total > max_bytes:
-        for _, size, p in sorted(files):
+        for _, size, p in sorted(tiles):
             try:
                 os.remove(p)
             except OSError:
@@ -164,10 +165,7 @@ class Tiles:
             try:
                 data, ctype = self._download(z, x, y)
                 with self.lock:
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    tmp = path.with_suffix(".tmp")
-                    tmp.write_bytes(ctype.encode()[:40].ljust(40) + data)
-                    tmp.replace(path)
+                    files.write_whole(path, ctype.encode()[:40].ljust(40) + data, sync=False)
                 self.failed.pop((z, x, y), None)
             except Exception as e:
                 if len(self.failed) > 5000:

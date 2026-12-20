@@ -3,7 +3,6 @@ sent when it is back; kept under OUTBOX_BYTES, oldest going first."""
 import collections
 import json
 import logging
-import os
 import shutil
 import signal
 import subprocess
@@ -11,6 +10,7 @@ import threading
 import time
 from pathlib import Path
 
+from ..core import files
 from . import airband
 from .channels import format_mhz
 from .listen import listen
@@ -29,13 +29,13 @@ class Outbox:
         self.folder, self.max_bytes = Path(folder), max_bytes
         self.lock = threading.Lock()
 
+    # not synced: this runs on the thread reading every channel, and a slow SD card would lose
+    # packets; a call lost to a power cut is fine, the wall keeps the lasting copy
     def put(self, meta, audio, kind="wav"):
         with self.lock:
-            self.folder.mkdir(parents=True, exist_ok=True)
             name = f"{time.time_ns()}"
-            (self.folder / f"{name}.{kind}").write_bytes(audio)
-            (self.folder / f"{name}.json.tmp").write_text(json.dumps({**meta, "type": kind}))
-            os.replace(self.folder / f"{name}.json.tmp", self.folder / f"{name}.json")
+            files.write_whole(self.folder / f"{name}.{kind}", audio, sync=False)
+            files.write_whole(self.folder / f"{name}.json", json.dumps({**meta, "type": kind}), sync=False)
             self._trim()
 
     def take(self, path, meta, kind="mp3"):
@@ -43,8 +43,7 @@ class Outbox:
             self.folder.mkdir(parents=True, exist_ok=True)
             name = f"{time.time_ns()}"
             shutil.move(str(path), self.folder / f"{name}.{kind}")
-            (self.folder / f"{name}.json.tmp").write_text(json.dumps({**meta, "type": kind}))
-            os.replace(self.folder / f"{name}.json.tmp", self.folder / f"{name}.json")
+            files.write_whole(self.folder / f"{name}.json", json.dumps({**meta, "type": kind}), sync=False)
             self._trim()
 
     def pending(self):
@@ -79,9 +78,9 @@ class Outbox:
             return 0
 
     def _trim(self):
-        files = sorted(self.folder.iterdir())
-        total = sum(p.stat().st_size for p in files)
-        for p in files:
+        found = sorted(self.folder.iterdir())
+        total = sum(p.stat().st_size for p in found)
+        for p in found:
             if total <= self.max_bytes:
                 break
             if p.suffix != ".json":

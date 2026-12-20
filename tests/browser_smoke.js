@@ -1,9 +1,12 @@
-// Run by tests/test_browser.py: node tests/browser_smoke.js http://127.0.0.1:5050; prints JSON facts and `errors` per scenario
+// Run by tests/test_browser.py: node tests/browser_smoke.js http://127.0.0.1:5050 [name,name]; prints JSON facts and
+// `errors` per scenario (each named one only, when some are named)
 const { chromium, devices } = require("playwright");
 
-const BASE = process.argv[2];
+const BASE = process.argv[2], ONLY = process.argv[3] ? process.argv[3].split(",") : null;
 const SIZES = { desktop: { viewport: { width: 1600, height: 950 } }, kiosk: { viewport: { width: 1024, height: 600 } }, panel: { viewport: { width: 1280, height: 400 }, hasTouch: true },
-  wide: { viewport: { width: 2000, height: 730 } }, tall: { viewport: { width: 1600, height: 1050 } }, phone: { ...devices["iPhone 13"] } };
+  wide: { viewport: { width: 2000, height: 730 } }, tall: { viewport: { width: 1600, height: 1050 } }, phone: { ...devices["iPhone 13"] },
+  phoneMax: { ...devices["iPhone 14 Pro Max"] }, phoneSE: { ...devices["iPhone SE (3rd gen)"] }, phoneLand: { ...devices["iPhone 13 landscape"] },
+  car: { viewport: { width: 1500, height: 850 }, hasTouch: true, userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Safari/537.36 Tesla/2024.44.25" } };
 
 function watch(page, errors) {
   page.on("console", (m) => { if (m.type() === "error") errors.push(`console: ${m.text()}`); });
@@ -24,9 +27,10 @@ async function open(browser, size, path, errors, tamper, before) {
     });
   }
   await page.goto(BASE + path);
-  // an aircraft on the scope, or the card drawn (card-only wall panel)
+  // an aircraft on the scope, the card drawn (card-only wall panel), or a phone's Look up
   await page.waitForFunction(() => document.querySelector("#s-craft g.craft")
-    || (document.body.classList.contains("card-only") && document.querySelector("#hero > .k-body > *, #hero.em-card")), null, { timeout: 15000 });
+    || (document.body.classList.contains("card-only") && document.querySelector("#hero > .k-body > *, #hero.em-card"))
+    || document.querySelector("#view-look.active :is(#lk-first:not([hidden]) #lk-flight:not(:empty), #lk-none:not([hidden]))"), null, { timeout: 15000 });
   return page;
 }
 // stand-in tile: nothing fetched from the map provider
@@ -35,6 +39,39 @@ const fakeTiles = (seen) => (page) => page.route("**/tiles/**", (route) => { if 
 const count = (page, selector) => page.locator(selector).count();
 const text = async (page, selector) => ((await count(page, selector)) ? (await page.locator(selector).first().textContent()).trim() : null);
 const tab = async (page, name) => { await page.click(`nav button[data-view="${name}"]`); await page.waitForSelector(`#view-${name}.active`); };
+// at least n in view, the same ones in the same order every update (the demo's own order moves)
+const seeable = (n) => {
+  let kept = [];
+  return (state) => {
+    const up = [...state.aircraft, ...(state.beyond || [])].filter((a) => !a.on_ground), there = (h) => up.some((a) => a.hex === h);
+    kept = kept.filter(there);
+    for (const h of [...state.look.map((l) => l.hex), ...up.map((a) => a.hex)]) {
+      if (kept.length >= Math.max(n, state.look.length)) break;
+      if (there(h) && !kept.includes(h)) kept.push(h);
+    }
+    state.look = kept.map((h) => state.look.find((l) => l.hex === h) || { hex: h, where: "South, about 20° up", moving: null, sound: null });
+  };
+};
+// a finger dragged across the page, as the browser sees a real one; midway() runs halfway through
+// a phone's touches: touch(type, [[x, y], ...]), a point for each finger down
+async function touches(page) {
+  const cdp = await page.context().newCDPSession(page);
+  return (type, pts) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+}
+async function swipe(page, selector, dx, midway) {
+  const box = await page.locator(selector).boundingBox(), x = box.x + box.width / 2, y = box.y + box.height / 2;
+  const touch = await touches(page);
+  await touch("touchStart", [[x, y]]);
+  for (let i = 1; i <= 8; i++) {
+    await touch("touchMove", [[x + dx * i / 8, y + 2 * i / 8]]);
+    if (i === 4 && midway) await midway();
+    await page.waitForTimeout(16);
+  }
+  await touch("touchEnd", []);
+}
+// one of what can be seen, past the radius or not
+const lookedAt = (state, i) => state.look[i] && [...state.aircraft, ...state.beyond].find((x) => x.hex === state.look[i].hex);
+const shownDot = (page) => page.evaluate(() => [...document.querySelectorAll(".lk-dot")].findIndex((d) => d.classList.contains("on")));
 // clicked in the page: lists redraw every update, and a row can be replaced mid-click
 const clickFirst = (page, selector) => page.evaluate((s) => { const e = document.querySelector(s); if (e) e.click(); return !!e; }, selector);
 
@@ -406,7 +443,7 @@ const SCENARIOS = {
   },
 
   async compass(browser, errors) {
-    const page = await open(browser, "phone", "/", errors, null, (p) => p.addInitScript(() => localStorage.setItem("cloudwall.scope", "sky"))), out = {};
+    const page = await open(browser, "phone", "/#around", errors, null, (p) => p.addInitScript(() => localStorage.setItem("cloudwall.scope", "sky"))), out = {};
     await page.context().grantPermissions(["accelerometer", "gyroscope", "magnetometer"]);
     await page.$eval("#scope", (e) => e.scrollIntoView());
     await page.waitForSelector("#radar .ring.horizon", { state: "attached" });
@@ -430,7 +467,7 @@ const SCENARIOS = {
   async centre(browser, errors) {
     const home = (await (await fetch(BASE + "/api/state")).json()).home, out = {};
     const at = (nmEast) => ({ latitude: home.lat, longitude: home.lon + nmEast / (60 * Math.cos(home.lat * Math.PI / 180)) });
-    const page = await open(browser, "phone", "/", errors, null, async (p) => {
+    const page = await open(browser, "phone", "/#around", errors, null, async (p) => {
       await p.context().grantPermissions(["geolocation"]);
       await p.context().setGeolocation(at(3));
     });
@@ -438,6 +475,7 @@ const SCENARIOS = {
     out.pressed = await page.getAttribute("#btn-here", "aria-pressed");
     out.legend = await page.evaluate(() => document.querySelector("#radar .legend").textContent);
     out.homeX = await page.evaluate(() => { const t = document.querySelector("#radar .home-label"); return t ? +t.getAttribute("x") : null; });
+    out.words = await page.evaluate(() => document.getElementById("view-around").innerText.replace(/\s+/g, " "));
     await page.tap("#btn-here");
     await page.waitForFunction(() => !document.querySelector("#radar .me-mark"));
     out.offLegend = await page.evaluate(() => (document.querySelector("#radar .legend") || {}).textContent || "");
@@ -447,6 +485,76 @@ const SCENARIOS = {
     await page.context().setGeolocation(at(500));
     await page.waitForFunction(() => document.getElementById("here-note").textContent);
     out.far = await page.evaluate(() => ({ note: document.getElementById("here-note").textContent, me: !!document.querySelector("#radar .me-mark") }));
+    await page.close();
+    return out;
+  },
+
+  // measured from the phone; on to the place that watches where it is, unless one is chosen by hand
+  async followPlace(browser, errors) {
+    const places = (await (await fetch(BASE + "/api/state")).json()).places, out = { asked: [] };
+    const van = places.find((p) => p.id === "vancouver"), home = places.find((p) => p.id !== "vancouver");
+    let seen = null;
+    const page = await open(browser, "phone", "/#around", errors, null, async (p) => {
+      await p.context().grantPermissions(["geolocation"]);
+      await p.context().setGeolocation({ latitude: van.lat + 8 / 60, longitude: van.lon });     // inside Vancouver's, at home's edge
+      p.on("request", (r) => { if (r.url().includes("/api/state")) out.asked.push(new URL(r.url()).searchParams.get("at")); });
+      p.on("response", async (r) => { if (r.url().includes("/api/state")) { try { seen = (await r.json()).observer; } catch (e) { /* page gone */ } } });
+    });
+    const station = () => text(page, "#station");
+    await page.waitForFunction(() => /Vancouver/.test(document.getElementById("station").textContent), null, { timeout: 15000 });
+    await page.waitForSelector("#radar .me-mark", { state: "attached" });
+    // the page reloads into the place: its first answer comes before the phone has said where it is
+    for (let i = 0; i < 100 && !(seen && seen.from === "you"); i++) await page.waitForTimeout(100);
+    out.followed = { station: await station(), by: await page.evaluate(() => localStorage.getItem("cloudwall.placeBy")), seen };
+    await page.click("#station");
+    out.menu = await page.evaluate(() => ({ follow: document.getElementById("pm-follow").getAttribute("aria-checked"),
+      checked: [...document.querySelectorAll("#place-menu [aria-checked=true]")].length }));
+    await page.click(`#place-menu button[data-place="${home.id}"]`);
+    await page.waitForFunction(() => !/Vancouver/.test(document.getElementById("station").textContent), null, { timeout: 15000 });
+    await page.waitForFunction(() => /watches where you are/.test(document.getElementById("here-note").textContent), null, { timeout: 15000 });
+    out.byHand = { station: await station(), note: await text(page, "#here-note"), by: await page.evaluate(() => localStorage.getItem("cloudwall.placeBy")) };
+    await page.click("#station");
+    await page.click("#pm-follow");
+    await page.waitForFunction(() => /Vancouver/.test(document.getElementById("station").textContent), null, { timeout: 15000 });
+    out.again = await station();
+    await page.goto(BASE + "/?place=vancouver#around");
+    await page.waitForSelector("#radar .me-mark", { state: "attached" });
+    await page.click("#station");
+    await page.click("#pm-follow");
+    await page.waitForURL((url) => !url.searchParams.has("place"));
+    await page.waitForSelector("#radar .me-mark", { state: "attached" });
+    out.auto = await page.evaluate(() => localStorage.getItem("cloudwall.placeBy"));
+    await page.close();
+    return out;
+  },
+
+  // a place kept from before the menu said how it was chosen; storage that refuses writes; a device that
+  // can only tell roughly where it is
+  async followEdges(browser, errors) {
+    const places = (await (await fetch(BASE + "/api/state")).json()).places, out = {};
+    const van = places.find((p) => p.id === "vancouver"), home = places.find((p) => p.id !== "vancouver");
+    const at = (p, where, accuracy = 30) => p.context().grantPermissions(["geolocation"])
+      .then(() => p.context().setGeolocation({ latitude: where.lat, longitude: where.lon, accuracy }));
+    const loads = (p) => { const n = { loads: 0 }; p.on("framenavigated", (f) => { if (f === p.mainFrame()) n.loads++; }); return n; };
+    const inVan = { lat: van.lat + 8 / 60, lon: van.lon };
+    const watching = (page) => page.waitForFunction(() => /Vancouver watches where you are/.test(document.getElementById("here-note").textContent), null, { timeout: 15000 });
+    for (const [name, setup] of [
+      ["kept", (p) => p.addInitScript((id) => { localStorage.setItem("cloudwall.place", id); localStorage.removeItem("cloudwall.placeBy"); }, home.id)],
+      ["blocked", (p) => p.addInitScript(() => { Storage.prototype.setItem = () => { throw new Error("blocked"); }; })],
+    ]) {
+      let n = null;
+      const page = await open(browser, "phone", "/#around", errors, null, async (p) => { await setup(p); await at(p, inVan); n = loads(p); });
+      await watching(page);
+      await page.waitForTimeout(2500);
+      out[name] = { station: await text(page, "#station"), loads: n.loads };
+      await page.close();
+    }
+    const page = await open(browser, "phone", "/#around", errors, null, async (p) => { await p.clock.install(); await at(p, home, 5000); });
+    await page.clock.fastForward(31000);
+    await page.waitForFunction(() => document.getElementById("here-note").textContent, null, { timeout: 15000 });
+    out.rough = await text(page, "#here-note");
+    await page.click("#here-note");
+    out.tapped = await text(page, "#here-note");
     await page.close();
     return out;
   },
@@ -487,16 +595,273 @@ const SCENARIOS = {
     return out;
   },
 
+  // Look up first, each screen without scrolling; the board and weather from Around
   async phone(browser, errors) {
-    const page = await open(browser, "phone", "/", errors), out = {};
+    const out = { fit: {} };
+    for (const size of ["phone", "phoneMax", "phoneSE", "phoneLand"]) {
+      const page = await open(browser, size, "/", errors, seeable(1));
+      await page.waitForTimeout(400);
+      const look = await page.evaluate(() => ({ bottom: document.getElementById("lk-first").getBoundingClientRect().bottom,
+        nav: document.querySelector("nav").getBoundingClientRect().top, more: !!document.querySelector("#lk-more #hero") }));
+      await tab(page, "around");
+      await page.waitForSelector("#ar-radar #s-craft g.craft", { state: "attached" });
+      await page.waitForTimeout(400);
+      const around = await page.evaluate(() => ({ over: document.documentElement.scrollHeight - innerHeight,
+        radar: Math.round(document.getElementById("radar").getBoundingClientRect().height) }));
+      out.fit[size] = { lookFits: look.bottom <= look.nav + 1, more: look.more, ...around };
+      await page.close();
+    }
+    const page = await open(browser, "phone", "/", errors, seeable(2));
     out.layout = await page.evaluate(() => document.documentElement.className);
-    await tab(page, "board");
-    await page.waitForSelector(".pboard .pb-row[data-hex]");
+    out.tabs = await page.evaluate(() => [...document.querySelectorAll("nav button")].filter((b) => b.offsetParent).map((b) => b.dataset.view));
+    out.first = await page.evaluate(() => ({ view: document.querySelector("nav button.active").dataset.view, flight: document.getElementById("lk-flight").textContent,
+      type: document.getElementById("lk-type").textContent, where: document.getElementById("lk-where").textContent, n: document.querySelectorAll(".lk-dot").length }));
+    await page.click('.lk-step[data-step="1"]');
+    await page.waitForFunction((was) => document.getElementById("lk-flight").textContent !== was, out.first.flight);
+    out.stepped = { flight: await text(page, "#lk-flight"), on: await shownDot(page) };
+    await tab(page, "around");
+    await page.click("#ar-all");
+    await page.waitForSelector("#view-board.active .pboard .pb-row[data-hex]");
+    out.boardTab = await page.evaluate(() => document.querySelector("nav button.active").dataset.view);
     out.boardRows = await count(page, ".pboard .pb-row[data-hex]");
-    await clickFirst(page, ".pboard .pb-row[data-hex]");
-    await page.waitForFunction(() => /Selected/.test((document.querySelector("#side .so-head") || {}).textContent || ""), null, { timeout: 8000 });
-    out.view = await page.evaluate(() => document.querySelector("nav button.active").dataset.view);
-    out.queue = await count(page, "#side .q-row, #side .ss-over");
+    // not the one Look up shows first, which it asks for anyway
+    const hex = await page.evaluate(() => {
+      const first = document.querySelector(".lk-dot"), rows = [...document.querySelectorAll(".pboard .pb-row[data-hex]")];
+      return (rows.find((r) => !first || r.dataset.hex !== first.dataset.look) || rows[0]).dataset.hex;
+    });
+    // Look up asks for the one it shows whole: the one tapped
+    const shown = page.waitForRequest((r) => r.url().includes("/api/state") && new URL(r.url()).searchParams.get("show") === hex, { timeout: 8000 }).then(() => true, () => false);
+    await clickFirst(page, `.pboard .pb-row[data-hex="${hex}"]`);
+    await page.waitForSelector("#view-look.active");
+    await page.waitForFunction((h) => (document.getElementById("lk-flight").textContent || "") && new URLSearchParams(location.hash.slice(1)).get("flight") === h, hex, { timeout: 8000 });
+    out.picked = await page.evaluate(() => ({ view: document.querySelector("nav button.active").dataset.view, card: document.getElementById("hero").offsetHeight }));
+    out.picked.shown = await shown;
+    await tab(page, "around");
+    out.picked.around = await text(page, ".ar-next .label");
+    await page.close();
+    // nothing to see
+    const none = await open(browser, "phone", "/", errors, (state) => { state.look = []; state.emergency = []; state.pinned = null; });
+    await none.waitForSelector("#lk-none:not([hidden])");
+    out.none = await text(none, "#lk-none h1");
+    await none.close();
+    return out;
+  },
+
+  // two fingers zoom the radar closer than the tracking radius, and back; the page itself doesn't zoom
+  async pinch(browser, errors) {
+    const page = await open(browser, "phone", "/#around", errors), out = {};
+    await page.waitForSelector("#ar-radar #radar .ring", { state: "attached" });
+    const box = await page.locator("#radar").boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+    const touch = await touches(page);
+    const pinch = async (from, to) => {
+      await touch("touchStart", [[cx - from, cy], [cx + from, cy]]);
+      for (let i = 1; i <= 8; i++) { const d = from + (to - from) * i / 8; await touch("touchMove", [[cx - d, cy], [cx + d, cy]]); await page.waitForTimeout(25); }
+      await touch("touchEnd", []);
+      await page.waitForTimeout(400);
+      return page.evaluate(() => ({ range: localStorage.getItem("cloudwall.range"), on: document.querySelector("#range-seg button.on").textContent,
+        rings: [...document.querySelectorAll("#radar .ring:not(.oh)")].length, scale: visualViewport.scale }));
+    };
+    out.in = await pinch(20, 110);
+    out.out = await pinch(110, 22);
+    // two fingers on what the radar redraws, dragged off it together: the next pinch still zooms
+    await touch("touchStart", [[cx - 40, cy], [cx + 40, cy]]);
+    out.redrawn = await page.evaluate(([xs, y]) => xs.map((x) => document.elementFromPoint(x, y))
+      .filter((e) => e && e.id !== "radar" && e.closest("#radar")).map((e) => e.remove()).length, [[cx - 40, cx + 40], cy]);
+    const down = Math.min(box.height / 2 + 20, page.viewportSize().height - cy - 2);
+    for (let i = 1; i <= 8; i++) { await touch("touchMove", [[cx - 40, cy + down * i / 8], [cx + 40, cy + down * i / 8]]); await page.waitForTimeout(25); }
+    await touch("touchEnd", []);
+    await page.waitForTimeout(300);
+    out.after = await pinch(20, 110);
+    await page.close();
+    return out;
+  },
+
+  // a car's screen, driving east: where to look is said from the way it's going, and the sky turns with it
+  async car(browser, errors) {
+    const home = (await (await fetch(BASE + "/api/state")).json()).home, out = { course: [] };
+    const page = await open(browser, "car", "/", errors, null, async (p) => {
+      await p.context().grantPermissions(["geolocation"]);
+      await p.context().setGeolocation({ latitude: home.lat + 0.02, longitude: home.lon });
+      await p.addInitScript(() => {
+        const real = navigator.geolocation.watchPosition.bind(navigator.geolocation);
+        navigator.geolocation.watchPosition = (ok, bad, o) => real((at) => ok({ timestamp: Date.now(),
+          coords: { latitude: at.coords.latitude, longitude: at.coords.longitude, accuracy: 10, speed: 25, heading: 90 } }), bad, o);
+      });
+      p.on("request", (r) => { if (r.url().includes("/api/state")) out.course.push(new URL(r.url()).searchParams.get("course")); });
+    });
+    await page.waitForFunction(() => /your (left|right)|^Ahead|Behind you|straight up/m.test(document.getElementById("lk-where").innerText), null, { timeout: 15000 });
+    out.layout = await page.evaluate(() => document.documentElement.className);
+    out.where = await page.evaluate(() => document.querySelector("#lk-where .lk-look b").textContent);
+    out.ahead = await count(page, "#lk-strip .lk-facing");
+    out.compass = await page.isVisible("#lk-compass");
+    await tab(page, "around");
+    await page.waitForFunction(() => /Facing E, 090°/.test((document.querySelector("#radar .legend") || {}).textContent || ""), null, { timeout: 15000 });
+    out.sky = await page.evaluate(() => document.querySelector("#radar .legend tspan").textContent);
+    out.skyCompass = await page.isVisible("#btn-compass");
+    out.expiry = await page.evaluate(async () => {
+      const { here, travelling, startHere, freshenHere, stopHere } = await import("./js/here.js");
+      let send, fail, asked = 0;
+      navigator.geolocation.watchPosition = (ok, bad) => { send = ok; fail = bad; asked += 1; return 99; };
+      const started = startHere(() => {}, { precise: true });
+      const now = Date.now(), coords = { latitude: 45, longitude: -122, accuracy: 20, speed: 25, heading: 90 }, real = Date.now;
+      send({ timestamp: now - 55000, coords });                  // kept by the browser: its heading is too old to use
+      await started;
+      const out = { cached: travelling() };
+      fail({ code: 2, PERMISSION_DENIED: 1 });                   // signal lost a while: the last place is kept
+      const at = (s) => { Date.now = () => now + s * 1000; freshenHere(); return { asked, placed: !!here.pos }; };
+      try {
+        out.quiet = at(70);                                      // asked again, still placed
+        out.soon = at(80);                                       // not asked again so soon
+        send({ timestamp: now - 55000, coords });                // the same reading handed back isn't news
+        out.lost = at(130);                                      // two minutes with nothing new: from home, finding again
+        out.finding = here.since === Date.now() && here.failed === "";
+        send({ timestamp: Date.now(), coords });
+        out.recovered = !!here.pos && travelling() === 90;
+        return out;
+      } finally { Date.now = real; stopHere(); }
+    });
+    await page.close();
+    return out;
+  },
+
+  // Look up by touch: a swipe steps; an emergency comes first, a swipe or Hide puts it aside; the card's
+  // About opens the one shown; a slow logo isn't left on the next; long words push, never overlap
+  async lookUp(browser, errors) {
+    const out = {};
+    let page = await open(browser, "phone", "/", errors, seeable(3));
+    const first = await text(page, "#lk-flight");
+    await swipe(page, "#lk-photo", -200);
+    await page.waitForFunction((was) => document.getElementById("lk-flight").textContent !== was, first, { timeout: 5000 }).catch(() => {});
+    out.swiped = { on: await shownDot(page), changed: (await text(page, "#lk-flight")) !== first };
+    await swipe(page, "#lk-where", 200);
+    await page.waitForFunction((was) => document.getElementById("lk-flight").textContent === was, first, { timeout: 5000 }).catch(() => {});
+    out.back = await shownDot(page);
+    // an update redraws the card under the finger, which lifts off it at the screen's edge
+    const where = await page.locator("#lk-where").boundingBox();
+    await swipe(page, "#lk-where", 4 - (where.x + where.width / 2), () => page.evaluate(() => { const w = document.getElementById("lk-where"); w.replaceWith(w.cloneNode(true)); }));
+    await page.waitForTimeout(200);
+    out.redrawn = await shownDot(page);
+    await page.click('.lk-step[data-step="1"]');
+    const hex = await page.evaluate(() => document.querySelector(".lk-dot.on").dataset.look);
+    await page.waitForSelector("#lk-more .about-btn");
+    const about = page.waitForRequest((r) => r.url().includes("/api/type") && new URL(r.url()).searchParams.has("hex"));
+    await page.evaluate(() => document.querySelector("#lk-more .about-btn").click());
+    out.about = { asked: new URL((await about).url()).searchParams.get("hex"), shown: hex };
+    await page.close();
+
+    const three = seeable(3);
+    const squawk = (state) => {
+      three(state);
+      const a = lookedAt(state, 1);
+      if (!a) return;
+      Object.assign(a, { squawk: "7700", emergency: "EMERGENCY 7700", emergency_code: "7700", emergency_title: "Emergency",
+        emergency_meaning: "The crew has declared an emergency.", emergency_since: state.now - 75 });
+      state.emergency = [a];
+    };
+    page = await open(browser, "phone", "/", errors, squawk);
+    await page.waitForSelector("#lk-trip .lk-em");
+    out.emergency = { words: await text(page, "#lk-trip .lk-em b"), pager: await text(page, ".lk-count"),
+      card: { emergency: await count(page, "#lk-more #hero.em-card"), flight: await count(page, "#lk-more #hero.hero-card"), hides: await count(page, "#view-look [data-em-hide], #view-look #em-hide") } };
+    await page.click('.lk-step[data-step="1"]');
+    await page.waitForFunction(() => !document.querySelector("#lk-trip .lk-em"));
+    out.emergency.aside = { pager: await text(page, ".lk-count"), red: await page.evaluate(() => document.body.classList.contains("emergency")) };
+    await page.click('.lk-step[data-step="1"]');
+    await page.waitForTimeout(300);
+    out.emergency.aside.on = await shownDot(page);
+    await page.click("#em-chip");
+    await page.waitForSelector("#lk-trip .lk-em");
+    await page.click("#lk-trip [data-em-hide]");
+    await page.waitForFunction(() => !document.querySelector("#lk-trip .lk-em"));
+    out.emergency.hidden = !(await page.evaluate(() => document.body.classList.contains("emergency")));
+    await page.close();
+
+    // the first's logo comes only once the second, which has none, is on screen
+    const two = seeable(2);
+    const slowLogo = (state) => {
+      two(state);
+      state.logos = true;
+      for (const a of [...state.aircraft, ...state.beyond, state.hero, state.shown]) {
+        if (a && a.hex === state.look[0].hex) a.airline_iata = "AS";
+        if (a && a.hex === state.look[1].hex) Object.assign(a, { airline_iata: null, callsign: "N123AB" });
+      }
+    };
+    let release;
+    const held = new Promise((r) => { release = r; });
+    page = await open(browser, "phone", "/", errors, slowLogo, (p) => p.route("**/logos/**", async (route) => {
+      await held;
+      await route.fulfill({ contentType: "image/png", body: PNG });
+    }));
+    await page.waitForFunction(() => document.getElementById("lk-logo-img").getAttribute("src") === "logos/AS");
+    await page.click('.lk-step[data-step="1"]');
+    // Removing src can cancel the request. Deliver the late event even if Chromium cancelled it.
+    out.logo = await page.evaluate(() => {
+      const img = document.getElementById("lk-logo-img");
+      img.dispatchEvent(new Event("load"));
+      return document.querySelector(".lk-dot.on") === document.querySelectorAll(".lk-dot")[1]
+        && !img.hasAttribute("src") && document.getElementById("lk-logo").hidden;
+    });
+    release();
+    await page.close();
+
+    const one = seeable(1);
+    const wordy = (state) => {
+      one(state);
+      const a = lookedAt(state, 0);
+      if (!a) return;
+      Object.assign(a, { badges: ["RARE", "NEW TYPE", "NEW AIRLINE", "MILITARY", "HEAVY"], type_name: "Boeing 747-8 Intercontinental Advanced Freighter Conversion",
+        airline: "Very Long Name International Air Cargo Holdings", route: { plausible: true, airline: null, flown_nm: 3000, left_nm: 20,
+          origin: { iata: "AMS", city: "Amsterdam-Schiphol International Gateway" }, dest: { iata: "PDX", city: "Portland International Airport Terminal" } } });
+      state.look[0].sound = { brg: 180, elev: 10, words: "Its sound takes 14 s to reach you: look about 20° ahead of where you hear it." };
+    };
+    page = await open(browser, "phoneSE", "/", errors, wordy);
+    out.long = await page.evaluate(() => ({ first: document.getElementById("lk-first").getBoundingClientRect().bottom,
+      more: document.querySelector("#lk-more h2").getBoundingClientRect().top, photo: document.getElementById("lk-photo").getBoundingClientRect().height }));
+    await page.close();
+    return out;
+  },
+
+  // the wall panel keeps the range it was given: two fingers don't zoom it
+  async kioskPinch(browser, errors) {
+    const asked = [];
+    const page = await open(browser, "panel", "/kiosk?view=radar&range=30", errors, null, (p) => p.on("request", (r) => { if (r.url().includes("/api/state")) asked.push(r.url()); }));
+    const box = await page.locator("#radar").boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+    const touch = await touches(page);
+    const before = asked.length;
+    await touch("touchStart", [[cx - 20, cy], [cx + 20, cy]]);
+    for (let i = 1; i <= 10; i++) { const d = 20 + 9 * i; await touch("touchMove", [[cx - d, cy], [cx + d, cy]]); await page.waitForTimeout(25); }
+    await touch("touchEnd", []);
+    await page.waitForTimeout(400);
+    const out = await page.evaluate(() => ({ stored: localStorage.getItem("cloudwall.range"), address: new URLSearchParams(location.search).get("range") }));
+    // Regular polls continue through a slow gesture on CI. Check their range, not their number.
+    await page.waitForRequest((r) => r.url().includes("/api/state"));
+    out.ranges = asked.slice(before).map((url) => new URL(url).searchParams.get("range"));
+    await page.close();
+    return out;
+  },
+
+  // turned from a desktop window to a phone's and back, on the Board: the tab shown lit is the one in use
+  async resizeTabs(browser, errors) {
+    const page = await open(browser, "desktop", "/", errors), lit = () => page.evaluate(() =>
+      [...document.querySelectorAll("nav button.active")].filter((b) => getComputedStyle(b).display !== "none").map((b) => b.dataset.view));
+    await tab(page, "board");
+    const out = { desktop: await lit() };
+    await page.setViewportSize({ width: 390, height: 664 });
+    await page.waitForFunction(() => document.documentElement.classList.contains("phone"));
+    out.phone = await lit();
+    await page.setViewportSize({ width: 1600, height: 950 });
+    await page.waitForFunction(() => !document.documentElement.classList.contains("phone"));
+    out.back = await lit();
+    await page.close();
+    return out;
+  },
+
+  // what a device's browser says of itself
+  async screen(browser, errors) {
+    const page = watch(await (await browser.newContext(SIZES.phoneMax)).newPage(), errors);
+    await page.goto(BASE + "/screen.html");
+    await page.waitForFunction(() => /\d+ × \d+/.test(document.body.innerText));
+    const out = await page.evaluate(() => ({ heads: [...document.querySelectorAll("h2")].map((h) => h.textContent),
+      car: [...document.querySelectorAll("dt")].find((d) => d.textContent === "A car's browser")?.nextElementSibling.textContent }));
     await page.close();
     return out;
   },
@@ -704,17 +1069,18 @@ const SCENARIOS = {
     const apt = (iata, lat, lon) => ({ iata, city: iata, lat, lon });
     const SEA = apt("SEA", 47.45, -122.31), LAX = apt("LAX", 33.94, -118.41), PDX = apt("PDX", 45.59, -122.6), JFK = apt("JFK", 40.64, -73.78), DEN = apt("DEN", 39.86, -104.67);
     const BOI = apt("BOI", 43.56, -116.22);
-    const pin = (origin, dest) => (state) => {
+    const pin = (origin, dest, followed) => (state) => {
       state.charts.layers.world = { enabled: true, style: "satellite", attribution: "Test imagery", zooms: [0, 6], layer: "world" };
       state.emergency = [];
       const a = state.hero || state.aircraft.find((x) => !x.on_ground) || state.aircraft[0];
       Object.assign(a, { local: null, local_inferred: false, route_pending: false, medical: false, hospital: null,
         route: { flight: "XX1", airline: "Test", plausible: true, progress: 0.4, origin, dest, flown_nm: 300, left_nm: 400 } });
       state.hero = a;
+      if (followed) state.pinned = a.hex;
     };
     const out = {};
     for (const [name, size, o, d] of [["north", "desktop", SEA, LAX], ["east", "desktop", PDX, JFK], ["phoneNorth", "phone", SEA, LAX], ["phoneEast", "phone", DEN, PDX], ["boise", "desktop", BOI, PDX]]) {
-      const page = await open(browser, size, "/?density=detailed", errors, pin(o, d), fakeTiles());
+      const page = await open(browser, size, "/?density=detailed", errors, pin(o, d, size === "phone"), fakeTiles());
       await page.waitForSelector("#h-map svg.rm .rm-border", { state: "attached" });
       await page.waitForTimeout(600);
       out[name] = await page.evaluate(() => {
@@ -889,7 +1255,8 @@ const SCENARIOS = {
   // the wall panel never passes missing data off as an empty sky. Time is moved on by Playwright's clock.
   async kioskOffline(browser, errors) {
     const mine = [], clocked = (page) => page.clock.install();
-    const none = (s) => Object.assign(s, { aircraft: [], beyond: [], hero: null, next: null, overhead: null, pinned: null, emergency: [] });
+    const none = (s) => Object.assign(s, { aircraft: [], beyond: [], hero: null, next: null, overhead: null, pinned: null, emergency: [],
+      headline: `Nothing on the radar within ${s.tracking.radius_nm} nm` });
     const look = (page) => page.evaluate(() => ({ note: document.getElementById("stale-note").hidden ? null : document.getElementById("stale-note").textContent,
       caption: document.getElementById("k-cap").textContent }));
     const slides = async (page) => {          // a tap apiece
@@ -927,7 +1294,8 @@ const SCENARIOS = {
       (async () => {                          // a healthy empty sky, then the feed failing
         let failing = false;
         const page = await open(browser, "kiosk", "/kiosk", mine, (s) => {
-          none(s); s.status = failing ? { ...s.status, ok: false, source: "adsb.fi", error: "timed out", updated: s.now - 90 } : { ...s.status, ok: true }; });
+          none(s); s.status = failing ? { ...s.status, ok: false, source: "adsb.fi", error: "timed out", updated: s.now - 90 } : { ...s.status, ok: true };
+          if (failing) s.headline = "No flight data"; });
         await page.waitForFunction(() => document.getElementById("k-cap").textContent.includes("Nothing on the radar"), null, { timeout: 8000 });
         const empty = { ...(await look(page)), slides: await slides(page) };
         failing = true;
@@ -1023,6 +1391,30 @@ const SCENARIOS = {
     return out;
   },
 
+  // the feed failing with nothing left: the desktop, Around and the phone's Board say so, not an empty sky
+  async noFlightData(browser, errors) {
+    const failing = (s) => {
+      Object.assign(s, { aircraft: [], beyond: [], look: [], hero: null, next: null, overhead: null, pinned: null, emergency: [], headline: "No flight data" });
+      s.status = { ...s.status, ok: false, source: "adsb.fi", error: "timed out", updated: s.now - 90 };
+    };
+    const out = {}, head = (page, selector) => page.waitForFunction((sel) => (document.querySelector(sel) || {}).textContent, selector, { timeout: 15000 })
+      .then(() => text(page, selector));
+    let page = watch(await (await browser.newContext(SIZES.desktop)).newPage(), errors);
+    await page.route("**/api/state*", async (route) => { const answer = await route.fetch(), state = await answer.json(); failing(state); await route.fulfill({ response: answer, body: JSON.stringify(state) }); });
+    await page.goto(BASE + "/");
+    out.desktop = await head(page, "#strip .sit h1");
+    await page.close();
+    page = await open(browser, "phone", "/", errors, failing);
+    out.look = await text(page, "#lk-none h1");
+    await tab(page, "around");
+    out.around = await head(page, "#ar-head .sit h1");
+    await page.click("#ar-all");
+    await page.waitForSelector("#view-board.active");
+    out.board = await head(page, "#board .sit h1");
+    await page.close();
+    return out;
+  },
+
   // a wind given a speed but no direction is neither from the north nor variable
   async windUnsaid(browser, errors) {
     const page = watch(await (await browser.newContext(SIZES.desktop)).newPage(), errors);
@@ -1059,13 +1451,21 @@ const SCENARIOS = {
 
 (async () => {
   const browser = await chromium.launch(), report = {};
-  await Promise.all(Object.entries(SCENARIOS).map(async ([name, run]) => {
+  // Dozens of active radars at once can starve the browser's input and timer callbacks on CI.
+  const queue = Object.entries(SCENARIOS).filter(([name]) => !ONLY || ONLY.includes(name));
+  async function scenario([name, run]) {
     const errors = [];
     try {
       report[name] = { ...(await run(browser, errors)), errors };
     } catch (e) {
-      report[name] = { errors: [...errors, `the scenario stopped: ${String(e && e.message || e).split("\n")[0]}`] };
+      // where it stopped, and what Playwright was waiting for, so a failure seen once can be found again
+      const said = String((e && e.message) || e).replace(/\u001b\[\d+m/g, "").split("\n"), at = (String(e && e.stack).match(/browser_smoke\.js:(\d+)/) || [])[1];
+      const waits = said.filter((l) => /^\s+- /.test(l)).slice(0, 2).map((l) => l.trim().slice(2));
+      report[name] = { errors: [...errors, `the scenario stopped${at ? ` at line ${at}` : ""}: ${said[0]}${waits.length ? ` (${waits.join("; ")})` : ""}`] };
     }
+  }
+  await Promise.all(Array.from({ length: Math.min(3, queue.length) }, async () => {
+    while (queue.length) await scenario(queue.shift());
   }));
   await browser.close();
   console.log(JSON.stringify(report));
