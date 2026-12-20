@@ -111,29 +111,30 @@ class LiveProvider:
                 "unit": self.unit, "margin": self.margin, **b, "reported": self.reported,
                 "problem": self.problem if blocked else None}
 
-    def _count(self, n):
-        self.store.cache_put(f"{self.name}_usage", self._day(), max(0, self.used_today() + n))
+    def _count(self, n, d):
+        self.store.cache_put(f"{self.name}_usage", self._day(d), max(0, self._used(d) + n))
 
     def _call(self, url, cost=None, actual_cost=None):
-        """`cost` (the most it can cost) is counted first; actual_cost(data) settles the difference.
-        None, uncalled, when over budget or backing off."""
+        """`cost` (the most it can cost) is counted first; actual_cost(data) settles the difference, on the
+        day it was counted. None, uncalled, when over budget or backing off."""
         cost = self.max_cost if cost is None else cost
         with self.lock:
             if not self.available(cost):
                 return None
-            self._count(cost)     # count first: a request that reaches the provider is billed
+            day = self._today()
+            self._count(cost, day)     # count first: a request that reaches the provider is billed
         try:
             data = get_json(url, headers=self.headers())
             self.problem = None
             if actual_cost:
                 with self.lock:
-                    self._count(actual_cost(data) - cost)
+                    self._count(actual_cost(data) - cost, day)
             return data
         except urllib.error.HTTPError as e:
             if e.code in (401, 402, 403, 429):
                 # rejected before any work: not billed
                 with self.lock:
-                    self._count(-cost)
+                    self._count(-cost, day)
                 wait = 60 if e.code == 429 else 3600
                 self.problem = {401: "API key rejected", 402: "out of credits", 403: "not allowed on this plan",
                                 429: "rate limited"}[e.code]

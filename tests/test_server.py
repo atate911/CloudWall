@@ -151,7 +151,7 @@ class ServerTest(unittest.TestCase):
         from cloudwall.operate import privatelink
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "config.toml"
-            p.write_text('[home]\nlat = 45.6\n\n[server]\nport = 5051\n# a note\n\n[storage]\ndb_path = ""\n')
+            p.write_text('[home]\nlat = 45.6\nlon = -122.5\n\n[server]\nport = 5051\n# a note\n\n[storage]\ndb_path = ""\n')
             privatelink.write_key(p, "tafo-kemi-luza-nobe")
             text = p.read_text()
             self.assertIn('port = 5051\nkey = "tafo-kemi-luza-nobe"\n# a note', text)

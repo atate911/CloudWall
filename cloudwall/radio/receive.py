@@ -43,7 +43,8 @@ class Outbox:
             self.folder.mkdir(parents=True, exist_ok=True)
             name = f"{time.time_ns()}"
             shutil.move(str(path), self.folder / f"{name}.{kind}")
-            (self.folder / f"{name}.json").write_text(json.dumps({**meta, "type": kind}))
+            (self.folder / f"{name}.json.tmp").write_text(json.dumps({**meta, "type": kind}))
+            os.replace(self.folder / f"{name}.json.tmp", self.folder / f"{name}.json")
             self._trim()
 
     def pending(self):

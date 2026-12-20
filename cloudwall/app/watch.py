@@ -63,6 +63,7 @@ class Watch:
         self.config_stamp = self._stamp()
         self.deaf = {}              # place id -> checks running
         self.watched_since = {}     # place id -> when a screen (or "log") began keeping it fetching
+        self.shown_since = {}       # place id -> when a screen began showing it (weather is fetched only then)
         self.storage_failures = {}  # place id -> checks running
         self._saved = config.Saved(cfg)
         self.alerted = set()        # keys whose start was sent
@@ -251,21 +252,24 @@ class Watch:
 
     def feeds(self, place):
         now = self.clock()
-        watched = not place.activity.idle() or place.when_idle == "log"
-        if not watched:
-            self.watched_since.pop(place.id, None)
-        else:
-            self.watched_since.setdefault(place.id, now)
+        shown = not place.activity.idle()
+        watched = shown or place.when_idle == "log"
+        for since, on in ((self.watched_since, watched), (self.shown_since, shown)):
+            if on:
+                since.setdefault(place.id, now)
+            else:
+                since.pop(place.id, None)
         st = place.tracker.status
         # just after an idle pause the last positions are hours old: no fault
         fetching = now - max(self.watched_since.get(place.id, now), self.started)
+        showing = now - max(self.shown_since.get(place.id, now), self.started)
         since = max(st.get("updated") or 0, self.watched_since.get(place.id, now), self.started)
         if watched and not self.demo and fetching > NO_POSITIONS_S and now - since > NO_POSITIONS_S:
             yield health.trouble("feeds.no-positions", f"{place.name}: no positions for {now - since:.0f} s"
                                  + (f" ({st['error']})" if st.get("error") else ""))
-        # asked every 5 min while watched
+        # asked every 5 min while a screen is open
         w = place.weather
-        if watched and not self.demo and fetching > WEATHER_GRACE_S and (not w or weather.is_stale(w.get("time"), now)):
+        if shown and not self.demo and showing > WEATHER_GRACE_S and (not w or weather.is_stale(w.get("time"), now)):
             yield health.trouble("weather.old", f"{place.name}: " + (
                 f"the last report from {w.get('station') or 'the airport'} is {(now - w['time']) / 3600:.0f} h old" if w and w.get("time")
                 else f"no weather report for {place.cfg['airport'].get('icao') or 'the airport'} has come"), part="feeds")
@@ -310,7 +314,7 @@ class Watch:
                                  f"{(now - tv['since']) / 3600:.0f} h, the closest {tv['closest_nm']:.0f} nm away")
         w = place.weather or {}
         t = w.get("time")
-        if isinstance(t, (int, float)) and not self.demo and now - t > WEATHER_STALE_S:
+        if shown and showing > WEATHER_GRACE_S and isinstance(t, (int, float)) and not self.demo and now - t > WEATHER_STALE_S:
             yield health.trouble("weather.stale", f"{place.name}: the latest report is {(now - t) / 3600:.0f} h old")
 
     def repair(self, finding):

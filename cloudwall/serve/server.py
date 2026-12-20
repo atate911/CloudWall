@@ -100,8 +100,8 @@ def make_server(cfg, places, charts=None, logos=None):
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            for k, v in (headers or {}).items():
+            headers = {"Cache-Control": "no-store", **(headers or {})}
+            for k, v in headers.items():
                 self.send_header(k, v)
             self.end_headers()
             self.wfile.write(body)
@@ -231,10 +231,11 @@ def make_server(cfg, places, charts=None, logos=None):
             if path == "/api/logbook/flyovers":
                 try:
                     before = float(q["before"][0]) if q.get("before") else None
+                    before_id = int(q["before_id"][0]) if q.get("before_id") else None
                     limit = min(200, max(1, int((q.get("limit") or ["50"])[0])))
                 except ValueError:
-                    return self._send(400, {"error": "before is a time (seconds), limit a number"})
-                return self._send(200, place.flyovers(before, limit))
+                    return self._send(400, {"error": "before is a time (seconds); before_id and limit are numbers"})
+                return self._send(200, place.flyovers(before, before_id, limit))
             if path == "/api/type":
                 code = (q.get("type") or [""])[0].strip().upper()
                 hexid = (q.get("hex") or [""])[0].strip().lower()

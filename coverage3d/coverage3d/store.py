@@ -92,7 +92,8 @@ class Store:
         try:
             c.executemany(f"INSERT INTO points({COLS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
             c.executemany("INSERT INTO aircraft(hex,callsign,last_seen) VALUES(?,?,?) "
-                          "ON CONFLICT(hex) DO UPDATE SET callsign=excluded.callsign, "
+                          "ON CONFLICT(hex) DO UPDATE SET callsign=CASE WHEN excluded.last_seen>=aircraft.last_seen "
+                          "THEN excluded.callsign ELSE aircraft.callsign END, "
                           "last_seen=MAX(last_seen, excluded.last_seen)", list(names.values()))
             c.execute("COMMIT")
         except Exception:
@@ -103,11 +104,21 @@ class Store:
     def existing_times(self, t0: int, t1: int) -> set:
         return set(self.db().execute("SELECT t, hex FROM points WHERE t BETWEEN ? AND ?", (t0, t1)))
 
-    def invalidate_days(self, t0: int, t1: int):
-        d0, d1 = t0 // DAY, t1 // DAY
+    def invalidate_days(self, days):
         c = self.db()
         for tbl in ("daily_done", "daily_dist", "daily_rssi"):
-            c.execute(f"DELETE FROM {tbl} WHERE day BETWEEN ? AND ?", (d0, d1))
+            c.executemany(f"DELETE FROM {tbl} WHERE day=?", [(d,) for d in sorted(days)])
+
+    def archived_days(self, days) -> set:
+        """Of these days, those aggregated from more points than are still raw: some or all have expired, so
+        the day can't be aggregated again."""
+        c = self.db()
+        out = set()
+        for d in days:
+            agg = c.execute("SELECT max(n) FROM (SELECT sum(n) AS n FROM daily_dist WHERE day=? GROUP BY res)", (d,)).fetchone()[0]
+            if agg and c.execute("SELECT count(*) FROM points WHERE t>=? AND t<?", (d * DAY, (d + 1) * DAY)).fetchone()[0] < agg:
+                out.add(d)
+        return out
 
     def set_meta(self, k, v):
         self.db().execute("INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (k, str(v)))

@@ -8,6 +8,7 @@ import logging
 import os
 
 from .filters import PointFilter
+from .store import DAY
 
 log = logging.getLogger("coverage3d.importer")
 
@@ -62,25 +63,26 @@ def import_files(cfg, store, station, paths, band="1090") -> dict:
             log.warning("%s: cannot read (%s)", p, e)
     snaps.sort(key=lambda s: s["now"])
     points = []
-    last = None
     for s in snaps:
-        if s["now"] == last:
-            continue
-        last = s["now"]
         for ac in s.get("aircraft", ()):
             p = flt.process(ac, s["now"])
             if p:
                 points.append(p)
     if not points:
-        return {"files": len(files), "snapshots": len(snaps), "imported": 0, "duplicates": 0}
+        return {"files": len(files), "snapshots": len(snaps), "imported": 0, "duplicates": 0, "on_archived_days": 0}
     t0, t1 = min(p.t for p in points), max(p.t for p in points)
     have = store.existing_times(t0 - 2, t1 + 2)
-    fresh = [p for p in points if (p.t, p.hex) not in have]
+    new = [p for p in points if (p.t, p.hex) not in have]
+    archived = store.archived_days({p.t // DAY for p in new})
+    fresh = [p for p in new if p.t // DAY not in archived]
     store.insert_points(fresh)
-    store.invalidate_days(t0, t1)
+    store.invalidate_days({p.t // DAY for p in fresh})
     res = {"files": len(files), "snapshots": len(snaps), "imported": len(fresh),
-           "duplicates": len(points) - len(fresh)}
+           "duplicates": len(points) - len(new), "on_archived_days": len(new) - len(fresh)}
     log.info("import: %s", res)
+    if res["on_archived_days"]:
+        log.info("import: %d points left out: they fall on days kept only as daily totals, whose raw points "
+                 "have expired, so those days can't take more", res["on_archived_days"])
     return res
 
 

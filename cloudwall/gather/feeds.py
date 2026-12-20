@@ -153,9 +153,11 @@ def normalise(a):
         flags = 0
     emergency = a.get("emergency")
     track = a.get("track")
+    hexid, flight, modes = a.get("hex"), a.get("flight"), a.get("nav_modes")
+    private = bool(flags & 12)              # dbFlags: 1 military, 4 PIA, 8 LADD
     return {
-        "hex": (a.get("hex") or "").lstrip("~").lower(),
-        "callsign": (a.get("flight") or "").strip() or None,
+        "hex": hexid.lstrip("~").lower() if isinstance(hexid, str) else "",
+        "callsign": flight.strip() or None if isinstance(flight, str) else None,
         "reg": a.get("r"),
         "type": a.get("t"),
         "alt": alt,
@@ -169,13 +171,12 @@ def normalise(a):
         "emergency_status": emergency if emergency not in (None, "none") else None,
         "category": a.get("category"),
         "military": bool(flags & 1),
-        # dbFlags: 1 military, 4 PIA, 8 LADD
-        "private_owner": bool(flags & 12),
+        "private_owner": private,
         "desc": tidy_type(a.get("desc")),
         "year": _year(a.get("year")),
-        "owner_op": a.get("ownOp"),
+        "owner_op": None if private else a.get("ownOp"),
         "target_alt": _num(a.get("nav_altitude_mcp") or a.get("nav_altitude_fms")),
-        "modes": [m for m in a.get("nav_modes") or [] if isinstance(m, str)],
+        "modes": [m for m in modes if isinstance(m, str)] if isinstance(modes, list) else [],
         "alt_gps": _num(a.get("alt_geom")),
         "track": _num(track if track is not None else a.get("true_heading")),
     }
@@ -234,26 +235,33 @@ class Feeds:
                           "ok_at": None, "error": None} for u in self.urls}
         self.moved_at = None
         self.last_placed = None
+        self.own = {u for u in self.urls if is_own(u)}
+        self.has_own = bool(self.own)
 
     @staticmethod
     def _host(url):
         return urlparse(url).hostname or url
 
-    def fetch(self, lat, lon, radius_nm):
-        return [n for n, _ in self.fetch_timed(lat, lon, radius_nm)]
+    def fetch(self, lat, lon, radius_nm, own_only=False):
+        return [n for n, _ in self.fetch_timed(lat, lon, radius_nm, own_only=own_only)]
 
-    def fetch_timed(self, lat, lon, radius_nm, clock=time.time):
-        """[(aircraft, unix time of its position)]"""
+    def fetch_timed(self, lat, lon, radius_nm, clock=time.time, own_only=False):
+        """[(aircraft, unix time of its position)]. own_only: your own receivers alone (they cost nothing)."""
         now, last, failed = clock(), None, False
         start = self.current
         if start and self.moved_at is not None and now - self.moved_at >= MAIN_RETRY_S:
             start, self.moved_at = 0, now
         for step in range(len(self.urls)):
             i = (start + step) % len(self.urls)
+            if own_only and self.urls[i] not in self.own:
+                continue
             try:
                 data = self._ask(self.urls[i], lat, lon, radius_nm, now)
-                if not isinstance(data, dict):
+                if rows(data) is None:
                     raise ValueError("no aircraft list in its answer")
+                received = clock()
+                placed = placed_with_times(data, received)
+                self.vitals.answered(data, placed, received, self._host(self.urls[i]), near=(lat, lon, radius_nm))
             except Resting as e:
                 last, failed = last or e, failed or not e.paced
                 continue
@@ -267,9 +275,6 @@ class Feeds:
                 log.info("switched position feed to %s", self._host(self.urls[i]))
                 self.moved_at = now if i else None
             self.current, self.name = i, self._host(self.urls[i])
-            received = clock()
-            placed = placed_with_times(data, received)
-            self.vitals.answered(data, placed, received, self.name, near=(lat, lon, radius_nm))
             self.vitals.via = self.state[self.urls[i]]["via"]
             self.last_placed = (placed, received)
             return placed
@@ -350,7 +355,7 @@ class Vitals:
         self._signature = signature
         if isinstance(now, (int, float)) and not isinstance(now, bool):
             self.skew_s = round((now / 1000 if now > 1e11 else now) - received, 1)
-        listed = [a for a in (data or {}).get("ac") or (data or {}).get("aircraft") or []
+        listed = [a for a in rows(data) or []
                   if _num(a.get("seen_pos")) is not None and _num(a.get("lat")) is not None and _num(a.get("lon")) is not None]
         if near:
             lat, lon, radius = near
@@ -373,9 +378,22 @@ def feed_time(data, received):
     return received
 
 
+def rows(data):
+    """A feed answer's aircraft records ("ac" from the community APIs, "aircraft" from readsb), or None
+    with neither list, as in an error object. An empty list is an empty sky."""
+    if isinstance(data, dict):
+        for key in ("ac", "aircraft"):
+            if isinstance(data.get(key), list):
+                records = [a for a in data[key] if isinstance(a, dict)]
+                # judged by addresses, not positions: a receiver lists aircraft it hears before it can place them
+                if not data[key] or any(isinstance(a.get("hex"), str) and a["hex"].strip() for a in records):
+                    return records
+    return None
+
+
 def placed_with_times(data, received):
     made, out = feed_time(data, received), []
-    for a in (data or {}).get("ac") or (data or {}).get("aircraft") or []:
+    for a in rows(data) or []:
         if _num(a.get("lat")) is None or _num(a.get("lon")) is None:
             continue
         n = normalise(a)
@@ -406,6 +424,7 @@ class Merged:
         self.public = Feeds(urls[1:], relay=relay, keys=keys, pace_s=public_every or 5) if len(urls) > 1 else None
         self.parts = {"your receiver": self.receiver, "the public feed": self.public} if self.public \
             else {"your receiver": self.receiver}
+        self.has_own = self.receiver.has_own
         self.clock = clock
         self.every, self.public_every = every, public_every
         self.public_got = (None, None)
@@ -442,7 +461,8 @@ class Merged:
             log.info("merged feeds: %s is answering again", label)
         return got, None
 
-    def fetch(self, lat, lon, radius_nm, public=True):
+    def fetch(self, lat, lon, radius_nm, own_only=False):
+        public = not own_only
         jobs = [(self.receiver, "your receiver")] + ([(self.public, "the public feed")] if self.public and public else [])
         asked_at, kept = self.public_got
         ask_public = self.public is not None and public and (asked_at is None or self.clock() - asked_at >= self.public_every)
@@ -478,8 +498,11 @@ class Merged:
                 for k, v in other.items():
                     if filled.get(k) in (None, [], "") and v not in (None, [], ""):
                         filled[k] = v
-                if other.get("military"):
-                    filled["military"] = True
+                for flag in ("military", "private_owner"):
+                    if other.get(flag):
+                        filled[flag] = True
+            if filled["private_owner"]:
+                filled["owner_op"] = None
             filled["heard_by"] = "receiver" if any(rank == 0 for _, rank, _ in offered) else "public"
             self.last[hexid] = (at, filled)
             out.append(dict(project(filled, now - at)))      # a copy: callers mutate it

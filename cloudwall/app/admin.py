@@ -36,7 +36,7 @@ class Admin:
         self.cfg, self.places, self.watch, self.incidents = cfg, places, watch, incidents
         self.feeds = FeedBoard(self, relay)
         self.stations, self.calls, self.frequencies = stations, calls, frequencies
-        self.pruned = 0
+        self.pruned, self.call_error = 0, None
         self.join_tries = {}          # address -> [times of wrong codes]
         self.provider, self.demo = provider, demo
         self.owner = auth.Owner(cfg, store)
@@ -250,6 +250,13 @@ class Admin:
                 cid = self.take_call(m.group(1), body)
             except ValueError as e:
                 return h._send(400, {"error": str(e)})
+            except OSError as e:                 # a 503 is kept on the station and sent again
+                if str(e) != self.call_error:
+                    log.warning("couldn't save a call's recording: %s", e)
+                self.call_error = str(e)
+                return h._send(503, {"error": "CloudWall couldn't save the call's recording (is its disk full?): "
+                                              "the station keeps the call and sends it again"})
+            self.call_error = None
             return h._send(200, {"id": cid})
         if m.group(2) == "feeds":
             try:
@@ -753,7 +760,8 @@ class Admin:
                            "vitals": p.tracker.vitals, "restarts": len([t for t in p.restarts if now - t < 86400]),
                            "weather_at": (p.weather or {}).get("time")})
         path = self.cfg.get("_path")
-        data = Path(self.cfg["storage"]["db_path"] or config.default_db_path()).expanduser().parent
+        db = Path(self.cfg["storage"]["db_path"] or config.default_db_path()).expanduser()
+        data = db.parent
         disk = None
         try:
             import shutil
@@ -761,7 +769,7 @@ class Admin:
             disk = {"free": u.free, "total": u.total}
         except OSError:
             pass
-        files = {f.name: f.stat().st_size for f in data.glob("*.db") if f.name != "calls.db"} if data.is_dir() else {}
+        files = {f.name: f.stat().st_size for f in config.logbook_files(db)}
         return {"version": __version__, "started": self.started, "now": now, "under_systemd": UNDER_SYSTEMD,
                 "demo": self.demo, "settings_file": path, "settings_problems": self.cfg.get("_problems", []),
                 "health": self.watch.report() if self.watch else None,
@@ -882,6 +890,8 @@ class Admin:
             raise ValueError(f"[{section}] {key} isn't a setting")
         path = self._settings_file()
         value = body.get("value")
+        if section == "home" and key in ("lat", "lon"):
+            self._lat_and_lon(path, key, value, body)
         if value is None:                  # back to not set at all
             config.remove_setting(path, section, key)
             return {"ok": True, "said": f"{st.label} is no longer set"} if config.is_live(section, key) else \
@@ -903,6 +913,25 @@ class Admin:
             return {"ok": True, "said": f"{st.label} saved"}
         return {"ok": True, "said": f"{st.label} saved. Restart CloudWall for it to take effect."
                 + (f" Note: {st.costs}." if st.costs else ""), "restart": True}
+
+    def _lat_and_lon(self, path, key, value, body):
+        """Saved or taken out together: half a home won't start (config.load). The Location page's map
+        sends both; the other one is saved here, the one asked for by set_setting."""
+        import tomllib
+        other = "lon" if key == "lat" else "lat"
+        with open(path, "rb") as f:
+            home = tomllib.load(f).get("home") or {}
+        then = body[other] if other in body else home.get(other)
+        if (value is None) != (then is None):
+            raise ValueError("Latitude and longitude are saved together: use Move it on the map to give both, "
+                             "or take both out to place the house by its ZIP code")
+        if other not in body:
+            return
+        if then is not None:
+            config.check("home", {key: value, other: then})
+            config.write_setting(path, "home", other, then)
+        elif other in home:
+            config.remove_setting(path, "home", other)
 
     def run_doctor(self, fresh=False):
         """Cached a minute: it asks the feeds."""

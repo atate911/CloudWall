@@ -9,7 +9,7 @@ from coverage3d import config, demo, importer
 from coverage3d.sampler import Sampler
 from coverage3d.server import App
 from coverage3d.station import Station, build_station, read_adsb_im_env
-from coverage3d.store import Store
+from coverage3d.store import DAY, Store
 
 
 class FakeFeed:
@@ -131,6 +131,83 @@ class AppTests(unittest.TestCase):
                 r = importer.import_files(cfg, store, st, [d, str(Path(d) / 'chunk_1.gz')])
             self.assertEqual(r["imported"], 2)
             self.assertEqual(importer.import_files(cfg, store, st, [d])["imported"], 0)
+
+
+class ImportKeepsTheArchiveTests(unittest.TestCase):
+    """A day aggregated whose raw points have expired takes no more points; every other day keeps its totals."""
+    BASE = 20000 * DAY
+
+    def setUp(self):
+        self.cfg = config.load(None)
+        self.res = (self.cfg.coverage["sector_deg"], self.cfg.coverage["band_ft"], self.cfg.coverage["max_alt_ft"])
+        self.st = Station(45.59, -122.474, 23.0, 4.0)
+        self.store = Store(":memory:")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir, self.n = Path(tmp.name), 0
+
+    def snap(self, t, hexs="a1b2c3", lat=None):
+        self.n += 1
+        return {"now": t + 0.5, "aircraft": [{"hex": hexs, "type": "adsb_icao", "alt_baro": 8000, "lon": -122.6, "seen_pos": 0.5,
+                                              "lat": 45.9 + self.n * 1e-3 if lat is None else lat, "nac_p": 9, "rssi": -20}]}
+
+    def load(self, *snaps):
+        files = []
+        for s in snaps:
+            files.append(str(self.dir / f"history_{self.n}_{len(files)}.json"))
+            Path(files[-1]).write_text(json.dumps(s))
+        with self.assertLogs("coverage3d.importer", "INFO") as said:
+            got = importer.import_files(self.cfg, self.store, self.st, files)
+        self.said = said.output
+        return got
+
+    def days(self, now):
+        self.store.aggregate_days(*self.res, now=now)
+        return {d - self.BASE // DAY: n for d, n in self.store.db().execute("SELECT day, sum(n) FROM daily_dist GROUP BY day")}
+
+    def test_two_dates_far_apart_leave_the_days_between_alone(self):
+        self.load(*[self.snap(self.BASE + 3600 + k * DAY) for k in range(12)])
+        now = self.BASE + 12 * DAY + 3600
+        self.assertEqual(self.days(now), {k: 1 for k in range(12)})
+        self.store.prune(1, now=now)                       # days 0 to 10 now kept only as totals
+        got = self.load(self.snap(self.BASE + 7200, "b00001"), self.snap(self.BASE + 10 * DAY + 7200, "b00001"),
+                        self.snap(self.BASE + 11 * DAY + 7200, "b00001"))
+        self.assertEqual((got["imported"], got["duplicates"], got["on_archived_days"]), (1, 0, 2))
+        self.assertTrue(any("2 points left out" in m for m in self.said))
+        self.assertEqual(self.days(now), {**{k: 1 for k in range(11)}, 11: 2})
+
+    def test_a_day_only_partly_expired_takes_no_more(self):
+        self.load(self.snap(self.BASE + 3600), self.snap(self.BASE + 20 * 3600), self.snap(self.BASE + DAY + 3600))
+        self.assertEqual(self.days(self.BASE + 2 * DAY + 3600), {0: 2, 1: 1})
+        self.store.prune(1, now=self.BASE + DAY + 12 * 3600)      # day 0's first point expired, its second kept
+        got = self.load(self.snap(self.BASE + 15 * 3600, "b00002"), self.snap(self.BASE + DAY + 7200, "b00002"))
+        self.assertEqual((got["imported"], got["on_archived_days"]), (1, 1))
+        self.assertEqual(self.days(self.BASE + 2 * DAY + 3600), {0: 2, 1: 2})
+
+    def test_the_same_history_again(self):
+        first = [self.snap(self.BASE + 3600 + k * DAY, lat=46 + k * 1e-3) for k in range(3)]
+        self.load(*first)
+        now = self.BASE + 3 * DAY + 3600
+        self.assertEqual(self.days(now), {0: 1, 1: 1, 2: 1})
+        got = self.load(*first)
+        self.assertEqual((got["imported"], got["duplicates"], got["on_archived_days"]), (0, 3, 0))
+        self.store.prune(1, now=now)
+        got = self.load(*first)
+        self.assertEqual((got["imported"], got["duplicates"], got["on_archived_days"]), (0, 1, 2))     # day 2 still raw
+        self.assertEqual(self.days(now), {0: 1, 1: 1, 2: 1})
+
+    def test_snapshots_at_the_same_moment_are_all_read(self):
+        two = [self.snap(self.BASE), self.snap(self.BASE, "a00002")]
+        self.assertEqual(self.load(*two, *two)["imported"], 2)      # the same snapshot twice is still once
+
+    def test_an_older_callsign_doesnt_replace_a_newer_one(self):
+        from coverage3d.filters import Point
+        p = lambda t, cs: Point(t, 0xA00001, cs, 0, 45.9, -122.6, 8000, None, 8000, False, -20.0, 20.0, 330.0, 1.0)
+        self.store.insert_points([p(10000, "NEW123")])
+        self.store.insert_points([p(5000, "OLD999")])
+        self.assertEqual(self.store.db().execute("SELECT callsign, last_seen FROM aircraft").fetchall(), [("NEW123", 10000)])
+        self.store.insert_points([p(12000, "NEWER1")])
+        self.assertEqual(self.store.aircraft_name(0xA00001), "NEWER1")
 
 
 if __name__ == "__main__":

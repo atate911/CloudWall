@@ -58,18 +58,13 @@ def landing_ways(airport, flow):
     return ways
 
 
-def _xy(lat0, lon0, lat, lon):
-    """(nm east, nm north)"""
-    return (lon - lon0) * 60 * math.cos(math.radians(lat0)), (lat - lat0) * 60
-
-
 def _to_runway(a, ways):
     """(runway, nm to touchdown): along final if on it, else via its point FINAL_JOIN_NM out."""
     off = lambda x, y: abs((x - y + 180) % 360 - 180)
     best = None
     for name, lat, lon, hdg in ways:
         ux, uy = math.sin(math.radians(hdg)), math.cos(math.radians(hdg))
-        px, py = _xy(lat, lon, a["lat"], a["lon"])
+        px, py = geo.local_xy(lat, lon, a["lat"], a["lon"])
         along = -(px * ux + py * uy)                                          # nm out from the threshold
         lateral = abs(px * uy - py * ux)
         track = a.get("track")

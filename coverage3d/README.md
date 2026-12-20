@@ -108,6 +108,8 @@ sudo -u coverage3d /opt/coverage3d/venv/bin/python -m coverage3d --config /etc/c
 
 Reads aircraft.json-layout files only (`history_*.json`, plain or gzipped; any gz/json with `now`
 and a list of aircraft objects), de-duplicated, recomputed against the current station position.
+Points on a day whose raw points have expired (kept only as daily totals) are left out and counted
+(`on_archived_days`): that day can't be rebuilt with them.
 tar1090's `chunk_*.gz` (positional arrays, column order unverified) are skipped with a warning:
 inspect with `zcat chunk_*.gz | head -c 2000` and extend `importer._snapshots_from`.
 `/opt/adsb/config/ultrafeeder/globe_history` has no importer yet.

@@ -33,8 +33,10 @@ class BrowserTest(unittest.TestCase):
         cls.folder = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.folder.cleanup)
         folder = Path(cls.folder.name)
-        # nothing to fetch; [map] when_idle is a deliberate stray for the control board to move
-        (folder / "config.toml").write_text('[map]\nstyle = "off"\nroute = "off"\nwhen_idle = "log"\n[logos]\nenabled = false\n')
+        # nothing to fetch; [map] when_idle is a deliberate stray for the control board to move; a second place
+        # (by the same airport: its map is the one there is)
+        (folder / "config.toml").write_text('[map]\nstyle = "off"\nroute = "off"\nwhen_idle = "log"\n[logos]\nenabled = false\n'
+                                            '[[places]]\nname = "Vancouver"\nlat = 45.64\nlon = -122.66\nairport = "KPDX"\n')
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
@@ -331,11 +333,46 @@ class BrowserTest(unittest.TestCase):
         self.assertIn("7700", e["chip"])
         self.assertIn("EM", e["onRadar"])
 
+    def test_the_scanner_catches_up_and_fills_in_below(self):
+        s = self.scenario("scannerCatchUp")
+        self.assertEqual(s["caughtUp"], 100)                   # a full page starts the list again
+        self.assertEqual(s["missing"], 0)                      # "Show earlier calls" pages down through the rest
+        self.assertAlmostEqual(s["dateLine"], 1.2, places=3)
+
     def test_the_page_says_when_the_server_is_gone(self):
         o = self.scenario("offline")
         self.assertFalse(o["chipBefore"])
         self.assertIn("offline", o["chipAfter"])
         self.assertTrue(o["chipStays"])
+
+    def test_the_wall_panel_never_passes_missing_data_off_as_an_empty_sky(self):
+        o = self.scenario("kioskOffline")
+        self.assertEqual(o["cold"], {"early": None, "late": "CloudWall isn't answering"})   # nothing answered since it opened: said after 10 s
+        lost = o["lost"]                                                     # lost after traffic: said at once; a minute on, the positions go
+        self.assertEqual((lost["soon"], lost["note"]), ("CloudWall isn't answering",) * 2)
+        self.assertRegex(o["failed"]["note"], r"^Flight data offline for \d+ s$")
+        for case in ("lost", "failed"):
+            self.assertNotIn("Nothing on the radar", o[case]["caption"], case)
+            self.assertIn("No flight data", o[case]["slides"], case)
+            self.assertNotIn("Quiet skies", o[case]["slides"], case)
+        e = o["empty"]                                                       # a healthy empty sky: said, with no note
+        self.assertIsNone(e["note"])
+        self.assertIn("Nothing on the radar", e["caption"])
+        self.assertIn("Quiet skies", e["slides"])
+
+    def test_changing_place_from_a_tab_and_losing_one(self):
+        p = self.scenario("places")
+        self.assertEqual(p["picked"], {"station": "Vancouver · KPDX", "view": "log", "stored": "vancouver"})
+        self.assertEqual(p["gone"], {"station": "Home · KPDX", "reloads": 1, "stored": ""})
+
+    def test_opened_at_an_address(self):
+        a = self.scenario("addresses")
+        self.assertNotEqual(a["log"]["house"], a["log"]["here"])
+        self.assertEqual(a["log"]["shown"], a["log"]["house"])               # the house's zone from the first draw
+        self.assertEqual(a["malformed"], "board")                             # "#%" breaks nothing: the address still moves between tabs
+
+    def test_an_airline_name_beside_the_radar(self):
+        self.assertEqual(self.scenario("kioskName"), {"cut": False, "fits": True, "errors": []})
 
     def test_the_server_had_nothing_to_complain_of(self):
         log = self.server_log()

@@ -496,5 +496,150 @@ class StatsTest(unittest.TestCase):
         self.assertNotIn("stats_filepath", airband.config(p))
 
 
+class KeptWhole(unittest.TestCase):
+    """A call is kept with its audio or not at all, once however often it is sent, and its id is never given again."""
+
+    def setUp(self):
+        import shutil
+        import tempfile
+        from pathlib import Path
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.now = [time.time()]
+
+    def calls(self, **kw):
+        from cloudwall.memory.calls import Calls
+        c = Calls(self.dir / "calls.db", clock=lambda: self.now[0], **kw)
+        self.addCleanup(c.close)
+        return c
+
+    def add(self, calls, start, freq=118_700_000, audio=b"RIFFaudio"):
+        return calls.add("Pi", freq, "Tower", "tower", start, start + 2, -20, audio)
+
+    def test_audio_that_cant_be_written_leaves_no_call(self):
+        from pathlib import Path
+        from unittest import mock
+        (self.dir / "full").write_text("")                # a file where the folder should be: like a full or read-only disk
+        calls = self.calls(folder=self.dir / "full" / "calls")
+        for _ in range(3):
+            with self.assertRaises(OSError):
+                self.add(calls, self.now[0])
+        self.assertEqual((calls.recent(), calls.size()), ([], 0))
+        calls.folder = self.dir / "calls"
+        real = Path.write_bytes
+
+        def half(path, data):
+            real(path, data[:4])
+            raise OSError(28, "No space left on device")
+        with mock.patch.object(Path, "write_bytes", half), self.assertRaises(OSError):
+            self.add(calls, self.now[0])
+        self.assertEqual(calls.recent(), [])
+        self.assertEqual([p for p in calls.folder.rglob("*") if p.is_file()], [])
+        cid = self.add(calls, self.now[0])
+        self.assertEqual([c["id"] for c in calls.recent()], [cid])
+        self.assertEqual(calls.audio(cid), (b"RIFFaudio", "audio/wav"))
+
+    def test_the_same_call_sent_again_is_kept_once(self):
+        calls = self.calls()
+        first = self.add(calls, self.now[0])
+        self.assertEqual(self.add(calls, self.now[0]), first)
+        self.assertNotEqual(self.add(calls, self.now[0], freq=119_000_000), first)
+        self.assertNotEqual(self.add(calls, self.now[0] + 1), first)
+        self.assertNotEqual(self.add(calls, self.now[0], audio=b"RIFFlonger"), first)
+        self.assertEqual(len(calls.recent()), 4)
+
+    def test_different_audio_or_station_with_same_time_frequency_and_length(self):
+        calls = self.calls()
+        first = self.add(calls, self.now[0])
+        second = self.add(calls, self.now[0], audio=b"RIFFother")
+        third = calls.add("Pi 2", 118_700_000, "Tower", "tower", self.now[0], self.now[0] + 2, -20, b"RIFFaudio")
+        self.assertEqual(len({first, second, third}), 3)
+        self.assertEqual(self.add(calls, self.now[0], audio=b"RIFFother"), second)
+
+    def test_an_id_is_never_given_again(self):
+        calls = self.calls()
+        seen = max(self.add(calls, self.now[0] - 60 + i) for i in range(5))
+        self.now[0] += 8 * 86400                          # the radio quiet past keep_days: every call pruned
+        self.assertEqual(calls.prune(7), 5)
+        again = self.add(calls, self.now[0])
+        self.assertGreater(again, seen)
+        self.assertEqual([c["id"] for c in calls.recent(after=seen)], [again])
+        atis = self.add(calls, self.now[0] + 30, freq=120_625_000)
+        calls.forget(120_625_000, self.now[0] + 60)       # the newest call forgotten
+        self.assertGreater(self.add(calls, self.now[0] + 90), atis)
+
+    def test_an_older_file_keeps_its_ids(self):
+        import sqlite3
+        from cloudwall.memory import calls as kept
+        db = sqlite3.connect(self.dir / "calls.db")
+        db.row_factory = sqlite3.Row
+        kept._calls_v1(db)
+        kept._calls_v2(db)
+        db.executemany("INSERT INTO calls(id, ts, end, freq, bytes, fmt, file) VALUES(?,?,?,?,?,?,?)",
+                       [(i, 1000.0 + i, 1001.0 + i, 118_700_000, 5, "wav", f"19700101/{i}.wav") for i in (3, 7, 9)])
+        db.execute("PRAGMA user_version=2")
+        db.commit()
+        db.close()
+        calls = self.calls()
+        self.assertEqual(calls.version, 3)
+        self.assertEqual([c["id"] for c in calls.recent()], [9, 7, 3])
+        self.assertIn("AUTOINCREMENT", calls.db.execute("SELECT sql FROM sqlite_master WHERE name='calls'").fetchone()[0])
+        self.assertLessEqual({"calls_ts", "calls_freq"}, {r[0] for r in calls.db.execute("SELECT name FROM sqlite_master WHERE type='index'")})
+        calls.db.execute("DELETE FROM calls WHERE id=9")
+        calls.db.commit()
+        self.assertEqual(self.add(calls, self.now[0]), 10)
+
+
+class Outbox(unittest.TestCase):
+    def test_a_note_being_written_isnt_taken_for_a_broken_one(self):
+        import shutil
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        from cloudwall.radio.receive import Outbox as Box
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d)
+        box, seen = Box(d / "out"), []
+        (d / "scan.mp3").write_bytes(b"ID3mp3")
+        real = Path.write_text
+
+        def slow(path, data, *a, **k):              # the sender looks between the file's opening and its writing
+            with path.open("w") as f:
+                seen.append(box.pending())
+                return f.write(data)
+        with mock.patch.object(Path, "write_text", slow):
+            box.take(d / "scan.mp3", {"freq": 119_000_000, "start": 1.0, "end": 2.0})
+        self.assertIs(Path.write_text, real)
+        self.assertEqual(seen, [[]])
+        (meta, audio, _), = box.pending()
+        self.assertEqual((meta["type"], audio.read_bytes()), ("mp3", b"ID3mp3"))
+
+
+class CallAudio(unittest.TestCase):
+    def test_a_calls_audio_is_kept_by_the_browser_and_other_answers_arent(self):
+        import threading
+        import urllib.error
+        import urllib.request
+        from cloudwall.app.admin import Admin
+        from cloudwall.core import config
+        from cloudwall.memory.calls import Calls
+        from cloudwall.serve.server import make_server
+        cfg = config.load(None)
+        cfg["server"]["host"], cfg["server"]["port"] = "127.0.0.1", 0
+        srv = make_server(cfg, None)
+        calls = Calls(":memory:")
+        srv.admin = Admin(cfg, [], calls=calls)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        cid = calls.add("Pi", 118_700_000, "Tower", "tower", 1000.0, 1002.0, -20, b"RIFFaudio")
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        with urllib.request.urlopen(f"{base}/api/radio/calls/{cid}", timeout=5) as r:
+            self.assertEqual((r.read(), r.headers.get_all("Cache-Control")), (b"RIFFaudio", ["private, max-age=86400"]))
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(f"{base}/api/radio/calls/{cid + 1}", timeout=5)
+        self.assertEqual((e.exception.code, e.exception.headers.get_all("Cache-Control")), (404, ["no-store"]))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -334,10 +334,10 @@ class EmergencyTest(unittest.TestCase):
     def test_needs_two_updates_and_clears(self):
         store = Store(":memory:")
         t = Tracker(config.load(), store, StubEnricher())
-        sq = lambda code: [plane("e1", "ASA1", 6, squawk=code), plane("e2", "ASA2", 7)]
+        sq = lambda code, nm=6: [plane("e1", "ASA1", nm, squawk=code), plane("e2", "ASA2", 7)]
         t.update(sq("7700"), "test")
         self.assertEqual(t.snapshot()["emergency"], [])
-        t.update(sq("7700"), "test")
+        t.update(sq("7700", 5.9), "test")
         em = t.snapshot()["emergency"]
         self.assertEqual([(a["hex"], a["emergency_code"], a["emergency_title"]) for a in em], [("e1", "7700", "Emergency")])
         t.update(sq("1234"), "test")
@@ -345,8 +345,8 @@ class EmergencyTest(unittest.TestCase):
 
     def test_transponder_status_counts(self):
         t = Tracker(config.load(), Store(":memory:"), StubEnricher())
-        for _ in range(2):
-            t.update([plane("e1", "N123", 6, emergency_status="nordo")], "test")
+        for nm in (6, 5.9):
+            t.update([plane("e1", "N123", nm, emergency_status="nordo")], "test")
         self.assertEqual(t.snapshot()["emergency"][0]["emergency_code"], "7600")
         self.assertEqual(t.snapshot()["aircraft"][0]["spc"], "7600")
         t.update([plane("a1", "ASA1", 6)], "test")
@@ -792,6 +792,305 @@ class WakeTest(unittest.TestCase):
         self.assertEqual([aircraft.wake(t) for t in ("A388", "B77W", "B738", "e75l", "C172")], ["A", "B", "F", "G", "I"])
         self.assertIsNone(aircraft.wake(None))
         self.assertIsNone(aircraft.wake("NOPE"))
+
+
+def overhead(hexid="a1b2c3", dist=1.0, **kw):
+    """What Logbook.record is given for an aircraft overhead, as the tracker has worked it out."""
+    home = config.DEFAULTS["home"]
+    return dict({"hex": hexid, "dist": dist, "alt": 3000, "lat": home["lat"] + dist / 60, "lon": home["lon"], "gs": 200,
+                 "track": 90, "vrate": 0}, **kw)
+
+
+class LateIdentityTest(unittest.TestCase):
+    """A type, callsign or registration first known part way through a pass is kept, and never changed."""
+    def setUp(self):
+        from cloudwall.memory.logbook import Logbook
+        self.store = Store(":memory:")
+        self.lb = Logbook(self.store)
+
+    def row(self, hexid="a1b2c3"):
+        [r] = self.store.query("SELECT * FROM sightings WHERE hex=?", (hexid,))
+        return dict(r, badges=json.loads(r["badges"]))
+
+    def test_identity_that_arrives_late_is_saved_with_its_badges(self):
+        self.lb.record(overhead(), 1000)
+        self.assertEqual(self.row()["badges"], [])
+        a = overhead(dist=0.9, type="B738", callsign="ASA123", reg="N123AK", type_name="Boeing 737-800")
+        self.lb.record(a, 1005)
+        r = self.row()
+        self.assertEqual((r["type"], r["callsign"], r["airline_icao"], r["reg"], r["type_name"]),
+                         ("B738", "ASA123", "ASA", "N123AK", "Boeing 737-800"))
+        self.assertEqual(r["badges"], ["NEW TYPE", "NEW AIRLINE"])
+        self.assertEqual(a["badges"], r["badges"])
+        # later answers don't change what was kept
+        self.lb.record(overhead(dist=0.8, type="B739", callsign="ASA9", reg="N999"), 1010)
+        self.assertEqual((self.row()["type"], self.row()["callsign"], self.row()["reg"]), ("B738", "ASA123", "N123AK"))
+
+    def test_identity_known_from_the_start_isnt_blanked(self):
+        self.lb.record(overhead(type="B738", callsign="ASA123", reg="N123AK"), 1000)
+        self.lb.record(overhead(dist=0.5, type_name="Boeing 737-800"), 1005)       # a later answer without them
+        r = self.row()
+        self.assertEqual((r["type"], r["callsign"], r["airline_icao"], r["reg"], r["min_dist_nm"]),
+                         ("B738", "ASA123", "ASA", "N123AK", 0.5))
+
+    def test_a_registration_after_the_name(self):
+        self.lb.record(overhead(type="C172", type_name="Cessna 172"), 1000)
+        self.lb.record(overhead(type="C172", type_name="Cessna 172", reg="N733NV"), 1005)
+        self.assertEqual(self.row()["reg"], "N733NV")
+
+    def test_new_type_and_airline_count_other_flyovers_only(self):
+        self.lb.record(overhead("b1", type="B738", callsign="ASA1"), 900)
+        self.lb.record(overhead(), 1000)
+        self.lb.record(overhead(type="B738", callsign="ASA2"), 1005)
+        self.assertEqual(self.row()["badges"], [])
+        self.lb.record(overhead("c1"), 1000)
+        self.lb.record(overhead("c1", type="B52", callsign="N123AB"), 1005)    # an airline's callsign only would say which
+        self.assertEqual(self.row("c1")["badges"], ["RARE TYPE", "NEW TYPE"])
+        self.assertIsNone(self.row("c1")["airline_icao"])
+
+    def test_after_a_restart_what_was_kept_stays(self):
+        from cloudwall.memory.logbook import Logbook
+        self.lb.record(overhead(callsign="ASA123"), 1000)
+        again = Logbook(self.store)                                           # the same file, fresh memory
+        again.record(overhead(dist=0.8, callsign="N55", type="B738", reg="N1"), 1010)
+        r = self.row()
+        self.assertEqual((r["callsign"], r["type"], r["reg"], r["min_dist_nm"]), ("ASA123", "B738", "N1", 0.8))
+        self.assertEqual(self.store.count("1"), 1)
+
+    def test_old_entries_are_repaired_from_the_same_airframe(self):
+        import tempfile
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        path = str(Path(d.name) / "old.db")
+        s = Store(path)
+        for ts, hexid, typ, reg in ((100, "a1", "B738", "N1"), (200, "a1", None, None), (300, "a1", "B739", None),
+                                    (400, "a1", None, "N2"), (500, "b2", None, None)):
+            s.add_sighting(ts=ts, day="2026-01-01", hex=hexid, type=typ, reg=reg, min_dist_nm=1, alt_ft=3000)
+        with s.db:
+            s.db.execute("PRAGMA user_version=2")                             # as the last release left it
+        s.close()
+        s = Store(path)
+        self.addCleanup(s.close)
+        got = [(r["ts"], r["type"], r["reg"], r["callsign"]) for r in s.query("SELECT * FROM sightings ORDER BY ts")]
+        self.assertEqual(got, [(100, "B738", "N1", None), (200, "B739", "N2", None), (300, "B739", "N2", None),
+                               (400, "B739", "N2", None), (500, None, None, None)])
+
+
+class EmergencyConfirmedTest(unittest.TestCase):
+    """The badge, the chime and the panel all go by a code seen in two reports running, each a new fix."""
+    def setUp(self):
+        self.store = Store(":memory:")
+        self.t = Tracker(config.load(), self.store, StubEnricher())
+
+    def em(self, *planes):
+        self.t.update(list(planes), "test")
+        return [(a["hex"], a["emergency_code"]) for a in self.t.snapshot()["emergency"]]
+
+    def badges(self, hexid="e1"):
+        return json.loads(self.store.query("SELECT badges FROM sightings WHERE hex=?", (hexid,))[0]["badges"])
+
+    def test_one_report_is_no_emergency(self):
+        self.assertEqual(self.em(plane("e1", "ASA1", 1.0, squawk="7700")), [])
+        self.assertEqual(self.badges(), ["NEW TYPE", "NEW AIRLINE"])
+        self.assertEqual(self.em(plane("e1", "ASA1", 0.9)), [])
+        self.assertEqual(self.badges(), ["NEW TYPE", "NEW AIRLINE"])
+
+    def test_two_reports_are_and_it_goes_in_the_entry_already_started(self):
+        self.em(plane("e1", "ASA1", 1.0, squawk="7700", military=True))
+        self.assertEqual(self.badges(), ["MILITARY", "NEW TYPE", "NEW AIRLINE"])
+        self.assertEqual(self.em(plane("e1", "ASA1", 0.9, squawk="7700", military=True)), [("e1", "7700")])
+        self.assertEqual(self.badges(), ["EMERGENCY 7700", "MILITARY", "NEW TYPE", "NEW AIRLINE"])
+        self.assertEqual(self.t.snapshot()["hero"]["badges"], self.badges())
+
+    def test_the_same_fix_again_is_no_second_report(self):
+        self.em(plane("e1", "ASA1", 1.0, squawk="7700"))
+        self.assertEqual(self.em(plane("e1", "ASA1", 1.0, squawk="7700")), [])
+        self.assertEqual(self.em(plane("e1", "ASA1", 0.9, squawk="7700")), [("e1", "7700")])
+
+    def test_a_coasted_copy_is_no_second_report(self):
+        t = self.t
+        t.want_pin("e1")
+        self.em(plane("e1", "ASA1", 8.0, squawk="7700"))
+        t.status["updated"] -= 10                                       # ten seconds on, the feed leaves it out
+        t.want_pin("e1")
+        self.assertEqual(self.em(), [])
+        self.assertTrue(t.snapshot("e1")["hero"]["coasting"])
+        t.want_pin("e1")
+        self.assertEqual(self.em(plane("e1", "ASA1", 7.9, squawk="7700")), [("e1", "7700")])
+        t.status["updated"] -= 10                                       # confirmed, it stays so while coasted
+        t.want_pin("e1")
+        self.assertEqual(self.em(), [("e1", "7700")])
+
+    def test_a_change_of_code_starts_again(self):
+        self.em(plane("e1", "ASA1", 1.0, squawk="7700"))
+        self.assertEqual(self.em(plane("e1", "ASA1", 0.9, squawk="7600")), [])
+        self.assertEqual(self.badges(), ["NEW TYPE", "NEW AIRLINE"])
+        self.assertEqual(self.em(plane("e1", "ASA1", 0.8, squawk="7600")), [("e1", "7600")])
+        self.assertEqual(self.badges(), ["RADIO FAIL 7600", "NEW TYPE", "NEW AIRLINE"])
+
+    def test_badges_learned_late_go_where_they_would_have(self):
+        from cloudwall.memory.logbook import with_badge
+        self.assertEqual(with_badge(["EMERGENCY 7700", "MILITARY", "NEW TYPE", "2nd VISIT"], "MEDICAL"),
+                         ["EMERGENCY 7700", "MILITARY", "MEDICAL", "NEW TYPE", "2nd VISIT"])
+        self.assertEqual(with_badge(["MEDICAL", "3rd VISIT"], "RADIO FAIL 7600"), ["RADIO FAIL 7600", "MEDICAL", "3rd VISIT"])
+        self.assertEqual(with_badge(["EMERGENCY 7700", "HEAVY"], "RADIO FAIL 7600"), ["EMERGENCY 7700", "RADIO FAIL 7600", "HEAVY"])
+        self.assertEqual(with_badge(["NEW TYPE", "2nd VISIT"], "NEW AIRLINE"), ["NEW TYPE", "NEW AIRLINE", "2nd VISIT"])
+        self.assertEqual(with_badge(["HEAVY"], "HEAVY"), ["HEAVY"])
+
+
+class FlyoverPagesTest(unittest.TestCase):
+    def test_flyovers_logged_at_the_same_time_are_each_reached_once(self):
+        store = Store(":memory:")
+        for i, ts in enumerate([100, 200, 200, 200, 200, 200, 300, 300, 400]):
+            store.add_sighting(ts=ts, day="2026-01-01", hex=f"x{i}", min_dist_nm=1, alt_ft=3000)
+        everyone = [r["id"] for r in store.query("SELECT id FROM sightings")]
+        for limit in (1, 2, 3, 4, 50):
+            got, last, more = [], None, True
+            while more:
+                rows, more = store.flyovers(*(last or (None, None)), limit=limit)
+                got += [r["id"] for r in rows]
+                last = (rows[-1]["ts"], rows[-1]["id"]) if rows else last
+            self.assertEqual(sorted(got), sorted(everyone), limit)
+            self.assertEqual(len(got), len(set(got)), limit)
+        newest = store.logbook("2026-01-01")["recent"]
+        self.assertEqual([(r["ts"], r["id"]) for r in newest], sorted([(r["ts"], r["id"]) for r in newest], reverse=True))
+        rows, more = store.flyovers(200, limit=50)                          # before alone: only older ones
+        self.assertEqual(([r["ts"] for r in rows], more), ([100], False))
+
+
+class FailedWriteTest(unittest.TestCase):
+    """A write that fails leaves the entry in memory as the file has it, so the next update tries again."""
+    def setUp(self):
+        self.store = Store(":memory:")
+        self.t = Tracker(config.load(), self.store, StubEnricher())
+
+    def failing(self, method):
+        import sqlite3
+
+        def boom(*a, **kw):
+            raise sqlite3.OperationalError("disk I/O error")
+        return mock.patch.object(self.store, method, boom)
+
+    def test_a_failed_write_is_made_good_by_the_next(self):
+        self.t.update([plane("a1", "ASA512", 1.0)], "test")
+        with self.failing("update_sighting"):
+            self.t.update([plane("a1", "ASA512", 0.2, desc="BOEING 737-800", photo="p.jpg")], "test")
+        self.assertIn("disk I/O error", self.t.status["storage"])
+        self.t.update([plane("a1", "ASA512", 0.3, desc="BOEING 737-800", photo="p.jpg")], "test")
+        [row] = self.store.query("SELECT min_dist_nm, type_name, photo FROM sightings")
+        self.assertEqual((row["min_dist_nm"], row["type_name"], row["photo"]), (0.3, "BOEING 737-800", "p.jpg"))
+        self.assertIsNone(self.t.status["storage"])
+
+    def test_one_failure_doesnt_cost_the_others(self):
+        import sqlite3
+        real = self.store.add_sighting
+
+        def add(**f):
+            if f["hex"] == "n1":
+                raise sqlite3.OperationalError("database is locked")
+            return real(**f)
+        with mock.patch.object(self.store, "add_sighting", add):
+            self.t.update([plane("n1", "ASA1", 0.5), plane("n2", "ASA2", 1.5)], "test")
+        self.assertEqual([r["hex"] for r in self.store.query("SELECT hex FROM sightings")], ["n2"])
+        self.assertEqual(self.t.snapshot()["today"], 1)
+        self.t.update([plane("n1", "ASA1", 0.6), plane("n2", "ASA2", 1.6)], "test")
+        self.assertEqual(self.store.count("1"), 2)
+
+
+class EveryOverheadAircraftTest(unittest.TestCase):
+    def test_more_than_ten_overhead_all_get_their_seats(self):
+        store = Store(":memory:")
+        t = Tracker(config.load(), store, StubEnricher())
+        t.update([plane(f"c{i}", f"N{i}AB", 0.5 + i * 0.2, alt=1500, typ="C172", category="A1", desc="CESSNA 172", track=0)
+                  for i in range(12)], "test")                          # flying away from the house
+        rows = store.query("SELECT seats FROM sightings")
+        self.assertEqual((len(rows), [r["seats"] for r in rows]), (12, [4] * 12))
+
+
+class OneNamePerTypeTest(unittest.TestCase):
+    def test_name_and_model_come_from_one_flyover_whatever_the_order(self):
+        from cloudwall.operate import fleet
+        a = {"type_name": "VANS RV-7A", "model": "Vans RV-7A"}
+        b = {"type_name": "Vans RV-7", "model": "Bergstrom RV7"}
+        day = time.strftime("%Y-%m-%d")
+        for older, newer in ((a, b), (b, a)):
+            store = Store(":memory:")
+            store.add_sighting(ts=1000, day=day, hex="aa1", type="RV7", min_dist_nm=1, alt_ft=2000, **older)
+            store.add_sighting(ts=2000, day=day, hex="aa2", type="RV7", min_dist_nm=1, alt_ft=2000, **newer)
+            store.add_sighting(ts=3000, day=day, hex="aa3", type="RV7", min_dist_nm=1, alt_ft=2000)     # nothing known
+            book = store.logbook(day)
+            for kind in (book["types"], book["types_today"]):
+                self.assertEqual([(t["type"], t["name"], t["model"], t["n"]) for t in kind],
+                                 [("RV7", newer["type_name"], newer["model"], 3)])
+            self.assertEqual(book["types"][0]["first"], 1000)
+            self.assertEqual(fleet.export([("x.db", store.query(fleet.ROWS))])["seen"][0]["name"], newer["type_name"])
+
+
+class RouteKeptTest(unittest.TestCase):
+    """The first believable route stays, so it can't flap; the paid provider may correct a free one."""
+    def setUp(self):
+        from cloudwall.memory.logbook import Logbook
+        self.store = Store(":memory:")
+        self.lb = Logbook(self.store)
+        self.ts = 1000
+
+    def fly(self, flight, origin, dest, plausible=True, flown_nm=300.0, source=None):
+        self.ts += 5
+        route = {"flight": flight, "airline": "Alaska Airlines", "origin": {"iata": origin}, "dest": {"iata": dest},
+                 "plausible": plausible, "flown_nm": flown_nm, "source": source}
+        self.lb.record(overhead(route=route), self.ts)
+        r = self.store.query("SELECT flight, origin, dest, origin_nm FROM sightings")[0]
+        return r["flight"], r["origin"], r["dest"], r["origin_nm"]
+
+    def test_free_then_paid(self):
+        self.assertEqual(self.fly("AS1", "SFO", "PDX"), ("AS1", "SFO", "PDX", 300))
+        self.assertEqual(self.fly("AS1", "SFO", "SEA"), ("AS1", "SFO", "PDX", 300))           # another free one: kept
+        self.assertEqual(self.fly("AS1", "SFO", "AUS", plausible=False), ("AS1", "SFO", "PDX", 300))
+        self.assertEqual(self.fly("AS1", "LAX", "PDX", flown_nm=700, source="fr24"), ("AS1", "LAX", "PDX", 700))
+        self.assertEqual(self.fly("AS1", "SFO", "PDX"), ("AS1", "LAX", "PDX", 700))
+        self.assertEqual(self.fly("AS1", "SJC", "PDX", source="fr24"), ("AS1", "LAX", "PDX", 700))
+
+    def test_how_far_it_came_is_filled_in_once_known(self):
+        self.assertEqual(self.fly("AS1", "SFO", "PDX", flown_nm=None, source="fr24"), ("AS1", "SFO", "PDX", None))
+        self.assertEqual(self.fly("AS1", "SFO", "PDX", flown_nm=480.4, source="fr24"), ("AS1", "SFO", "PDX", 480))
+        self.assertEqual(self.fly("AS1", "SFO", "PDX", flown_nm=470, source="fr24"), ("AS1", "SFO", "PDX", 480))
+
+
+class BadRunwaysTest(unittest.TestCase):
+    def test_runways_that_cant_be_read_dont_stop_the_update(self):
+        store = Store(":memory:")
+        t = Tracker(config.load(), store, StubEnricher())
+        t.cfg["airport"]["runways"] = [{"name": "28L", "ends": [[45.59, -122.6]]}]
+        with self.assertLogs("cloudwall.tracker", "WARNING"):
+            t.update([plane("a1", "ASA1", 1.0)], "test")
+        self.assertEqual((t.status["ok"], t.flow, store.count("1"), t.snapshot()["hero"]["hex"]), (True, None, 1, "a1"))
+
+
+class QuietFeedTest(unittest.TestCase):
+    """Positions that stop coming are not an empty sky: the board is cleared and says why."""
+    def setUp(self):
+        self.t = Tracker(config.load(), Store(":memory:"), StubEnricher())
+
+    def test_a_feed_gone_quiet_without_failing(self):
+        self.t.update([plane("a1", "ASA512", 1.0)], "test")
+        self.t.status["updated"] -= 75                      # the poller stuck, nothing failed
+        s = self.t.snapshot()
+        self.assertEqual((s["aircraft"], s["hero"], s["next"]), ([], None, None))
+        self.assertEqual((s["status"]["ok"], s["status"]["error"], s["status"]["source"]), (False, "no positions for 75 s", "test"))
+        self.assertTrue(self.t.status["ok"])                # what the feed itself last did is kept as it was
+        self.t.update([plane("a1", "ASA512", 1.0)], "test")
+        self.assertEqual((self.t.snapshot()["status"]["ok"], self.t.snapshot()["status"]["error"]), (True, None))
+
+    def test_a_failing_feed_keeps_its_own_error(self):
+        self.t.update([plane("a1", "ASA512", 1.0)], "test")
+        self.t.status["updated"] -= 90
+        self.t.failed("test", "timed out")
+        self.assertEqual((self.t.snapshot()["status"]["ok"], self.t.snapshot()["status"]["error"]), (False, "timed out"))
+
+    def test_fresh_positions_and_none_yet(self):
+        self.assertEqual((self.t.snapshot()["status"]["ok"], self.t.snapshot()["status"]["error"]), (False, None))
+        self.t.update([], "test")                           # an empty sky, answered just now
+        self.assertEqual((self.t.snapshot()["status"]["ok"], self.t.snapshot()["status"]["error"]), (True, None))
 
 
 if __name__ == "__main__":

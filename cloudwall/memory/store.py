@@ -33,8 +33,19 @@ def _sightings_v2(db):
     """)
 
 
+def _sightings_v3(db):
+    """A type or registration learned after an entry started was lost: taken from the same airframe's
+    newest other entry that has one (callsigns can't be). The type index gains the time, for each
+    type's newest name."""
+    for col in ("type", "reg"):
+        db.execute(f"UPDATE sightings SET {col} = (SELECT o.{col} FROM sightings o WHERE o.hex = sightings.hex "
+                   f"AND o.{col} IS NOT NULL ORDER BY o.ts DESC, o.id DESC LIMIT 1) WHERE {col} IS NULL")
+    db.execute("CREATE INDEX IF NOT EXISTS sightings_type_ts ON sightings(type, ts)")
+    db.execute("DROP INDEX IF EXISTS sightings_type")
+
+
 class Store(Database):
-    MIGRATIONS = [(1, _sightings_v1), (2, _sightings_v2)]
+    MIGRATIONS = [(1, _sightings_v1), (2, _sightings_v2), (3, _sightings_v3)]
     edits = 0             # flyovers added or changed: the logbook cache's key
     _book = None          # (day, edits, answer)
 
@@ -109,9 +120,12 @@ class Store(Database):
             kept = self._book = (day, edits, self._logbook(day))
         return copy.deepcopy(kept[2])          # the caller adds to its rows
 
-    def flyovers(self, before=None, limit=50):
-        rows = self.query("SELECT * FROM sightings WHERE ts < ? ORDER BY ts DESC LIMIT ?",
-                          (before if before is not None else float("inf"), limit + 1))
+    def flyovers(self, before=None, before_id=None, limit=50):
+        """Newest first, by ts then id. With before_id, those that follow flyover (before, before_id) in that
+        order, so a page never splits flyovers logged at the same time; with before alone, those older."""
+        where, args = ("1", ()) if before is None else ("ts < ?", (before,)) if before_id is None else \
+            ("ts < ? OR (ts = ? AND id < ?)", (before, before, before_id))
+        rows = self.query(f"SELECT * FROM sightings WHERE {where} ORDER BY ts DESC, id DESC LIMIT ?", (*args, limit + 1))
         for r in rows:
             r["badges"] = json.loads(r["badges"] or "[]")
         return rows[:limit], len(rows) > limit
@@ -128,7 +142,16 @@ class Store(Database):
                     "fastest": rec("gs", "DESC", where), "closest": rec("min_dist_nm", "ASC", where),
                     "furthest_origin": rec("origin_nm", "DESC", where)}
 
-        recent = self.query("SELECT * FROM sightings ORDER BY ts DESC LIMIT 40")
+        def kinds(where, args=(), first=""):
+            # name and model from one entry, the newest with either, as the export and About take them
+            return self.query(
+                f"SELECT k.type, x.type_name AS name, x.model, k.n{first} FROM (SELECT type, COUNT(*) AS n, MIN(ts) AS first, "
+                "(SELECT id FROM sightings WHERE type = s.type AND (type_name IS NOT NULL OR model IS NOT NULL) "
+                "ORDER BY ts DESC, id DESC LIMIT 1) AS named "
+                f"FROM sightings s WHERE {where} AND type IS NOT NULL GROUP BY type) k "
+                "LEFT JOIN sightings x ON x.id = k.named ORDER BY k.n DESC", args)
+
+        recent = self.query("SELECT * FROM sightings ORDER BY ts DESC, id DESC LIMIT 40")
         for r in recent:
             r["badges"] = json.loads(r["badges"] or "[]")
         today = f"day='{day}'"
@@ -137,12 +160,8 @@ class Store(Database):
             "seats_today": self.seat_total("day=?", (day,)),
             "seats_total": self.seat_total("1"),
             "total": self.count("1"),
-            "types": self.query(
-                "SELECT type, MAX(type_name) AS name, MAX(model) AS model, COUNT(*) AS n, MIN(ts) AS first "
-                "FROM sightings WHERE type IS NOT NULL GROUP BY type ORDER BY n DESC"),
-            "types_today": self.query(
-                "SELECT type, MAX(type_name) AS name, MAX(model) AS model, COUNT(*) AS n "
-                "FROM sightings WHERE day=? AND type IS NOT NULL GROUP BY type ORDER BY n DESC", (day,)),
+            "types": kinds("1", first=", k.first"),
+            "types_today": kinds("day=?", (day,)),
             "airlines": self.query(
                 "SELECT airline_icao AS icao, MAX(airline) AS name, COUNT(*) AS n FROM sightings "
                 "WHERE airline_icao IS NOT NULL GROUP BY airline_icao ORDER BY n DESC"),

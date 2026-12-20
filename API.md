@@ -25,7 +25,7 @@ One place's board. Asking marks the place as watched.
 |---|---|---|
 | `api` | always | Shape version. |
 | `now` | always | Server clock. |
-| `status` | always | Position feed: `source` (host), `ok`, `updated` (last positions), `error` (last failure or null), `storage` (why the logbook/heatmap save failed last update, or null), `every` (s between updates). |
+| `status` | always | Position feed: `source` (host), `ok` (false too once the last positions are over 60 s old: the board is cleared then), `updated` (last positions), `error` (last failure, "no positions for N s" for a feed gone quiet without one, or null), `storage` (why the logbook/heatmap save failed last update, or null), `every` (s between updates). |
 | `place` | always | This answer's place id. |
 | `places` | always | Every place: `id`, `name`, `icao`, `iata`, `city`, `zip`, `lat` and `lon` (3 decimals), `added` (set up from a screen; removable). |
 | `home` | always | `name`, `lat`, `lon`, `elevation_ft`, `zip` (if set by one). |
@@ -39,7 +39,7 @@ One place's board. Asking marks the place as watched.
 | `overhead` | always | `hex` overhead regardless of pin, or null. |
 | `pinned` | always | The `pin` if within the tracking radius, else null (stop asking). |
 | `next` | always | With no `hero`: soonest due overhead, or null. |
-| `emergency` | always | Squawking 7500/7600/7700 two updates running, nearest first. |
+| `emergency` | always | Squawking 7500/7600/7700 in two reports running, each a new fix, nearest first. |
 | `flow` | always | Landing direction from recent arrivals: `dir` ("west"), `label` ("West flow"), `runways` ("28L / 28R"). Null until seen, and after an hour without. |
 | `trail_s` | always | s between `trail` points, as the feed answers. |
 | `today` | always | Flyovers logged today. |
@@ -82,9 +82,9 @@ Every record has the first two groups.
 | `squawk` | always | Text ("1200"). |
 | `emergency_status` | always | Transponder emergency status ("general", "nordo", "unlawful", ...), or null. |
 | `military` | always | |
-| `private_owner` | always | LADD/PIA: `owner` is then null. |
+| `private_owner` | always | LADD/PIA, from any feed: `owner` and `owner_op` are then null. |
 | `year` | always | Build year. |
-| `owner_op` | always | Owner/operator per the feed. |
+| `owner_op` | always | Owner/operator per the feed; null for `private_owner`. |
 | `target_alt` | always | Autopilot selected altitude. |
 | `modes` | always | Autopilot modes: any of "autopilot", "approach", "lnav", "vnav", "althold", "tcas". |
 
@@ -270,23 +270,24 @@ Full airport weather. Marks the place as watched. Only the "always" keys before 
 | `total` | always | All time. |
 | `seats_today` | always | `seats` (sum), `known` (flyovers covered), `flights`. |
 | `seats_total` | always | Same, all time. |
-| `types` | always | Each type logged, most first: `type`, `name`, `model`, `n`, `first`, `shape`, `length`, `known`. |
+| `types` | always | Each type logged, most first: `type`, `name`, `model` (both from its newest flyover with either), `n`, `first`, `shape`, `length`, `known`. |
 | `types_today` | always | Today's, without `first`. |
 | `airlines` | always | `icao`, `name`, `n`. |
 | `hours` | always | Today by hour: `hour`, `n`. |
 | `records_today` | always | `highest`, `lowest`, `fastest`, `closest`, `furthest_origin`: each `value`, `callsign`, `flight`, `type`, `origin`, `dest`, `ts`; or null. |
 | `records_all` | always | Same, all time. |
-| `recent` | always | Last 40, newest first: [flyovers](#a-flyover). |
+| `recent` | always | Last 40, newest first (by `ts`, then `id`): [flyovers](#a-flyover). |
 
 ## `GET /api/logbook/flyovers`
 
-Paged, newest first: `before` (s; only older) and `limit` (1–200, default 50).
+Paged, newest first (by `ts`, then `id`): `before` (s) and `before_id` (only those that follow that
+flyover; without it, only those older than `before`), and `limit` (1–200, default 50).
 
 <!-- shape: flyovers -->
 | Key | Present | What it is |
 |---|---|---|
 | `flyovers` | always | Up to `limit`: [flyovers](#a-flyover). |
-| `more` | always | Older ones exist (next `before` = last `ts`). |
+| `more` | always | Older ones exist (next `before` = last `ts`, `before_id` = last `id`). |
 
 ### A flyover
 
@@ -468,7 +469,7 @@ and `/coverage/...`, proxied from `[receiver] url` and `coverage_url`.
 | `GET whoami` | `role` ("owner"/"viewer"), `owner_set`, `local`, `version`, `demo`. |
 | `POST signin` / `signout` | `{"password"}`: sets/clears the session cookie. Wrong: 403; 5 wrong in 5 min from one address and it waits. Password change ends sessions. |
 | `GET overview` | Health, recent incidents, each place's status and feeds, paid provider, storage, install. |
-| `GET settings`, `POST settings` | Every setting with words, kind, allowed values, value (secrets `{"set"}` only), default, file vs running; `{"section", "key", "value"}` saves one (`null` removes it from the file). |
+| `GET settings`, `POST settings` | Every setting with words, kind, allowed values, value (secrets `{"set"}` only), default, file vs running; `{"section", "key", "value"}` saves one (`null` removes it from the file). `[home]` lat and lon go together: a change leaving only one in the file is refused; `"lon"` (or `"lat"`) beside the value saves both. |
 | `POST tidy` | `{"action": "move" / "remove", ...}`: moves a misplaced setting or removes an unknown one. |
 | `GET receiver`, `POST alert-test` | Receiver health from its files; test message to `[health] notify_url`. |
 | `GET health`, `incidents`, `doctor`, `catalogue`, `log` | Self-check; incident log; doctor (`?fresh=1` reruns); known problems; log tail (`?level=warning`). |
