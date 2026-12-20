@@ -3,12 +3,13 @@ home router. Keys are kept only as their hash."""
 import hashlib
 import hmac
 import json
-import os
 import re
 import secrets
 import threading
 import time
 from pathlib import Path
+
+from ..core import files
 
 CODE_S = 30 * 60
 JOBS = ("adsb", "vhf", "spare")
@@ -39,11 +40,7 @@ class Stations:
     def _save(self):
         if not self.path:
             return
-        tmp = self.path.with_name(self.path.name + ".tmp")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
-        with os.fdopen(fd, "w") as f:
-            json.dump(self.data, f, indent=1)
-        os.replace(tmp, self.path)
+        files.write_whole(self.path, json.dumps(self.data, indent=1), 0o640)
 
     def code(self):
         with self.lock:

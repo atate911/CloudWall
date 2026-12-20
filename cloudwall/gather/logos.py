@@ -7,6 +7,7 @@ import urllib.error
 from pathlib import Path
 
 from ..core.http import fetch
+from ..core import files
 
 log = logging.getLogger("cloudwall.logos")
 MAX_AGE = 90 * 86400
@@ -37,9 +38,7 @@ class Logos:
                     raise ValueError("not a PNG")
                 with self.lock:
                     self.dir.mkdir(parents=True, exist_ok=True)
-                    tmp = path.with_suffix(".tmp")
-                    tmp.write_bytes(data)
-                    tmp.replace(path)
+                    files.write_whole(path, data, sync=False)
                     missing.unlink(missing_ok=True)
                 self.failed.pop(code, None)
             except urllib.error.HTTPError as e:

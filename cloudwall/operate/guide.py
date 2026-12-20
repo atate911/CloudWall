@@ -2,7 +2,6 @@
 import getpass
 import os
 import re
-import shutil
 import socket
 from pathlib import Path
 
@@ -38,8 +37,7 @@ def answer(code, name, value, ctx, system=None, machine=None, finding=None):
         good = Path(f"{path}.good")
         if not good.exists():
             raise Answered("There is no copy of settings that started to put back")
-        shutil.copy2(path, Path(f"{path}.before"))
-        shutil.copy2(good, path)
+        config.put_back(path, good.read_text())
         return f"put back {good}; your edit is in {path}.before"
     if code == "settings.ignored":
         m = re.match(r"\[(\w+)\] (\w+)", (finding.summary if finding else "") or "")

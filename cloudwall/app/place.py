@@ -9,7 +9,7 @@ from pathlib import Path
 
 from ..gather import area, contrails, demo, explain, feeds, outlook, tfr, weather, weather_words
 from ..reference import about, aircraft, airports, placing, seats
-from ..core import config, geo
+from ..core import config, files, geo
 from ..core.activity import Activity
 from ..gather.enrich import Enricher
 from ..gather.shared import Shared
@@ -440,9 +440,7 @@ class Places:
     def _save(self, added=None):
         if not self.saved_path:
             return
-        tmp = self.saved_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(list((self.added if added is None else added).values()), indent=1))
-        tmp.replace(self.saved_path)
+        files.write_whole(self.saved_path, json.dumps(list((self.added if added is None else added).values()), indent=1))
 
 
 def _unsaved(e):

@@ -1,13 +1,12 @@
 import argparse
 import logging
-import os
 import signal
 import sys
 import time
 from pathlib import Path
 
 from .. import __version__
-from ..core import config, keys, logs
+from ..core import config, files, keys, logs
 from ..gather import demo, feeds
 from ..operate import cli, privatelink
 from ..reference import aggregators, placing
@@ -56,10 +55,7 @@ def keep_good(path):
     try:
         p, good = Path(path), Path(f"{path}.good")
         if not good.exists() or good.read_bytes() != p.read_bytes():
-            tmp = good.with_name(good.name + ".tmp")
-            tmp.write_bytes(p.read_bytes())
-            os.chmod(tmp, p.stat().st_mode & 0o770)
-            tmp.replace(good)
+            files.write_whole(good, p.read_bytes(), p.stat().st_mode & 0o770)
     except OSError as e:
         log.info("config: couldn't keep a copy of the settings that started (%s)", e)
 

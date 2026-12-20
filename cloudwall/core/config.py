@@ -5,13 +5,12 @@ import logging
 import math
 import os
 import re
-import shutil
-import tempfile
 import threading
 import tomllib
 from pathlib import Path
 
 from . import keys
+from . import files
 
 log = logging.getLogger("cloudwall")
 
@@ -402,21 +401,19 @@ def _one_save_at_a_time(path):
 
 
 def _replace(path, new, st):
-    """Atomic, through a temp file of its own; keeps the file's owner and its mode, less others'."""
+    """Keeps the file's owner and its mode, less others'; the old one kept as .before."""
     mode = (st.st_mode & 0o770) if st else 0o600
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w") as f:
-            f.write(new)
-        os.chmod(tmp, mode)
-        if st and os.geteuid() == 0:         # root rewriting the service's file: it stays the service's
-            os.chown(tmp, st.st_uid, st.st_gid)
-        if st:
-            shutil.copy2(path, path.with_name(path.name + ".before"))
-        os.replace(tmp, path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    owner = (st.st_uid, st.st_gid) if st and os.geteuid() == 0 else None    # root rewriting the service's file
+    if st:
+        files.write_whole(path.with_name(path.name + ".before"), path.read_bytes(), mode, owner=owner)
+    files.write_whole(path, new, mode, owner=owner)
+
+
+def put_back(path, text):
+    """The settings replaced whole, as a repair does; the old ones kept as .before."""
+    path = Path(path)
+    with _one_save_at_a_time(path):
+        _replace(path, text, path.stat() if path.exists() else None)
 
 
 def write_setting(path, section, key, value):
@@ -554,7 +551,5 @@ def init(path=None):
         return path, False
     path.parent.mkdir(parents=True, exist_ok=True)
     from . import schema             # lazy: schema imports this module
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)      # will hold keys
-    with os.fdopen(fd, "w") as f:
-        f.write(schema.starter())
+    files.write_whole(path, schema.starter(), 0o600, exclusive=True)      # will hold keys
     return path, True

@@ -7,6 +7,8 @@ import re
 import secrets
 from pathlib import Path
 
+from . import files
+
 CONSONANTS, VOWELS = "bdfghjkmnprstvz", "aeiou"      # no look- or sound-alikes
 MIN_LETTERS = 12
 
@@ -60,13 +62,8 @@ def set_password(password, cfg_path=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     like = _config().find(cfg_path)
     st = Path(like).stat() if like and Path(like).exists() else None
-    tmp = path.with_name("owner.tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640 if st else 0o600)
-    with os.fdopen(fd, "w") as f:
-        f.write(hash_password(password) + "\n")
-    if st and os.geteuid() == 0:
-        os.chown(tmp, st.st_uid, st.st_gid)
-    os.replace(tmp, path)
+    files.write_whole(path, hash_password(password) + "\n", 0o640 if st else 0o600,
+                      owner=(st.st_uid, st.st_gid) if st and os.geteuid() == 0 else None)
     return path
 
 

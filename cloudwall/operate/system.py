@@ -8,6 +8,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from ..core import files
+
 
 class System:
     def __init__(self, root="/", dry_run=False, say=print, runner=subprocess.run):
@@ -52,13 +54,7 @@ class System:
         if not same:
             self._did(f"write {p}")
             if not self.dry_run:
-                target.parent.mkdir(parents=True, exist_ok=True)
-                tmp = target.with_name(target.name + ".cloudwall-tmp")
-                fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
-                with os.fdopen(fd, "wb") as f:
-                    f.write(data)
-                os.chmod(tmp, mode)
-                os.replace(tmp, target)
+                files.write_whole(target, data, mode)
         self._mode(p, mode)
         self.chown(p, owner, group)
         return not same

@@ -2,11 +2,11 @@ import csv
 import io
 import logging
 import math
-import os
 import threading
 import time
 from pathlib import Path
 
+from ..core import files
 from ..core.geo import haversine_nm
 from ..core.http import get_text
 
@@ -39,10 +39,7 @@ class Frequencies:
                 if "\n" not in text[:2000]:
                     raise ValueError(f"{TABLES[name]} isn't a table")
                 if path:
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    tmp = path.with_name(path.name + ".tmp")
-                    tmp.write_text(text, encoding="utf-8")
-                    os.replace(tmp, path)
+                    files.write_whole(path, text, sync=False)
                     have = (path.stat().st_mtime, text)
                 else:
                     have = self.mem[name] = (self.clock(), text)

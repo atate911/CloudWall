@@ -7,6 +7,7 @@ import time
 import urllib.error
 from pathlib import Path
 
+from ..core import files
 from ..core.geo import haversine_nm
 from ..core.http import fetch
 
@@ -164,10 +165,7 @@ class Tiles:
             try:
                 data, ctype = self._download(z, x, y)
                 with self.lock:
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    tmp = path.with_suffix(".tmp")
-                    tmp.write_bytes(ctype.encode()[:40].ljust(40) + data)
-                    tmp.replace(path)
+                    files.write_whole(path, ctype.encode()[:40].ljust(40) + data, sync=False)
                 self.failed.pop((z, x, y), None)
             except Exception as e:
                 if len(self.failed) > 5000:

@@ -6,11 +6,11 @@ import json
 import os
 import re
 import secrets
-import shutil
 import time
 import zoneinfo
 from pathlib import Path
 
+from ..core import files
 from . import install as inst
 from . import repair
 from .survey import Machine
@@ -57,9 +57,7 @@ def ask(action, args=None, folder=REQUESTS):
     if action not in ALLOWED:
         raise ValueError(f"the helper doesn't do {action!r}")
     rid = f"{int(time.time())}-{secrets.token_hex(4)}"
-    tmp = Path(folder) / f".{rid}.tmp"
-    tmp.write_text(json.dumps({"id": rid, "action": action, "args": args or {}, "asked": time.time()}))
-    os.replace(tmp, Path(folder) / f"{rid}.json")
+    files.write_whole(Path(folder) / f"{rid}.json", json.dumps({"id": rid, "action": action, "args": args or {}, "asked": time.time()}))
     return rid
 
 
@@ -100,12 +98,9 @@ def run_pending(folder=REQUESTS, system=None, say=print):
         except Exception as e:
             res = {"id": p.stem, "action": None, "ok": False, "said": str(e)}
         res["at"] = time.time()
-        try:                                 # O_EXCL: a new file of root's; nothing written over
-            fd = os.open(done_dir / f"{p.stem}.json", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o640)
-            with os.fdopen(fd, "w") as f:
-                f.write(json.dumps(res))
-            if os.geteuid() == 0:            # CloudWall reads it by its group
-                shutil.chown(done_dir / f"{p.stem}.json", group=done_dir.stat().st_gid)
+        try:                                 # a new file of root's; nothing written over
+            files.write_whole(done_dir / f"{p.stem}.json", json.dumps(res), 0o640, exclusive=True,
+                              owner=(-1, done_dir.stat().st_gid) if os.geteuid() == 0 else None)   # CloudWall reads it by its group
         except OSError as e:
             say(f"helper: the result of {p.stem} couldn't be written: {e}")
         p.unlink(missing_ok=True)
