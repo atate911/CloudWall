@@ -333,7 +333,7 @@ F.p180 = {
 
 export const families = F;
 export const types = {
-  DH8D: "dh8d", DH8C: "dh8c", BE20: "be20", B350: "b350", AT72: "at72", AT76: "at76", B190: "b190", SW4: "sw4",
+  AT43: ["at72", { wing: { ...F.at72.wing, span: 24.57 } }], DH8D: "dh8d", DH8C: "dh8c", BE20: "be20", B350: "b350", AT72: "at72", AT76: "at76", B190: "b190", SW4: "sw4",
   BE9L: "be9l", BE9T: "be9t", BE10: "be10",
   BE30: ["be20", { eng: { ...F.be20.eng, blades: 4, prop: 2.67 } }],
   BE99: "be99", P180: "p180",
