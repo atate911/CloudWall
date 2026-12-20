@@ -151,23 +151,24 @@ def parse_detail(xml):
 
 
 def _areas(detail, home, radius_nm):
-    """Keep every nearby area until display time. The nearest can expire between FAA polls."""
+    """Each area within radius_nm with its own limits and times, for current() to choose from on each read:
+    the nearest can end between FAA polls. With no outlines to tell them apart, the lowest floor to the
+    highest ceiling, over the notice's times."""
     areas = detail["areas"]
-    placed = [a for a in areas if len(a["ring"]) >= 3]
-    if placed or len(areas) == 1:
-        for a in placed or areas:
-            fields = {k: a[k] for k in ("floor", "ceiling", "start", "end", "set_hours")}
-            if placed:
-                distance = _dist_to_ring(home, a["ring"])
-                if distance > radius_nm:
-                    continue
-                fields.update(dist_nm=round(distance, 1), shapes=[_thin(a["ring"])])
-            yield fields
+    limits = lambda a: {k: a[k] for k in ("floor", "ceiling", "start", "end", "set_hours")}
+    placed = [(a, _dist_to_ring(home, a["ring"])) for a in areas if len(a["ring"]) >= 3]
+    near = [(a, d) for a, d in placed if d <= radius_nm]
+    for a, d in near:
+        yield dict(limits(a), dist_nm=round(d, 1), shapes=[_thin(a["ring"])])
+    if near:
         return
-    # No outlines to tell them apart: keep the notice's overall limits.
+    if placed or len(areas) == 1:
+        # the map's outline is in range though the notice's own aren't: its nearest area, on the map's outline
+        yield limits(min(placed, key=lambda p: p[1])[0] if placed else areas[0])
+        return
     lows, highs = [a["floor"] for a in areas if a["floor"]], [a["ceiling"] for a in areas if a["ceiling"]]
     yield {"floor": min(lows, key=lambda a: a["ft"]) if lows else None, "ceiling": max(highs, key=lambda a: a["ft"]) if highs else None,
-            "start": detail["start"], "end": detail["end"], "set_hours": any(a["set_hours"] for a in areas)}
+           "start": detail["start"], "end": detail["end"], "set_hours": any(a["set_hours"] for a in areas)}
 
 
 def _at(t, now, tz):
@@ -209,7 +210,7 @@ def current(found, now=None, tz=None):
         groups.setdefault(t["id"], []).append(dict(t, active=active))
     out = []
     for areas in groups.values():
-        # Show all active outlines, with the nearest one's limits and times.
+        # the nearest active area's limits and times, with the outlines of every area in the same state
         t = min(areas, key=lambda a: (a["active"] is not True, a["dist_nm"]))
         if len(areas) > 1:
             t["shapes"] = [ring for a in areas if a["active"] == t["active"] for ring in a["shapes"]]
