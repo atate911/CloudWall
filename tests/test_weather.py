@@ -382,6 +382,23 @@ class TFRTest(unittest.TestCase):
         there = self.near(xml, now, home={"lat": 45.59, "lon": -122.0})[0]
         self.assertEqual((there["floor"]["text"], there["ceiling"]["text"], there["start"]), ("1,000 ft above ground", "FL430", 1797381900))
 
+    def test_active_area_survives_a_nearer_areas_start_and_expiry_between_polls(self):
+        from cloudwall.gather import tfr
+        a = self.area("A", ("HEI", 0, "FT"), ("ALT", 3000, "FT"), "2026-12-16T03:00:00", 45.59, -122.47)
+        b = self.area("B", ("HEI", 0, "FT"), ("ALT", 5000, "FT"), "2026-12-16T00:45:00", 45.59, -122.0)
+        xml = self.XML[:self.XML.index("<TFRAreaGroup>")] + a.replace("17T00:45", "16T03:05") + b + self.XML[self.XML.index("</TfrNot>"):]
+        feed = tfr.TFRs(fetch_text=lambda url, timeout: xml)
+        features = [{"properties": {"NOTAM_KEY": "6/1111-1-FDC-F"}, "geometry": self.SQUARE}]
+        found = feed.candidates(features, self.HOME, 30)
+        for offset, ceiling in [(-60, 5000), (0, 3000), (300, 5000)]:
+            [notice] = tfr.current(found, 1797390000 + offset, "UTC")
+            self.assertTrue(notice["active"])
+            self.assertEqual(notice["ceiling"]["ft"], ceiling)
+            self.assertEqual(notice["dist_nm"] == 0, ceiling == 3000)
+            self.assertEqual(len(notice["shapes"]), 2 if offset == 0 else 1)
+            self.assertEqual(notice["shapes"][0][0][1], -122.52 if ceiling == 3000 else -122.05)
+        self.assertEqual(tfr.current(found, 1797390000 + 86400, "UTC"), [])
+
     def test_an_area_in_force_at_set_hours_is_not_called_active(self):
         xml = self.XML.replace('<TFRAreaGroup>', '').replace('</TFRAreaGroup>', '')
         area = self.area("Area A", ("HEI", 0, "FT"), ("HEI", 7000, "FT"), "2026-12-12T13:00:00", 45.59, -122.47, scheduled=True)

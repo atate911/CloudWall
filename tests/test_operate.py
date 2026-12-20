@@ -457,6 +457,20 @@ os._exit(0)"""], check=True)
         self.assertEqual(m.calls, ["systemctl stop cloudwall", "systemctl start cloudwall"])
         self.assertNotIn("# since", self.cfg.read_text())
 
+    def test_restore_uses_the_same_fallback_as_startup_or_stops(self):
+        cfg = config.load(self.cfg)
+        good = Path(f"{self.cfg}.good")
+        good.write_text(self.cfg.read_text())
+        self.cfg.write_text("[home]\nlat = 33\n")
+        archive = backup.backup(self.cfg, self.dir / "fallback.tar.gz", cfg=cfg, say=lambda *a: None)
+        self.assertIn(self.db, self.restore(archive=archive))
+        good.write_text("broken")
+        archive = backup.backup(self.cfg, self.dir / "broken.tar.gz", cfg=cfg, say=lambda *a: None)
+        m = self.Machine(self.dir / "root")
+        with self.assertRaisesRegex(SystemExit, "cannot determine the data folder"):
+            self.restore(m, archive)
+        self.assertEqual(m.calls, [])
+
     def test_the_logbooks_go_where_the_restored_settings_keep_them(self):
         moved = self.dir / "moved" / "cloudwall.db"
         moved.parent.mkdir()

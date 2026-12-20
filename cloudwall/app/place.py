@@ -150,6 +150,8 @@ class Place:
         self.stopped.set()
         self.activity.touch()                       # wakes the poller if it's waiting for a screen
 
+        self.tracker.flush_logbook()
+
     def retire(self):
         self.stop()
 
@@ -247,6 +249,8 @@ class Place:
             else:
                 wait = max(trk["poll_seconds"], 15) if idle else every
             activity.sleep(wait)
+
+        tracker.flush_logbook()     # an update could still have been in flight at stop()
 
     def _weather(self):
         fetched = 0.0

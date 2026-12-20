@@ -303,6 +303,10 @@ class Tracker:
             log.warning("%s of %s couldn't be worked out (%s: %s): going on without",
                         what, a.get("hex"), type(e).__name__, e)
 
+    def flush_logbook(self):
+        with self.lock:
+            self._stored("the logbook", self.logbook.flush)
+
     def _stored(self, what, write):
         try:
             write()
@@ -335,11 +339,12 @@ class Tracker:
         r = self.cfg["tracking"]["radius_nm"]
         beyond = [a for a in placed if a["dist"] > r and not a["on_ground"]]
         raw = [a for a in placed if a["dist"] <= r]
-        raw += self._coast({a["hex"] for a in placed}, now)
+        coasted = self._coast({a["hex"] for a in placed}, now)
+        raw += coasted
         raw.sort(key=lambda a: a["dist"])
         airborne = [a for a in raw if not a["on_ground"]]
         soon = [a for a in airborne[10:] if self._soon(a) or self._overhead(a)]
-        fixes, new = self._fixes(placed, measured, now)
+        fixes, new = self._fixes(placed, measured, now, coasted)
         emergency = self._emergencies(raw, now, new)
         followed = [a for a in raw if a["hex"] in self.pinned_now]
         self.looks = {h: at for h, at in list(self.looks.items()) if now - at < PIN_HOLD_S}
@@ -379,13 +384,16 @@ class Tracker:
             except Exception as e:
                 self._left_out("the runways in use", {"hex": "-"}, e)
             self._describe(raw, beyond, now)       # before the logbook: sets its MEDICAL badge
+            overhead_now = set()
             for a in airborne:
                 reported = a["hex"] in fixes and dict(a, **fixes[a["hex"]])     # a coasted copy has none
                 if reported and self._overhead(reported):
+                    overhead_now.add(a["hex"])
                     # as of its fix: one given again is no new sighting, but what was learned since is kept
                     self._stored("the logbook", lambda r=reported: self.logbook.record(r, r["heard"]))
                     if "badges" in reported:
                         a["badges"] = reported["badges"]
+            self._stored("the logbook", lambda: self.logbook.flush(overhead_now))
             self.logbook.tidy(now)
             self._stored("the logbook", lambda: setattr(self, "today", self.logbook.today()))
             self.aircraft = raw
@@ -429,13 +437,13 @@ class Tracker:
                 a.update(aircraft.shape(None, "A6"))
         self.fast_seen = {h: t for h, t in self.fast_seen.items() if now - t < FAST_KEEP_S}
 
-    def _fixes(self, placed, measured, now):
+    def _fixes(self, placed, measured, now, coasted):
         """(all, new): hex -> where each aircraft was reported and when first so, {"lat", "lon", "alt", "dist", "brg",
         "elev", "heard"}. Merged moves a lagging fix on to now for display, and a feed can give a fix again (an answer
         held while it is paced, a decoder holding a lost aircraft): the logbook, heatmap and emergency count go by the
         fix, and one given before is no new observation. measured: hex -> (lat, lon) as reported, if not as shown."""
         h, last, new = self.home, self.fixes, {}
-        self.fixes = {}
+        current = {}
         for a in placed:
             lat, lon = measured.get(a["hex"]) or (a["lat"], a["lon"])
             alt, fix = a["alt"], last.get(a["hex"])
@@ -444,8 +452,11 @@ class Tracker:
                 fix = new[a["hex"]] = {"lat": lat, "lon": lon, "alt": alt, "dist": dist, "heard": now,
                                        "brg": geo.bearing_deg(h["lat"], h["lon"], lat, lon),
                                        "elev": None if alt is None else geo.elevation_deg(dist, alt, h.get("elevation_ft", 0))}
-            self.fixes[a["hex"]] = fix
-        return self.fixes, new
+            current[a["hex"]] = fix
+        # Keep the comparison point through a dropout without logging an estimated position.
+        self.fixes = {a["hex"]: last[a["hex"]] for a in coasted if a["hex"] in last}
+        self.fixes.update(current)
+        return current, new
 
     def _emergencies(self, raw, now, new):
         """A new code starts the count again. Only a new fix is a new report: a coasted copy, or a fix the feed gave

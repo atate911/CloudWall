@@ -150,16 +150,23 @@ def parse_detail(xml):
     }
 
 
-def _nearest(detail, home):
-    """The limits and times of the area nearest home. With no outlines to tell them apart, the lowest floor
-    to the highest ceiling, over the notice's times."""
+def _areas(detail, home, radius_nm):
+    """Keep every nearby area until display time. The nearest can expire between FAA polls."""
     areas = detail["areas"]
     placed = [a for a in areas if len(a["ring"]) >= 3]
     if placed or len(areas) == 1:
-        a = min(placed, key=lambda a: _dist_to_ring(home, a["ring"])) if placed else areas[0]
-        return {k: a[k] for k in ("floor", "ceiling", "start", "end", "set_hours")}
+        for a in placed or areas:
+            fields = {k: a[k] for k in ("floor", "ceiling", "start", "end", "set_hours")}
+            if placed:
+                distance = _dist_to_ring(home, a["ring"])
+                if distance > radius_nm:
+                    continue
+                fields.update(dist_nm=round(distance, 1), shapes=[_thin(a["ring"])])
+            yield fields
+        return
+    # No outlines to tell them apart: keep the notice's overall limits.
     lows, highs = [a["floor"] for a in areas if a["floor"]], [a["ceiling"] for a in areas if a["ceiling"]]
-    return {"floor": min(lows, key=lambda a: a["ft"]) if lows else None, "ceiling": max(highs, key=lambda a: a["ft"]) if highs else None,
+    yield {"floor": min(lows, key=lambda a: a["ft"]) if lows else None, "ceiling": max(highs, key=lambda a: a["ft"]) if highs else None,
             "start": detail["start"], "end": detail["end"], "set_hours": any(a["set_hours"] for a in areas)}
 
 
@@ -191,15 +198,22 @@ def _said(t, now, tz):
 def current(found, now=None, tz=None):
     """As of now, worked out again whenever the board is read: those ended are left out. active: true, false
     (later) or None (times not known, or in force only at set hours); when: in words."""
-    now = now or time.time()
-    out = []
+    now = time.time() if now is None else now
+    groups = {}
     for t in found:
         start, end = t.get("start"), t.get("end")
-        if end and end < now:
+        if end is not None and end <= now:
             continue
         begun = start is not None and start <= now
         active = None if start is None or (begun and t.get("set_hours")) else begun
-        out.append(dict(t, active=active, when=_said(t, now, tz)))
+        groups.setdefault(t["id"], []).append(dict(t, active=active))
+    out = []
+    for areas in groups.values():
+        # Show all active outlines, with the nearest one's limits and times.
+        t = min(areas, key=lambda a: (a["active"] is not True, a["dist_nm"]))
+        if len(areas) > 1:
+            t["shapes"] = [ring for a in areas if a["active"] == t["active"] for ring in a["shapes"]]
+        out.append(dict(t, when=_said(t, now, tz)))
     out.sort(key=lambda t: (t["active"] is not True, t["dist_nm"]))
     return out
 
@@ -218,6 +232,10 @@ class TFRs:
         return features
 
     def near(self, features, home, radius_nm=30, now=None, tz=None):
+        return current(self.candidates(features, home, radius_nm), now, tz)
+
+    def candidates(self, features, home, radius_nm):
+        """All nearby areas, with their own schedules, for current() on each read."""
         found = {}
         for f in features:
             p = f.get("properties") or {}
@@ -244,12 +262,13 @@ class TFRs:
                     log.warning("TFR %s details failed: %s", nid, e)
                     cached = (None, {"name": title_place(t["title"]) or t["title"], "kind": "Flight restriction"})
             t = dict(t, **{k: v for k, v in cached[1].items() if k != "areas"})
-            if "areas" in cached[1]:
-                t.update(_nearest(cached[1], home))
             if not t.get("name") or t["name"] == nid:      # many records are named only by their number
                 t["name"] = title_place(t["title"]) or t.get("name")
-            out.append(t)
-        return current(out, now, tz)
+            if "areas" in cached[1]:
+                out.extend(dict(t, **a) for a in _areas(cached[1], home, radius_nm))
+            else:
+                out.append(t)
+        return out
 
 
 def demo(home):

@@ -51,6 +51,13 @@ class Logbook:
         day = self.day(time.time())
         return self.store.count("day=?", (day,)), self.store.seat_total("day=?", (day,))["seats"]
 
+    def flush(self, overhead=()):
+        """Save the final partial minute when a pass ends or the service stops."""
+        for hexid, s in self.active.items():
+            if hexid not in overhead and s["ts"] > s["seen_saved"]:
+                self.store.update_sighting(s["id"], last_ts=s["ts"])
+                s["seen_saved"] = s["ts"]
+
     def tidy(self, now):
         if now - self.tidied > 60:
             self.tidied = now
