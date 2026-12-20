@@ -701,17 +701,20 @@ function zoomTo(nm) {
 const fingers = new Map();
 let pinchFrom = null, wheelNm = null, wheelAt = 0;
 const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+// moves and lifts are heard on the window: the radar is redrawn under the fingers, and a lift then
+// goes to the page; a first finger down forgets any whose lift was missed
 $("radar").addEventListener("pointerdown", (e) => {
   if (e.pointerType !== "touch" || KIOSK) return;
+  if (e.isPrimary) fingers.clear();
   fingers.set(e.pointerId, [e.clientX, e.clientY]);
   if (fingers.size === 2) pinchFrom = { d: spread(), nm: radarPrefs().range };
 });
-$("radar").addEventListener("pointermove", (e) => {
+window.addEventListener("pointermove", (e) => {
   if (!fingers.has(e.pointerId)) return;
   fingers.set(e.pointerId, [e.clientX, e.clientY]);
   if (pinchFrom && fingers.size === 2 && scopeMode() !== "sky") zoomTo(pinchFrom.nm * pinchFrom.d / Math.max(10, spread()));
 });
-for (const what of ["pointerup", "pointercancel", "pointerleave"]) $("radar").addEventListener(what, (e) => { fingers.delete(e.pointerId); if (fingers.size < 2) pinchFrom = null; });
+for (const what of ["pointerup", "pointercancel"]) window.addEventListener(what, (e) => { fingers.delete(e.pointerId); if (fingers.size < 2) pinchFrom = null; });
 // Safari's own pinch would zoom the page
 $("radar").addEventListener("gesturestart", (e) => e.preventDefault());
 $("radar").addEventListener("wheel", (e) => {

@@ -336,6 +336,8 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(z["in"]["rings"], 3)                                 # 1, 2 and 3 nm
         self.assertEqual(z["out"]["range"], "15")
         self.assertEqual((z["in"]["scale"], z["out"]["scale"]), (1, 1))
+        self.assertGreater(z["redrawn"], 0)
+        self.assertEqual(z["after"]["range"], "3")                            # fingers lifted off a redrawn radar aren't kept
 
     def test_a_cars_screen_says_where_to_look_from_the_way_it_is_going(self):
         c = self.scenario("car")
@@ -352,6 +354,7 @@ class BrowserTest(unittest.TestCase):
         u = self.scenario("lookUp")
         self.assertEqual(u["swiped"], {"on": 1, "changed": True})
         self.assertEqual(u["back"], 0)
+        self.assertEqual(u["redrawn"], 1)                                     # redrawn under the finger, the swipe still counts
         self.assertEqual(u["about"]["asked"], u["about"]["shown"])            # About is of the one on screen
         e = u["emergency"]
         self.assertEqual((e["words"], e["pager"], e["card"]), ("Squawk 7700: Emergency", "Emergency: swipe for the rest", 1))

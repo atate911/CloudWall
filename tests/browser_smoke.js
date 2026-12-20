@@ -40,19 +40,30 @@ const count = (page, selector) => page.locator(selector).count();
 const text = async (page, selector) => ((await count(page, selector)) ? (await page.locator(selector).first().textContent()).trim() : null);
 const tab = async (page, name) => { await page.click(`nav button[data-view="${name}"]`); await page.waitForSelector(`#view-${name}.active`); };
 // at least n can be seen, whatever the demo's traffic is doing
-const seeable = (n) => (state) => {
-  for (const a of state.aircraft) {
-    if (state.look.length >= n) break;
-    if (!a.on_ground && !state.look.some((l) => l.hex === a.hex)) state.look.push({ hex: a.hex, where: "South, about 20° up", moving: null, sound: null });
-  }
+// at least n in view, the same ones in the same order every update (the demo's own order moves)
+const seeable = (n) => {
+  let kept = [];
+  return (state) => {
+    const up = [...state.aircraft, ...(state.beyond || [])].filter((a) => !a.on_ground), there = (h) => up.some((a) => a.hex === h);
+    kept = kept.filter(there);
+    for (const h of [...state.look.map((l) => l.hex), ...up.map((a) => a.hex)]) {
+      if (kept.length >= Math.max(n, state.look.length)) break;
+      if (there(h) && !kept.includes(h)) kept.push(h);
+    }
+    state.look = kept.map((h) => state.look.find((l) => l.hex === h) || { hex: h, where: "South, about 20° up", moving: null, sound: null });
+  };
 };
-// a finger dragged across the page, as the browser sees a real one
-async function swipe(page, selector, dx) {
+// a finger dragged across the page, as the browser sees a real one; midway() runs halfway through
+async function swipe(page, selector, dx, midway) {
   const box = await page.locator(selector).boundingBox(), x = box.x + box.width / 2, y = box.y + box.height / 2;
   const cdp = await page.context().newCDPSession(page);
   const touch = (type, pts) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([px, py], id) => ({ x: px, y: py, id })) });
   await touch("touchStart", [[x, y]]);
-  for (let i = 1; i <= 8; i++) { await touch("touchMove", [[x + dx * i / 8, y + 2 * i / 8]]); await page.waitForTimeout(16); }
+  for (let i = 1; i <= 8; i++) {
+    await touch("touchMove", [[x + dx * i / 8, y + 2 * i / 8]]);
+    if (i === 4 && midway) await midway();
+    await page.waitForTimeout(16);
+  }
   await touch("touchEnd", []);
 }
 // one of what can be seen, past the radius or not
@@ -641,6 +652,15 @@ const SCENARIOS = {
     };
     out.in = await pinch(20, 110);
     out.out = await pinch(110, 22);
+    // two fingers on what the radar redraws, dragged off it together: the next pinch still zooms
+    await touch("touchStart", [[cx - 40, cy], [cx + 40, cy]]);
+    out.redrawn = await page.evaluate(([xs, y]) => xs.map((x) => document.elementFromPoint(x, y))
+      .filter((e) => e && e.id !== "radar" && e.closest("#radar")).map((e) => e.remove()).length, [[cx - 40, cx + 40], cy]);
+    const down = Math.min(box.height / 2 + 20, page.viewportSize().height - cy - 2);
+    for (let i = 1; i <= 8; i++) { await touch("touchMove", [[cx - 40, cy + down * i / 8], [cx + 40, cy + down * i / 8]]); await page.waitForTimeout(25); }
+    await touch("touchEnd", []);
+    await page.waitForTimeout(300);
+    out.after = await pinch(20, 110);
     await page.close();
     return out;
   },
@@ -685,6 +705,11 @@ const SCENARIOS = {
     await swipe(page, "#lk-where", 200);
     await page.waitForFunction((was) => document.getElementById("lk-flight").textContent === was, first, { timeout: 5000 }).catch(() => {});
     out.back = await shownDot(page);
+    // an update redraws the card under the finger, which lifts off it at the screen's edge
+    const where = await page.locator("#lk-where").boundingBox();
+    await swipe(page, "#lk-where", 4 - (where.x + where.width / 2), () => page.evaluate(() => { const w = document.getElementById("lk-where"); w.replaceWith(w.cloneNode(true)); }));
+    await page.waitForTimeout(200);
+    out.redrawn = await shownDot(page);
     await page.click('.lk-step[data-step="1"]');
     const hex = await page.evaluate(() => document.querySelector(".lk-dot.on").dataset.look);
     await page.waitForSelector("#lk-more .about-btn");
@@ -693,8 +718,9 @@ const SCENARIOS = {
     out.about = { asked: types[0] || null, shown: hex };
     await page.close();
 
+    const three = seeable(3);
     const squawk = (state) => {
-      seeable(3)(state);
+      three(state);
       const a = lookedAt(state, 1);
       if (!a) return;
       Object.assign(a, { squawk: "7700", emergency: "EMERGENCY 7700", emergency_code: "7700", emergency_title: "Emergency",
@@ -718,15 +744,17 @@ const SCENARIOS = {
     await page.close();
 
     // the first has a logo that is slow to come; the second has none
-    const noLogo = (state) => { seeable(2)(state); const b = lookedAt(state, 1); if (b) Object.assign(b, { airline_iata: null, callsign: "N123AB" }); };
+    const two = seeable(2);
+    const noLogo = (state) => { two(state); const b = lookedAt(state, 1); if (b) Object.assign(b, { airline_iata: null, callsign: "N123AB" }); };
     page = await open(browser, "phone", "/", errors, noLogo, (p) => p.route("**/logos/**", async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); }));
     await page.click('.lk-step[data-step="1"]');
     await page.waitForTimeout(2500);
     out.logo = await page.evaluate(() => document.getElementById("lk-logo").hidden);
     await page.close();
 
+    const one = seeable(1);
     const wordy = (state) => {
-      seeable(1)(state);
+      one(state);
       const a = lookedAt(state, 0);
       if (!a) return;
       Object.assign(a, { badges: ["RARE", "NEW TYPE", "NEW AIRLINE", "MILITARY", "HEAVY"], type_name: "Boeing 747-8 Intercontinental Advanced Freighter Conversion",

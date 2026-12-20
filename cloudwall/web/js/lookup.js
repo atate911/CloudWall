@@ -230,14 +230,16 @@ function listen(el) {
     if (e.target.closest("[data-em-hide]") && hooks.hide) return hooks.hide();
     if (e.target.closest("#lk-compass") && hooks.compass) return hooks.compass();
   });
-  // a swipe across the card steps through what's in view; a drag along the strip turns it
+  // a swipe across the card steps through what's in view; a drag along the strip turns it. Moves and
+  // lifts are heard on the window: an update can redraw what the finger came down on, and the lift
+  // then goes to the page, not the card
   let down = null;
   el.addEventListener("pointerdown", (e) => {
     if (!e.isPrimary || e.target.closest("button, a")) return;
     const strip = e.target.closest("#lk-sky");
     down = { x: e.clientX, y: e.clientY, strip: !!strip, from: pan, moved: false };
   });
-  el.addEventListener("pointermove", (e) => {
+  window.addEventListener("pointermove", (e) => {
     if (!down || !down.strip || facing() != null || travelling() != null) return;
     const svg = $("lk-strip"), a = choice(last);
     const from = down.from != null ? down.from : a ? a.brg : 180;
@@ -251,8 +253,8 @@ function listen(el) {
     down = null;
     if (!was.strip && Math.abs(dx) > SWIPE_PX && Math.abs(dx) > 1.5 * Math.abs(dy)) step(dx < 0 ? 1 : -1);
   };
-  el.addEventListener("pointerup", up);
-  el.addEventListener("pointercancel", () => { down = null; });
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", () => { down = null; });
 }
 
 // the next ones' photos, fetched ahead so a swipe doesn't wait
