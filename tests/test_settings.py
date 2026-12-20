@@ -71,10 +71,10 @@ class DatabaseTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = str(Path(d, "logbook.db"))
             s = Store(path)
-            self.assertEqual(s.version, 3)
+            self.assertEqual(s.version, 4)
             s.close()
             s = Store(path)
-            self.assertEqual(s.version, 3)
+            self.assertEqual(s.version, 4)
             s.close()
 
     def test_a_damaged_file_is_set_aside_not_fatal(self):
@@ -125,7 +125,7 @@ class LogbookKeptTest(unittest.TestCase):
         first = s.logbook("2026-11-27")
         first["recent"][0]["callsign"] = "scribbled on"            # a caller's own copy
         asked = []
-        real, s._logbook = s._logbook, lambda day: asked.append(day) or real(day)
+        real, s._logbook = s._logbook, lambda day, tz: asked.append(day) or real(day, tz)
         self.assertEqual(s.logbook("2026-11-27")["recent"][0]["callsign"], "ASA1")
         self.assertEqual(asked, [])
         s.update_sighting(sid, alt_ft=3000)

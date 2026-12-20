@@ -15,7 +15,7 @@ from ..gather.flightaware import FlightAware
 from ..gather.flightradar24 import Flightradar24
 from ..serve.server import make_server
 from ..gather.logos import Logos
-from .place import AnyActivity, Place, Places
+from .place import AnyActivity, Place, Places, take_logbook
 from .admin import Admin
 from .watch import Watch, sd_notify
 from ..memory.incidents import Incidents
@@ -175,7 +175,7 @@ def main():
     def make_place(pc):
         pid = pc["place"]["id"]
         store = store0 if pid == first_id else Store(db_for(pid))
-        store.claim(pc["home"])
+        moved = take_logbook(store, pc)
         if store is not store0:
             store.forget(KINDS)            # stale lookups: they live in store0
         if args.demo:
@@ -185,7 +185,9 @@ def main():
                                   public_every=cfg["tracking"]["poll_seconds"], relay=relay, keys=feed_keys)
         else:
             source = feeds.Feeds(src["urls"], relay=relay, keys=feed_keys, pace_s=cfg["tracking"]["poll_seconds"])
-        return Place(pc, store, source, shared, demo=args.demo, named=named)
+        place = Place(pc, store, source, shared, demo=args.demo, named=named)
+        place.moved = moved
+        return place
 
     places = Places(cfg, make_place, None if db == ":memory:" else Path(db).with_name("places.json"),
                     elsewhere=lambda pid, home: db != ":memory:" and another_places(db_for(pid), home))

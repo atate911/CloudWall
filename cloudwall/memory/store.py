@@ -1,9 +1,15 @@
 import copy
 import json
+import sqlite3
+import time
+from collections import Counter
+from pathlib import Path
 
+from ..core import days
 from ..core.db import Database
 
 COMPACT_AFTER = 1000
+PLACE_KINDS = ("place", "heat-paths")      # cached about the place itself: its claim and calendar, its heatmap
 
 
 def _sightings_v1(db):
@@ -44,10 +50,16 @@ def _sightings_v3(db):
     db.execute("DROP INDEX IF EXISTS sightings_type")
 
 
+def _sightings_v4(db):
+    """The time each flyover was last seen, so a restart part way through a long pass carries it on."""
+    if "last_ts" not in {r["name"] for r in db.execute("PRAGMA table_info(sightings)")}:
+        db.execute("ALTER TABLE sightings ADD COLUMN last_ts REAL")
+
+
 class Store(Database):
-    MIGRATIONS = [(1, _sightings_v1), (2, _sightings_v2), (3, _sightings_v3)]
+    MIGRATIONS = [(1, _sightings_v1), (2, _sightings_v2), (3, _sightings_v3), (4, _sightings_v4)]
     edits = 0             # flyovers added or changed: the logbook cache's key
-    _book = None          # (day, edits, answer)
+    _book = None          # (day, tz, edits, answer)
 
     def count(self, where, args=()):
         with self.lock:
@@ -89,6 +101,47 @@ class Store(Database):
                 self.db.execute("VACUUM")
         return gone
 
+    def days_in(self, tz):
+        """Each flyover's day in the place's calendar (its zone tz, or this machine's): worked out again from
+        its time, once, when the zone the days were worked out in isn't that (before it was kept, this
+        machine's, whichever that was). Returns how many changed."""
+        zone = days.in_use(tz)
+        with self.lock:
+            row = self.db.execute("SELECT json FROM cache WHERE kind='place' AND key='zone'").fetchone()
+        if row and json.loads(row[0]) == zone:
+            return 0
+        with self.lock, self.db:
+            moved = [(d, r["id"]) for r in self.db.execute("SELECT id, ts, day FROM sightings WHERE ts IS NOT NULL")
+                     if (d := days.day(r["ts"], zone)) != r["day"]]
+            self.db.executemany("UPDATE sightings SET day=? WHERE id=?", moved)
+            self.db.execute("INSERT OR REPLACE INTO cache VALUES('place', 'zone', ?, ?)", (json.dumps(zone), time.time()))
+            if moved:
+                self.edits += 1
+        return len(moved)
+
+    def set_aside(self, to):
+        """The whole file copied to `to` (path), then the place's own history cleared from it in one
+        transaction: its flyovers and PLACE_KINDS. What the file keeps for every place (lookups, the paid
+        provider's budget) stays."""
+        with self.lock:
+            try:
+                aside = sqlite3.connect(to)
+                try:
+                    self.db.backup(aside)
+                finally:
+                    aside.close()
+                with self.db:
+                    self.db.execute("DELETE FROM sightings")
+                    self.db.execute(f"DELETE FROM cache WHERE kind IN ({','.join('?' * len(PLACE_KINDS))})", PLACE_KINDS)
+            except BaseException:
+                Path(to).unlink(missing_ok=True)        # not kept: the history is still here
+                raise
+            self.edits += 1
+            try:
+                self.db.execute("VACUUM")               # the space back to the disk: the copy holds it now
+            except sqlite3.Error:
+                pass
+
     def query(self, sql, args=()):
         with self.lock:
             return [dict(r) for r in self.db.execute(sql, args).fetchall()]
@@ -111,14 +164,14 @@ class Store(Database):
                           (type_code,))
         return rows[0]["type_name"] if rows else None
 
-    def logbook(self, day):
-        """Reads the whole table a dozen times (120 ms at a year's flyovers) and every screen asks each
-        minute: kept until a flyover is added or changed, or the day turns."""
+    def logbook(self, day, tz=None):
+        """day: today in the place's zone, tz. Reads the whole table a dozen times (120 ms at a year's
+        flyovers) and every screen asks each minute: kept until a flyover is added or changed, or the day turns."""
         kept = self._book
-        if not kept or kept[:2] != (day, self.edits):
+        if not kept or kept[:3] != (day, tz, self.edits):
             edits = self.edits
-            kept = self._book = (day, edits, self._logbook(day))
-        return copy.deepcopy(kept[2])          # the caller adds to its rows
+            kept = self._book = (day, tz, edits, self._logbook(day, tz))
+        return copy.deepcopy(kept[3])          # the caller adds to its rows
 
     def flyovers(self, before=None, before_id=None, limit=50):
         """Newest first, by ts then id. With before_id, those that follow flyover (before, before_id) in that
@@ -130,7 +183,7 @@ class Store(Database):
             r["badges"] = json.loads(r["badges"] or "[]")
         return rows[:limit], len(rows) > limit
 
-    def _logbook(self, day):
+    def _logbook(self, day, tz):
         def rec(col, order, where="1"):
             rows = self.query(
                 f"SELECT callsign, flight, type, origin, dest, {col} AS value, ts FROM sightings "
@@ -160,14 +213,14 @@ class Store(Database):
             "seats_today": self.seat_total("day=?", (day,)),
             "seats_total": self.seat_total("1"),
             "total": self.count("1"),
+            "kept_since": self.query("SELECT MIN(ts) AS ts FROM sightings")[0]["ts"],
             "types": kinds("1", first=", k.first"),
             "types_today": kinds("day=?", (day,)),
             "airlines": self.query(
                 "SELECT airline_icao AS icao, MAX(airline) AS name, COUNT(*) AS n FROM sightings "
                 "WHERE airline_icao IS NOT NULL GROUP BY airline_icao ORDER BY n DESC"),
-            "hours": self.query(
-                "SELECT CAST(strftime('%H', ts, 'unixepoch', 'localtime') AS INTEGER) AS hour, "
-                "COUNT(*) AS n FROM sightings WHERE day=? GROUP BY hour", (day,)),
+            "hours": [{"hour": h, "n": n} for h, n in sorted(Counter(
+                days.hour(r["ts"], tz) for r in self.query("SELECT ts FROM sightings WHERE day=?", (day,))).items())],
             "records_today": records(today),
             "records_all": records("1"),
             "recent": recent,

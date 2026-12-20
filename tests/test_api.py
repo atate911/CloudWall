@@ -262,6 +262,7 @@ class ShapeTest(unittest.TestCase):
         book = get("/api/logbook")
         self.held("logbook", [book])
         self.assertGreaterEqual(len(book["recent"]), 1)
+        self.assertEqual((book["keep_days"], book["kept_since"]), (365, min(f["ts"] for f in book["recent"])))
         self.held("flyover", book["recent"])
         self.assertEqual(book["recent"][0]["track"], 280)
         page = get("/api/logbook/flyovers?limit=1")

@@ -21,6 +21,7 @@ LIMITED_REST_S = 600        # a 429 that gave no wait
 RESERVE = 0.05              # share of an allowance kept back (feed check, the unexpected)
 RELAY_FRESH_S = 30
 LAST_HELD_S = 600
+MAX_AGE_S = 60              # a fix older isn't shown: readsb lists a lost aircraft about this long
 
 
 def formatted(url, lat, lon, radius_nm):
@@ -156,7 +157,7 @@ def normalise(a):
     hexid, flight, modes = a.get("hex"), a.get("flight"), a.get("nav_modes")
     private = bool(flags & 12)              # dbFlags: 1 military, 4 PIA, 8 LADD
     return {
-        "hex": hexid.lstrip("~").lower() if isinstance(hexid, str) else "",
+        "hex": hexid.lower() if isinstance(hexid, str) else "",           # "~": not an ICAO address (TIS-B, anonymous)
         "callsign": flight.strip() or None if isinstance(flight, str) else None,
         "reg": a.get("r"),
         "type": a.get("t"),
@@ -242,8 +243,11 @@ class Feeds:
     def _host(url):
         return urlparse(url).hostname or url
 
-    def fetch(self, lat, lon, radius_nm, own_only=False):
-        return [n for n, _ in self.fetch_timed(lat, lon, radius_nm, own_only=own_only)]
+    def fetch(self, lat, lon, radius_nm, own_only=False, clock=time.time):
+        """Fixes up to MAX_AGE_S old, each a copy: a held answer is given again."""
+        placed = self.fetch_timed(lat, lon, radius_nm, clock=clock, own_only=own_only)
+        now = clock()
+        return [dict(n) for n, at in placed if now - at <= MAX_AGE_S]
 
     def fetch_timed(self, lat, lon, radius_nm, clock=time.time, own_only=False):
         """[(aircraft, unix time of its position)]. own_only: your own receivers alone (they cost nothing)."""
@@ -403,7 +407,6 @@ def placed_with_times(data, received):
     return out
 
 
-MERGE_MAX_AGE_S = 60
 MERGE_WAIT_S = 25
 MERGE_PROJECT_MAX_S = 15
 
@@ -481,7 +484,7 @@ class Merged:
         for rank, (got, _) in enumerate(answers):
             for a, at in got or ():
                 at = min(at, now)
-                if now - at <= MERGE_MAX_AGE_S:
+                if now - at <= MAX_AGE_S:
                     offers.setdefault(a["hex"], []).append((at, rank, a))
 
         out = []
@@ -505,8 +508,9 @@ class Merged:
                 filled["owner_op"] = None
             filled["heard_by"] = "receiver" if any(rank == 0 for _, rank, _ in offered) else "public"
             self.last[hexid] = (at, filled)
-            out.append(dict(project(filled, now - at)))      # a copy: callers mutate it
-        self.last = {h: v for h, v in self.last.items() if now - v[0] <= MERGE_MAX_AGE_S}
+            # a copy: callers mutate it. Moved on to now for display; "measured" is (lat, lon) as reported.
+            out.append(dict(project(filled, now - at), measured=(filled["lat"], filled["lon"])))
+        self.last = {h: v for h, v in self.last.items() if now - v[0] <= MAX_AGE_S}
         return out
 
 

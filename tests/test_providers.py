@@ -391,6 +391,15 @@ class PhotoTest(unittest.TestCase):
         with mock.patch.object(enrich, "get_json", return_value=None):
             self.assertIsNone(enrich.fetch_photo("a24c77"))
 
+    def test_no_registry_or_photo_for_an_address_that_isnt_icao(self):
+        from unittest import mock
+        e, asked = Enricher(Store(":memory:")), []
+        with mock.patch.object(e, "_get", lambda kind, key, max_age: asked.append((kind, key))):
+            e.aircraft("~abc123")
+            e.photo("~abc123", "N123AB", "C172")
+            e.aircraft("abc123")
+        self.assertEqual(asked, [("aircraft", "abc123")])
+
     def test_registry_photo_is_not_used(self):
         # adsbdb files photos by tail number: may show an older airframe
         from unittest import mock
