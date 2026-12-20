@@ -1,6 +1,5 @@
 """Logbooks are copied with SQLite's backup API: whole even while CloudWall writes. A restore checks
 every file before it changes any, and puts back what was there if one can't go in."""
-import copy
 import gzip
 import hashlib
 import io
@@ -16,6 +15,7 @@ from pathlib import Path
 
 from .. import __version__
 from ..core import config
+from ..reference import placing
 
 KEEP = 7
 SQLITE = b"SQLite format 3\x00"
@@ -136,15 +136,27 @@ def read_manifest(archive):
 
 def _settings_after(archive, manifest, config_path):
     """The settings as they will be once restored: they say where the data folder is."""
+    names = {f["name"] for f in manifest["files"]}
     try:
-        if any(f["name"] == "config/config.toml" for f in manifest["files"]):
-            with tarfile.open(archive, "r:gz") as tar, tempfile.TemporaryDirectory() as tmp:
-                p = Path(tmp) / "config.toml"
-                p.write_bytes(tar.extractfile("config/config.toml").read())
-                return config.load(p)
-        return config.load(config_path)
-    except Exception:                  # unreadable: the default folder
-        return copy.deepcopy(config.DEFAULTS)
+        with tarfile.open(archive, "r:gz") as tar, tempfile.TemporaryDirectory() as tmp:
+            path = config_path
+            if "config/config.toml" in names:
+                path = Path(tmp) / "config.toml"
+                for name in ("config/config.toml", "config/config.toml.good"):
+                    if name in names:
+                        (path.parent / Path(name).name).write_bytes(tar.extractfile(name).read())
+            try:
+                cfg = config.load(path)
+                placing.places(cfg)     # startup also falls back if a place cannot be resolved
+            except (ValueError, OSError):
+                primary = config.find(path)
+                if not primary or not Path(f"{primary}.good").is_file():
+                    raise
+                cfg = config.load(f"{primary}.good")
+                placing.places(cfg)
+            return cfg
+    except (ValueError, OSError, KeyError, tarfile.TarError, EOFError, zlib.error) as e:
+        raise SystemExit(f"cloudwall restore: cannot determine the data folder ({e}). Nothing was changed.") from None
 
 
 def _quick_check(p):

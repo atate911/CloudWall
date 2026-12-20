@@ -948,6 +948,7 @@ class EmergencyConfirmedTest(unittest.TestCase):
         t.want_pin("e1")
         self.assertEqual(self.em(), [])
         self.assertTrue(t.snapshot("e1")["hero"]["coasting"])
+        self.assertEqual(self.em(plane("e1", "ASA1", 8.0, squawk="7700")), [])
         t.want_pin("e1")
         self.assertEqual(self.em(plane("e1", "ASA1", 7.9, squawk="7700")), [("e1", "7700")])
         t.status["updated"] -= 10                                       # confirmed, it stays so while coasted
@@ -1232,6 +1233,23 @@ class LongPassRestartTest(unittest.TestCase):
             self.assertEqual(self.visits([0, gap]), n, gap)
             self.assertEqual(self.visits([0, gap], restart_before=gap), n, gap)
             self.assertEqual(self.visits([0, 1000, 1000 + gap], restart_before=1000 + gap), n, gap)
+
+    def test_final_partial_minute_survives_departure_and_shutdown(self):
+        for departed in (True, False):
+            store = Store(":memory:")
+            tracker = Tracker(config.load(), store, StubEnricher())
+            for seconds, nm in [(0, 1.0), (55, 1.1)]:
+                with mock.patch("time.time", return_value=self.T0 + seconds):
+                    tracker.update([plane("e1", "ASA1", nm)], "test")
+            if departed:
+                with mock.patch("time.time", return_value=self.T0 + 59):
+                    tracker.update([], "test")
+            else:
+                tracker.flush_logbook()
+            self.assertEqual(store.query("SELECT last_ts FROM sightings")[0]["last_ts"], self.T0 + 55)
+            with mock.patch("time.time", return_value=self.T0 + 1850):
+                Tracker(config.load(), store, StubEnricher()).update([plane("e1", "ASA1", 1.2)], "test")
+            self.assertEqual(store.count("1"), 1)
 
     def test_the_last_time_seen_is_written_once_a_minute(self):
         from cloudwall.memory.logbook import Logbook
