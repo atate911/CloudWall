@@ -21,6 +21,8 @@ One place's board. Asking marks the place as watched.
 | `pin` | `hex` this screen follows: becomes `hero` for this request. |
 | `at` | Where this screen is, "lat,lon" (kept to 3 decimals, never stored). Within the tracking radius, the aircraft keys from `dist` to `due`, `hero`, `overhead`, `next` and `emergency` are measured from it, its ground taken to be as high as home's; past it, from home. See `observer`. |
 | `was` | With `at`: the `overhead` this screen showed last, kept unless another is 12° higher. |
+| `first` | The `hex` this screen shows first of `look`: kept first unless another scores half as high again. |
+| `course` | With `at`: the way this screen is travelling (degrees true), sent only while it moves; `look`'s `where` then says the side ("On your left, about 10° up"). |
 
 <!-- shape: state -->
 | Key | Present | What it is |
@@ -41,6 +43,7 @@ One place's board. Asking marks the place as watched.
 | `hero` | always | Card aircraft: the followed one, else overhead, else null; with its track. |
 | `overhead` | always | `hex` overhead regardless of pin, or null. |
 | `pinned` | always | The `pin` if within the tracking radius, else null (stop asking). |
+| `look` | always | What someone at `at` (else home) can see, likeliest to be the one they're looking at first, up to 5: in the air, 3° or more up, ranked by how big it looks (length over slant range), less near the horizon. Each: `hex`, `where` ("Southwest, about 35° up", "Low in the east, about 5° up", "Nearly straight up"), `moving` ("moving left", "moving right", "moving away", "coming toward you", or "heading north" nearly straight up; null with no track), `sound` (null, or where its sound seems to come from when that is 10° or more from it: `late_s`, `gap_deg`, `brg`, `elev`, `words`). |
 | `next` | always | With no `hero`: soonest due overhead within 10 min, judged at closest approach as a flyover is logged (within `overhead_nm`, at or below `max_overhead_alt_ft`, 2° up or more), or null. |
 | `emergency` | always | Squawking 7500/7600/7700 in two reports running, each a new fix, nearest first. |
 | `flow` | always | Landing direction from arrivals lined up on final (short of the threshold, within 1.5 nm of the centreline and 10 nm); a new one takes two sightings within 3 min, and more arrivals than any other way: `dir` ("west"), `label` ("West flow"), `runways` ("28L / 28R"). Null until seen, and after an hour without. |

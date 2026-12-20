@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 from ..core import keys, paths
-from ..picture import viewer
+from ..picture import look, viewer
 from ..reference import about, airports
 from . import access
 
@@ -207,8 +207,9 @@ def make_server(cfg, places, charts=None, logos=None):
                 reach = reach if reach == reach else 1.0                 # not NaN
                 at = viewer.point(q.get("at", [""])[0])
                 best = at and viewer.best(places, at, place)
-                was = q.get("was", [None])[0]
-                return self._send(200, dict(place.state(pin, nm, q.get("square") == ["1"], reach, at, was, best), **display, api=API,
+                was, first = q.get("was", [None])[0], q.get("first", [None])[0]
+                travelling = look.course(q.get("course", [None])[0])
+                return self._send(200, dict(place.state(pin, nm, q.get("square") == ["1"], reach, at, was, best, first, travelling), **display, api=API,
                                             kiosk=places.saved.section("kiosk"), places=places.summaries(), restart=code_changed(), started=started,
                                             health=srv.watch.monitor.summary() if srv.watch else QUIET))
             if path == "/api/health":
