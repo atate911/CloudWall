@@ -499,6 +499,8 @@ const SCENARIOS = {
     const station = () => text(page, "#station");
     await page.waitForFunction(() => /Vancouver/.test(document.getElementById("station").textContent), null, { timeout: 15000 });
     await page.waitForSelector("#radar .me-mark", { state: "attached" });
+    // the page reloads into the place: its first answer comes before the phone has said where it is
+    for (let i = 0; i < 100 && !(seen && seen.from === "you"); i++) await page.waitForTimeout(100);
     out.followed = { station: await station(), by: await page.evaluate(() => localStorage.getItem("cloudwall.placeBy")), seen };
     await page.click("#station");
     out.menu = await page.evaluate(() => ({ follow: document.getElementById("pm-follow").getAttribute("aria-checked"),
@@ -1404,7 +1406,10 @@ const SCENARIOS = {
     try {
       report[name] = { ...(await run(browser, errors)), errors };
     } catch (e) {
-      report[name] = { errors: [...errors, `the scenario stopped: ${String(e && e.message || e).split("\n")[0]}`] };
+      // where it stopped, and what Playwright was waiting for, so a failure seen once can be found again
+      const said = String((e && e.message) || e).replace(/\u001b\[\d+m/g, "").split("\n"), at = (String(e && e.stack).match(/browser_smoke\.js:(\d+)/) || [])[1];
+      const waits = said.filter((l) => /^\s+- /.test(l)).slice(0, 2).map((l) => l.trim().slice(2));
+      report[name] = { errors: [...errors, `the scenario stopped${at ? ` at line ${at}` : ""}: ${said[0]}${waits.length ? ` (${waits.join("; ")})` : ""}`] };
     }
   }));
   await browser.close();

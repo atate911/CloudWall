@@ -10,6 +10,12 @@ receiver Pi.
   No new dependencies; `eslint` and `pyflakes` are CI-only.
 - **The display only draws.** Anything worked out (categories, words, landing order) is done in
   the server and sent; the page formats it.
+- **Missing or old data is said, never shown as nothing.** No flight data isn't an empty sky, an
+  unreported wind isn't calm, a restriction with unknown times isn't active.
+- **Save, then change memory**, so a failed save changes nothing. Every file is written whole
+  through `core/files.write_whole` (`tests/test_files.py` finds one written in place).
+- **A place's days and hours are in its own time zone** (`core/days.py`), not the server's.
+- **The page redraws under a finger**: a gesture's moves and lift are heard on the window.
 - **Layers import downward only** (`tests/test_layers.py`): `core` < `reference` <
   `sense`/`gather`/`memory` < `picture`/`radio` < `serve`/`operate` < `app`; equal ranks don't
   import each other.
@@ -67,6 +73,10 @@ python3 -m cloudwall --demo --port 5050                       # simulated traffi
 independent checks in parallel. After anything under `cloudwall/web/`, run the browser tests:
 `node --check` misses a missing import, and a broken module blanks the page. Tests are split by
 area; shared helpers and the no-network guard are in `tests/support.py`.
+
+A test that fails now and then is a bug until shown otherwise: find which (the runner's last line
+names it) and why before running again. Test data holds still between updates. Reproduce a reported
+problem before fixing it, and review a change as a whole before its pull request.
 
 ## Not checkable from a cloud session
 
