@@ -11,7 +11,7 @@ Layer ranks (`tests/test_layers.py`; equal ranks don't import each other): `core
 
 | Folder | Holds |
 |---|---|
-| `core/` | `config` (defaults, `check`, file read/write), `schema` (setting words, `PAGES`), `troubles` (problem catalogue), `health` (Findings; `Monitor` turns them into incidents), `db` (SQLite in WAL, numbered migrations on `user_version`, `cache` table of JSON by kind/key with `prune()`, unreadable file moved aside), `http` (`get_json`/`get_text`), `activity` (`Activity`: when a screen last asked), `keys` (private-link keys), `days` (a place's date and hour, in its airport's zone), `files` (`write_whole`: every file written through a temporary one, onto the disk, then renamed; `tests/test_files.py` finds any written in place), `geo`, `paths`, `logs` |
+| `core/` | `config` (defaults, `check`, file read/write), `schema` (setting words, `PAGES`), `troubles` (problem catalogue), `health` (Findings; `Monitor` turns them into incidents), `db` (SQLite in WAL, numbered migrations on `user_version`, `cache` table of JSON by kind/key with `prune()`, unreadable file moved aside), `http` (`get_json`/`get_text`), `activity` (`Activity`: when a screen last asked), `keys` (private-link keys), `days` (a place's date and hour, in its airport's zone), `files` (`write_whole`: through a temporary file, synced, renamed), `geo`, `paths`, `logs` |
 | `reference/` | Bundled tables: `airports`, `airlines` (`data/airlines.csv`), `aircraft` (`data/types.csv`, `cwt.csv`; `icon()` picks the radar kind), `seats`, `about` (`data/types/` write-ups, read once at start), `aggregators` (networks a receiver can share with), `drawings`; `placing` turns `[home]`, `[airport]`, `[[places]]` into one full config per place |
 | `sense/` | `station.py`: a receiver Pi's own checks |
 | `gather/` | `feeds` (`Feeds` with failover and rate spacing, `Merged` receiver + public, `Relay` via the station, `normalise()`, military heard), `demo`, `enrich` (`Enricher`), `live` + `flightradar24`/`flightaware` (paid routes; `LiveProvider` holds key, budget, back-off), `shared` (`Shared.once(key, max_age, fetch)`), `weather`, `weather_words` (the Weather tab's words), `explain` (METAR/TAF by group), `tfr`, `contrails`, `area` (airports around), `outlook` (GFS temps), `tiles`/`charts`/`logos` (disk-cached proxies), `feedcheck`, `frequencies` (airband frequencies near home) |
@@ -34,20 +34,21 @@ Layer ranks (`tests/test_layers.py`; equal ranks don't import each other): `core
 
 ### One update
 
-1. `Place._poll` fetches within `tracker.fetch_radius()` (tracking radius, or further while a
-   screen asks) and calls `Tracker.update(raw, source, idle=..., contrails=...)`.
-2. Geometry for each aircraft; split into within the radius and `beyond` (radar only). A followed
-   flight missing from the feed is dead-reckoned up to 30 s (`_coast`). Feeds drop fixes over 60 s old;
-   `Merged` moves a lagging one on to now for display. The logbook, heatmap and emergency count go by
-   the fix as reported (`_fixes`), and one given again is no new observation.
-3. For the ones that matter (ten nearest, due overhead, emergencies, followed) `Details.fill` asks
+1. `Place._poll` fetches within `tracker.fetch_radius()` (twice the tracking radius, or further
+   while a screen asks) and calls `Tracker.update(raw, source, idle=..., contrails=...)`.
+2. Geometry for each aircraft; split into within the radius and `beyond` (radar and Look up). A
+   followed flight missing from the feed is dead-reckoned up to 30 s (`_coast`). Feeds drop fixes over
+   60 s old; `Merged` moves a lagging one on to now for display. The logbook, heatmap and emergency
+   count go by the fix as reported (`_fixes`), and one given again is no new observation.
+3. For the ones that matter (ten nearest, due overhead, emergencies, followed, and what a phone's
+   Look up shows or has next) `Details.fill` asks
    the `Enricher`; never blocks (uncached lookups queue and land in a later update). Routes are
    checked with `geo.route_plausible`; a paid route replaces the free one.
 4. Under `Tracker.lock`: pick overhead (highest elevation, with hysteresis), `Logbook.record`,
    `Tracks.remember`, guess runway flow (`flow_log`), `situation.describe`, attach tracks, swap in
    the new lists.
-5. `GET /api/state` → `Place.state(pin, range_nm, square, reach, at, was, best)`: snapshot with that
-   screen's pin and viewpoint, plus weather, restrictions, heard, provider budget; the server adds
+5. `GET /api/state` → `Place.state()` with the screen's query (API.md): snapshot measured from its
+   pin and viewpoint, plus `look`, weather, restrictions, heard, provider budget; the server adds
    map/chart settings and places.
 
 ### Threads and locks
@@ -101,24 +102,25 @@ Layer ranks (`tests/test_layers.py`; equal ranks don't import each other): `core
 ## Page (`cloudwall/web/`)
 
 - `index.html`, `css/` (order: base, card, radar, tabs, desktop, kiosk, extras, weather, phone,
-  look, picture, scanner), `js/` (entry `app.js`). Layout (desktop, phone, kiosk) is a class on `<html>`;
-  same modules for all. A phone's tabs are Look up, Around, Logbook and Scanner: `app.js` moves the
-  flight card under Look up and the radar into Around, and asks for the aircraft Look up shows whole
-  (`show=`). A car (`car.js`) gets the phone's tabs, larger. `look.css` is Look up and Around;
-  `phone.css` the rest of the phone layout. `screen.html` is the device readout.
+  picture, look, scanner), `js/` (entry `app.js`). Layout is a class on `<html>` (desktop, phone,
+  kiosk; `car`, `land` with phone); same modules for all. On a phone `placePanels` (`app.js`) moves
+  `#hero` into Look up and `#scope` into Around; `look.css` styles those two tabs, `phone.css` the
+  rest. `util.isCar` knows a car's browser; `screen.html` is the device readout.
 - `base.css` holds the palette (day/night), the type scale `--fs-xs`..`--fs-3xl` (all sizes but
   kiosk vh and radar SVG units), the segmented control and buttons. B612 for words, B612 Mono for
   codes (callsigns, airports, types, runways, raw reports); sentence case. `admin.css` reuses the hexes.
 - Module ranks: `app` → displays (`hero`, `kiosk`, `emergency`, `board`, `logbook`, `places`,
-  `weather`, `scope`, `about`, `scanner`, `lookup`, `around`) → shared (`parts`, `plate`, `icons`, `map`, `fresh`,
-  `astro`, `sky`, `fx`, `divider`, `here`, `compass`, `car`) → `silhouette`, `profiles`, `util`.
+  `weather`, `scope`, `about`, `scanner`, `lookup`, `around`) → shared (`parts`, `plate`, `icons`,
+  `map`, `fresh`, `astro`, `sky`, `fx`, `divider`, `here`, `compass`) → `silhouette`, `profiles`,
+  `util`.
 - Non-obvious modules: `scope` radar + Map view + Sky view (static layer per update, one SVG group
   per aircraft moved every frame; `placeLabels` per update, `giveWay` per frame); `situation`
   (headline, groups, Simple's panel, `renderInto`/`keepFocus`); `profile` side view; `timeline`
   next minutes; `heat` heatmap; `key` the radar's legend; `routemap` card route map (`frame`,
   `pickCities`, `pickRegions`); `fresh` one shared fetch of slow data (≤1/min); `here` device
-  location (sent as `at=`; `picture/viewer.py` decides what is measured from it); `compass` phone heading; `wxtime`/`wxsky`/`wxreports` Weather tab views; `plate`,
-  `silhouette`, `profiles/` aircraft drawings; `divider` resizable dividers.
+  location (sent as `at=`; `picture/viewer.py` decides what is measured from it); `compass` phone
+  heading; `wxtime`/`wxsky`/`wxreports` Weather tab views; `plate`, `silhouette`, `profiles/`
+  aircraft drawings; `divider` resizable dividers.
 - Kiosk: nothing under 4% of screen height (`test_the_wall_panel` checks).
 - Between updates the page dead-reckons from the feed's time (`status.updated`, not fetch time);
   countdowns use the same clock (`since(state)` in `util.js`).

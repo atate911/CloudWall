@@ -18,17 +18,16 @@ weather from aviationweather.gov. Python standard library only.
   aircraft you're most likely looking at: where along the horizon, its photo, type and journey on the
   first screen, its flight data below it; swipe for the others in view. Around fits one screen: the
   radar, what's landing and worth a look, with the board and weather a tap away. Aircraft are
-  coloured arriving (blue), departing (green), local (orange),
-  passing (slate). Simple shows what someone in the house wants; Detailed adds labels, tracks, the
-  traffic list and the side view.
+  coloured arriving (blue), departing (green), local (orange), passing (slate). Simple shows what
+  someone in the house wants; Detailed adds labels, tracks, the traffic list and the side view.
 - Tap a row or blip to follow that flight on this screen only; tap the card to release. Pinch
   the radar or map (or a trackpad's pinch) to zoom, down to 2 nm.
 - Night chart after sunset; the settings button by the clock forces it and turns on sound.
 - 7500/7600/7700 held for two updates turns the screen red.
 - Positions over 20 s old fade and stop the countdowns; at a minute the screen clears.
-- A car's screen (a Tesla's browser, or `?mode=car`) gets the phone's tabs, larger.
-  Moving, where to look is said from the way it's going ("On your left, about 10° up"), and the Look
-  up strip and Sky view turn with it.
+- A car's screen (a Tesla's browser, or `?mode=car`) gets the phone's tabs, larger. Moving (a car,
+  or a phone in one), where to look is said from the way it's going ("On your left, about 10° up"),
+  and the Look up strip and Sky view turn with it.
 - `/screen.html` shows what a device's browser says of itself (size, location, compass): open it on
   a phone or a car's screen to see what CloudWall can use there.
 

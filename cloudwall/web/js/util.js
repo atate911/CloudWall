@@ -2,6 +2,9 @@ export const $ = (id) => document.getElementById(id);
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const num = (n) => (n == null ? "–" : Math.round(n).toLocaleString("en-US"));
 export const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+// t: s since the answer. Due overhead and more than 5 s off: worth a countdown, which tickCounts keeps going
+export const comingOver = (a, t) => a.due && a.cpa_s - t > 5;
+export const ohIn = (a, t) => `<b data-oh="${a.cpa_s}">${mmss(Math.max(0, a.cpa_s - t))}</b>`;
 export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const RAD = Math.PI / 180;
 export const POINTS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
@@ -44,7 +47,8 @@ export function minutesOf(d) {
 export const fromYou = (state) => !!(state && state.observer && state.observer.from === "you");
 export const viewpoint = (state) => (fromYou(state) ? { ...state.home, lat: state.observer.lat, lon: state.observer.lon } : state.home);
 // "2 nm north of you", "overhead in 0:30"; from home, "of home", "over the house in 0:30"
-export const fromWords = (state) => (fromYou(state) ? { of: "of you", over: "overhead" } : { of: "of home", over: "over the house" });
+export const fromWords = (state) => (fromYou(state) ? { of: "of you", over: "overhead", Over: "Overhead" }
+  : { of: "of home", over: "over the house", Over: "Over the house" });
 export const ident = (a) => a.ident || a.flight_no || (a.callsign || "").trim() || a.reg || a.hex.toUpperCase();
 export const dataAge = (state) => (state && state._at ? Math.max(0, (Date.now() - state._at) / 1000) : 0);
 export const COUNT_STOP_S = 20;
@@ -98,6 +102,9 @@ const PARAMS = new URLSearchParams(PAGE.search);
 const KIOSK_PAGE = /\/kiosk\/?$/.test(PAGE.pathname) || PARAMS.get("mode") === "kiosk";
 export const placeChoice = PARAMS.get("place") || (KIOSK_PAGE ? "" : store("place") || "");
 export const placeGiven = PARAMS.has("place");
+// a car's browser: Tesla's adds "Tesla/<software version>" to what it identifies as; ?mode=car tries
+// the car's layout anywhere
+export const isCar = () => /\bTesla\/\S+/.test(navigator.userAgent) || PARAMS.get("mode") === "car";
 // chosen in the menu, not followed; one stored before the menu said how is taken as chosen
 export const placeByHand = () => store("placeBy") === "hand" || (store("placeBy") == null && !!store("place"));
 // else a server that accepts and then says nothing holds every poll open

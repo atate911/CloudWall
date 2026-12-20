@@ -9,7 +9,7 @@ from ..core import geo
 from ..gather.weather_words import long_point
 
 PLACES = 3          # decimal places of a position kept: about 100 m, as close as is needed or held
-RANK = {"inside": 0, "edge": 1, "outside": 2}
+RANK = {"inside": 0, "edge": 1}
 KEEP_NM = 1.0       # another place's home must be this much nearer to take over: no flipping between two
 POINT = re.compile(r"\s*(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*")
 
@@ -62,6 +62,6 @@ def observer(cfg, name, at, better=None):
         words += f" {better} watches where you are: choose it in the place menu."
     elif z == "outside":
         words += " To watch where you are, choose Add a place here in the place menu."
-    return {"lat": at["lat"], "lon": at["lon"], "from_home_nm": round(nm, 1), "zone": z,
+    return {"lat": at["lat"], "lon": at["lon"], "from_home_nm": round(nm, 1),
             "from": "home" if z == "outside" else "you", "words": words}
 

@@ -10,12 +10,12 @@ receiver Pi.
   No new dependencies; `eslint` and `pyflakes` are CI-only.
 - **The display only draws.** Anything worked out (categories, words, landing order) is done in
   the server and sent; the page formats it.
-- **Missing or old data is said, never shown as nothing.** No flight data isn't an empty sky, an
-  unreported wind isn't calm, a restriction with unknown times isn't active.
-- **Save, then change memory**, so a failed save changes nothing. Every file is written whole
-  through `core/files.write_whole` (`tests/test_files.py` finds one written in place).
+- **Missing or old data is said, never shown as nothing**: no flight data isn't an empty sky, an
+  unreported wind isn't calm.
+- **Save, then change memory**, so a failed save changes nothing; every file goes through
+  `core/files.write_whole` (a test checks).
 - **A place's days and hours are in its own time zone** (`core/days.py`), not the server's.
-- **The page redraws under a finger**: a gesture's moves and lift are heard on the window.
+- **Gestures listen on `window`** for moves and the lift: the page redraws under a finger.
 - **Layers import downward only** (`tests/test_layers.py`): `core` < `reference` <
   `sense`/`gather`/`memory` < `picture`/`radio` < `serve`/`operate` < `app`; equal ranks don't
   import each other.
@@ -30,7 +30,7 @@ receiver Pi.
 |---|---|
 | Settings: defaults, types, ranges, file I/O | `cloudwall/core/config.py`; words in `core/schema.py` |
 | A place's threads (feed, weather, extras) and state | `cloudwall/app/place.py` |
-| Positions into the board | `cloudwall/picture/tracker.py`, `details.py`, `situation.py`; a screen's own viewpoint `viewer.py` |
+| Positions into the board | `cloudwall/picture/tracker.py`, `details.py`, `situation.py` |
 | Feeds, weather, TFRs, tiles, paid routes | `cloudwall/gather/` |
 | Logbook table and queries | `cloudwall/memory/store.py`, `logbook.py` |
 | HTTP routes | `cloudwall/serve/server.py`; control board API `cloudwall/app/admin.py` |
@@ -74,9 +74,9 @@ independent checks in parallel. After anything under `cloudwall/web/`, run the b
 `node --check` misses a missing import, and a broken module blanks the page. Tests are split by
 area; shared helpers and the no-network guard are in `tests/support.py`.
 
-A test that fails now and then is a bug until shown otherwise: find which (the runner's last line
-names it) and why before running again. Test data holds still between updates. Reproduce a reported
-problem before fixing it, and review a change as a whole before its pull request.
+A test that fails now and then is a bug: find which (the runner's last line; a scenario says the line
+it stopped at) and why before rerunning. Browser tests pin the traffic they check (`seeable` in
+`browser_smoke.js`), never the demo's timing. Reproduce a reported problem before fixing it.
 
 ## Not checkable from a cloud session
 

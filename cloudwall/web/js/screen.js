@@ -1,10 +1,10 @@
 // The screen readout: what a device's browser says of itself, to fit a layout to it (a phone, a car).
-import { $, esc } from "./util.js";
+import { $, esc, isCar } from "./util.js";
 import { compass, startCompass } from "./compass.js";
-import { isCar } from "./car.js";
 
 const rows = (el, pairs) => { el.innerHTML = pairs.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join(""); };
 const yes = (b) => (b ? "yes" : "no");
+const MPH = 2.23694;        // per m/s
 const fix = (n, d = 0) => (n == null || Number.isNaN(n) ? "–" : Number(n).toFixed(d));
 
 // env() is only read through CSS
@@ -42,7 +42,7 @@ function draw() {
     ["Can ask", yes("geolocation" in navigator && window.isSecureContext)],
     ["Position", c ? `${c.latitude.toFixed(4)}, ${c.longitude.toFixed(4)}` : fixFailed || "not asked yet"],
     ["Within (m)", c ? fix(c.accuracy) : "–"],
-    ["Speed (mph)", c && c.speed != null ? fix(c.speed * 2.23694) : "–"],
+    ["Speed (mph)", c && c.speed != null ? fix(c.speed * MPH) : "–"],
     ["Travelling toward (°)", c && c.heading != null && !Number.isNaN(c.heading) ? fix(c.heading) : "–"],
     ["Last fix", fixAt ? `${Math.round((Date.now() - fixAt) / 1000)} s ago` : "–"],
   ]);
@@ -52,10 +52,12 @@ function draw() {
   ]);
 }
 
+let watching = null;
 $("try-where").addEventListener("click", () => {
   if (!("geolocation" in navigator)) { fixFailed = "this browser has none"; return draw(); }
+  if (watching != null) return;
   fixFailed = "asking…";
-  navigator.geolocation.watchPosition((p) => { fixed = p; fixAt = Date.now(); fixFailed = ""; draw(); },
+  watching = navigator.geolocation.watchPosition((p) => { fixed = p; fixAt = Date.now(); fixFailed = ""; draw(); },
     (e) => { fixFailed = e.code === e.PERMISSION_DENIED ? "refused" : "no fix"; draw(); },
     { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
   draw();

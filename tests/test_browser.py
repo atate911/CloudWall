@@ -357,7 +357,8 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(u["redrawn"], 1)                                     # redrawn under the finger, the swipe still counts
         self.assertEqual(u["about"]["asked"], u["about"]["shown"])            # About is of the one on screen
         e = u["emergency"]
-        self.assertEqual((e["words"], e["pager"], e["card"]), ("Squawk 7700: Emergency", "Emergency: swipe for the rest", 1))
+        self.assertEqual((e["words"], e["pager"]), ("Squawk 7700: Emergency", "Emergency: swipe for the rest"))
+        self.assertEqual(e["card"], {"emergency": 0, "flight": 1, "hides": 1})     # said once; below it, its flight data
         self.assertRegex(e["aside"]["pager"], r"^1 of \d+ in view$")
         self.assertFalse(e["aside"]["red"])
         self.assertEqual(e["aside"]["on"], 1)                                 # stepping works once it's aside
@@ -378,7 +379,7 @@ class BrowserTest(unittest.TestCase):
     def test_the_screen_readout(self):
         r = self.scenario("screen")
         self.assertEqual(r["heads"], ["Screen", "Browser", "Location", "Compass"])
-        self.assertTrue(r["car"])
+        self.assertEqual(r["car"], "no")                                     # a phone isn't taken for a car
 
     def test_the_sky_view_turns_with_a_phones_compass(self):
         c = self.scenario("compass")
@@ -403,7 +404,7 @@ class BrowserTest(unittest.TestCase):
         self.assertTrue(f["asked"] and all(a is None or re.fullmatch(r"-?\d+\.\d{3},-?\d+\.\d{3}", a) for a in f["asked"]), f["asked"])
         self.assertEqual(f["followed"]["station"], "Vancouver · KPDX")
         self.assertEqual(f["followed"]["by"], "auto")
-        self.assertEqual((f["followed"]["seen"]["zone"], f["followed"]["seen"]["from"], f["followed"]["seen"]["place"]), ("inside", "you", "vancouver"))
+        self.assertEqual((f["followed"]["seen"]["from"], f["followed"]["seen"]["words"], f["followed"]["seen"]["place"]), ("you", None, "vancouver"))
         self.assertEqual(f["menu"], {"follow": "true", "checked": 1})
         # chosen by hand, it stays, and says which place watches here
         self.assertNotIn("Vancouver", f["byHand"]["station"])

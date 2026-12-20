@@ -11,11 +11,11 @@ html.phone:not(.land) #view-look.active { gap: 0; }
 /* at least the room left, longer when the words need it; the photo takes what they leave. pan-y: a
    sideways swipe is the page's (lookup.js), not the browser's */
 .lk-first { display: flex; flex-direction: column; gap: .6rem; min-height: max(calc(var(--room) - var(--peek)), 24rem); touch-action: pan-y; }
-.lk-first[hidden], .lk-none[hidden], .lk-more[hidden] { display: none; }
+.lk-first[hidden], .lk-none[hidden] { display: none; }
 .lk-first.enter > * { animation: fade .4s ease-out backwards; }
 
 .lk-sky { position: relative; flex: none; height: 4.6rem; border-bottom: 1px solid var(--rule); }
-.lk-strip { display: block; width: 100%; height: 100%; touch-action: pan-y; }
+.lk-strip { display: block; width: 100%; height: 100%; }
 .lk-strip text { font: var(--fs-xs) var(--sans); fill: var(--slate); text-anchor: middle; }
 .lk-strip text.l { text-anchor: start; }
 .lk-strip text.r { text-anchor: end; }
@@ -28,8 +28,6 @@ html.phone:not(.land) #view-look.active { gap: 0; }
 .lk-hit { fill: transparent; cursor: pointer; }
 .lk-me { fill: var(--magenta); stroke: var(--halo); stroke-width: 2; }
 .lk-strip .lk-me-t, .lk-strip .lk-edge-t { font: 700 var(--fs-s) var(--mono); fill: var(--magenta); }
-.lk-strip .lk-edge-t { text-anchor: start; }
-.lk-strip .lk-edge-t.r { text-anchor: end; }
 .lk-edge { fill: var(--magenta); }
 .lk-heard { fill: none; stroke: var(--magenta); stroke-width: 1.2; stroke-dasharray: 2 2; }
 .lk-heard-line { fill: none; stroke: var(--magenta); stroke-width: 1; stroke-dasharray: 3 3; opacity: .7; }
@@ -41,12 +39,10 @@ html.car .lk-compass { display: none; }
 .lk-compass[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); }
 
 /* this airframe's photo, so the livery matches what's above; its drawing until it loads, or without one */
-.lk-photo { position: relative; flex: 1 1 0; min-height: 9rem; margin: 0; overflow: hidden; border: 1px solid var(--rule); background: var(--sheet); }
-.lk-photo > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* .photo (card.css) places the picture and its credit */
+.lk-photo { flex: 1 1 0; min-height: 9rem; margin: 0; border: 1px solid var(--rule); background: var(--sheet); }
 .lk-photo.has-photo .lk-plate { visibility: hidden; }
-.lk-photo .credit { position: absolute; right: 0; bottom: 0; max-width: 100%; padding: .15rem .1rem 0 .4rem;
-  background: var(--sheet); color: var(--slate); font: 400 .58rem/1.25 var(--sans);
-  text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lk-photo .credit { padding: .15rem .1rem 0 .4rem; font-size: .58rem; }
 .lk-plate { position: absolute; inset: 0; height: auto; }
 .lk-note { position: absolute; left: 0; right: 0; top: 0; z-index: 1; padding: .45rem .6rem; background: color-mix(in srgb, var(--sheet) 92%, transparent);
   border-bottom: 1px solid var(--rule); font: var(--fs-s)/1.35 var(--sans); color: var(--ink-2); }
@@ -103,7 +99,6 @@ html.car .lk-compass { display: none; }
 /* Around: the radar takes what the lines below leave */
 html.phone:not(.land) #view-around.active { height: var(--room); gap: .5rem; }
 .ar-head { flex: none; }
-.ar-head h1 { font-size: var(--fs-xl); }
 /* one line: situation.js shortens, then drops, the last phrases */
 .ar-head .pic { font-size: var(--fs-m); margin-top: .15rem; white-space: nowrap; overflow: hidden; }
 .ar-radar { position: relative; flex: 1 1 auto; min-height: 12rem; display: flex; }
@@ -124,7 +119,7 @@ button.ar-line { width: 100%; }
 
 /* sideways: Look up's photo beside its words, Around's radar beside its lines */
 html.phone.land #view-look.active { display: block; overflow-y: auto; }
-html.phone.land .lk-first { display: grid; min-height: max(calc(var(--room) - var(--peek)), 14rem); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+html.phone.land .lk-first:not([hidden]) { display: grid; min-height: max(calc(var(--room) - var(--peek)), 14rem); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-rows: auto auto auto 1fr auto; grid-template-areas: "photo sky" "photo who" "photo trip" "photo where" "photo tools"; gap: .4rem .9rem; }
 html.phone.land .lk-photo { grid-area: photo; }
 html.phone.land .lk-sky { grid-area: sky; height: 3.6rem; }

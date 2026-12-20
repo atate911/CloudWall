@@ -37,7 +37,6 @@ class Logos:
                 if not data.startswith(b"\x89PNG"):
                     raise ValueError("not a PNG")
                 with self.lock:
-                    self.dir.mkdir(parents=True, exist_ok=True)
                     files.write_whole(path, data, sync=False)
                     missing.unlink(missing_ok=True)
                 self.failed.pop(code, None)

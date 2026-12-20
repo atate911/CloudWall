@@ -84,18 +84,18 @@ class ZoneTest(unittest.TestCase):
 
     def test_inside_everything_overhead_the_screen_is_in_the_feed(self):
         seen = viewer.observer(self.cfg, "Home", north(11))
-        self.assertEqual((seen["zone"], seen["from"], seen["words"]), ("inside", "you", None))
+        self.assertEqual((seen["from"], seen["words"]), ("you", None))
         self.assertAlmostEqual(seen["from_home_nm"], 11, delta=0.1)
 
     def test_near_the_edge_it_says_which_side_may_be_missing(self):
         seen = viewer.observer(self.cfg, "Home", north(13))
-        self.assertEqual((seen["zone"], seen["from"]), ("edge", "you"))
+        self.assertEqual(seen["from"], "you")
         self.assertEqual(seen["words"], "You're 13 nm from Home, near the edge of the 15 nm it watches, "
                                         "so aircraft past you to the north may be missing.")
 
     def test_outside_it_stays_on_home_and_says_so(self):
         seen = viewer.observer(self.cfg, "Home", north(140))
-        self.assertEqual((seen["zone"], seen["from"]), ("outside", "home"))
+        self.assertEqual(seen["from"], "home")
         self.assertEqual(seen["words"], "You're 140 nm from Home, past the 15 nm it watches, so this is Home's sky. "
                                         "To watch where you are, choose Add a place here in the place menu.")
         seen = viewer.observer(self.cfg, "Home", north(140), better="Cabin")
@@ -116,13 +116,18 @@ class ZoneTest(unittest.TestCase):
         self.assertIsNone(viewer.best(every, north(100), home))
 
 
+def a_place(enricher, traffic):
+    pc = placing.places(config.load())[0]
+    place = Place(pc, Store(":memory:"), demo.Demo(), demo=True)
+    place.tracker = Tracker(pc, place.store, enricher)
+    place.heard, place.tfrs = [], []
+    place.tracker.update([dict(a) for a in traffic], "test")
+    return place
+
+
 class PlaceStateTest(unittest.TestCase):
     def setUp(self):
-        pc = placing.places(config.load())[0]
-        self.place = Place(pc, Store(":memory:"), demo.Demo(), demo=True)
-        self.place.tracker = Tracker(pc, self.place.store, StubEnricher())
-        self.place.tracker.update([plane("a1", "ASA512", 1.0), plane("a2", "UAL99", 6.0)], "test")
-        self.place.heard, self.place.tfrs = [], []
+        self.place = a_place(StubEnricher(), [plane("a1", "ASA512", 1.0), plane("a2", "UAL99", 6.0)])
 
     def test_inside_the_answer_is_measured_from_the_screen(self):
         s = self.place.state(at=north(6), best=self.place)
@@ -146,14 +151,10 @@ class LookUpTest(unittest.TestCase):
             return {"src": f"https://t.plnspttrs.net/{hexid}.jpg", "link": "https://www.planespotters.net/", "by": "A. Spotter"}
 
     def setUp(self):
-        pc = placing.places(config.load())[0]
-        self.place = Place(pc, Store(":memory:"), demo.Demo(), demo=True)
-        self.place.tracker = Tracker(pc, self.place.store, self.Photos())
-        self.place.heard, self.place.tfrs = [], []
-        far = pc["tracking"]["radius_nm"] + 5
+        far = config.load()["tracking"]["radius_nm"] + 5
         self.traffic = [plane("a1", "ASA512", 1.0)] + [plane(f"n{i}", f"UAL{i}", 2.0 + i, alt=2000) for i in range(10)] + \
             [plane("high", "DAL1", far, alt=37000)]
-        self.place.tracker.update([dict(a) for a in self.traffic], "test")
+        self.place = a_place(self.Photos(), self.traffic)
 
     def test_a_high_jet_past_the_radius_can_be_seen_and_shown_whole(self):
         s = self.place.state(show="high")
@@ -165,13 +166,17 @@ class LookUpTest(unittest.TestCase):
         self.place.tracker.update([dict(a) for a in self.traffic], "test")
         self.assertEqual(self.place.state(show="high")["shown"]["photo"], "https://t.plnspttrs.net/high.jpg")
 
-    def test_the_card_and_the_next_few_are_looked_up_beyond_the_ten_nearest(self):
-        s = self.place.state(show="a1")
-        ahead = [x["hex"] for x in s["look"][:3]]
-        self.place.tracker.update([dict(a) for a in self.traffic], "test")
-        filled = {a["hex"] for a in self.place.state()["aircraft"] + self.place.state()["beyond"] if a.get("photo")}
-        self.assertTrue(set(ahead) <= filled, (ahead, filled))
-        self.assertNotIn("n9", filled)                       # neither near home nor about to be shown
+    def test_what_look_up_swipes_through_is_looked_up_beyond_the_ten_nearest(self):
+        # ten near and too low to see, then two high ones further off: the 12th and 13th nearest
+        traffic = [plane("a1", "ASA512", 1.0)] + [plane(f"n{i}", f"UAL{i}", 4.0 + 0.5 * i, alt=1000) for i in range(10)] + \
+            [plane("h1", "DAL1", 12.0, alt=35000), plane("h2", "DAL2", 13.0, alt=35000)]
+        place = a_place(self.Photos(), traffic)
+        self.assertEqual([x["hex"] for x in place.state(show="a1")["look"]], ["a1", "h1", "h2"])
+        place.tracker.update([dict(a) for a in traffic], "test")
+        s = place.state()
+        filled = {a["hex"] for a in s["aircraft"] + s["beyond"] if a.get("photo")}
+        self.assertTrue({"h1", "h2"} <= filled, filled)
+        self.assertNotIn("n9", filled)                       # neither among the ten nearest nor in view
 
     def test_shown_is_null_unless_asked_or_once_gone(self):
         self.assertIsNone(self.place.state()["shown"])

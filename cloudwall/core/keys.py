@@ -59,7 +59,6 @@ def set_password(password, cfg_path=None):
     if len(password) < MIN_PASSWORD:
         raise ValueError(f"the password needs at least {MIN_PASSWORD} characters")
     path = owner_file(cfg_path)
-    path.parent.mkdir(parents=True, exist_ok=True)
     like = _config().find(cfg_path)
     st = Path(like).stat() if like and Path(like).exists() else None
     files.write_whole(path, hash_password(password) + "\n", 0o640 if st else 0o600,

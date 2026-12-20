@@ -19,7 +19,6 @@ from ..picture.tracker import Tracker
 
 log = logging.getLogger("cloudwall")
 OWN_DOWN_S = 60             # no screen open: your receiver, once it fails, asked again this often
-LOOK_AHEAD = 3              # of what a phone's Look up swipes through, looked up before it is shown
 
 
 class Place:
@@ -78,7 +77,7 @@ class Place:
         seeable = look.order(snap["aircraft"] + snap["beyond"], self.tracker.home.get("elevation_ft", 0), first,
                              travelling if mine else None)
         if show:
-            self.tracker.want_look([show] + [s["hex"] for s in seeable[:LOOK_AHEAD]])
+            self.tracker.want_look([show] + [s["hex"] for s in seeable])
         return dict(snap, look=seeable, observer=seen, place=self.id, weather=w, heard=self.heard, tfrs=self.restrictions(),
                     contrails={k: v for k, v in self.contrails.items() if k != "levels"} if self.contrails else None,
                     live_routes=live.status() if live else None)

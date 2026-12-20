@@ -31,6 +31,7 @@ RADAR_RANGES = (20, 30)     # nm
 HEAT_REACH = 2              # x tracking radius: heatmap reach, and how far the feed is asked
 RANGE_HOLD_S = 90
 PIN_HOLD_S = 15
+HEX = re.compile(r"[~0-9a-z]{1,10}")    # as a screen sends one: ~ for an address the feed made up
 PIN_GRACE_S = 30
 FLOW_KEEP_S = 60 * 60       # not seen again this long, the landing direction lapses
 FLOW_SEEN_S = 3 * 60        # a new one needs two sightings within this: two arrivals, or one on two updates
@@ -97,7 +98,7 @@ class Tracker:
         self.tracks = Tracks(cfg["tracking"]["radius_nm"], store, heat_nm=cfg["tracking"]["radius_nm"] * HEAT_REACH, tz=tz)
         self.lock = threading.Lock()
         self.aircraft = []
-        self.beyond = []          # past the tracking radius: radar only
+        self.beyond = []          # past the tracking radius: radar and Look up
         self.range_wanted = {}    # nm -> when last asked
         self.updated_at = None
         self.trail_s = None       # s between trail samples, smoothed
@@ -187,7 +188,6 @@ class Tracker:
             return None
         best = max(cands, key=lambda a: a["elev"])
         cur = by_hex.get(was)
-        # hysteresis
         if cur and self._overhead(cur) and best["elev"] < cur["elev"] + 12:
             return cur["hex"]
         return best["hex"]
@@ -262,7 +262,7 @@ class Tracker:
         return max([self.cfg["tracking"]["radius_nm"] * HEAT_REACH, *recent])
 
     def want_pin(self, hexid):
-        if isinstance(hexid, str) and re.fullmatch(r"[~0-9a-z]{1,10}", hexid):
+        if isinstance(hexid, str) and HEX.fullmatch(hexid):
             if hexid not in self.pins and len(self.pins) >= MAX_PINS:
                 return
             self.pins[hexid] = time.time()
@@ -272,7 +272,7 @@ class Tracker:
         they are, so a swipe finds the photo and route already there."""
         now = time.time()
         for h in hexes:
-            if isinstance(h, str) and re.fullmatch(r"[~0-9a-z]{1,10}", h) and (h in self.looks or len(self.looks) < MAX_PINS):
+            if isinstance(h, str) and HEX.fullmatch(h) and (h in self.looks or len(self.looks) < MAX_PINS):
                 self.looks[h] = now
 
     def _pins_wanted(self, now):
@@ -514,7 +514,8 @@ class Tracker:
                 if not self.paused and quiet > STALE_SECONDS:
                     status = dict(status, ok=False, error=status["error"] or f"no positions for {quiet:.0f} s")
             crafts, beyond, emergency, origin, over = self.aircraft, self.beyond, self.emergency, self.home, self.hero_hex
-            if at and self.status["updated"]:
+            emergency = emergency if crafts else []
+            if at:
                 # the screen's ground taken to be as high as home's: the feed has no terrain
                 origin = dict(at, elevation_ft=self.home.get("elevation_ft", 0))
                 crafts = sorted((self._seen_from(a, origin) for a in crafts), key=lambda a: a["dist"])
@@ -542,6 +543,6 @@ class Tracker:
                 "beyond": beyond, "ranges": self.ranges(), "kiosk": self.cfg["kiosk"], "status": status,
                 "trail_s": round(self.trail_s or self.cfg["tracking"]["poll_seconds"], 2),
                 "today": today, "seats_today": seats_today,
-                "emergency": emergency if crafts else [],
-                "headline": situation.headline(crafts, emergency if crafts else [], self.cfg["tracking"]["radius_nm"], status),
+                "emergency": emergency,
+                "headline": situation.headline(crafts, emergency, self.cfg["tracking"]["radius_nm"], status),
             }

@@ -2,14 +2,14 @@
 
 Seen: in the air and at least LOW_DEG above the horizon (lower is behind trees and roofs). Ranked by how big
 it looks (its length over how far away it is), weighed down near the horizon: a jet 2 nm off comes before a
-light single 2 nm further off, and a heavy just over the horizon after both."""
+light single a little further off, and a heavy just over the horizon after both."""
 import math
 
 from ..core import geo
 from ..gather.weather_words import long_point
 from ..reference import aircraft
 
-LOW_DEG = 3            # degrees up: lower is hidden behind trees and roofs
+LOW_DEG = 3            # degrees up
 CLEAR_DEG = 15         # degrees up: from here nothing is in the way
 UP_DEG = 75            # degrees up: "nearly straight up", where left and right mean nothing
 KEEP = 1.5             # a screen's first stays first unless another looks this much bigger
@@ -33,7 +33,8 @@ def score(a, ground_ft=0):
     """How likely this is the one being looked at, or 0 when it can't be seen."""
     if a.get("on_ground") or a.get("elev") is None or a["elev"] < LOW_DEG:
         return 0.0
-    drawn = aircraft.shape(a.get("type"), a.get("category"))
+    # its own when it has one: an unidentified fighter has no type to find it by
+    drawn = a if "length" in a else aircraft.shape(a.get("type"), a.get("category"))
     length_m = drawn["length"] if drawn["known"] else SEEN_M.get(a.get("icon")) or drawn["length"]
     size = length_m * 3.28084 / max(_slant_ft(a, ground_ft), 300)
     return size * min(1.0, 0.1 + 0.9 * (a["elev"] - LOW_DEG) / (CLEAR_DEG - LOW_DEG))
@@ -66,9 +67,9 @@ def where(a, travelling=None):
     if travelling is not None:
         rel = (a["brg"] - travelling + 540) % 360 - 180
         side = next(w for limit, w in SIDES if abs(rel) <= limit).format("right" if rel > 0 else "left")
-        return f"{side[0].upper()}{side[1:]}, {'low, ' if a['elev'] < 10 else ''}{up}"
+        return f"{side.capitalize()}, {'low, ' if a['elev'] < 10 else ''}{up}"
     side = long_point(a["brg"])
-    return f"Low in the {side}, {up}" if a["elev"] < 10 else f"{side[0].upper()}{side[1:]}, {up}"
+    return f"Low in the {side}, {up}" if a["elev"] < 10 else f"{side.capitalize()}, {up}"
 
 
 def moving(a):
@@ -110,8 +111,7 @@ def sound(a, ground_ft=0):
     if late < 3 or gap < SOUND_OFF_DEG:
         return None
     east, north, up = then
-    return {"late_s": round(late), "gap_deg": round(gap),
-            "brg": round(math.degrees(math.atan2(east, north)) % 360, 1),
+    return {"brg": round(math.degrees(math.atan2(east, north)) % 360, 1),
             "elev": round(math.degrees(math.atan2(up, math.hypot(east, north))), 1),
             "words": f"Its sound takes {round(late)} s to reach you: look about {_round5(gap)}° ahead of where you hear it."}
 

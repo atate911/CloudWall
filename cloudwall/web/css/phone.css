@@ -56,12 +56,11 @@ html.phone:not(.land) .view { height: auto; }
 html.phone:not(.land) .view.active { display: flex; flex-direction: column; gap: .75rem; }
 html.phone:not(.land) .panel { flex: none; }
 html.phone:not(.land) .scroll { padding: 1rem; }
-html.phone:not(.land) .hero-card > * { flex: none; }
 
 html.phone.land body { height: 100vh; height: 100dvh; }
 html.phone.land body > header { padding-top: max(.3rem, env(safe-area-inset-top)); padding-bottom: .3rem; }
 html.phone.land main { padding: 0 max(.75rem, env(safe-area-inset-right)) 0 max(.75rem, env(safe-area-inset-left)); }
-html.phone.land .hero-card > * { flex: none; }
+html.phone .hero-card > * { flex: none; }
 html.phone.land nav { grid-template-columns: repeat(4, minmax(0, 9rem)); justify-content: center; }
 html.phone.land nav button { padding: .5rem .1rem .6rem; }
 html.phone.land .brand { flex: none; }
@@ -94,7 +93,6 @@ html.phone:not(.land) .h-bottom { grid-template-columns: minmax(0, 1fr); gap: 1r
 html.phone.land .metric .v { font-size: min(1.5rem, 5.4cqi); }
 @container (max-width: 400px) { html.phone.land .h-bottom { grid-template-columns: minmax(0, 1fr); } }
 
-
 /* on a phone the radar is Around's (app.js moves it there), as large as the room left: its buttons in a row above */
 html.phone #scope { flex: 1; min-height: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas: "mode tools" "radar radar"; align-items: center; gap: .4rem; padding: 0; }
@@ -107,7 +105,6 @@ html.phone .scope-tools #range-seg { margin-left: 0; }
 html.phone .heat-wrap { display: contents; } html.phone .heat-wrap > .heat-by { position: static; box-shadow: none; }
 html.phone #radar { grid-area: radar; justify-self: center; width: auto; height: 100%; max-width: 100%; aspect-ratio: 1; min-height: 0; overflow: hidden; }
 html.phone .seg button { font-size: var(--fs-xs); padding: .72rem .78rem; }
-html.phone .seg .seg-unit { font-size: var(--fs-xs); padding: .72rem .5rem; }
 html.phone #scope .seg button { padding: .6rem .7rem; }
 html.phone #scope .seg .seg-unit { display: none; }
 /* a car has no compass to turn with: its sky turns with the way it's going */

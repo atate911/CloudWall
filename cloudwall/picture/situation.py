@@ -115,7 +115,7 @@ def headline(aircraft_list, emergencies, radius_nm, status):
     if emergencies:
         e = emergencies[0]
         name = e.get("ident") or e["hex"].upper()
-        return f"{name} is squawking {e['emergency_code']}: {(e.get('emergency_title') or 'emergency').lower()}"
+        return f"{name} is squawking {e['emergency_code']}: {e['emergency_title'].lower()}"
     n, r = sum(1 for a in aircraft_list if not a.get("on_ground")), f"{radius_nm:g}"
     if not n and not status["ok"] and status["source"]:
         return "No flight data"

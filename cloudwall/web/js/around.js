@@ -1,6 +1,6 @@
 // The phone's Around: the sky near you on one screen. What's up and what it's doing, the radar (app.js
 // moves #scope into #ar-radar), which way the airport is landing, what's worth a look, and the weather.
-import { $, esc, mmss, ident, since, runwayList } from "./util.js";
+import { $, esc, ident, since, runwayList, comingOver, ohIn } from "./util.js";
 import { stripHtml, notesHtml, renderInto, fitPhrases, cardLabel } from "./situation.js";
 import { shortType, typeWords, weatherHtml } from "./parts.js";
 
@@ -22,14 +22,14 @@ function landing(state) {
 function nextHtml(state) {
   const a = state.hero || state.next, t = since(state);
   if (!a) return "";
-  const coming = a.due && a.cpa_s - t > 5;
   const type = shortType(typeWords(a.type_name) || a.type);
-  const label = a.emergency ? "Emergency" : state.pinned === a.hex ? "Following" : cardLabel(a, state, t);
-  return `<button class="ar-line ar-next" data-hex="${esc(a.hex)}"><span class="label">${esc(label)}</span>` +
-    `<span><b>${esc(ident(a))}</b>${coming ? ` in <b data-oh="${a.cpa_s}">${mmss(Math.max(0, a.cpa_s - t))}</b>` : ""}${type ? ` · ${esc(type)}` : ""}</span></button>`;
+  return `<button class="ar-line ar-next" data-hex="${esc(a.hex)}"><span class="label">${esc(cardLabel(a, state, t))}</span>` +
+    `<span><b>${esc(ident(a))}</b>${comingOver(a, t) ? ` in ${ohIn(a, t)}` : ""}${type ? ` · ${esc(type)}` : ""}</span></button>`;
 }
 
 // on the button to the Weather tab
 function weather(state) {
-  return state.weather ? `${weatherHtml(state.weather)} ›` : "Weather and runways ›";
+  const w = state.weather;
+  // the header, which greys an old report, is hidden on a phone
+  return w ? `${weatherHtml(w)}${w.stale ? ' <span class="old-note">· hours old</span>' : ""} ›` : "Weather and runways ›";
 }

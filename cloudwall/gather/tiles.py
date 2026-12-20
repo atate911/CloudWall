@@ -31,7 +31,7 @@ STYLES = {
 
 def sweep(root, max_bytes, now=None):
     now = now or time.time()
-    files, removed = [], 0
+    tiles, removed = [], 0
     for dirpath, _, names in os.walk(root):
         for name in names:
             p = os.path.join(dirpath, name)
@@ -46,10 +46,10 @@ def sweep(root, max_bytes, now=None):
                 except OSError:
                     pass
             else:
-                files.append((st.st_mtime, st.st_size, p))
-    total = sum(f[1] for f in files)
+                tiles.append((st.st_mtime, st.st_size, p))
+    total = sum(f[1] for f in tiles)
     if total > max_bytes:
-        for _, size, p in sorted(files):
+        for _, size, p in sorted(tiles):
             try:
                 os.remove(p)
             except OSError:

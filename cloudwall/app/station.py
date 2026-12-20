@@ -129,7 +129,6 @@ def apply(desired, facts, state=None, radio=None):
                               squelch_snr=squelch if squelch > 0 else None, stats=stats)
         path = state / "rtl_airband.conf"
         try:
-            state.mkdir(parents=True, exist_ok=True)
             if not path.exists() or path.read_text() != text:
                 files.write_whole(path, text)
             applied["radio"] = {"state": "ready, and off", "config": str(path), "heard": len(p.heard), "scanned": len(p.scan)}

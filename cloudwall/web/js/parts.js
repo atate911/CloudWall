@@ -29,6 +29,7 @@ export const cardBadges = (a) => badges(a.medical ? ["MEDICAL", ...(a.badges || 
 export const typeWords = (n) => (n ? String(n).replace(/\b[A-Z]{4,}\b/g, (w) => w[0] + w.slice(1).toLowerCase()) : "");
 // who flies it: the airline, else the owner (unless private), else what kind of flying it does
 export const operatorWords = (a) => a.airline || (a.route && a.route.airline) || (a.owner && a.owner !== "Private" ? tidyName(a.owner) : a.sector || "");
+// as planespotters.net's terms ask
 export const credit = (link, by) => `<a class="credit" href="${esc(link)}" target="_blank" rel="noopener noreferrer">© ${esc(by)} · planespotters.net</a>`;
 export function routeNote(r) {
   if (!r.plausible) return "Listed route doesn't match where it's flying";

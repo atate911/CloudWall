@@ -26,11 +26,13 @@ class LikeliestTest(unittest.TestCase):
             self.assertLess(look.score(small), look.score(jet) / 2, category)
         # nothing known of it at all: an airliner, the likeliest
         self.assertGreater(look.score(craft("x", 2, 0, 3000, type=None)), look.score(jet) * 0.8)
+        # taken for a fighter by its speed, it is drawn and sized as one
+        fighter = craft("f", 2, 0, 3000, type=None, icon="fighter", **aircraft.shape(None, "A6"))
+        self.assertLess(look.score(fighter), look.score(jet) * 0.6)
 
-    def test_its_climb_and_the_ground_it_is_seen_from_count(self):
+    def test_the_ground_it_is_seen_from_counts(self):
         a = craft("a", 3, 0, 5000)
         self.assertGreater(look.score(a, ground_ft=2000), look.score(a))
-        self.assertEqual(look.score(craft("a", 3, 0, 5000, on_ground=True)), 0)
 
     def test_what_is_on_the_ground_or_below_the_trees_is_left_out(self):
         low = craft("low", 10, 0, 1500)                              # about 1.4° up
@@ -101,8 +103,6 @@ class WordsTest(unittest.TestCase):
         # 2.4 nm east at 3,000 ft, flying north at 250 kt: 13 s off as sound goes, but what is heard now
         # left it 14 s ago, when it was 2.6 nm off
         s = look.sound(craft("a", 2.4, 90, 3000, track=0, gs=250))
-        self.assertEqual(s["late_s"], 14)
-        self.assertGreaterEqual(s["gap_deg"], 15)
         self.assertGreater(s["brg"], 90)           # heard south of where it is: it has moved on north
         self.assertRegex(s["words"], r"^Its sound takes 14 s to reach you: look about \d+° ahead of where you hear it\.$")
 

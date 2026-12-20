@@ -1,5 +1,5 @@
 // The flight card, or the idle slides when no aircraft is selected.
-import { $, esc, num, mmss, ident, offset, clamp, tidyName, POINTS, seatWords, phone, since, dataAge, runwayList, store, timeOf, dateOf, api, fromYou } from "./util.js";
+import { $, esc, num, mmss, ident, offset, clamp, tidyName, POINTS, seatWords, phone, since, dataAge, runwayList, store, timeOf, dateOf, api, fromWords } from "./util.js";
 import { plate, kindPlate, renderLineup, todaysFleet, drawn, typeInfo } from "./plate.js";
 import { drawing } from "./silhouette.js";
 import { flap, roll } from "./fx.js";
@@ -403,8 +403,6 @@ function placeMap(el, map, how) {
   if (map.parentElement !== home) home === bottom ? bottom.prepend(map) : route.append(map);
 }
 
-// as planespotters.net's terms ask
-
 function autopilotWords(modes) {
   if (!modes || !modes.length) return null;
   const m = new Set(modes), on = m.has("autopilot");
@@ -518,7 +516,7 @@ function quietSlide(el, state, dots, changed) {
   }
   const airborne = state.aircraft.filter((a) => !a.on_ground).length, around = inRange(state);
   const blind = !airborne && !state.status.ok && !!state.status.source;      // nothing came, not an empty sky
-  const html = `<div class="dim">${fromYou(state) ? "Overhead" : "Over the house"}</div><h1>${blind ? "No flight data" : "Quiet skies"}</h1>
+  const html = `<div class="dim">${fromWords(state).Over}</div><h1>${blind ? "No flight data" : "Quiet skies"}</h1>
     <div class="next">${blind ? "Aircraft show here again as soon as positions arrive." : airborne ? `${airborne} aircraft within ${state.tracking.radius_nm} nm, none heading this way yet.` : `No aircraft within ${state.tracking.radius_nm} nm right now.`}</div>
     ${around.length ? `<div class="dim idle-label">In range now, side by side at their true relative size</div><div class="fleet-box idle-fleet" id="quiet-fleet"></div>` : ""}
     <div class="nu-foot">${quietFoot(state)}</div>`;
@@ -551,9 +549,9 @@ let heatDrawn = null;
 // sized here: CSS can't keep a canvas square in a flex layout
 function heatSize(canvas) {
   const box = canvas.closest(".idle.heat"), fig = canvas.parentElement;
-  box.classList.toggle("stack", phone() === "stack" || box.clientWidth < box.clientHeight * 1.2);
+  box.classList.toggle("stack", box.clientWidth < box.clientHeight * 1.2);
   let w = fig.clientWidth, h = fig.clientHeight;
-  if (h < 160) { h = Math.min(w, 340); fig.style.minHeight = h + "px"; }     // a card that grows to fit (a phone's)
+  if (h < 160) { h = Math.min(w, 340); fig.style.minHeight = h + "px"; }     // a card that grows to fit
   return Math.max(120, Math.floor(Math.min(w, h)));
 }
 

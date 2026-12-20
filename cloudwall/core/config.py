@@ -9,8 +9,7 @@ import threading
 import tomllib
 from pathlib import Path
 
-from . import keys
-from . import files
+from . import files, keys
 
 log = logging.getLogger("cloudwall")
 
@@ -549,7 +548,6 @@ def init(path=None):
     path = Path(path) if path else user_config_path()
     if path.exists():
         return path, False
-    path.parent.mkdir(parents=True, exist_ok=True)
     from . import schema             # lazy: schema imports this module
     files.write_whole(path, schema.starter(), 0o600, exclusive=True)      # will hold keys
     return path, True

@@ -26,6 +26,7 @@ function look(resolve) {
       return done(true);
     }
     const c = p.coords;
+    here.rough = false;
     if (c.speed != null && c.speed >= MOVING_MS && c.heading != null && Number.isFinite(c.heading)) { here.heading = c.heading; here.headingAt = Date.now(); }
     else if (c.speed != null && c.speed < MOVING_MS) here.heading = null;
     if (!here.pos || apartM(here.pos, at) > STILL_M) { here.pos = at; moved(); }

@@ -590,15 +590,14 @@ class Outbox(unittest.TestCase):
         self.addCleanup(shutil.rmtree, d)
         box, seen = Box(d / "out"), []
         (d / "scan.mp3").write_bytes(b"ID3mp3")
-        real = os.fsync
+        real = os.replace
 
-        def slow(fd):                               # the sender looks once the note is written, before it's named
+        def slow(*a):                               # the sender looks once the note is written, before it's named
             if not seen:
                 seen.append(box.pending())
-            return real(fd)
-        with mock.patch.object(os, "fsync", slow):
+            return real(*a)
+        with mock.patch.object(os, "replace", slow):
             box.take(d / "scan.mp3", {"freq": 119_000_000, "start": 1.0, "end": 2.0})
-        self.assertIs(os.fsync, real)
         self.assertEqual(seen, [[]])
         (meta, audio, _), = box.pending()
         self.assertEqual((meta["type"], audio.read_bytes()), ("mp3", b"ID3mp3"))

@@ -76,7 +76,6 @@ html.phone #radar .helipad-label { font-size: 5.4px; }
 .sky .sk-house { fill: var(--sheet); stroke: var(--ink); stroke-width: .9; stroke-linejoin: round; }
 .sky .sk-dot { fill: var(--magenta); stroke: var(--sheet); stroke-width: .6; }
 .so-look .sky { height: 2.42rem; width: 2.84rem; }
-html.phone .so-nums { gap: 1rem; } html.phone .so-nums > div + div { padding-left: .9rem; }
 .q-row .seq { width: 1.5rem; height: 1.5rem; font-size: var(--fs-s); }
 .q-fl { font-weight: 700; white-space: nowrap; } .q-from { color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .q-t { font-variant-numeric: tabular-nums; }

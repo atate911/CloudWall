@@ -19,13 +19,15 @@ def write_whole(path, data, mode=None, owner=None, sync=True, exclusive=False):
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data.encode() if isinstance(data, str) else data)
+            # on the open file, not its name: the folder may be the service's, and a name can be
+            # swapped for a link to something of root's
+            if mode is not None:
+                os.fchmod(f.fileno(), mode)
+            if owner is not None:
+                os.fchown(f.fileno(), *owner)
             if sync:
                 f.flush()
                 os.fsync(f.fileno())
-        if mode is not None:
-            os.chmod(tmp, mode)
-        if owner is not None:
-            os.chown(tmp, *owner)
         if exclusive:
             os.link(tmp, path)
         else:

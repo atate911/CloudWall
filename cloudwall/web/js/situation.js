@@ -1,5 +1,5 @@
 // The traffic picture in words, from the server's marking of each aircraft (picture/situation.py).
-import { esc, num, mmss, since, runwayList, offset, ident, azEl, projected, clamp, hasLogo, fromYou, viewpoint, fromWords } from "./util.js";
+import { esc, num, mmss, since, runwayList, offset, ident, azEl, projected, clamp, hasLogo, fromYou, viewpoint, fromWords, comingOver, ohIn } from "./util.js";
 import { iconFor } from "./icons.js";
 import { map } from "./map.js";
 import { shortType, heardGroups, localWords } from "./parts.js";
@@ -22,7 +22,9 @@ export const flightName = (a) => ident(a);
 export const until = (s) => (s < 12 ? "now" : mmss(s));
 // the card's kicker: why this aircraft; t, s since the state's time
 export function cardLabel(a, state, t) {
-  if (a.due && a.cpa_s - t > 5) return fromYou(state) ? "Overhead next" : "Over the house next";
+  if (a.emergency) return "Emergency";
+  if (state.pinned === a.hex) return "Following";
+  if (comingOver(a, t)) return `${fromWords(state).Over} next`;
   return a.dist < 1 ? "Overhead now" : a.cpa_s - t <= 5 ? "Just passed" : "Nearest now";
 }
 // "35 seconds", "2½ minutes"
@@ -162,7 +164,7 @@ export const medIcon = (size = 16) => `<svg class="ci med" width="${size}" heigh
 export function hospitalWords(h, { short = false } = {}) {
   return `${h.state === "landing" ? "landing at" : h.state === "left" ? "just lifted off from" : "heading for"} ${short ? h.short : h.name}`;
 }
-export function hospitalLine(h, state) {
+function hospitalLine(h, state) {
   const w = hospitalWords(h), soon = h.state !== "left" ? arrival(h, state) : "";
   return w[0].toUpperCase() + w.slice(1) + (soon ? `${h.state === "landing" ? "" : ", there"} ${soon}` : "");
 }
@@ -231,7 +233,7 @@ function rowHtml(a, state, heroHex, multi, times = true) {
     detail = a.activity === "loc" ? `${a.medical ? medIcon(16) : ""}${esc(a.hospital ? cap(hospitalShort(a.hospital)) : cap(kind(a)))}`
       : `${a.medical ? medIcon(16) : ""}${r ? `${esc(r.origin.iata || city(r.origin))}–${esc(r.dest.iata || city(r.dest))}` : "en route"}${ty}`;
     right = `<span class="alt">${num(a.alt)}${arr}</span>` +
-      (soon ? `<span class="when soon"><b data-oh="${a.cpa_s}">${mmss(Math.max(0, a.cpa_s - since(state)))}</b><small>overhead</small></span>` : where);
+      (soon ? `<span class="when soon">${ohIn(a, since(state))}<small>overhead</small></span>` : where);
   }
   return `<button class="tr${a.hex === heroHex ? " sel" : ""}" data-hex="${esc(a.hex)}"><span class="lead">${lead}</span><span class="fl">${esc(flightName(a))}</span><span class="det">${detail}</span>${right}</button>`;
 }
@@ -282,13 +284,12 @@ function overHtml(state) {
   if (!a) {
     const p = picture(state), near = p.air[0];
     const you = fromYou(state);
-    return `<section class="ss-over quiet"><div class="label">${you ? "Overhead" : "Over the house"}</div><p class="so-what">Nothing is heading over ${you ? "you" : "the house"} right now.</p>` +
+    return `<section class="ss-over quiet"><div class="label">${fromWords(state).Over}</div><p class="so-what">Nothing is heading over ${you ? "you" : "the house"} right now.</p>` +
       (near ? `<p class="so-sub">The nearest is ${esc(flightName(near))}, ${esc(withArticle(kind(near)))} ${esc(where(near, state))}.</p>` : `<p class="so-sub">${state.today ? `${num(state.today)} flyover${state.today === 1 ? "" : "s"} so far today.` : "The sky is quiet."}</p>`) + `</section>`;
   }
-  const coming = a.due && a.cpa_s - t > 5;
-  const label = state.pinned ? "Selected" : cardLabel(a, state, t);
+  const coming = comingOver(a, t), label = cardLabel(a, state, t);
   const h = a.hospital, toHosp = !coming && h && h.state !== "left" && h.eta_s != null;
-  const first = coming ? `<div><b data-oh="${a.cpa_s}">${mmss(Math.max(0, a.cpa_s - t))}</b><span>overhead in</span></div>`
+  const first = coming ? `<div>${ohIn(a, t)}<span>overhead in</span></div>`
     : toHosp ? `<div><b data-until="${h.eta_s}">${until(h.eta_s - t)}</b><span>to ${esc(h.short)}</span></div>`
     : `<div><b>${a.dist.toFixed(1)}<small> nm</small></b><span>${a.dist < 0.3 ? "right overhead" : `to the ${dir8(a.brg)}`}</span></div>`;
   const look = skyLook(a, state);

@@ -1,5 +1,5 @@
 "use strict";
-import { $, esc, clamp, store, phone, fromYou, api, runwayList, since, dataAge, COUNT_STOP_S, logoFailed, setZone, timeOf, minutesOf, placeChoice, placeGiven, placeByHand } from "./util.js";
+import { $, esc, clamp, store, phone, fromYou, api, runwayList, since, dataAge, COUNT_STOP_S, logoFailed, setZone, timeOf, minutesOf, placeChoice, placeGiven, placeByHand, isCar } from "./util.js";
 import { updateSky } from "./sky.js";
 import { drawScope, mapReach, radarReach, flashCraft } from "./scope.js";
 import { keyHtml } from "./key.js";
@@ -23,7 +23,6 @@ import { weatherHtml } from "./parts.js";
 import { lineHtml, axisHtml, tickTimeline } from "./timeline.js";
 import { renderLook, preloadLook, lookFirst, lookShown, drawStrip } from "./lookup.js";
 import { renderAround } from "./around.js";
-import { isCar } from "./car.js";
 
 const KIOSK = /\/kiosk\/?$/.test(location.pathname) || new URLSearchParams(location.search).get("mode") === "kiosk";
 document.documentElement.classList.add(KIOSK ? "kiosk" : "desk");
@@ -66,6 +65,7 @@ function fromAddress() {
 const MODE = new URLSearchParams(location.search).get("mode");
 // a car's screen has the phone's tabs, sideways and larger, read at a glance
 const CAR = !KIOSK && MODE !== "desktop" && MODE !== "phone" && isCar();
+document.documentElement.classList.toggle("car", CAR);
 const phoneQ = matchMedia("(max-width: 700px), (max-height: 500px) and (orientation: landscape)");
 const landQ = matchMedia("(orientation: landscape)");
 function applyPhone() {
@@ -73,7 +73,6 @@ function applyPhone() {
   const was = phone(), cl = document.documentElement.classList;
   cl.toggle("phone", on);
   cl.toggle("land", on && landQ.matches);
-  cl.toggle("car", CAR);
   if (phone() === was) return;
   placePanels();
   const v = fitView(view);
@@ -136,7 +135,7 @@ let keyAt = null;           // stateAtPerf the key was drawn for
 // buttons, or [kiosk] settings; the address overrides either (?radar=atc&tracks=off&range=30)
 const qs = new URLSearchParams(location.search);
 function radarPrefs() {
-  const k = (KIOSK && state && state.kiosk) || {}, ranges = (state && state.ranges) || [15, 20, 30];
+  const k = (KIOSK && state && state.kiosk) || {}, ranges = radarRanges();
   const pick = (name, saved, ok) => [qs.get(name), saved].find(ok);
   const style = pick("radar", KIOSK ? k.radar : store("radarStyle"), (v) => v === "chart" || v === "atc") || "chart";
   const tracks = pick("tracks", KIOSK ? (k.tracks === false ? "off" : "on") : store("tracks"), (v) => v === "on" || v === "off") !== "off";
@@ -145,6 +144,7 @@ function radarPrefs() {
 }
 // nm: a pinch zooms through those inside the tracking radius (the server's first range) as well as the server's ranges
 const CLOSE = [2, 3, 5, 10];
+const radarRanges = () => (state && state.ranges) || [15, 20, 30];
 const zoomSteps = (ranges) => [...new Set([...CLOSE.filter((r) => r < ranges[0]), ...ranges])].sort((a, b) => a - b);
 // a phone has no Detailed: its Overhead tab is Look up and Around
 function density() {
@@ -181,7 +181,7 @@ function drawScopeNow(now = performance.now()) {
     $("btn-heat").setAttribute("aria-pressed", String(heat));
     $("btn-tracks").classList.toggle("on", tracks);
     $("btn-tracks").setAttribute("aria-pressed", String(tracks));
-    $("range-seg").innerHTML = zoomSteps(state.ranges || []).filter((r) => r === range || (state.ranges || []).includes(r)).map((r) => `<button data-range="${r}"${r === range ? ' class="on"' : ""}>${r}</button>`).join("") +
+    $("range-seg").innerHTML = [...new Set([range, ...radarRanges()])].sort((a, b) => a - b).map((r) => `<button data-range="${r}"${r === range ? ' class="on"' : ""}>${r}</button>`).join("") +
       `<span class="seg-unit">nm</span>`;
     $("scope").classList.toggle("atc", atc);
     $("scope").classList.toggle("map", mode === "map");
@@ -212,18 +212,19 @@ function hereWords() {
   const on = here.on, waited = on && !here.pos ? (Date.now() - here.since) / 1000 : 0;
   const lost = waited > FIND_S ? (here.rough ? "This device can only tell roughly where it is, so distances here are from home."
     : "This device hasn't said where it is, so distances here are from home.") : "";
-  const text = here.failed || lost || (waited > 3 ? "Finding where you are…" : on && here.pos && state.observer ? state.observer.words || "" : "");
-  return text === noteHidden ? "" : text;
+  return here.failed || lost || (waited > 3 ? "Finding where you are…" : on && here.pos && state.observer ? state.observer.words || "" : "");
 }
 function hereStatus() {
   const btn = $("btn-here"), on = here.on;
   if (btn.getAttribute("aria-pressed") !== String(on)) { btn.setAttribute("aria-pressed", String(on)); btn.classList.toggle("on", on); }
-  const text = hereWords();
+  const text = unhidden(hereWords());
   if ($("here-note").textContent !== text) $("here-note").textContent = text;
 }
-// a tap hides the note until it says something else
-const hideNote = (e) => { noteHidden = e.currentTarget.textContent; e.currentTarget.textContent = ""; };
-$("here-note").addEventListener("click", hideNote);
+// a tap hides a note until it says something else
+const hideNote = (note) => { noteHidden = note.textContent; note.textContent = ""; };
+const unhidden = (text) => (text === noteHidden ? "" : text);
+$("here-note").addEventListener("click", (e) => hideNote(e.currentTarget));
+$("look").addEventListener("click", (e) => { if (e.target.id === "lk-note") hideNote(e.target); });
 
 // on to the place that watches where this device is, unless one was chosen in the menu or the address. Once a
 // page: at once on the first answer with a position, later only when the screen has been left alone.
@@ -459,18 +460,16 @@ function render() {
 let lookA = null;
 // said over the photo: where distances are from, or why the compass won't start
 function lookNote() {
-  const note = $("lk-note"), words = compass.failed || hereWords();
+  const note = $("lk-note"), words = unhidden(compass.failed || hereWords());
   if (note && note.textContent !== words) note.textContent = words;
 }
 const hideEmergencies = () => { emergencies().forEach((a) => hidden.add(emKey(a))); render(); };
 function renderLookView(em) {
   const a = lookA = renderLook($("look"), state, { emergencies: em, unpin: () => pin(null), hide: hideEmergencies, compass: toggleCompass, changed: render });
-  const note = $("lk-note");
-  if (!note._on) { note._on = true; note.addEventListener("click", hideNote); }
   lookNote();
   preloadLook(state);
-  if (em.length) renderEmergency($("hero"), state, em, true);
-  else if (a) renderHero($("hero"), { ...state, hero: a, pinned: state.pinned === a.hex ? state.pinned : null });
+  // its emergency, if it has one, is on the first screen: this is its flight data
+  if (a) renderHero($("hero"), { ...state, hero: a, pinned: state.pinned === a.hex ? state.pinned : null });
 }
 
 function markStale() {
@@ -693,7 +692,7 @@ $("heat-by").addEventListener("click", (e) => { const b = e.target.closest("butt
 // two fingers (or a trackpad's pinch) zoom the radar and map from step to step
 function zoomTo(nm) {
   if (KIOSK) return;          // the wall panel's range is the control board's
-  const steps = zoomSteps((state && state.ranges) || [15, 20, 30]);
+  const steps = zoomSteps(radarRanges());
   const to = steps.reduce((b, x) => (Math.abs(Math.log(x / nm)) < Math.abs(Math.log(b / nm)) ? x : b), steps[0]);
   if (to === radarPrefs().range) return;
   qs.delete("range"); store("range", String(to)); scopeLabel = ""; lively(); drawScopeNow(); poll();
@@ -752,7 +751,7 @@ setInterval(() => {
   dropStale();
   if (markStale() || !state) return;
   const elapsed = (Date.now() - stateAt) / 1000;
-  if (view === "look") { tickCounts($("view-look"), state); lookNote(); if (emergencies().length) renderEmergency($("hero"), state, emergencies(), true); else tickHero(elapsed); return; }
+  if (view === "look") { tickCounts($("view-look"), state); lookNote(); tickHero(elapsed); return; }
   if (view === "around") { tickCounts($("view-around"), state); return; }
   if (view !== "now") return;
   tickCounts($("view-now"), state);

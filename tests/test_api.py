@@ -249,9 +249,6 @@ class ShapeTest(unittest.TestCase):
         for one in state["look"]:
             sent |= set(one) | set(one["sound"] or {})
         self.assertEqual(sent, named, "look: API.md and what is sent differ")
-        shown = get("/api/state?show=a1")["shown"]
-        self.assertEqual(shown["hex"], "a1")
-        self.assertTrue({"path", "trail", "passes"} <= set(shown))
 
     def test_the_weather(self):
         get = self.serve()

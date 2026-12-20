@@ -29,12 +29,13 @@ class Outbox:
         self.folder, self.max_bytes = Path(folder), max_bytes
         self.lock = threading.Lock()
 
+    # not synced: this runs on the thread reading every channel, and a slow SD card would lose
+    # packets; a call lost to a power cut is fine, the wall keeps the lasting copy
     def put(self, meta, audio, kind="wav"):
         with self.lock:
-            self.folder.mkdir(parents=True, exist_ok=True)
             name = f"{time.time_ns()}"
-            files.write_whole(self.folder / f"{name}.{kind}", audio)
-            files.write_whole(self.folder / f"{name}.json", json.dumps({**meta, "type": kind}))
+            files.write_whole(self.folder / f"{name}.{kind}", audio, sync=False)
+            files.write_whole(self.folder / f"{name}.json", json.dumps({**meta, "type": kind}), sync=False)
             self._trim()
 
     def take(self, path, meta, kind="mp3"):
@@ -42,7 +43,7 @@ class Outbox:
             self.folder.mkdir(parents=True, exist_ok=True)
             name = f"{time.time_ns()}"
             shutil.move(str(path), self.folder / f"{name}.{kind}")
-            files.write_whole(self.folder / f"{name}.json", json.dumps({**meta, "type": kind}))
+            files.write_whole(self.folder / f"{name}.json", json.dumps({**meta, "type": kind}), sync=False)
             self._trim()
 
     def pending(self):
@@ -77,9 +78,9 @@ class Outbox:
             return 0
 
     def _trim(self):
-        files = sorted(self.folder.iterdir())
-        total = sum(p.stat().st_size for p in files)
-        for p in files:
+        found = sorted(self.folder.iterdir())
+        total = sum(p.stat().st_size for p in found)
+        for p in found:
             if total <= self.max_bytes:
                 break
             if p.suffix != ".json":
