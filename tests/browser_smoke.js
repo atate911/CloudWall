@@ -718,6 +718,19 @@ const SCENARIOS = {
         out.finding = here.since === Date.now() && here.failed === "";
         send({ timestamp: Date.now(), coords });
         out.recovered = !!here.pos && travelling() === 90;
+        // a car's own GPS: slow, then standing and silent for ten minutes, then lost while moving
+        const parked = startHere(() => {}, { precise: true, ofCar: true }), from = Date.now(), later = (s) => { Date.now = () => from + s * 1000; freshenHere(); };
+        send({ timestamp: from, coords: { ...coords, speed: 2, heading: 180 } });
+        await parked;
+        const slow = travelling();
+        send({ timestamp: from + 1, coords: { ...coords, speed: 0, heading: 182 } });
+        later(600);
+        out.parked = { slow, placed: !!here.pos, points: travelling() };
+        send({ timestamp: Date.now(), coords: { ...coords, speed: 20, heading: 10 } });
+        later(620);
+        const stale = travelling();
+        later(730);
+        out.tunnel = { stale, placed: !!here.pos };
         return out;
       } finally { Date.now = real; stopHere(); }
     });

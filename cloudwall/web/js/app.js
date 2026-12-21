@@ -243,7 +243,7 @@ function followPlace(s) {
 }
 const hereMoved = () => { lively(); poll(); };
 // a car asks the GPS at once: a quick network fix says nothing of speed or heading
-const hereOpts = { precise: CAR };
+const hereOpts = { precise: CAR, ofCar: CAR };
 // started without a tap: a refusal is said only once someone presses the button
 function followHere() {
   if (herePref() && !here.on) startHere(hereMoved, hereOpts).then((ok) => { if (!ok) here.failed = ""; });

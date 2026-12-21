@@ -22,7 +22,7 @@ One place's board. Asking marks the place as watched.
 | `at` | Where this screen is, "lat,lon" (kept to 3 decimals, never stored). Within the tracking radius, the aircraft keys from `dist` to `due`, `hero`, `overhead`, `next` and `emergency` are measured from it, its ground taken to be as high as home's; past it, from home. See `observer`. |
 | `was` | With `at`: the `overhead` this screen showed last, kept unless another is 12° higher. |
 | `first` | The `hex` this screen shows first of `look`: kept first unless another scores half as high again. |
-| `course` | With `at`, while measured from it: the way this screen is travelling (degrees true), sent only while it moves; `look`'s `where` then says the side ("On your left, about 10° up"). |
+| `course` | With `at`, while measured from it: the way this screen is travelling (degrees true), sent while it moves, and by a car standing too; `look`'s `where` then says the side ("On your left, about 10° up"). |
 | `show` | The `hex` this screen's Look up shows: sent back whole as `shown`. It and the rest of `look` are looked up (free sources only) while asked. |
 
 <!-- shape: state -->

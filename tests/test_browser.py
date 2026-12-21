@@ -345,7 +345,8 @@ class BrowserTest(unittest.TestCase):
         self.assertIn("land", c["layout"].split())
         self.assertIn("90", c["course"])
         self.assertEqual(c["expiry"], {"cached": None, "quiet": {"asked": 2, "placed": True}, "soon": {"asked": 2, "placed": True},
-                                       "lost": {"asked": 3, "placed": False}, "finding": True, "recovered": True})
+                                       "lost": {"asked": 3, "placed": False}, "finding": True, "recovered": True,
+                                       "parked": {"slow": 180, "placed": True, "points": 182}, "tunnel": {"stale": None, "placed": False}})
         self.assertRegex(c["where"], r"^(Ahead|On your (left|right)|Ahead on your (left|right)|Behind you( on the (left|right))?|Nearly straight up)")
         self.assertEqual(c["ahead"], 1)
         self.assertFalse(c["compass"])
