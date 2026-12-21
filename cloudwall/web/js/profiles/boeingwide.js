@@ -325,5 +325,5 @@ F.kc10 = { ...F.dc10, doors: [[5.24, 1.07], [10.6, 2.6, "C"], [-14.4, 1.8, "C"]]
 
 export const families = F;
 export const types = {
-  B741: "b742", B742: "b742", B744: "b744", B748: "b748", BLCF: "blcf", MD11: "md11", DC10: "dc10", KC10: "kc10", B762: ["b763", { doors: B762_DOORS }], B763: "b763w", K46: "k46", B772: "b772", B77L: ["b77w", { doors: B772_DOORS }], B77W: "b77w", B779: "b779", B788: "b787", B789: "b787", B78X: "b78x", B773: ["b77w", { wing: { ...F.b772.wing }, eng: F.b772.eng }], B764: "b764",
+  B741: "b742", B742: "b742", B743: "b744", B744: "b744", B748: "b748", BLCF: "blcf", MD11: "md11", DC10: "dc10", KC10: "kc10", B762: ["b763", { doors: B762_DOORS }], B763: "b763w", K46: "k46", B772: "b772", B77L: ["b77w", { doors: B772_DOORS }], B77W: "b77w", B779: "b779", B788: "b787", B789: "b787", B78X: "b78x", B773: ["b77w", { wing: { ...F.b772.wing }, eng: F.b772.eng }], B764: "b764",
 };

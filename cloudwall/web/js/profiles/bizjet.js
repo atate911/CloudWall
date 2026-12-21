@@ -600,15 +600,15 @@ F.glf6 = {
 
 export const families = F;
 export const types = {
-  F2TH: "f2th", F900: "f900",
+  F2TH: "f2th", F900: "f900", FA7X: "f900", FA8X: "f900",
   CL30: "cl30", CL35: ["cl30", { tip: { h: 1.25, sweep: 40, top: 0.3, base: 0.85 } }], CL60: "cl60",
-  GLF4: "glf4", GLF5: "glf5", GLF6: "glf6",
+  GLF4: "glf4", GLF5: "glf5", GLF6: "glf6", GA5C: "glf6", GA6C: "glf6", GA7C: "glf6", GA8C: "glf6",
   GLEX: "glex", GL5T: "glex", GL7T: "gl7t",
-  H25B: "h25b", G280: "g280",
+  H25B: "h25b", G280: "g280", G150: "g280", GALX: "g280",
   E545: "e550", E550: "e550",
   C25A: ["c25b", { extras: [hatch(3.95, 0.53, 0.25, 1.24, 0.2)], win: [{ z: 0.78, from: 3.93, to: 6.5, pitch: 0.507, w: 0.23, h: 0.28 }], wing: { le: 6.4, root: 0.8, span: 15.19, cr: 2.45, ct: 1.0, sweep: 3, dih: 4, z: 0.1, t: [0.14, 0.11] } }],
-  C25B: "c25b", C25C: "c25b",
+  C25B: "c25b", C25C: "c25b", C525: "c25b",
   SF50: "sf50", E50P: "e50p", E55P: "e55p", PC24: "pc24",
   C56X: "c56x", C680: "c680", C68A: "c68a", C700: "c700",
-  LJ45: "lj45", LJ75: ["lj45", { tip: { h: 1.1, sweep: 35, top: 0.35, base: 0.85, blend: 0.2 } }],
+  LJ45: "lj45", LJ60: "lj45", LJ35: "lj45", LJ75: ["lj45", { tip: { h: 1.1, sweep: 35, top: 0.35, base: 0.85, blend: 0.2 } }],
 };
