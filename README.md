@@ -25,7 +25,7 @@ weather from aviationweather.gov. Python standard library only.
 - Night chart after sunset; the settings button by the clock forces it and turns on sound.
 - 7500/7600/7700 held for two updates turns the screen red.
 - Positions over 20 s old fade and stop the countdowns; at a minute the screen clears.
-- A car's screen (a Tesla's browser, or `?mode=car`) gets the phone's tabs, larger, and
+- A car's screen (a Tesla's browser, or `?mode=car`; `?mode=desktop` if taken for one wrongly) gets the phone's tabs, larger, and
   a small Tesla logo by the clock to say it was recognised. Moving (a car,
   or a phone in one), where to look is said from the way it's going ("On your left, about 10° up"),
   and the Look up strip and Sky view turn with it.

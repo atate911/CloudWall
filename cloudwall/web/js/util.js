@@ -102,9 +102,17 @@ const PARAMS = new URLSearchParams(PAGE.search);
 const KIOSK_PAGE = /\/kiosk\/?$/.test(PAGE.pathname) || PARAMS.get("mode") === "kiosk";
 export const placeChoice = PARAMS.get("place") || (KIOSK_PAGE ? "" : store("place") || "");
 export const placeGiven = PARAMS.has("place");
-// a car's browser: Tesla's adds "Tesla/<software version>" to what it identifies as; ?mode=car tries
-// the car's layout anywhere
-export const isCar = () => /\bTesla\/\S+/.test(navigator.userAgent) || PARAMS.get("mode") === "car";
+// some Teslas name themselves ("Tesla/<software version>"); others say only that they are plain Chromium
+// on Linux, known then by their screen's 16 touch points (a PC's touchscreen commonly has 10)
+const TESLA_TOUCHES = 16;
+export function isTesla(nav) {
+  if (/\bTesla\/\S+/.test(nav.userAgent)) return true;
+  // browsers add a made-up brand, such as "Not(A:Brand"
+  const brands = (nav.userAgentData?.brands || []).map((b) => b.brand).filter((b) => !/^\W*Not\b.*Brand$/.test(b.replace(/_/g, " ")));
+  return /X11; Linux/.test(nav.userAgent) && nav.maxTouchPoints === TESLA_TOUCHES && brands.length === 1 && brands[0] === "Chromium";
+}
+// ?mode=car tries the car's layout anywhere
+export const isCar = () => PARAMS.get("mode") === "car" || isTesla(navigator);
 // chosen in the menu, not followed; one stored before the menu said how is taken as chosen
 export const placeByHand = () => store("placeBy") === "hand" || (store("placeBy") == null && !!store("place"));
 // else a server that accepts and then says nothing holds every poll open
