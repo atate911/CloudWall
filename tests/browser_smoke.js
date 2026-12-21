@@ -694,6 +694,7 @@ const SCENARIOS = {
     out.where = await page.evaluate(() => document.querySelector("#lk-where .lk-look b").textContent);
     out.ahead = await count(page, "#lk-strip .lk-facing");
     out.compass = await page.isVisible("#lk-compass");
+    out.mark = await page.isVisible(".car-mark");
     await tab(page, "around");
     await page.waitForFunction(() => /Facing E, 090°/.test((document.querySelector("#radar .legend") || {}).textContent || ""), null, { timeout: 15000 });
     out.sky = await page.evaluate(() => document.querySelector("#radar .legend tspan").textContent);
@@ -848,6 +849,7 @@ const SCENARIOS = {
     await page.setViewportSize({ width: 390, height: 664 });
     await page.waitForFunction(() => document.documentElement.classList.contains("phone"));
     out.phone = await lit();
+    out.mark = await page.isVisible(".car-mark");
     await page.setViewportSize({ width: 1600, height: 950 });
     await page.waitForFunction(() => !document.documentElement.classList.contains("phone"));
     out.back = await lit();

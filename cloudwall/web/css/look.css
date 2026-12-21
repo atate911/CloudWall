@@ -140,3 +140,6 @@ html.car.phone.land .lk-sky { height: 6rem; }
 html.car .lk-flight b { font-size: var(--fs-3xl); }
 html.car .lk-route { font-size: var(--fs-2xl); }
 html.car .lk-look b { font-size: var(--fs-xl); }
+.car-mark { display: none; }
+html.car .car-mark { display: flex; align-self: center; color: var(--slate); }
+.car-mark svg { width: 1rem; height: 1rem; fill: currentColor; }

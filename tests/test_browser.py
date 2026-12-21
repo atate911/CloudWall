@@ -349,6 +349,7 @@ class BrowserTest(unittest.TestCase):
         self.assertRegex(c["where"], r"^(Ahead|On your (left|right)|Ahead on your (left|right)|Behind you( on the (left|right))?|Nearly straight up)")
         self.assertEqual(c["ahead"], 1)
         self.assertFalse(c["compass"])
+        self.assertTrue(c["mark"])                                            # says it knows it's a Tesla
         self.assertEqual(c["sky"], "Facing E, 090°")
         self.assertFalse(c["skyCompass"])                                     # nothing to turn with but the car
 
@@ -376,6 +377,7 @@ class BrowserTest(unittest.TestCase):
 
     def test_the_tab_lit_after_a_window_turns_into_a_phones(self):
         t = self.scenario("resizeTabs")
+        self.assertFalse(t["mark"])                                           # a car's screen only
         self.assertEqual((t["desktop"], t["phone"], t["back"]), (["board"], ["around"], ["board"]))
 
     def test_the_screen_readout(self):
