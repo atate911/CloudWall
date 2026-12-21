@@ -78,7 +78,7 @@ class Place:
                              travelling if mine else None)
         if show:
             self.tracker.want_look([show] + [s["hex"] for s in seeable])
-        return dict(snap, look=seeable, observer=seen, place=self.id, weather=w, heard=self.heard, tfrs=self.restrictions(),
+        return dict(snap, look=seeable, observer=seen, place=self.id, following=False, weather=w, heard=self.heard, tfrs=self.restrictions(),
                     contrails={k: v for k, v in self.contrails.items() if k != "levels"} if self.contrails else None,
                     live_routes=live.status() if live else None)
 
@@ -338,6 +338,7 @@ class Places:
         self.elsewhere = elsewhere or (lambda pid, home: False)
         self.saved = config.Saved(cfg)
         self.lock = threading.Lock()
+        self.roads = None           # roads.Roads: the temporary places around cars; set by main
         self.places = {}            # id -> Place, in order
         self.added = {}             # id -> its saved entry
         self.on_change = None
@@ -455,4 +456,4 @@ class AnyActivity:
         self.places = places
 
     def idle(self):
-        return all(p.activity.idle() for p in self.places)
+        return all(p.activity.idle() for p in [*self.places, *(self.places.roads or ())])

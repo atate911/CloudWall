@@ -219,6 +219,12 @@ def current(found, now=None, tz=None):
     return out
 
 
+def measured(found, at):
+    """current()'s restrictions with their distances from `at`."""
+    out = [dict(t, dist_nm=round(min(_dist_to_ring(at, [(lon, lat) for lat, lon in r]) for r in t["shapes"]), 1)) if t.get("shapes") else t for t in found]
+    return sorted(out, key=lambda t: (t["active"] is not True, t["dist_nm"]))
+
+
 class TFRs:
 
     def __init__(self, fetch_json=get_json, fetch_text=get_text):

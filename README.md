@@ -29,6 +29,10 @@ weather from aviationweather.gov. Python standard library only.
   a small Tesla logo by the clock to say it was recognised. Moving (a car,
   or a phone in one), where to look is said from the way it's going ("On your left, about 10° up"),
   and the Look up strip and Sky view turn with it.
+- A car's screen is followed: past every place you watch, it shows the sky around the car, with the
+  nearest airport's weather, from the public feeds in `[source] urls` (your own receiver can't hear
+  there). Nothing is logged on the way; the Log tab stays home's. Choosing a place in the menu stops
+  it, "Where I am" starts it again. Up to 4 cars at once.
 - `/screen.html` shows what a device's browser says of itself (size, location, compass): open it on
   a phone or a car's screen to see what CloudWall can use there.
 - `/tesla-lab.html` (an experiment, opened from the settings button or the

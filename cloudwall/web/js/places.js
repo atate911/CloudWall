@@ -4,13 +4,13 @@ let current = () => null;
 
 export function renderPlace(state, KIOSK) {
   const places = state.places || [], here = places.find((p) => p.id === state.place), many = places.length > 1;
-  const label = many && here ? `${here.name} · ${state.airport.icao}` : state.airport.icao || "";
+  const label = state.following ? `Around you · ${state.airport.icao}` : many && here ? `${here.name} · ${state.airport.icao}` : state.airport.icao || "";
   const st = $("station");
   // own span: a long name can be cut short on a phone and keep its arrow
   if (st.dataset.label !== label) { st.dataset.label = label; st.innerHTML = label ? `<span>${esc(label)}</span>` : ""; }
   st.disabled = KIOSK;
   st.classList.toggle("menu", !KIOSK);
-  st.classList.toggle("many", many);
+  st.classList.toggle("many", many || !!state.following);
 }
 
 // by: "hand", chosen here; "auto", following the place that watches where this device is
@@ -26,9 +26,9 @@ function closePlaceMenu() { $("place-menu").hidden = true; $("station").setAttri
 function openPlaceMenu() {
   const m = $("place-menu"), state = current(), o = state.observer, places = state.places || [];
   const watching = o && places.find((p) => p.id === o.place);
-  const auto = !!watching && watching.id === state.place && !placeGiven && !placeByHand();
+  const auto = (state.following || (!!watching && watching.id === state.place)) && !placeGiven && !placeByHand();
   m.innerHTML = (o ? `<div class="pm-row"><button role="menuitemradio" aria-checked="${auto}" id="pm-follow">
-      <b>Where I am</b><span>${watching ? `${esc(watching.name)} watches where you are` : "No place watches where you are"}</span></button></div>` : "") +
+      <b>Where I am</b><span>${watching ? `${esc(watching.name)} watches where you are` : state.following ? "The sky around the car, wherever it goes" : "No place watches where you are"}</span></button></div>` : "") +
     places.map((p) => `<div class="pm-row">
     <button role="menuitemradio" aria-checked="${!auto && p.id === state.place}" data-place="${esc(p.id)}">
       <b>${esc(p.name)}</b><span>${esc(p.icao)}${p.city ? ` · ${esc(p.city)}` : ""}${p.zip && !p.name.includes(p.zip) ? ` · ZIP ${esc(p.zip)}` : ""}</span></button>

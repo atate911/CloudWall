@@ -30,6 +30,7 @@ receiver Pi.
 |---|---|
 | Settings: defaults, types, ranges, file I/O | `cloudwall/core/config.py`; words in `core/schema.py` |
 | A place's threads (feed, weather, extras) and state | `cloudwall/app/place.py` |
+| Following a car: temporary places around it | `cloudwall/app/roads.py` |
 | Positions into the board | `cloudwall/picture/tracker.py`, `details.py`, `situation.py` |
 | Feeds, weather, TFRs, tiles, paid routes | `cloudwall/gather/` |
 | Logbook table and queries | `cloudwall/memory/store.py`, `logbook.py` |

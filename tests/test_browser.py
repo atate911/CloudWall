@@ -354,6 +354,19 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(c["sky"], "Facing E, 090°")
         self.assertFalse(c["skyCompass"])                                     # nothing to turn with but the car
 
+    def test_a_car_is_followed_out_of_every_place_and_home_again(self):
+        f = self.scenario("followCar")
+        self.assertEqual((f["home"]["following"], f["home"]["from"]), (False, "you"))
+        self.assertEqual({k: f["away"][k] for k in ("following", "from", "aircraft", "places")},
+                         {"following": True, "from": "you", "aircraft": True, "places": 2})     # not one of the places
+        self.assertRegex(f["away"]["place"], r"^~")
+        self.assertEqual((f["homeMarks"], f["note"]), (0, ""))
+        self.assertEqual(f["logbookFrom"], [f["away"]["place"]])
+        self.assertEqual(f["menu"], {"checked": "true", "words": "The sky around the car, wherever it goes"})
+        self.assertEqual((f["back"]["place"], f["back"]["following"]), (f["home"]["place"], False))
+        self.assertNotIn("Around", f["station"])
+        self.assertEqual(f["loads"], 1)                                       # the page never starts over
+
     def test_look_up_by_touch_and_through_an_emergency(self):
         u = self.scenario("lookUp")
         self.assertEqual(u["swiped"], {"on": 1, "changed": True})

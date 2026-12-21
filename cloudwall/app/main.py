@@ -15,6 +15,7 @@ from ..gather.flightradar24 import Flightradar24
 from ..serve.server import make_server
 from ..gather.logos import Logos
 from .place import AnyActivity, Place, Places, take_logbook
+from .roads import Road, Roads
 from .admin import Admin
 from .watch import Watch, sd_notify
 from ..memory.incidents import Incidents
@@ -191,10 +192,19 @@ def main():
         places.add_config(pc)
     places.load_saved()
 
+    # your own receiver, or a feed whose address names no place, hears nothing around a car
+    public = [u for u in src["urls"] if not feeds.is_own(u) and "{lat}" in u]
+
+    def make_road(pc, base):
+        source = demo.Demo() if args.demo else feeds.Feeds(public, relay=relay, keys=feed_keys, pace_s=cfg["tracking"]["poll_seconds"])
+        return Road(pc, Store(":memory:"), source, shared, base, demo=args.demo)
+
+    places.roads = Roads(cfg, places, make_road if public or args.demo else None)
+
     def map_around_every_place():
-        charts.homes = [p.cfg["home"] for p in places]
+        charts.homes = [p.cfg["home"] for p in [*places, *places.roads]]
     map_around_every_place()
-    places.on_change = map_around_every_place
+    places.on_change = places.roads.on_change = map_around_every_place
     for place in places:
         if not place.added:            # saved ones started as they were added
             place.start()
@@ -247,7 +257,7 @@ def main():
         pass
     finally:
         watch.stopped.set()
-        close_up(places, [incidents, calls])
+        close_up([*places, *places.roads], [incidents, calls])
         server.server_close()
 
 

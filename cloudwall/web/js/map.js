@@ -4,10 +4,12 @@ const RAD = Math.PI / 180;
 
 export let map = null;
 export async function loadMap(icao) {
+  let found = null;
   try {
     const m = await (await fetch(`maps/${String(icao).toLowerCase()}.json`)).json();
-    if (m && (m.water || m.runways)) map = m;
+    if (m && (m.water || m.runways)) found = m;
   } catch (e) { /* none for this airport */ }
+  map = found;
 }
 
 const lon2x = (lon, z) => ((lon + 180) / 360) * 2 ** z;

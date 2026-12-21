@@ -458,6 +458,7 @@ function radarStatic(state) {
 const ME = `<g class="me-mark"><circle class="halo" r="4.2"/><circle r="1.8"/></g>`;
 function centreMark(centre, k, R) {
   if (!opt.homeAt) return HOME;
+  if (opt.following) return ME;             // no one's home is there
   const o = offset(centre, opt.homeAt), x = o.x * k, y = -o.y * k;
   if (Math.hypot(o.x, o.y) < 0.3 || Math.hypot(o.x, o.y) > R) return ME;
   placeBoxes.push({ x0: x - 5.5, x1: x + 5.5, y0: y - 5.5, y1: y + 9 });
@@ -469,7 +470,7 @@ function mapStatic(state) {
   const k = K(), home = state.home;
   placeBoxes = [{ x0: -4, x1: 22, y0: -4, y1: 4 }];
   let s = `<g class="map-home${opt.homeAt ? " me" : ""}"><circle r="3.2"/><circle class="dot" r="1.3"/></g><text class="map-label" x="5" y="1.7">${opt.homeAt ? "You" : "Home"}</text>`;
-  if (opt.homeAt) {
+  if (opt.homeAt && !opt.following) {
     const o = offset(home, opt.homeAt), hx = o.x * k, hy = -o.y * k;
     if (Math.hypot(o.x, o.y) > 0.3 && inView(hx, hy)) {
       s += `<g class="map-home" transform="translate(${hx.toFixed(1)},${hy.toFixed(1)})"><circle r="3.2"/><circle class="dot" r="1.3"/></g>` +
@@ -1005,7 +1006,7 @@ export function drawScope(svg, state, now, stateAt, mode, options = {}) {
   const spun = turned !== opt.heading;
   opt = { atc: !!options.atc && mode === "radar", map: mode === "map", sky: mode === "sky", heading: turned, tracks: options.tracks !== false,
     range: options.range || state.tracking.radius_nm, mapStyle: options.mapStyle || "sat", simple: !!options.simple, wall: !!options.wall,
-    talking: options.talking || null, homeAt, heatBy: options.heatBy || "count" };
+    talking: options.talking || null, homeAt, following: !!options.following, heatBy: options.heatBy || "count" };
   svg.classList.toggle("simple", opt.simple && !opt.atc && !opt.map && !opt.sky);
   if (!fills() && svg.getAttribute("viewBox") !== SQUARE_BOX) { svg.setAttribute("viewBox", SQUARE_BOX); MX = MY = SQ; UI = []; }
   const shape = fills() ? mapShape(svg) : "";

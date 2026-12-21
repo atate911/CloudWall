@@ -158,7 +158,8 @@ def make_server(cfg, places, charts=None, logos=None):
             return False
 
         def _place(self, q):
-            return places.get((q.get("place") or [""])[0]) or (places.kiosk() if q.get("kiosk") else places.first)
+            pid = (q.get("place") or [""])[0]
+            return places.get(pid) or (places.roads and places.roads.get(pid)) or (places.kiosk() if q.get("kiosk") else places.first)
 
         def _body(self, limit=MAX_BODY):
             try:
@@ -210,8 +211,15 @@ def make_server(cfg, places, charts=None, logos=None):
                 at = viewer.point(q.get("at", [""])[0])
                 best = at and viewer.best(places, at, place)
                 was, first, show, course = (q.get(k, [None])[0] for k in ("was", "first", "show", "course"))
+                course, coming = look.course(course), False
+                if places.roads and q.get("follow"):
+                    road, coming = places.roads.follow(q["follow"][0], at, course)
+                    if road:
+                        place = best = road
                 seen = place.state(pin, nm, q.get("square") == ["1"], reach, at=at, was=was, best=best, first=first,
-                                   travelling=look.course(course), show=show)
+                                   travelling=course, show=show)
+                if coming and not seen["following"] and seen["observer"]:
+                    seen["observer"]["words"] = "Finding the aircraft around you…"
                 return self._send(200, dict(seen, **display, api=API,
                                             kiosk=places.saved.section("kiosk"), places=places.summaries(), restart=code_changed(), started=started,
                                             health=srv.watch.monitor.summary() if srv.watch else QUIET))

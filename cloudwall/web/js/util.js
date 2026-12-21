@@ -117,8 +117,12 @@ export const isCar = () => PARAMS.get("mode") === "car" || isTesla(navigator);
 export const placeByHand = () => store("placeBy") === "hand" || (store("placeBy") == null && !!store("place"));
 // else a server that accepts and then says nothing holds every poll open
 const API_WAIT_MS = 15000;
+// the place answering a car, when it isn't the one chosen (state.following, or another that watches where it is)
+let serving = "";
+export const servedBy = (id) => { serving = id; };
 export function api(path, opts) {
-  const q = placeChoice ? `place=${encodeURIComponent(placeChoice)}` : KIOSK_PAGE ? "kiosk=1" : "";
+  const place = (!path.startsWith("api/state") && serving) || placeChoice;
+  const q = place ? `place=${encodeURIComponent(place)}` : KIOSK_PAGE ? "kiosk=1" : "";
   const wait = !opts?.signal && typeof AbortSignal !== "undefined" && AbortSignal.timeout ? { signal: AbortSignal.timeout(API_WAIT_MS) } : null;
   return fetch(q ? `${path}${path.includes("?") ? "&" : "?"}${q}` : path, wait ? { ...opts, ...wait } : opts);
 }

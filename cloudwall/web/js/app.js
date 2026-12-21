@@ -1,5 +1,5 @@
 "use strict";
-import { $, esc, clamp, store, phone, fromYou, api, runwayList, since, dataAge, COUNT_STOP_S, logoFailed, setZone, timeOf, minutesOf, placeChoice, placeGiven, placeByHand, isCar } from "./util.js";
+import { $, esc, clamp, store, phone, fromYou, api, runwayList, since, dataAge, COUNT_STOP_S, logoFailed, setZone, timeOf, minutesOf, placeChoice, placeGiven, placeByHand, isCar, servedBy } from "./util.js";
 import { updateSky } from "./sky.js";
 import { drawScope, mapReach, radarReach, flashCraft } from "./scope.js";
 import { keyHtml } from "./key.js";
@@ -17,7 +17,7 @@ import { loadLog } from "./logbook.js";
 import { startScanner, loadScanner, setScannerHero, talkingNow } from "./scanner.js";
 import { openAbout, aboutContext } from "./about.js";
 import { renderPlace, placeMenu } from "./places.js";
-import { refresh, latest } from "./fresh.js";
+import { refresh, latest, forgetKept } from "./fresh.js";
 import { stripHtml, sideHtml, notesHtml, renderInto, tickCounts, picture, notables, keepFocus, flightName, fitPhrases } from "./situation.js";
 import { weatherHtml } from "./parts.js";
 import { lineHtml, axisHtml, tickTimeline } from "./timeline.js";
@@ -191,7 +191,7 @@ function drawScopeNow(now = performance.now()) {
   // the sky turns with the phone's compass, else (in a car) with the way it's going
   const heading = mode === "sky" ? (phone() ? facing() : null) ?? (centred() ? travelling() : null) : null;
   const centre = centred();
-  drawScope($("radar"), state, now, stateAtPerf, mode, { atc, tracks, range, mapStyle: ms, simple: dens === "simple", wall: KIOSK, heading, centre, talking: KIOSK ? null : talkingNow(), heat: heat ? latest("api/heat") : null, heatBy: heatBy() });
+  drawScope($("radar"), state, now, stateAtPerf, mode, { atc, tracks, range, mapStyle: ms, simple: dens === "simple", wall: KIOSK, heading, centre, following: state.following, talking: KIOSK ? null : talkingNow(), heat: heat ? latest("api/heat") : null, heatBy: heatBy() });
   // redrawn with each update, not every frame
   if (!$("scope-key").hidden && keyAt !== stateAtPerf) { keyAt = stateAtPerf; $("scope-key").innerHTML = keyHtml($("radar"), mode === "map"); }
   compassStatus(mode);
@@ -199,12 +199,29 @@ function drawScopeNow(now = performance.now()) {
 }
 
 // the server measures from this device within the place's tracking radius; past it, from home
+// a car is followed out of every watched place, unless its screen was given one in the menu or the address
+const carFollowed = () => CAR && !placeGiven && !placeByHand();
+let token = "";
+function carToken() {
+  if (token) return token;
+  try { token = sessionStorage.getItem("cloudwall.car") || ""; } catch (e) { /* as above */ }
+  if (!/^[0-9a-z]{8,20}$/.test(token)) token = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => (b % 36).toString(36)).join("");
+  try { sessionStorage.setItem("cloudwall.car", token); } catch (e) { /* as above */ }
+  return token;
+}
+// answered from another place on the way: what was kept of the last one goes, the page stays
+function changePlace(id) {
+  servedBy(id);
+  forgetKept();
+  scopeLabel = "";
+  if (view === "wx" || view === "log") setTimeout(() => (view === "wx" ? loadWeather(true) : loadLog(state).catch(() => {})));
+}
 const hereKey = () => (phone() ? "centrePhone" : "centre");
 const herePref = () => !KIOSK && (store(hereKey()) || (phone() ? "on" : "off")) === "on";
 const hereFrom = () => (state && state.observer ? state.observer.from_home_nm : null);
 const centred = () => (fromYou(state) && here.on ? state.observer : null);
 const atParam = () => (here.on && here.pos ? `&at=${here.pos.lat.toFixed(3)},${here.pos.lon.toFixed(3)}${state && state.overhead ? `&was=${state.overhead}` : ""}` +
-  (travelling() != null ? `&course=${Math.round(travelling())}` : "") : "");
+  (travelling() != null ? `&course=${Math.round(travelling())}` : "") + (carFollowed() ? `&follow=${carToken()}` : "") : "");
 // s: how long a device may take to find itself before the note says distances are from home
 const FIND_S = 30;
 let noteHidden = "";
@@ -603,9 +620,10 @@ async function poll() {
     if (KIOSK && state?.home && s.home && (state.home.lat !== s.home.lat || state.home.lon !== s.home.lon)) { location.reload(); return; }
     // a desktop's stored place the server doesn't know (removed on another screen) is forgotten, and the
     // page starts afresh on the place it was given (one asked for in the address stays the address's)
-    if (!KIOSK && placeChoice && s.place !== placeChoice && !qs.has("place") && store("place") === placeChoice) { store("place", ""); store("placeBy", ""); }
-    if (followPlace(s)) return;
-    if (!KIOSK && state && s.place !== state.place) { location.reload(); return; }
+    if (!KIOSK && !carFollowed() && placeChoice && s.place !== placeChoice && !qs.has("place") && store("place") === placeChoice) { store("place", ""); store("placeBy", ""); }
+    if (!carFollowed() && followPlace(s)) return;
+    if (carFollowed() && s.place !== (state && state.place)) changePlace(s.place);
+    else if (!KIOSK && state && s.place !== state.place) { location.reload(); return; }
     shownSeq = seq;
     state = s;
     setZone(s.airport?.tz);

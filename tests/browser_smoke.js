@@ -489,6 +489,44 @@ const SCENARIOS = {
     return out;
   },
 
+  // a car driven out of every watched place: the sky around it, on the same page, and home's again once back
+  async followCar(browser, errors) {
+    const home = (await (await fetch(BASE + "/api/state")).json()).home, out = { loads: 0, asked: [] };
+    const at = (nmSouth) => ({ latitude: home.lat - nmSouth / 60, longitude: home.lon });
+    let seen = null;
+    const page = await open(browser, "car", "/#around", errors, null, async (p) => {
+      await p.context().grantPermissions(["geolocation"]);
+      await p.context().setGeolocation(at(2));
+      await p.addInitScript(() => localStorage.setItem("cloudwall.scope", "radar"));
+      await p.route("**/maps/*.json", (r) => r.fulfill({ json: {} }));          // only Portland has one
+      p.on("load", () => { out.loads += 1; });
+      p.on("request", (r) => { const u = new URL(r.url()); if (/api\/(weather|logbook)$/.test(u.pathname)) out.asked.push(u.searchParams.get("place")); });
+      p.on("response", async (r) => { if (r.url().includes("/api/state")) { try { seen = await r.json(); } catch (e) { /* page gone */ } } });
+    });
+    const until = async (want) => { for (let i = 0; i < 120 && !(seen && want(seen)); i++) await page.waitForTimeout(100);
+      return { place: seen.place, following: seen.following, from: seen.observer && seen.observer.from, aircraft: seen.aircraft.length > 0, places: seen.places.length }; };
+    out.home = await until((s) => s.observer);
+    await page.context().setGeolocation(at(60));
+    out.away = await until((s) => s.following && s.aircraft.length);
+    await page.waitForFunction(() => /Around you/.test(document.getElementById("station").textContent), null, { timeout: 5000 });
+    await page.waitForSelector("#radar .me-mark", { state: "attached" });
+    out.homeMarks = await count(page, "#radar .home-label");
+    out.note = await text(page, "#here-note");
+    out.asked = [];
+    await tab(page, "log");
+    await page.waitForSelector("#log .stats");
+    await page.waitForTimeout(300);
+    out.logbookFrom = [...new Set(out.asked)];
+    await page.click("#station");
+    out.menu = await page.evaluate(() => { const b = document.getElementById("pm-follow"); return { checked: b.getAttribute("aria-checked"), words: b.querySelector("span").textContent }; });
+    await page.keyboard.press("Escape");
+    await page.context().setGeolocation(at(1));
+    out.back = await until((s) => !s.following && s.observer && s.observer.from === "you");
+    out.station = await page.evaluate(() => new Promise((r) => { const t = setInterval(() => { const s = document.getElementById("station").textContent; if (!/Around/.test(s)) { clearInterval(t); r(s); } }, 50); }));
+    await page.close();
+    return out;
+  },
+
   // measured from the phone; on to the place that watches where it is, unless one is chosen by hand
   async followPlace(browser, errors) {
     const places = (await (await fetch(BASE + "/api/state")).json()).places, out = { asked: [] };

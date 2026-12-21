@@ -174,3 +174,15 @@ class Logbook:
             s.update(route=(r["origin"], r["dest"]), origin_nm=r["origin_nm"])
         self.active[hexid] = s
         return s
+
+
+class Unkept(Logbook):
+    """Around a car: nothing is logged, so an aircraft's badges say only what it is, not how new it is here.
+    today: the logbook's it stands in for."""
+
+    def __init__(self, store, tz, today):
+        super().__init__(store, tz)
+        self.today = today
+
+    def record(self, a, now):
+        a["badges"] = [b for b in self._badges(a, None) if b != "NEW TYPE"]

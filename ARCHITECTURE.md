@@ -20,7 +20,7 @@ Layer ranks (`tests/test_layers.py`; equal ranks don't import each other): `core
 | `radio/` | Airband: `plan`, `airband` (rtl_airband config), `channels`, station side `receive`/`listen`/`segment`, `predict`; its README has the plan |
 | `serve/` | `server` (`ThreadingHTTPServer`: API, tile/logo proxies, static page; `API` version), `access` (private link), `auth` (owner sign-in) |
 | `operate/` | `cli`; `install`/`system` (idempotent, through a `System` over the real machine or a pretend root: tests, `--root`, `--dry-run`); `upgrade`, `backup`; `doctor`, `survey`, `repair`, `guide` (`doctor --fix`); `privatelink`, `caddy`; `helper` (root helper); `fleet` (`cloudwall types`) |
-| `app/` | `main` (start-up; falls back on `config.toml.good`), `place` (`Place`, `Places`, `AnyActivity`), `watch` (health watcher, 30 s; safe repairs, systemd watchdog, `[health] notify_url`), `admin` (control board API, `screen_radio`), `feedboard`, `station`/`station_feeds` (on the station), `report` |
+| `app/` | `main` (start-up; falls back on `config.toml.good`), `place` (`Place`, `Places`, `AnyActivity`), `roads` (`Roads`: temporary in-memory places around cars, not in `Places`), `watch` (health watcher, 30 s; safe repairs, systemd watchdog, `[health] notify_url`), `admin` (control board API, `screen_radio`), `feedboard`, `station`/`station_feeds` (on the station), `report` |
 
 ### Per place vs per process
 
@@ -55,7 +55,8 @@ Layer ranks (`tests/test_layers.py`; equal ranks don't import each other): `core
 
 - Per place: poller, weather, extras. Per process: `Enricher`'s two workers, a thread per HTTP
   request, the health watcher, Flightradar24's hourly usage check. All daemon. Constructors start
-  nothing and fetch nothing: `Place.start()`, `LiveProvider.start()` do; a removed place's threads end.
+  nothing and fetch nothing: `Place.start()`, `LiveProvider.start()` do; a removed place's threads end,
+  as do a car's (`Roads`) once it is out of it. `Roads.lock` is taken only by a car's request.
 - Two poll failures kept apart: feed not answering (a warning as it starts, a note when it answers
   again; screens say offline after 30 s, or after 60 s for one gone quiet without failing, but not
   for a pause while no screen is open) vs failing to build the board (logged with traceback). One

@@ -760,7 +760,7 @@ export function airspaceHtml(state) {
   const t = state.tfrs.find((x) => x.active && !x.drones_only);
   const when = t.end ? `until ${dateOf(t.end, { weekday: "short" })} ${timeOf(t.end)}` : "until further notice";
   const alt = t.floor && t.ceiling ? `${t.floor.text === "the surface" ? "From the surface" : `From ${t.floor.text}`} to ${t.ceiling.text}` : "";
-  return `<div class="dim">Flight restriction ${t.dist_nm < 0.5 ? "over the house" : `${t.dist_nm} nm away`}</div><h1>${esc(t.name || "Restricted airspace")}</h1>
+  return `<div class="dim">Flight restriction ${t.dist_nm < 0.5 ? (state.following ? "over you" : "over the house") : `${t.dist_nm} nm away`}</div><h1>${esc(t.name || "Restricted airspace")}</h1>
     <div class="next">${esc(t.kind)}</div><div>${esc([alt, when].filter(Boolean).join(", "))}.</div>
     <p class="dim">Shown as the hatched area on the radar. Source: FAA notice ${esc(t.id)}.</p>`;
 }

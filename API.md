@@ -23,6 +23,7 @@ One place's board. Asking marks the place as watched.
 | `was` | With `at`: the `overhead` this screen showed last, kept unless another is 12° higher. |
 | `first` | The `hex` this screen shows first of `look`: kept first unless another scores half as high again. |
 | `course` | With `at`, while measured from it: the way this screen is travelling (degrees true), sent while it moves, and by a car standing too; `look`'s `where` then says the side ("On your left, about 10° up"). |
+| `follow` | With `at`: a car's screen's own token (8 to 20 of 0-9, a-z). It is answered from whichever place watches where it is; outside them all, from a temporary place around it (see `following`), kept in memory until 5 min unasked. Up to 4 cars at once; past that, or with no public feed set, as without it. |
 | `show` | The `hex` this screen's Look up shows: sent back whole as `shown`. It and the rest of `look` are looked up (free sources only) while asked. |
 
 <!-- shape: state -->
@@ -32,6 +33,7 @@ One place's board. Asking marks the place as watched.
 | `now` | always | Server clock. |
 | `status` | always | Position feed: `source` (host), `ok` (false too once the last positions are over 60 s old: the board is cleared then), `updated` (last positions), `error` (last failure, "no positions for N s" for a feed gone quiet without one, or null), `storage` (why the logbook/heatmap save failed last update, or null), `every` (s between updates). |
 | `place` | always | This answer's place id. |
+| `following` | always | True from a temporary place around a car: its `place` starts with "~" and isn't in `places`, but the other routes take it (the logbook they give is the first place's); `home` is only its middle, `tfrs`' distances are from the car, and nothing is logged. |
 | `observer` | always | With `at`, else null: `lat`, `lon` (as used), `from_home_nm`, `from` ("you" within the tracking radius, else "home": what this answer is measured from), `words` (a sentence when near the radius's edge or past it, else null), `place` (the id of the place that watches there best: inside before edge, then the nearest home, this one staying unless another's is 1 nm nearer; null when none does). |
 | `places` | always | Every place: `id`, `name`, `icao`, `iata`, `city`, `zip`, `lat` and `lon` (3 decimals), `added` (set up from a screen; removable). |
 | `home` | always | `name`, `lat`, `lon`, `elevation_ft`, `zip` (if set by one). |
