@@ -31,7 +31,8 @@ weather from aviationweather.gov. Python standard library only.
   and the Look up strip and Sky view turn with it.
 - `/screen.html` shows what a device's browser says of itself (size, location, compass): open it on
   a phone or a car's screen to see what CloudWall can use there.
-- `/tesla-lab.html` (an experiment; the Tesla logo opens it) tries everything a Tesla's browser offers
+- `/tesla-lab.html` (an experiment, opened from the settings button or the
+  Tesla logo) tries everything a Tesla's browser offers
   and logs a drive. Reports are kept until CloudWall restarts; read them on the same page elsewhere.
 
 ## Install

@@ -143,3 +143,4 @@ html.car .lk-look b { font-size: var(--fs-xl); }
 .car-mark { display: none; }
 html.car .car-mark { display: flex; align-self: center; color: var(--slate); padding: .6rem; }
 .car-mark svg { width: 1rem; height: 1rem; fill: currentColor; }
+.lab-open { display: flex; align-items: center; justify-content: center; min-height: 2.8rem; border: 1px solid var(--frame); color: var(--ink); font: 700 var(--fs-s) var(--sans); text-decoration: none; }
