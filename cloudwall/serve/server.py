@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 from ..core import keys, paths
 from ..picture import look, viewer
 from ..reference import about, airports
-from . import access
+from . import access, teslalab
 
 CODE = paths.PACKAGE
 WEB = paths.WEB
@@ -193,6 +193,8 @@ def make_server(cfg, places, charts=None, logos=None):
             q = parse_qs(urlsplit(self.path).query)
             if path == "/api/locate":
                 return self._locate((q.get("q") or [""])[0])
+            if path == "/api/tesla-lab":
+                return teslalab.get(self)
             place = self._place(q)
             if path == "/api/state":
                 try:
@@ -338,6 +340,8 @@ def make_server(cfg, places, charts=None, logos=None):
             if not self._admitted() or self._admin("POST"):
                 return
             path = self.path.split("?")[0]
+            if path == "/api/tesla-lab":
+                return teslalab.post(self)
             if path != "/api/places":
                 return self._send(404, {"error": "not found"})
             if self._foreign():

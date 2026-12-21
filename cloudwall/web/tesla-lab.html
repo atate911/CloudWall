@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tesla lab · CloudWall</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/base.css">
+<style>
+  html { font-size: 17px; }
+  body { display: block; height: auto; min-height: 100vh; overflow: auto; padding: 1rem; }
+  h1 { font-size: 1.6rem; }
+  .lead { color: var(--ink-2); margin: .3rem 0 .8rem; max-width: 52rem; }
+  .bar { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: 0 0 1rem; }
+  .cols { columns: 26rem; column-gap: .9rem; }
+  section { break-inside: avoid; background: var(--sheet); border: 1px solid var(--rule); padding: .8rem 1rem; margin: 0 0 .9rem; }
+  h2 { font-size: 1rem; margin: 0 0 .5rem; }
+  dl { display: grid; grid-template-columns: minmax(8rem, max-content) 1fr; gap: .25rem 1rem; }
+  dt { color: var(--slate); }
+  dd { font-family: var(--mono); overflow-wrap: anywhere; min-width: 0; }
+  dd.yes { color: var(--green); } dd.no { color: var(--red); }
+  main button, .lab-link { min-height: 3rem; padding: .5rem 1rem; border: 1px solid var(--frame); background: var(--paper); color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; }
+  .tries { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .6rem; }
+  .note { color: var(--slate); font-size: .85rem; margin-top: .5rem; }
+  #pad { height: 9rem; border: 1px dashed var(--frame); display: grid; place-items: center; color: var(--slate); touch-action: none; user-select: none; }
+  video { width: 12rem; height: 6.75rem; background: #000; display: block; margin-top: .5rem; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; font: .8rem var(--mono); max-height: 24rem; overflow: auto; user-select: text; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tesla lab</h1>
+  <p class="lead">An experiment: what this browser offers CloudWall. Do the taps while parked. For a drive, press
+    Start drive log before setting off and leave the page open; it needs no attention on the way.</p>
+  <div class="bar"><a class="lab-link" href="./">‹ CloudWall</a><button id="drive">Start drive log</button><button id="send">Send report</button>
+    <span id="said" role="status"></span></div>
+  <div class="cols" id="cols">
+    <section><h2>Try, one at a time</h2><div class="tries" id="tries"></div><dl id="tried"></dl>
+      <video id="video" muted playsinline hidden></video></section>
+    <section><h2>Touch</h2><div id="pad">Put as many fingers here as you can</div><dl id="touch"></dl></section>
+  </div>
+  <section><h2>Reports sent</h2>
+    <p class="note">Kept until CloudWall restarts, without positions. Open this page on a computer to read or copy them.</p>
+    <div class="tries"><button id="load">Show reports</button><button id="copy" hidden>Copy</button></div><pre id="reports"></pre></section>
+</main>
+<script type="module" src="js/tesla-lab.js"></script>
+</body>
+</html>
