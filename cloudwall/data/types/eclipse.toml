@@ -10,14 +10,15 @@ sources = [
 ]
 
 text = """
-The Eclipse 500 was a very light jet built by Eclipse Aviation in Albuquerque, New Mexico. It first flew on 26 August 2002. Its first engines, Williams EJ22s, could not
-deliver the thrust it needed, so the company moved to Pratt & Whitney Canada turbofans. About 260 were
-built between December 2006 and November 2008, 104 of them in 2007 alone, before Eclipse Aviation
-ended in Chapter 7 bankruptcy in 2009.
+The Eclipse 500 was a very light jet built by Eclipse Aviation in Albuquerque, New Mexico. It first
+flew on 26 August 2002. Its first engines, Williams EJ22s, could not deliver the thrust it needed,
+so the company moved to Pratt & Whitney Canada turbofans. About 260 were built between December 2006
+and November 2008, 104 of them in 2007 alone, before Eclipse Aviation ended in Chapter 7 bankruptcy
+in 2009.
 
 Its successor, Eclipse Aerospace, took over support for the fleet and offered upgrades. It unveiled
 the improved Eclipse 550 at the NBAA convention in October 2011 and began building it in 2013, helped
-by an investment from Sikorsky in 2010. The 550 is 10.2 m long, and both models share the ICAO code EA50.
+by an investment from Sikorsky in 2010. Both models share the ICAO code EA50.
 """
 
 [facts]

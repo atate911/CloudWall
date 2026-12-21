@@ -12,12 +12,12 @@ sources = [
 ]
 
 text = """
-The Citation is Cessna's original business jet, and these four codes are its straight-wing line,
-each step a longer or better-engined version of the one before. The prototype, then called the
-Fanjet 500, first flew on 15 September 1969 with two Pratt & Whitney Canada JT15D turbofans, and
-deliveries began in January 1972. The Citation II followed with more powerful engines, the S/II of 1984 improved its
-aerodynamics, and the Bravo of 1995 put new engines and avionics on that airframe. The V of 1987 is
-built on the S/II, and the Ultra and Encore that followed changed its engines in turn.
+The first Citation was Cessna's bid for a small, cheap jet. The prototype, then called the Fanjet 500, first flew on 15 September 1969 with two
+Pratt & Whitney Canada JT15D turbofans, and deliveries began in January 1972. Every Citation since
+has kept the straight wing and rear-mounted engines. The Citation II followed with more powerful
+engines, the S/II of 1984 improved its aerodynamics, and the Bravo of 1995 put new engines and
+avionics on that airframe. The V of 1987 is built on the S/II, and the Ultra and Encore that
+followed changed its engines in turn.
 """
 
 [facts]

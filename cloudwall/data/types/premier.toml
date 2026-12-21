@@ -11,9 +11,9 @@ sources = [
 ]
 
 text = """
-The Premier I has an unusual fuselage: carbon fibre, a composite and honeycomb shell made by automated fibre placement. It
-first flew on 22 December 1998 and was powered by two Williams FJ44-2A turbofans of 2,300 lbf each.
-It came to weigh about 1,500 lb more than Raytheon had planned.
+The Premier I has an unusual fuselage: a carbon-fibre and honeycomb shell made by automated fibre
+placement. It first flew on 22 December 1998 with two Williams FJ44-2A
+turbofans of 2,300 lbf each, and came to weigh about 1,500 lb more than Raytheon had planned.
 
 Deliveries began in 2001, and about 190 had been delivered by September 2007. The Premier IA, with
 upgraded systems, followed in 2005. About 290 were built before production ended in 2012.
