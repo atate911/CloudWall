@@ -1,0 +1,26 @@
+name = "Cessna Citation X"
+types = ["C750"]
+production = [1996, 2018]
+checked = "2026-12"
+sources = [
+  "https://en.wikipedia.org/wiki/Cessna_Citation_X",
+  "https://www.jetcraft.com/jetstream/2018/04/cessna-citation-x-overview-1995-2012/",
+  "https://flightglobal.com/cessna-citation-x/77678.article",
+  "https://skybrary.aero/aircraft/c750",
+]
+
+text = """
+The Citation X was built to be the fastest business jet, and Cessna still calls it the fastest
+civilian aircraft, cruising at Mach 0.92, just under the speed of sound. Unlike the straight-wing
+Citations, it has a swept wing and two Rolls-Royce AE 3007 turbofans on the rear
+fuselage. It was announced in 1990, first flew on 21 December 1993 and was certified in June 1996.
+
+The X+ of 2012, which first flew in January of that year, added Garmin G5000 avionics. Production
+ended in 2018 after more than 300 had been built.
+"""
+
+[facts]
+"First flight" = "December 1993"
+"Engines" = "2 × Rolls-Royce AE 3007C, 6,442 lbf"
+"Cruise" = "Mach 0.92 (Cessna)"
+"Built" = "over 300"

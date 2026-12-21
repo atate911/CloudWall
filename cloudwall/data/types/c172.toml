@@ -1,5 +1,5 @@
 name = "Cessna 172 Skyhawk"
-types = ["C172"]
+types = ["C172", "C72R"]
 production = [1956]
 checked = "2026-11"
 sources = [
@@ -31,3 +31,16 @@ truck racing beneath them, and the record still stands.
 "Engine" = "Lycoming IO-360, 180 hp (172S)"
 "Range" = "640 nm (1,185 km), 172S"
 "Built at" = "Independence, Kansas, since 1996"
+
+[variants.C72R]
+name = "Cessna 172RG Cutlass RG"
+production = [1980, 1985]
+text = """
+The 172RG is the 172 with retractable landing gear and a constant-speed propeller, sold from 1980
+to 1985 between the 172 and the 182RG. It is marketed as a 172 but was certified on the 175's type
+certificate. Flight schools bought it because it counts as a "complex" aircraft, the kind a
+commercial pilot certificate needs time in. About 1,191 were built.
+"""
+[variants.C72R.facts]
+"Engine" = "180 hp, constant-speed propeller"
+"Built" = "about 1,191"

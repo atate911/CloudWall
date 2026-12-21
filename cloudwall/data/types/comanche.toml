@@ -1,0 +1,26 @@
+name = "Piper PA-24 Comanche"
+types = ["PA24"]
+production = [1958, 1972]
+checked = "2026-12"
+sources = [
+  "https://en.wikipedia.org/wiki/Piper_PA-24_Comanche",
+  "https://www.aopa.org/go-fly/aircraft-and-ownership/aircraft-fact-sheets/piper-comanche",
+  "https://planeandpilotmag.com/pipers-first-retractable-single/",
+  "https://avweb.com/features/piper-comanche/",
+]
+
+text = """
+The Comanche was Piper's first retractable-gear single, a low-wing single.
+The prototype first flew on 24 May 1956 at Lock Haven, Pennsylvania, with test pilot Jay Myer, and
+production aircraft followed in 1957. It sold in four power ratings: the 180 hp PA-24-180 (about
+1,143 built), the 250 hp PA-24-250 (2,537, the most numerous), 260 hp models from 1965, and the 400 hp
+PA-24-400 of 1964 to 1966 (148).
+
+About 4,850 were built in all. Production ended in 1972 when a flood at the Lock Haven plant
+destroyed the tooling.
+"""
+
+[facts]
+"First flight" = "May 1956"
+"Engine" = "Lycoming, 180 to 400 hp by model"
+"Built" = "about 4,850"

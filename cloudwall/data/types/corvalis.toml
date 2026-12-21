@@ -1,0 +1,24 @@
+name = "Cessna Corvalis TTx"
+types = ["C240"]
+production = [2004, 2018]
+checked = "2026-12"
+sources = [
+  "https://en.wikipedia.org/wiki/Cessna_400",
+  "https://en.wikipedia.org/wiki/Cessna_350_Corvalis",
+  "https://www.flightglobal.com/cessna-renames-piston-singles/84735.article",
+  "https://www.globalair.com/aircraft-specifications/cessna/corvalis-ttx-specifications/1312",
+  "https://www.aopa.org/news-and-media/all-news/2017/february/pilot/ttx-prime-performer",
+]
+
+text = """
+Cessna did not design the TTx: it bought the Columbia 400 out of bankruptcy in November 2007. The
+Columbia grew from the Lancair ES kit aircraft, and Columbia Aircraft built the 400, its turbocharged
+version, from 2004. Cessna renamed it the Cessna 400, then the Corvalis TT, and in 2011 the Corvalis
+TTx when it gained Garmin G2000 avionics; from 2013 it was certified as the T240.
+
+It is a low-wing single with a turbocharged 310 hp Continental engine, about 7.7 m long. Cessna
+ended production of the 400 in February 2018.
+"""
+
+[facts]
+"Engine" = "Continental TSIO-550, turbocharged, 310 hp"

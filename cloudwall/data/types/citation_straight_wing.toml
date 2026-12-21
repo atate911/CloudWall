@@ -1,0 +1,73 @@
+name = "Cessna Citation I, II, V and Bravo"
+types = ["C501", "C550", "C55B", "C560"]
+checked = "2026-12"
+sources = [
+  "https://en.wikipedia.org/wiki/Cessna_Citation_I",
+  "https://en.wikipedia.org/wiki/Cessna_Citation_II",
+  "https://en.wikipedia.org/wiki/Cessna_560",
+  "https://oldain.ainonline.com/aviation-news/business-aviation/2021-09-10/cessna-citation-500-type-certification-marks-50-years",
+  "https://aviationweek.com/business-aviation/z/program-profile-cessna-citation-encore",
+  "https://skybrary.aero/aircraft/c550",
+  "https://skybrary.aero/aircraft/c560",
+]
+
+text = """
+The Citation is Cessna's original business jet, and these four codes are its straight-wing line,
+each step a longer or better-engined version of the one before. The prototype, then called the
+Fanjet 500, first flew on 15 September 1969 with two Pratt & Whitney Canada JT15D turbofans, and
+deliveries began in January 1972. The Citation II followed with more powerful engines, the S/II of 1984 improved its
+aerodynamics, and the Bravo of 1995 put new engines and avionics on that airframe. The V of 1987 is
+built on the S/II, and the Ultra and Encore that followed changed its engines in turn.
+"""
+
+[facts]
+"First flight" = "September 1969 (Citation I)"
+"Engines" = "2 × Pratt & Whitney Canada JT15D or PW500 turbofans"
+
+[variants.C501]
+name = "Cessna Citation I/SP"
+production = [1977, 1985]
+more = """
+The I/SP is the Citation I certified for a single pilot, delivered from early 1977, on the longer
+wing the Citation I received in 1976. Production of the Citation I and I/SP together ended in
+1985, at about 690 aircraft.
+"""
+[variants.C501.facts]
+"First flight" = "September 1969 (Citation I)"
+"Engines" = "2 × Pratt & Whitney Canada JT15D-1A"
+"Built" = "about 690 (Citation I and I/SP)"
+
+[variants.C550]
+name = "Cessna Citation II and S/II"
+more = """
+The Citation II's JT15D-4 engines gave 2,500 lbf each. The S/II of 1984 was its aerodynamically
+improved version, and the Bravo later replaced both.
+"""
+[variants.C550.facts]
+"Engines" = "2 × Pratt & Whitney Canada JT15D-4, 2,500 lbf (II)"
+
+[variants.C55B]
+name = "Cessna Citation Bravo"
+production = [1997, 2006]
+more = """
+The Bravo is the S/II with new PW530A engines, new landing gear and Primus 1000 avionics. It first
+flew on 25 April 1995, was certified in August 1996 and was first delivered in February 1997.
+Cessna built 336 before production ended in 2006.
+"""
+[variants.C55B.facts]
+"First flight" = "April 1995"
+"Engines" = "2 × Pratt & Whitney Canada PW530A"
+"Built" = "336"
+
+[variants.C560]
+name = "Cessna Citation V, Ultra and Encore"
+production = [1989, 2011]
+more = """
+The V first flew in August 1987 with JT15D-5A engines of 2,900 lbf. The Ultra moved to JT15D-5D
+engines of 3,045 lbf, and the Encore to PW535A engines of 3,400 lbf. Cessna built about 774 of the V,
+Ultra, Encore and Encore+ together, until 2011.
+"""
+[variants.C560.facts]
+"First flight" = "August 1987"
+"Engines" = "2 × Pratt & Whitney Canada JT15D-5A (V); JT15D-5D (Ultra); PW535A (Encore)"
+"Built" = "about 774 (V, Ultra, Encore, Encore+)"

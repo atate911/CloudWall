@@ -1,0 +1,24 @@
+name = "Cessna Citation Mustang"
+types = ["C510"]
+production = [2006, 2017]
+checked = "2026-12"
+sources = [
+  "https://en.wikipedia.org/wiki/Cessna_510",
+  "https://avweb.com/news/citation-mustangs-first-flight-is-a-success",
+  "https://avweb.com/news/cessna-flies-first-production-citation-mustang-ahead-of-schedule/",
+  "https://www.flightglobal.com/cessna-rides-mustang-into-personal-jet-sector/44916.article",
+]
+
+text = """
+The Mustang is Cessna's entry in the very light jet class. Cessna launched it at the 2002 NBAA
+convention, and the prototype first flew on 23 April 2005. Two Williams FJ44 turbofans with
+full-authority digital engine control, 2,780 lbf each at take-off, sit on the rear fuselage, and the
+first customer delivery was on 22 November 2006.
+
+Production stopped in May 2017 because of weak demand and the competition from Cessna's own
+Citation M2.
+"""
+
+[facts]
+"First flight" = "April 2005"
+"Engines" = "2 × Williams FJ44-3, 2,780 lbf"
